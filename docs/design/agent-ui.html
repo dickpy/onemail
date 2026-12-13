@@ -33,6 +33,7 @@
   }
   html, body { margin: 0; padding: 0; background: #e8e9ed; font-family: var(--font); color: var(--text); }
   body { padding: 32px 0; }
+  button { border: 0; background: transparent; font: inherit; color: inherit; padding: 0; cursor: pointer; }
   svg.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: 0 0 auto; }
   svg.i.sm { width: 13px; height: 13px; }
   svg.i.lg { width: 18px; height: 18px; }
@@ -195,6 +196,8 @@
   .rp-body { flex: 1; padding: 16px 24px; font-size: 13px; line-height: 1.85; color: #2a2a31; }
   .rp-body p { margin: 0 0 11px; }
   .rp-body .fade { color: #9aa0ad; }
+  .rp-body .hist { margin-top: 18px; border-top: 1px solid #f0f0f3; padding-top: 12px; font-size: 11.5px; color: #8d93a0; line-height: 1.7; }
+  .rp-body .hist .hh { font-size: 9.5px; color: #a9aeba; margin-bottom: 7px; letter-spacing: .02em; }
   .rp-foot { border-top: 1px solid var(--border); padding: 10px 20px; display: flex; gap: 6px; align-items: center; }
   .pop { left: 760px; top: 372px; width: 520px; padding: 0; overflow: hidden; z-index: 4; box-shadow: 0 28px 70px rgba(20,25,50,.24); }
   .pop-head { padding: 13px 15px 10px; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--border); }
@@ -225,7 +228,7 @@
   .c-head .spacer { flex: 1; }
   .c-fields { padding: 8px 16px; border-bottom: 1px solid var(--border); font-size: 11px; color: var(--muted); display: flex; flex-direction: column; gap: 8px; }
   .c-fields .line { display: flex; align-items: center; gap: 8px; }
-  .c-fields .lab { width: 32px; color: var(--faint); }
+  .c-fields .lab { width: 44px; flex: 0 0 44px; color: var(--faint); white-space: nowrap; }
   .c-fields .to { display: inline-flex; align-items: center; gap: 5px; background: #eef3ff; color: #3352b8; border-radius: 10px; padding: 2px 7px; font-size: 10.5px; }
   .c-fields .cc { color: var(--faint); }
   .ai-bar { display: flex; align-items: center; gap: 6px; padding: 8px 16px; background: #f7f9ff; border-bottom: 1px solid var(--border); }
@@ -239,9 +242,12 @@
   .editor p { margin: 0 0 12px; }
   .editor .sig { color: #55555f; margin-top: 18px; }
   .editor .hl { background: #fff2c6; border-bottom: 1px solid #f0d48a; padding: 0 1px; }
-  .selbar { position: absolute; left: 300px; top: 298px; background: #23262e; color: #fff; border-radius: 9px; padding: 3px; display: flex; gap: 1px; box-shadow: 0 8px 20px rgba(20,25,40,.28); }
+  .selbar { position: absolute; left: 50%; top: calc(100% + 9px); transform: translateX(-50%); background: #23262e; color: #fff; border-radius: 9px; padding: 3px; display: flex; gap: 1px; box-shadow: 0 8px 20px rgba(20,25,40,.28); white-space: nowrap; }
+  .selbar::before { content: ""; position: absolute; top: -4px; left: 50%; width: 8px; height: 8px; background: #23262e; transform: translateX(-50%) rotate(45deg); border-radius: 1px; }
   .selbar button { height: 22px; border-radius: 6px; padding: 0 7px; font-size: 9.5px; color: #eceef4; }
   .selbar button.on { background: #3c4250; }
+  .sel-anchor { position: relative; display: inline-block; }
+  .quote-toggle { margin-top: 14px; display: inline-flex; align-items: center; gap: 5px; font-size: 10px; color: #8d93a0; border-top: 1px solid #f0f0f3; padding-top: 10px; width: 100%; }
   .check { border-left: 1px solid var(--border); background: #fcfcfe; padding: 14px 14px 12px; display: flex; flex-direction: column; gap: 12px; }
   .check h4 { margin: 0; font-size: 11px; display: flex; align-items: center; gap: 6px; }
   .check h4 .n { margin-left: auto; font-size: 9px; color: #a26a00; background: #fff4dc; border-radius: 7px; padding: 1px 6px; font-weight: 650; }
@@ -517,6 +523,10 @@
       <p>盼复。</p>
       <p class="fade">张伟 · 采购总监 · 云启科技</p>
       <div class="attach"><svg class="i sm"><use href="#i-file"/></svg>Q4_供应商合同_v3.docx <span>1.2 MB</span></div>
+      <div class="hist">
+        <div class="hh">—— 12 月 10 日，张伟 写道 ——</div>
+        <p>YG，上一版合同里付款节点还是开票后 30 天，法务提出改成验收后结算。另外交付时间想从 12/22 提前到 12/19，你们看排期是否允许？</p>
+      </div>
     </div>
     <div class="rp-foot">
       <button class="tb-btn primary"><svg class="i sm"><use href="#i-reply"/></svg>回复</button>
@@ -593,13 +603,10 @@
         <p>张总，您好：</p>
         <p>合同已收到。三项变更我们逐条确认：</p>
         <p>1. 首批交付 <span class="hl">12 月 19 日</span> 可行，我们会提前一天完成自检；<br/>2. 验收后 15 个工作日付款，接受；<br/>3. 「接口联调通过」需要贵司在 12 月 17 日前提供测试环境与账号，否则交付节点需要顺延。</p>
-        <p>另外，附件里暂时没有看到签章页，麻烦补一份最终版。我这边同步准备盖章流程，<span class="hl">本周五前</span>寄出。</p>
+        <p style="margin-bottom:46px">另外，附件里暂时没有看到签章页，麻烦补一份最终版。我这边同步准备盖章流程，<span class="hl sel-anchor">本周五前<span class="selbar"><button class="on">改写</button><button>更短</button><button>更礼貌</button><button>翻译</button></span></span>寄出。</p>
         <p>有其他需要调整的，随时告诉我。</p>
         <p class="sig">Best,<br/>YG</p>
-
-        <div class="selbar">
-          <button class="on">改写</button><button>更短</button><button>更礼貌</button><button>翻译</button>
-        </div>
+        <div class="quote-toggle"><svg class="i sm"><use href="#i-chevron"/></svg>显示引用邮件（3 条）</div>
       </div>
       <aside class="check">
         <h4><svg class="i sm"><use href="#i-check"/></svg>发送前检查<span class="n">3 项待确认</span></h4>
