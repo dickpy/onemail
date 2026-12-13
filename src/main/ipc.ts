@@ -421,16 +421,27 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
     dbDelete(ids)
   })
   ipcMain.handle('mail:labels', async (_event, ids: string[], names: string[], add: boolean) => {
+    const wanted = new Set(names.map((name) => name.trim().toLowerCase()))
     for (const group of groupMessageIds(ids).values()) {
-      const labels = getLabels(group.account.id).filter((label) => names.includes(label.name))
+      const labels = getLabels(group.account.id).filter((label) => wanted.has(label.name.trim().toLowerCase()))
       if (group.account.sync === 'imap') {
         const keywords = labels.map((label) => label.serverName)
-        if (add) await addKeywords(group.account, group.folderPath, group.uids, keywords)
-        else await removeKeywords(group.account, group.folderPath, group.uids, keywords)
+        if (keywords.length) {
+          try {
+            if (add) await addKeywords(group.account, group.folderPath, group.uids, keywords)
+            else await removeKeywords(group.account, group.folderPath, group.uids, keywords)
+          } catch (error) {
+            console.error(`[imap label ${group.account.email}]`, error)
+          }
+        }
       }
       if (group.account.sync === 'gmail') {
         const labelIds = labels.map((label) => label.serverName)
-        await gmailModify(group.account, group.remoteIds, add ? labelIds : [], add ? [] : labelIds)
+        try {
+          await gmailModify(group.account, group.remoteIds, add ? labelIds : [], add ? [] : labelIds)
+        } catch (error) {
+          console.error(`[gmail label ${group.account.email}]`, error)
+        }
       }
     }
     for (const id of ids) {

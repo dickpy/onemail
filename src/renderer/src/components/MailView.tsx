@@ -15,6 +15,7 @@ import {
   MoreHorizontal,
   Paperclip,
   Pin,
+  Plus,
   RefreshCw,
   Reply,
   ReplyAll,
@@ -23,10 +24,12 @@ import {
   ShieldAlert,
   Sparkles,
   Star,
+  Tag,
   Trash2,
   TriangleAlert,
   UserRound,
-  Users
+  Users,
+  X
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { MessageDetail, MessageSummary } from '../../../shared/types'
@@ -34,9 +37,11 @@ import { useApp } from '../store'
 import { Avatar } from './Avatar'
 import { MailContextMenu, type MailContextAction } from './MailContextMenu'
 import { ProviderLogo } from './ProviderLogo'
+import { PromptDialog } from './PromptDialog'
 import {
   addressLine,
   cn,
+  colorFor,
   displayCategory,
   displayLabel,
   escapeHtml,
@@ -314,7 +319,16 @@ export function MailView() {
       closeMessage()
     } else if (action.type === 'label' && typeof action.value === 'string') {
       const has = message.labels.includes(action.value)
+      const next = has
+        ? message.labels.filter((label) => label !== action.value)
+        : [...message.labels, action.value]
       await window.onemail.setLabels(ids, [action.value], !has)
+      useApp.setState((state) => ({
+        selectedMessage: state.selectedMessage?.id === message.id
+          ? { ...state.selectedMessage, labels: next }
+          : state.selectedMessage,
+        messages: state.messages.map((item) => item.id === message.id ? { ...item, labels: next } : item)
+      }))
     } else if (action.type === 'snooze' && typeof action.value === 'number') {
       await window.onemail.snoozeMessages(ids, Date.now() + action.value)
     } else if (action.type === 'vip') {
@@ -728,7 +742,15 @@ function Reader({
   const [translationBusy, setTranslationBusy] = useState(false)
   const [suggestions, setSuggestions] = useState<string[]>([])
   const [quickReply, setQuickReply] = useState('')
+  const [labelMenuOpen, setLabelMenuOpen] = useState(false)
+  const [labelPromptOpen, setLabelPromptOpen] = useState(false)
   const frameRef = useRef<HTMLIFrameElement>(null)
+  const labelMenuRef = useRef<HTMLDivElement>(null)
+  const allLabels = useApp((state) => state.labels)
+  const accountLabels = useMemo(
+    () => allLabels.filter((label) => label.accountId === message.accountId),
+    [allLabels, message.accountId]
+  )
   const dark = settings?.appearance.theme === 'dark'
   const blockImages = settings?.reading.loadRemoteImages !== 'always' && !remoteImages
   const loginCode = useMemo(() => {
@@ -765,7 +787,77 @@ function Reader({
     setTranslation(null)
     setTranslationMode('compare')
     setSuggestions([])
+    setLabelMenuOpen(false)
+    setLabelPromptOpen(false)
   }, [message.id])
+
+  useEffect(() => {
+    if (!labelMenuOpen) return
+    const handler = (event: MouseEvent) => {
+      if (labelMenuRef.current && !labelMenuRef.current.contains(event.target as Node)) setLabelMenuOpen(false)
+    }
+    document.addEventListener('mousedown', handler)
+    return () => document.removeEventListener('mousedown', handler)
+  }, [labelMenuOpen])
+
+  const updateMessageLabels = (next: string[]) => {
+    useApp.setState((state) => ({
+      selectedMessage: state.selectedMessage?.id === message.id
+        ? { ...state.selectedMessage, labels: next }
+        : state.selectedMessage,
+      messages: state.messages.map((item) => item.id === message.id ? { ...item, labels: next } : item)
+    }))
+  }
+
+  const labelIsActive = (name: string) => message.labels.some((label) => label.toLowerCase() === name.toLowerCase())
+
+  const applyLabelChange = async (names: string[], add: boolean) => {
+    if (!names.length) return
+    const previous = message.labels
+    const next = new Set(previous)
+    for (const name of names) {
+      if (add) next.add(name)
+      else {
+        for (const existing of previous) {
+          if (existing.toLowerCase() === name.toLowerCase()) next.delete(existing)
+        }
+      }
+    }
+    updateMessageLabels([...next])
+    try {
+      await window.onemail.setLabels([message.id], names, add)
+    } catch (error) {
+      updateMessageLabels(previous)
+      toast('error', error instanceof Error ? error.message : String(error))
+    }
+  }
+
+  const toggleLabel = (labelName: string) => {
+    const active = message.labels.find((label) => label.toLowerCase() === labelName.toLowerCase())
+    void applyLabelChange([active ?? labelName], !active)
+  }
+
+  const removeAllLabels = () => {
+    void applyLabelChange([...message.labels], false)
+  }
+
+  const createAndApplyLabel = async (value: string) => {
+    const name = value.trim()
+    if (!name) return
+    const existing = accountLabels.find((label) => label.name.toLowerCase() === name.toLowerCase())
+    if (existing) {
+      if (!labelIsActive(existing.name)) await applyLabelChange([existing.name], true)
+    } else {
+      const created = await window.onemail.createLabel(message.accountId, name, colorFor(name))
+      useApp.setState((state) => ({
+        labels: [...state.labels.filter((label) => label.id !== created.id), created]
+      }))
+      await applyLabelChange([created.name], true)
+    }
+    setLabelPromptOpen(false)
+    setLabelMenuOpen(false)
+    toast('success', existing ? `已标记「${displayLabel(name)}」` : `已新建标签「${displayLabel(name)}」并标记`)
+  }
 
   const translateMail = async () => {
     setTranslationBusy(true)
@@ -860,6 +952,58 @@ function Reader({
           </button>
           <span className="toolbar-sep" />
           <span className="spacer" />
+          <div className="label-menu-wrap" ref={labelMenuRef}>
+            <button
+              className={cn('icon-button', labelMenuOpen && 'active')}
+              title="标签"
+              onClick={(event) => {
+                event.stopPropagation()
+                setLabelMenuOpen((value) => !value)
+              }}
+            >
+              <Tag size={17} />
+            </button>
+            {labelMenuOpen ? (
+              <div className="label-popover" onClick={(event) => event.stopPropagation()}>
+                <div className="label-popover-head"><Tag size={12} /> 标签</div>
+                <div className="label-popover-list">
+                  {accountLabels.length ? accountLabels.map((label) => {
+                    const checked = message.labels.some((item) => item.toLowerCase() === label.name.toLowerCase())
+                    return (
+                      <button key={label.id} className="label-popover-item" onClick={() => toggleLabel(label.name)}>
+                        <span className={cn('label-checkbox', checked && 'checked')}>
+                          {checked ? <Check size={11} /> : null}
+                        </span>
+                        <span className="label-color-square" style={{ background: label.color }} />
+                        <span className="label-popover-name">{displayLabel(label.name)}</span>
+                      </button>
+                    )
+                  }) : <div className="label-popover-empty">还没有标签</div>}
+                </div>
+                <div className="label-popover-sep" />
+                <button
+                  className="label-popover-action"
+                  disabled={!message.labels.length}
+                  onClick={removeAllLabels}
+                >
+                  取消所有标签
+                </button>
+                <div className="label-popover-sep" />
+                <button className="label-popover-action" onClick={() => setLabelPromptOpen(true)}>
+                  新建标签并标记
+                </button>
+                <button
+                  className="label-popover-action"
+                  onClick={() => {
+                    setLabelMenuOpen(false)
+                    useApp.getState().openSettings('labels')
+                  }}
+                >
+                  管理标签
+                </button>
+              </div>
+            ) : null}
+          </div>
           <button className="icon-button" title="移动到文件夹" onClick={(event) => onMore?.(event.clientX, event.clientY)}>
             <Folder size={16} />
           </button>
@@ -878,7 +1022,6 @@ function Reader({
           <div className="sender-info">
             <div className="sender-name">
               <span className="sender-name-text">{message.from.name || message.from.email}</span>
-              {message.labels.map((label) => <span key={label} className="count-pill">{displayLabel(label)}</span>)}
               <button className="sender-email" onClick={() => setShowDetails((value) => !value)}>
                 {message.from.email}
                 <ChevronDown size={11} />
@@ -901,6 +1044,26 @@ function Reader({
       </div>
       <div className="reader-scroll">
         {loading ? <div className="loading-bar" style={{ marginBottom: 12 }} /> : null}
+        <div className="reader-label-bar">
+          <Tag size={13} />
+          <span className="reader-label-bar-title">标签</span>
+          {message.labels.length ? message.labels.map((label) => (
+            <span
+              key={label}
+              className="reader-label-chip"
+              style={{ '--label-color': accountLabels.find((item) => item.name === label)?.color ?? colorFor(label) } as React.CSSProperties}
+            >
+              <span className="reader-label-swatch" />
+              {displayLabel(label)}
+              <button title="移除标签" onClick={() => toggleLabel(label)}>
+                <X size={10} />
+              </button>
+            </span>
+          )) : <span className="reader-label-empty">未添加标签</span>}
+          <button className="reader-label-add" onClick={() => setLabelMenuOpen(true)}>
+            <Plus size={12} /> 添加标签
+          </button>
+        </div>
         {message.calendarText ? (
           <div className="reader-ai-strip">
             <button className="pill-button" onClick={async () => {
@@ -1114,6 +1277,17 @@ function Reader({
           <ArrowRight size={15} />
         </button>
       </div>
+      {labelPromptOpen ? (
+        <PromptDialog
+          title="新建标签并标记"
+          description={`为「${message.subject || '（无主题）'}」新建一个标签，并立即添加到这封邮件。`}
+          placeholder="标签名称，例如：工作、客户、账单"
+          submitLabel="新建并标记"
+          validate={(value) => value.trim() ? undefined : '请输入标签名称'}
+          onSubmit={(value) => createAndApplyLabel(value)}
+          onCancel={() => setLabelPromptOpen(false)}
+        />
+      ) : null}
     </section>
   )
 }
