@@ -236,7 +236,7 @@ function labelsFromFlags(account: Account, flags: Set<string>): string[] {
 }
 
 function decodeLabelKeyword(keyword: string): string | undefined {
-  if (!keyword.startsWith('$onemail_')) return undefined
+  if (!/^\$onemail_/i.test(keyword)) return undefined
   const hex = keyword.slice('$onemail_'.length)
   if (!hex || hex.length % 2 !== 0 || !/^[0-9a-f]+$/i.test(hex)) return undefined
   return Buffer.from(hex, 'hex').toString('utf8')

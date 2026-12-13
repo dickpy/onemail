@@ -387,10 +387,14 @@ export function setMessageFlags(ids: string[], flags: { seen?: boolean; flagged?
 export function setMessageLabels(ids: string[], labels: string[]): void {
   for (const id of ids) {
     const detail = getMessage(id)
-    if (!detail) continue
-    detail.labels = labels
-    upsertMessage(detail, detail)
+    if (detail) {
+      detail.labels = labels
+      upsertMessage(detail, detail)
+    } else {
+      db.run('UPDATE messages SET labels = ? WHERE id = ?', [JSON.stringify(labels), id])
+    }
   }
+  persistSoon()
 }
 
 export function setMessagePinned(ids: string[], pinned: boolean): void {

@@ -163,6 +163,7 @@ export async function syncInbox(account: Account): Promise<void> {
       emit({ type: 'folders', payload: getFolders() })
     }
     emit({ type: 'new-mail', payload: firstNew })
+    void applyRules(account, [firstNew]).catch((error) => console.error(`[rules ${account.email}]`, error))
     emit({ type: 'accounts', payload: getAccounts() })
     persistNow()
   } catch (error) {

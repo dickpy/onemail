@@ -844,19 +844,23 @@ function Reader({
   const createAndApplyLabel = async (value: string) => {
     const name = value.trim()
     if (!name) return
-    const existing = accountLabels.find((label) => label.name.toLowerCase() === name.toLowerCase())
-    if (existing) {
-      if (!labelIsActive(existing.name)) await applyLabelChange([existing.name], true)
-    } else {
-      const created = await window.onemail.createLabel(message.accountId, name, colorFor(name))
-      useApp.setState((state) => ({
-        labels: [...state.labels.filter((label) => label.id !== created.id), created]
-      }))
-      await applyLabelChange([created.name], true)
+    try {
+      const existing = accountLabels.find((label) => label.name.toLowerCase() === name.toLowerCase())
+      if (existing) {
+        if (!labelIsActive(existing.name)) await applyLabelChange([existing.name], true)
+      } else {
+        const created = await window.onemail.createLabel(message.accountId, name, colorFor(name))
+        useApp.setState((state) => ({
+          labels: [...state.labels.filter((label) => label.id !== created.id), created]
+        }))
+        await applyLabelChange([created.name], true)
+      }
+      setLabelPromptOpen(false)
+      setLabelMenuOpen(false)
+      toast('success', existing ? `已标记「${displayLabel(name)}」` : `已新建标签「${displayLabel(name)}」并标记`)
+    } catch (error) {
+      toast('error', error instanceof Error ? error.message : String(error))
     }
-    setLabelPromptOpen(false)
-    setLabelMenuOpen(false)
-    toast('success', existing ? `已标记「${displayLabel(name)}」` : `已新建标签「${displayLabel(name)}」并标记`)
   }
 
   const translateMail = async () => {

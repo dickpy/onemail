@@ -445,7 +445,7 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
       }
     }
     for (const id of ids) {
-      const message = getMessage(id)
+      const message = getMessage(id) ?? getMessageSummary(id)
       if (!message) continue
       const next = new Set(message.labels)
       for (const name of names) {
@@ -453,8 +453,6 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
         else next.delete(name)
       }
       setMessageLabels([id], [...next])
-      message.labels = [...next]
-      upsertMessage(message, message)
     }
   })
   ipcMain.handle('mail:pin', (_event, ids: string[], pinned: boolean) => setMessagePinned(ids, pinned))
