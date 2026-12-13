@@ -7,7 +7,8 @@ hello-helper/obj/
 *.log
 *.tsbuildinfo
 .tmp-*
-docs/design/screens/_*.png
+docs/design/_*
+docs/design/screens/_*
 sealed.bin
 Thumbs.db
 .DS_Store
