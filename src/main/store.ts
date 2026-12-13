@@ -1,0 +1,299 @@
+import { app, safeStorage } from 'electron'
+import fs from 'node:fs'
+import path from 'node:path'
+import type { Account, Label, Rule, Settings } from '../shared/types'
+
+const dataDir = () => {
+  const dir = path.join(process.env.APPDATA ?? app.getPath('appData'), 'onemail-windows', 'data')
+  fs.mkdirSync(dir, { recursive: true })
+  return dir
+}
+
+const filePath = (name: string) => path.join(dataDir(), `${name}.json`)
+
+export function readJson<T>(name: string, fallback: T): T {
+  try {
+    return JSON.parse(fs.readFileSync(filePath(name), 'utf8')) as T
+  } catch {
+    return fallback
+  }
+}
+
+export function writeJson<T>(name: string, value: T): void {
+  const file = filePath(name)
+  const temp = `${file}.tmp`
+  fs.writeFileSync(temp, JSON.stringify(value, null, 2), 'utf8')
+  fs.renameSync(temp, file)
+}
+
+export function readSecret(name: string): string | undefined {
+  try {
+    const raw = fs.readFileSync(path.join(dataDir(), `${name}.secret`), 'utf8')
+    if (raw.startsWith('enc:')) {
+      const data = Buffer.from(raw.slice(4), 'base64')
+      if (safeStorage.isEncryptionAvailable()) {
+        return safeStorage.decryptString(data)
+      }
+      return data.toString('utf8')
+    }
+    return raw
+  } catch {
+    return undefined
+  }
+}
+
+export function writeSecret(name: string, value: string | undefined): void {
+  const file = path.join(dataDir(), `${name}.secret`)
+  if (!value) {
+    try {
+      fs.unlinkSync(file)
+    } catch {
+      // ignored
+    }
+    return
+  }
+  if (safeStorage.isEncryptionAvailable()) {
+    fs.writeFileSync(file, `enc:${safeStorage.encryptString(value).toString('base64')}`, 'utf8')
+  } else {
+    fs.writeFileSync(file, value, 'utf8')
+  }
+}
+
+export const defaultSettings: Settings = {
+  appearance: {
+    theme: 'system',
+    accent: '#0f81fe',
+    density: 'comfortable',
+    fontSize: 14,
+    messageList: 'comfortable',
+    showAvatars: true,
+    accountColorInList: false,
+    readingPane: 'right',
+    sidebarWidth: 268,
+    listWidth: 320
+  },
+  reading: {
+    markReadOnOpen: true,
+    markReadDelay: 800,
+    loadRemoteImages: 'ask',
+    blockTrackers: true,
+    conversationView: true,
+    swipeAction: 'archive',
+    textSize: 15,
+    translationTarget: 'zh-CN'
+  },
+  notifications: {
+    enabled: true,
+    onlyVip: false,
+    sound: true,
+    soundName: 'new-mail-a',
+    perAccount: {},
+    quietHours: { enabled: false, start: '22:00', end: '08:00' },
+    showPreview: true,
+    badge: true,
+    floatingPanel: true,
+    floatingPosition: 'top-right'
+  },
+  ai: {
+    channels: [],
+    activeChannelId: '',
+    model: '',
+    summaryModel: '',
+    draftModel: '',
+    allowMailContent: false,
+    localOnly: false,
+    temperature: 0.4
+  },
+  smartInbox: {
+    enabled: true,
+    categories: ['primary', 'updates', 'social', 'promotions', 'newsletters', 'receipts', 'forums'],
+    vipOnlyNotifications: false
+  },
+  sync: {
+    intervalSeconds: 120,
+    idle: true,
+    syncOnLaunch: true,
+    syncWindowDays: 60,
+    downloadAttachments: false,
+    syncLabels: true,
+    syncSignatures: true,
+    lan: {
+      enabled: false,
+      port: 8766,
+      peerUrl: '',
+      code: ''
+    }
+  },
+  mcp: {
+    enabled: false,
+    port: 8765,
+    requireApproval: true,
+    readOnly: false,
+    allowedTools: ['list_accounts', 'list_mail', 'search_mail', 'read_mail', 'draft_reply']
+  },
+  signatures: {},
+  shortcuts: {
+    compose: 'Ctrl+N',
+    search: 'Ctrl+K',
+    sync: 'F5',
+    reply: 'Ctrl+R',
+    replyAll: 'Ctrl+Shift+R',
+    forward: 'Ctrl+Shift+F',
+    archive: 'Ctrl+Shift+A',
+    delete: 'Delete',
+    spam: 'Ctrl+Shift+J',
+    unread: 'Ctrl+Shift+U',
+    star: 'Ctrl+Shift+L',
+    pin: 'Ctrl+Shift+P',
+    settings: 'Ctrl+,'
+  },
+  privacy: {
+    blockTrackers: true,
+    stripTrackingPixels: true,
+    proxyLinks: false,
+    trackingBaseUrl: '',
+    sendReadReceipts: false
+  },
+  general: {
+    launchAtLogin: false,
+    minimizeToTray: true,
+    closeToTray: true,
+    language: 'zh-CN',
+    checkUpdates: true,
+    appLock: false
+  },
+  sounds: {
+    newMail: true,
+    sent: false,
+    error: true,
+    volume: 0.55
+  },
+  oauth: {
+    microsoftClientId: 'e7783645-4cbd-45a8-b0bd-efda5475e34a',
+    googleClientId: '',
+    redirectPort: 53682,
+    tenant: 'common'
+  }
+}
+
+let settingsCache: Settings | null = null
+
+function providerLabel(provider?: string): string {
+  return {
+    openai: 'OpenAI',
+    anthropic: 'Anthropic',
+    groq: 'Groq',
+    openrouter: 'OpenRouter',
+    local: '本地模型',
+    apple: 'Apple Intelligence'
+  }[provider ?? ''] ?? 'AI 渠道'
+}
+
+export function getSettings(): Settings {
+  if (!settingsCache) {
+    const loaded = readJson<Partial<Settings>>('settings', {})
+    settingsCache = mergeSettings(defaultSettings, loaded)
+    if (settingsCache.appearance.listWidth === 390) settingsCache.appearance.listWidth = 320
+    if (settingsCache.appearance.sidebarWidth === 268) settingsCache.appearance.sidebarWidth = 252
+    if (settingsCache.appearance.accent.toLowerCase() === '#4b6bfb') settingsCache.appearance.accent = '#0f81fe'
+    const ai = settingsCache.ai
+    if ((!Array.isArray(ai.channels) || ai.channels.length === 0) && (ai.baseUrl || ai.model)) {
+      const models = [...new Set([ai.model, ai.summaryModel, ai.draftModel].filter(Boolean))]
+      const channel = {
+        id: 'default',
+        name: providerLabel(ai.provider),
+        baseUrl: ai.baseUrl || 'https://api.openai.com/v1',
+        apiKey: '',
+        models
+      }
+      ai.channels = [channel]
+      ai.activeChannelId = channel.id
+      ai.model = ai.model || models[0] || ''
+      ai.summaryModel = ai.summaryModel || ai.model
+      ai.draftModel = ai.draftModel || ai.model
+      const legacyKey = readSecret('ai-key')
+      if (legacyKey) writeSecret('ai-channel-keys', JSON.stringify({ [channel.id]: legacyKey }))
+    }
+  }
+  return settingsCache
+}
+
+export function saveSettings(settings: Settings): Settings {
+  settingsCache = mergeSettings(defaultSettings, settings)
+  writeJson('settings', settingsCache)
+  return settingsCache
+}
+
+function mergeSettings<T>(base: T, patch: Partial<T>): T {
+  if (Array.isArray(base) || typeof base !== 'object' || base === null) {
+    return (patch === undefined ? base : patch) as T
+  }
+  const out: Record<string, unknown> = { ...(base as Record<string, unknown>) }
+  for (const [key, value] of Object.entries(patch ?? {})) {
+    if (value === undefined) continue
+    const existing = out[key]
+    if (existing && typeof existing === 'object' && !Array.isArray(existing) && value && typeof value === 'object' && !Array.isArray(value)) {
+      out[key] = mergeSettings(existing, value as Record<string, unknown>)
+    } else {
+      out[key] = value
+    }
+  }
+  return out as T
+}
+
+export function loadAccounts(): Account[] {
+  const accounts = readJson<Account[]>('accounts', [])
+  const seen = new Set<string>()
+  const cleaned: Account[] = []
+  for (const account of [...accounts].sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))) {
+    let email = account.email?.trim() ?? ''
+    if (!email) continue
+    if (/@onemail\.local$/i.test(email)) {
+      email = email.replace(/@onemail\.local$/i, '@onemail.local')
+      account.fullName = (account.fullName ?? '').replace(/onemail/g, 'onemail')
+      account.displayName = (account.displayName ?? '').replace(/onemail/g, 'onemail')
+    }
+    account.email = email
+    if (account.id === 'demo-account' || /@onemail\.local$/i.test(email)) {
+      account.imap.username = email
+      account.smtp.username = email
+    }
+    account.imap.host = account.imap.host?.trim() ?? ''
+    account.smtp.host = account.smtp.host?.trim() ?? ''
+    account.imap.username = account.imap.username?.trim() || email
+    account.smtp.username = account.smtp.username?.trim() || email
+    const key = `${email.toLowerCase()}|${account.imap.host.toLowerCase()}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    cleaned.push(account)
+  }
+  if (JSON.stringify(cleaned) !== JSON.stringify(accounts)) {
+    writeJson('accounts', cleaned)
+  }
+  return cleaned
+}
+
+export function saveAccounts(accounts: Account[]): void {
+  writeJson('accounts', accounts)
+}
+
+export function loadLabels(): Label[] {
+  return readJson<Label[]>('labels', []).map((label) => ({
+    ...label,
+    serverName: label.serverName
+      .replace(/^\$onemail_/i, '$onemail_')
+      .replace(/^onemail\//i, 'onemail/')
+  }))
+}
+
+export function saveLabels(labels: Label[]): void {
+  writeJson('labels', labels)
+}
+
+export function loadRules(): Rule[] {
+  return readJson<Rule[]>('rules', [])
+}
+
+export function saveRules(rules: Rule[]): void {
+  writeJson('rules', rules)
+}

@@ -1,0 +1,656 @@
+export type ProviderId =
+  | 'gmail'
+  | 'icloud'
+  | 'outlook'
+  | 'yahoo'
+  | 'fastmail'
+  | 'zoho'
+  | 'aol'
+  | 'spacemail'
+  | 'netease'
+  | 'qq'
+  | 'proton'
+  | 'imap'
+
+export type AuthKind = 'password' | 'oauth'
+export type SyncKind = 'imap' | 'gmail' | 'graph'
+export type FolderKind =
+  | 'inbox'
+  | 'sent'
+  | 'drafts'
+  | 'trash'
+  | 'spam'
+  | 'archive'
+  | 'all'
+  | 'flagged'
+  | 'custom'
+
+export interface ServerSettings {
+  host: string
+  port: number
+  secure: boolean
+  starttls?: boolean
+  username?: string
+}
+
+export interface OAuthTokens {
+  accessToken: string
+  refreshToken?: string
+  expiresAt?: number
+  scope?: string
+  tokenType?: string
+}
+
+export interface Account {
+  id: string
+  email: string
+  displayName: string
+  fullName: string
+  provider: ProviderId
+  color: string
+  avatar?: string
+  auth: AuthKind
+  sync: SyncKind
+  imap: ServerSettings
+  smtp: ServerSettings
+  oauth?: OAuthTokens
+  signature: string
+  aliases: string[]
+  enabled: boolean
+  hidden: boolean
+  notifications: boolean
+  createdAt: number
+  lastSyncAt?: number
+  lastError?: string
+}
+
+export interface AccountSecret {
+  password?: string
+}
+
+export interface Folder {
+  accountId: string
+  path: string
+  name: string
+  delimiter: string
+  kind: FolderKind
+  specialUse?: string
+  total: number
+  unread: number
+  uidValidity?: string
+  uidNext?: number
+  highestModseq?: string
+  parentPath?: string
+}
+
+export interface Label {
+  id: string
+  accountId: string
+  name: string
+  color: string
+  serverName: string
+  kind: 'label' | 'folder'
+}
+
+export interface Attachment {
+  id: string
+  filename: string
+  contentType: string
+  size: number
+  contentId?: string
+  inline?: boolean
+  path?: string
+  dataUrl?: string
+}
+
+export interface Address {
+  name: string
+  email: string
+}
+
+export interface MessageSummary {
+  id: string
+  accountId: string
+  folderPath: string
+  uid: number
+  remoteId?: string
+  messageId: string
+  threadId?: string
+  subject: string
+  from: Address
+  to: Address[]
+  cc: Address[]
+  date: number
+  snippet: string
+  unread: boolean
+  starred: boolean
+  answered: boolean
+  draft: boolean
+  hasAttachments: boolean
+  labels: string[]
+  category?: string
+  pinned?: boolean
+  snoozedUntil?: number
+  size?: number
+  listUnsubscribe?: string
+  threadCount?: number
+  accountColor?: string
+  accountEmail?: string
+}
+
+export interface MessageDetail extends MessageSummary {
+  to: Address[]
+  cc: Address[]
+  bcc: Address[]
+  replyTo: Address[]
+  text: string
+  html: string
+  rawHeaders: Record<string, string>
+  attachments: Attachment[]
+  inReplyTo?: string
+  references: string[]
+  listUnsubscribe?: string
+  listUnsubscribePost?: string
+  calendarText?: string
+  remoteImagesBlocked: boolean
+}
+
+export interface DraftAttachment {
+  id: string
+  filename: string
+  contentType: string
+  size: number
+  path: string
+}
+
+export interface Draft {
+  id: string
+  accountId: string
+  mode: 'new' | 'reply' | 'replyAll' | 'forward'
+  to: Address[]
+  cc: Address[]
+  bcc: Address[]
+  from?: string
+  subject: string
+  text: string
+  html: string
+  inReplyTo?: string
+  references: string[]
+  attachments: DraftAttachment[]
+  updatedAt: number
+  sendAt?: number
+  remoteDraftUid?: number
+  remoteDraftFolder?: string
+  remoteDraftId?: string
+}
+
+export interface SendRequest {
+  accountId: string
+  from?: string
+  to: Address[]
+  cc: Address[]
+  bcc: Address[]
+  subject: string
+  text: string
+  html: string
+  inReplyTo?: string
+  references: string[]
+  attachments: DraftAttachment[]
+  trackOpens?: boolean
+  wrapLinks?: boolean
+  sendAt?: number
+}
+
+export interface ScheduledSend {
+  id: string
+  sendAt: number
+  subject: string
+  to: Address[]
+  request: SendRequest
+}
+
+export interface RuleCondition {
+  field: 'from' | 'to' | 'subject' | 'body' | 'account' | 'hasAttachment' | 'label' | 'unread' | 'starred' | 'date'
+  operator: 'contains' | 'is' | 'notContains' | 'before' | 'after' | 'isTrue'
+  value: string
+}
+
+export interface RuleAction {
+  type: 'move' | 'label' | 'markRead' | 'star' | 'notify' | 'delete' | 'spam' | 'archive' | 'pin'
+  value?: string
+}
+
+export interface Rule {
+  id: string
+  name: string
+  enabled: boolean
+  match: 'all' | 'any'
+  conditions: RuleCondition[]
+  actions: RuleAction[]
+}
+
+export interface Contact {
+  id: string
+  name: string
+  email: string
+  avatar?: string
+  vip: boolean
+  blocked: boolean
+  lastSeenAt?: number
+  messageCount: number
+}
+
+export interface CalendarEvent {
+  id: string
+  accountId?: string
+  calendarName: string
+  color: string
+  title: string
+  location?: string
+  notes?: string
+  start: number
+  end: number
+  allDay: boolean
+  attendees: Address[]
+  organizer?: Address
+  invitationMessageId?: string
+  status?: 'confirmed' | 'tentative' | 'declined' | 'cancelled'
+  recurrence?: string
+}
+
+export interface Note {
+  id: string
+  title: string
+  text: string
+  color: string
+  pinned: boolean
+  createdAt: number
+  updatedAt: number
+}
+
+export interface Workspace {
+  id: string
+  name: string
+  color: string
+  accountIds: string[]
+}
+
+export type AIProvider = 'openai' | 'anthropic' | 'groq' | 'openrouter' | 'local' | 'apple'
+
+export interface AIChannel {
+  id: string
+  name: string
+  baseUrl: string
+  apiKey: string
+  models: string[]
+}
+
+export interface AISettings {
+  channels: AIChannel[]
+  activeChannelId: string
+  model: string
+  summaryModel: string
+  draftModel: string
+  allowMailContent: boolean
+  localOnly: boolean
+  temperature: number
+  provider?: AIProvider
+  apiKey?: string
+  baseUrl?: string
+}
+
+export interface NotificationSettings {
+  enabled: boolean
+  onlyVip: boolean
+  sound: boolean
+  soundName: string
+  perAccount: Record<string, boolean>
+  quietHours: { enabled: boolean; start: string; end: string }
+  showPreview: boolean
+  badge: boolean
+  floatingPanel: boolean
+  floatingPosition: 'top-right' | 'bottom-right'
+}
+
+export interface AppearanceSettings {
+  theme: 'system' | 'light' | 'dark'
+  accent: string
+  density: 'comfortable' | 'compact'
+  fontSize: number
+  messageList: 'comfortable' | 'compact'
+  showAvatars: boolean
+  accountColorInList: boolean
+  readingPane: 'right' | 'bottom' | 'off'
+  sidebarWidth: number
+  listWidth: number
+}
+
+export interface ReadingSettings {
+  markReadOnOpen: boolean
+  markReadDelay: number
+  loadRemoteImages: 'never' | 'ask' | 'always'
+  blockTrackers: boolean
+  conversationView: boolean
+  swipeAction: 'archive' | 'delete' | 'none'
+  textSize: number
+  translationTarget: string
+}
+
+export interface SmartInboxSettings {
+  enabled: boolean
+  categories: string[]
+  vipOnlyNotifications: boolean
+}
+
+export interface SyncSettings {
+  intervalSeconds: number
+  idle: boolean
+  syncOnLaunch: boolean
+  syncWindowDays: number
+  downloadAttachments: boolean
+  syncLabels: boolean
+  syncSignatures: boolean
+  lan: {
+    enabled: boolean
+    port: number
+    peerUrl: string
+    code: string
+    lastSyncAt?: number
+  }
+}
+
+export interface MCPSettings {
+  enabled: boolean
+  port: number
+  requireApproval: boolean
+  readOnly: boolean
+  allowedTools: string[]
+}
+
+export interface LanSyncInfo {
+  enabled: boolean
+  port: number
+  code: string
+  link: string
+  addresses: string[]
+  peerUrl: string
+  lastSyncAt?: number
+}
+
+export interface Settings {
+  appearance: AppearanceSettings
+  reading: ReadingSettings
+  notifications: NotificationSettings
+  ai: AISettings
+  smartInbox: SmartInboxSettings
+  sync: SyncSettings
+  mcp: MCPSettings
+  signatures: Record<string, string>
+  shortcuts: Record<string, string>
+  privacy: {
+    blockTrackers: boolean
+    stripTrackingPixels: boolean
+    proxyLinks: boolean
+    trackingBaseUrl: string
+    sendReadReceipts: boolean
+  }
+  general: {
+    launchAtLogin: boolean
+    minimizeToTray: boolean
+    closeToTray: boolean
+    language: 'zh-CN' | 'en'
+    checkUpdates: boolean
+    appLock: boolean
+  }
+  sounds: {
+    newMail: boolean
+    sent: boolean
+    error: boolean
+    volume: number
+  }
+  oauth: {
+    microsoftClientId: string
+    googleClientId: string
+    redirectPort: number
+    tenant: string
+  }
+}
+
+export interface AccountInput {
+  email: string
+  displayName?: string
+  fullName?: string
+  password?: string
+  provider?: ProviderId
+  auth?: AuthKind
+  sync?: SyncKind
+  imap?: Partial<ServerSettings>
+  smtp?: Partial<ServerSettings>
+  oauth?: OAuthTokens
+  signature?: string
+  aliases?: string[]
+}
+
+export interface DetectedConfig {
+  provider: ProviderId
+  source: 'known' | 'dns' | 'thunderbird' | 'domain'
+  imap: ServerSettings
+  smtp: ServerSettings
+  auth: AuthKind
+  sync: SyncKind
+  note?: string
+}
+
+export interface SyncStatus {
+  accountId: string
+  state: 'idle' | 'connecting' | 'syncing' | 'offline' | 'error'
+  message?: string
+  lastSyncAt?: number
+  progress?: number
+}
+
+export interface AppSnapshot {
+  accounts: Account[]
+  folders: Folder[]
+  labels: Label[]
+  messages: MessageSummary[]
+  selectedMessage?: MessageDetail
+  settings: Settings
+  syncStatus: SyncStatus[]
+  totalUnread: number
+}
+
+export interface SearchQuery {
+  text: string
+  accountId?: string
+  folderPath?: string
+  label?: string
+  from?: string
+  unread?: boolean
+  starred?: boolean
+  hasAttachment?: boolean
+  before?: number
+  after?: number
+  limit?: number
+  offset?: number
+}
+
+export interface ListQuery {
+  accountId?: string
+  folderPath?: string
+  label?: string
+  unified?: 'inbox' | 'sent' | 'drafts' | 'spam' | 'trash' | 'archive' | 'all'
+  category?: string
+  starred?: boolean
+  limit?: number
+  offset?: number
+}
+
+export interface AIRequest {
+  kind: 'summary' | 'reply' | 'draft' | 'rewrite' | 'translate' | 'ask'
+  messageIds?: string[]
+  text?: string
+  instruction?: string
+  tone?: string
+  language?: string
+  thread?: boolean
+}
+
+export interface AIResult {
+  text: string
+  model: string
+  provider: string
+}
+
+export interface AIModelRequest {
+  channelId?: string
+  baseUrl: string
+  apiKey?: string
+}
+
+export interface AIModelList {
+  models: string[]
+}
+
+export interface McpApproval {
+  id: string
+  tool: string
+  summary: string
+  args: Record<string, unknown>
+}
+
+export interface LicenseStatus {
+  active: boolean
+  status?: string
+  benefitId?: string
+  customerEmail?: string
+  lastValidatedAt?: number
+  message: string
+}
+
+export interface ImportResult {
+  accounts: number
+  messages: number
+  settings: boolean
+}
+
+export type AppEvent =
+  | { type: 'snapshot'; payload: AppSnapshot }
+  | { type: 'messages'; payload: MessageSummary[] }
+  | { type: 'message'; payload: MessageDetail }
+  | { type: 'sync'; payload: SyncStatus }
+  | { type: 'accounts'; payload: Account[] }
+  | { type: 'folders'; payload: Folder[] }
+  | { type: 'labels'; payload: Label[] }
+  | { type: 'toast'; payload: { kind: 'info' | 'success' | 'error'; text: string } }
+  | { type: 'compose'; payload: Partial<Draft> }
+  | { type: 'new-mail'; payload: MessageSummary }
+  | { type: 'settings'; payload: Settings }
+  | { type: 'mcp-approval'; payload: McpApproval }
+
+export interface onemailAPI {
+  platform: string
+  appVersion: string
+  getSnapshot(): Promise<AppSnapshot>
+  detectAccount(email: string): Promise<DetectedConfig>
+  addAccount(input: AccountInput): Promise<Account>
+  updateAccount(account: Account, password?: string): Promise<Account>
+  removeAccount(accountId: string): Promise<void>
+  reconnectAccount(accountId: string): Promise<void>
+  testAccount(input: AccountInput): Promise<{ ok: boolean; message: string }>
+  oauthStart(provider: 'microsoft' | 'google', email?: string): Promise<OAuthTokens>
+  oauthComplete(provider: 'microsoft' | 'google', code: string, state: string): Promise<OAuthTokens>
+  listMessages(query: ListQuery): Promise<MessageSummary[]>
+  searchMessages(query: SearchQuery): Promise<MessageSummary[]>
+  searchRemote(accountId: string, text: string): Promise<MessageSummary[]>
+  getMessage(messageId: string): Promise<MessageDetail>
+  forgetMessage(messageId: string): Promise<void>
+  syncAccount(accountId?: string): Promise<void>
+  syncFolder(accountId: string, folderPath: string): Promise<void>
+  setFlags(messageIds: string[], flags: { seen?: boolean; flagged?: boolean; deleted?: boolean; answered?: boolean }): Promise<void>
+  moveMessages(messageIds: string[], targetFolder: string): Promise<void>
+  archiveMessages(messageIds: string[]): Promise<void>
+  deleteMessages(messageIds: string[]): Promise<void>
+  spamMessages(messageIds: string[]): Promise<void>
+  setLabels(messageIds: string[], labels: string[], add: boolean): Promise<void>
+  pinMessages(messageIds: string[], pinned: boolean): Promise<void>
+  snoozeMessages(messageIds: string[], until: number): Promise<void>
+  saveDraft(draft: Draft): Promise<Draft>
+  syncDraft(draft: Draft): Promise<Draft>
+  deleteDraft(draftId: string): Promise<void>
+  sendMail(request: SendRequest): Promise<{ ok: boolean; messageId?: string }>
+  scheduleMail(request: SendRequest): Promise<ScheduledSend>
+  listScheduled(): Promise<ScheduledSend[]>
+  cancelScheduled(id: string): Promise<void>
+  saveAttachment(messageId: string, attachmentId: string): Promise<string | null>
+  saveEml(messageId: string): Promise<string | null>
+  pickAttachments(): Promise<DraftAttachment[]>
+  openPath(path: string): Promise<void>
+  listFolders(accountId: string): Promise<Folder[]>
+  createFolder(accountId: string, path: string): Promise<Folder>
+  renameFolder(accountId: string, path: string, newName: string): Promise<void>
+  deleteFolder(accountId: string, path: string): Promise<void>
+  listLabels(accountId?: string): Promise<Label[]>
+  createLabel(accountId: string, name: string, color: string): Promise<Label>
+  updateLabel(label: Label): Promise<void>
+  deleteLabel(labelId: string): Promise<void>
+  listRules(): Promise<Rule[]>
+  saveRule(rule: Rule): Promise<Rule>
+  deleteRule(ruleId: string): Promise<void>
+  applyRules(): Promise<void>
+  listContacts(): Promise<Contact[]>
+  saveContact(contact: Contact): Promise<Contact>
+  deleteContact(contactId: string): Promise<void>
+  listCalendar(): Promise<CalendarEvent[]>
+  saveEvent(event: CalendarEvent): Promise<CalendarEvent>
+  deleteEvent(eventId: string): Promise<void>
+  listNotes(): Promise<Note[]>
+  saveNote(note: Note): Promise<Note>
+  deleteNote(noteId: string): Promise<void>
+  listWorkspaces(): Promise<Workspace[]>
+  saveWorkspace(workspace: Workspace): Promise<Workspace>
+  deleteWorkspace(workspaceId: string): Promise<void>
+  setActiveWorkspace(workspaceId: string): void
+  getSettings(): Promise<Settings>
+  saveSettings(settings: Settings): Promise<Settings>
+  ai(request: AIRequest): Promise<AIResult>
+  listAIModels(request: AIModelRequest): Promise<AIModelList>
+  testAI(): Promise<{ ok: boolean; message: string }>
+  unsubscribe(messageId: string): Promise<{ ok: boolean; message: string }>
+  exportData(): Promise<string | null>
+  importData(): Promise<ImportResult>
+  startMCP(): Promise<{ ok: boolean; port: number; url: string }>
+  mcpStatus(): Promise<{ running: boolean; port: number; url: string }>
+  stopMCP(): Promise<void>
+  configureMcpForCodex(): Promise<{ path: string; url: string }>
+  openExternal(url: string): Promise<void>
+  showMessageWindow(messageId: string): Promise<void>
+  showComposeWindow(draft?: Partial<Draft>): Promise<void>
+  minimize(): void
+  maximize(): void
+  close(): void
+  onEvent(callback: (event: AppEvent) => void): () => void
+  onOpenMessage(callback: (messageId: string) => void): () => void
+  onSyncAll(callback: () => void): () => void
+  onPalette(callback: () => void): () => void
+  onAttachFiles(callback: (attachments: DraftAttachment[]) => void): () => void
+  securityStatus(): Promise<{ locked: boolean; hasPin: boolean }>
+  unlock(pin: string): Promise<boolean>
+  setPin(pin: string | null): Promise<void>
+  resolveMcpApproval(id: string, approved: boolean): Promise<void>
+  checkUpdate(): Promise<{ current: string; latest?: string; url?: string; message: string }>
+  downloadUpdate(url: string): Promise<{ ok: boolean; message: string }>
+  previewFloatingPanel(): Promise<void>
+  helloStatus(): Promise<{ ok: boolean; result: string }>
+  helloVerify(): Promise<{ ok: boolean; result: string }>
+  createTransfer(): Promise<{ code: string; payload: string }>
+  importTransfer(code: string, payload: string): Promise<{ accounts: number; settings: boolean }>
+  lanSyncPush(): Promise<{ ok: boolean; message: string }>
+  lanSyncPull(): Promise<{ ok: boolean; message: string }>
+  lanSyncInfo(): Promise<LanSyncInfo>
+  lanSyncJoin(link: string): Promise<{ ok: boolean; message: string; info?: LanSyncInfo }>
+  lanSyncRegenerate(): Promise<LanSyncInfo>
+  licenseStatus(): Promise<LicenseStatus>
+  activateLicense(key: string): Promise<LicenseStatus>
+  deactivateLicense(): Promise<LicenseStatus>
+}

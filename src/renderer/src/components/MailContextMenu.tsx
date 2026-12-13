@@ -1,0 +1,104 @@
+import {
+  Archive,
+  Clock3,
+  Download,
+  FolderInput,
+  MailOpen,
+  Pin,
+  Reply,
+  ReplyAll,
+  ShieldAlert,
+  Star,
+  Tag,
+  Trash2
+} from 'lucide-react'
+import { useEffect, useRef } from 'react'
+import type { Folder, Label } from '../../../shared/types'
+
+export interface MailContextAction {
+  type: 'reply' | 'replyAll' | 'archive' | 'delete' | 'spam' | 'unread' | 'read' | 'star' | 'pin' | 'move' | 'label' | 'snooze' | 'unsubscribe' | 'vip' | 'block' | 'copyMarkdown' | 'eml'
+  value?: string | number
+}
+
+export function MailContextMenu({
+  x,
+  y,
+  folders,
+  labels,
+  starred,
+  pinned,
+  onAction,
+  onClose
+}: {
+  x: number
+  y: number
+  folders: Folder[]
+  labels: Label[]
+  starred: boolean
+  pinned: boolean
+  onAction: (action: MailContextAction) => void
+  onClose: () => void
+}) {
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const handler = (event: MouseEvent) => {
+      if (ref.current && !ref.current.contains(event.target as Node)) onClose()
+    }
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose() }
+    setTimeout(() => document.addEventListener('mousedown', handler), 0)
+    window.addEventListener('keydown', escape)
+    return () => {
+      document.removeEventListener('mousedown', handler)
+      window.removeEventListener('keydown', escape)
+    }
+  }, [onClose])
+
+  const item = (label: string, icon: React.ReactNode, action: MailContextAction, danger = false) => (
+    <button className={danger ? 'context-item danger' : 'context-item'} onClick={() => { onAction(action); onClose() }}>
+      {icon}<span>{label}</span>
+    </button>
+  )
+
+  return (
+    <div className="context-menu" ref={ref} style={{ left: Math.min(x, window.innerWidth - 270), top: Math.min(y, window.innerHeight - 520) }}>
+      {item('回复', <Reply size={14} />, { type: 'reply' })}
+      {item('回复所有人', <ReplyAll size={14} />, { type: 'replyAll' })}
+      <div className="context-sep" />
+      {item('归档', <Archive size={14} />, { type: 'archive' })}
+      {item('移到垃圾邮件', <ShieldAlert size={14} />, { type: 'spam' })}
+      {item('删除', <Trash2 size={14} />, { type: 'delete' }, true)}
+      <div className="context-sep" />
+      {item('标记为未读', <MailOpen size={14} />, { type: 'unread' })}
+      {item(starred ? '取消星标' : '加星标', <Star size={14} />, { type: 'star' })}
+      {item(pinned ? '取消置顶' : '置顶', <Pin size={14} />, { type: 'pin' })}
+      {item('延后 1 小时', <Clock3 size={14} />, { type: 'snooze', value: 60 * 60 * 1000 })}
+      {item('延后到明天', <Clock3 size={14} />, { type: 'snooze', value: 24 * 60 * 60 * 1000 })}
+      {item('标为重要联系人', <Star size={14} />, { type: 'vip' })}
+      {item('屏蔽发件人', <ShieldAlert size={14} />, { type: 'block' }, true)}
+      {item('复制为 Markdown', <Tag size={14} />, { type: 'copyMarkdown' })}
+      {item('导出为 .eml', <Download size={14} />, { type: 'eml' })}
+      <div className="context-sep" />
+      <div className="context-heading"><FolderInput size={12} /> 移到文件夹</div>
+      <div className="context-scroll">
+        {folders.slice(0, 12).map((folder) => (
+          <button className="context-item" key={folder.path} onClick={() => { onAction({ type: 'move', value: folder.path }); onClose() }}>
+            <span className="faint">·</span><span>{folder.name}</span>
+          </button>
+        ))}
+      </div>
+      {labels.length ? (
+        <>
+          <div className="context-heading"><Tag size={12} /> 标签</div>
+          <div className="context-scroll">
+            {labels.map((label) => (
+              <button className="context-item" key={label.id} onClick={() => { onAction({ type: 'label', value: label.name }); onClose() }}>
+                <span className="label-dot" style={{ color: label.color, width: 10, height: 10, flexBasis: 10 }} />
+                <span>{label.name}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      ) : null}
+    </div>
+  )
+}

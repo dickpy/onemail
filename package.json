@@ -1,0 +1,89 @@
+{
+  "name": "onemail-windows",
+  "version": "1.6.2",
+  "description": "onemail - a native multi-account mail client for Windows",
+  "main": "./out/main/index.js",
+  "author": "onemail Windows port",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "dev": "electron-vite dev",
+    "start": "electron-vite preview",
+    "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
+    "build": "electron-vite build",
+    "build:hello": "dotnet build hello-helper -c Release",
+    "dist": "npm run build:hello && electron-vite build && electron-builder --win nsis portable",
+    "dist:dir": "npm run build:hello && electron-vite build && electron-builder --win dir"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "date-fns": "^4.1.0",
+    "imapflow": "^2.12.2",
+    "lucide-react": "^1.91.0",
+    "mailparser": "^3.15.4",
+    "nodemailer": "^10.6.6",
+    "sanitize-html": "^2.18.2",
+    "sql.js": "^1.17.0",
+    "zod": "^4.6.7",
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "@types/mailparser": "^3.4.6",
+    "@types/node": "^24.10.0",
+    "@types/nodemailer": "^7.0.4",
+    "@types/react": "^19.2.2",
+    "@types/react-dom": "^19.2.2",
+    "@types/sanitize-html": "^2.16.0",
+    "@types/sql.js": "^1.4.9",
+    "@vitejs/plugin-react": "^5.0.4",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
+    "playwright-core": "^1.66.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "smtp-server": "^3.21.11",
+    "typescript": "^7.0.2",
+    "vite": "^7.2.2"
+  },
+  "build": {
+    "appId": "local.onemail.windows",
+    "productName": "onemail",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "out/**/*",
+      "resources/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "node_modules/sql.js/dist/sql-wasm.wasm",
+        "to": "sql-wasm.wasm"
+      },
+      {
+        "from": "hello-helper/bin/Release/net8.0-windows10.0.26100.0",
+        "to": "hello"
+      }
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "icon": "resources/icon.ico"
+    },
+    "nsis": {
+      "artifactName": "onemail-Setup-${version}-${arch}.${ext}",
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "onemail"
+    },
+    "portable": {
+      "artifactName": "onemail-Portable-${version}-${arch}.${ext}"
+    }
+  }
+}

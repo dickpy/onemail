@@ -1,0 +1,209 @@
+import type { Account, Contact, Folder, MessageSummary, SyncStatus } from '../shared/types'
+import { getAccounts } from './accounts'
+import { listGraphFolders, syncGraphDelta, syncGraphFolder } from './graph'
+import { gmailHistory, listGmailFolders, syncGmailFolder, syncGmailIncremental } from './gmail'
+import { moveMessages as imapMove, startIdle, syncAllFolders, syncFolder } from './imap'
+import { getSettings, readJson, saveAccounts } from './store'
+import { emit } from './events'
+import { getFolders, saveFolders } from './folders'
+import { persistNow } from './db'
+import { deleteMessages as dbDelete, getMeta, listMessages, setMeta } from './db'
+import { applyRules } from './rules'
+import { gmailModify } from './gmail'
+import { graphMove } from './graph'
+
+const statuses = new Map<string, SyncStatus>()
+let timer: NodeJS.Timeout | null = null
+let inboxTimer: NodeJS.Timeout | null = null
+let syncing = false
+const inboxSyncing = new Set<string>()
+
+function status(accountId: string, state: SyncStatus['state'], message?: string, progress?: number): void {
+  const item: SyncStatus = {
+    accountId,
+    state,
+    message,
+    progress,
+    lastSyncAt: statuses.get(accountId)?.lastSyncAt
+  }
+  statuses.set(accountId, item)
+  emit({ type: 'sync', payload: item })
+}
+
+export function getSyncStatuses(): SyncStatus[] {
+  return [...statuses.values()]
+}
+
+export async function syncAccount(account: Account): Promise<void> {
+  if (!account.enabled) return
+  status(account.id, 'connecting')
+  try {
+    let folders: Folder[] = []
+    if (account.sync === 'graph' && account.oauth) {
+      folders = await listGraphFolders(account)
+      saveFolders(account.id, folders)
+      const inbox = folders.find((folder) => folder.kind === 'inbox') ?? folders[0]
+      if (inbox) {
+        const delta = getMeta(`graph-delta-${account.id}-${inbox.path}`)
+        try {
+          await syncGraphDelta(account, inbox.path, delta)
+        } catch (error) {
+          console.error('[graph delta]', error)
+          await syncGraphFolder(account, inbox.path)
+          const initial = await syncGraphDelta(account, inbox.path)
+          if (initial.deltaLink) setMeta(`graph-delta-${account.id}-${inbox.path}`, initial.deltaLink)
+        }
+      }
+      const sent = folders.find((folder) => folder.kind === 'sent')
+      if (sent) await syncGraphFolder(account, sent.path, 80)
+    } else if (account.sync === 'gmail' && account.oauth) {
+      folders = await listGmailFolders(account)
+      saveFolders(account.id, folders)
+      const history = getMeta(`gmail-history-${account.id}`)
+      if (history) {
+        try {
+          const result = await syncGmailIncremental(account, history)
+          if (result.added.length) emit({ type: 'new-mail', payload: result.added[0] })
+        } catch (error) {
+          console.error('[gmail history]', error)
+          await syncGmailFolder(account, 'INBOX')
+          const current = await gmailHistory(account)
+          if (current) setMeta(`gmail-history-${account.id}`, current)
+        }
+      } else {
+        await syncGmailFolder(account, 'INBOX')
+        const current = await gmailHistory(account)
+        if (current) setMeta(`gmail-history-${account.id}`, current)
+      }
+      await syncGmailFolder(account, 'SENT', 80)
+    } else {
+      let notified = false
+      folders = await syncAllFolders(account, (message) => {
+        if (notified) return
+        notified = true
+        emit({ type: 'new-mail', payload: message })
+      })
+      saveFolders(account.id, folders)
+      if (getSettings().sync.idle) {
+        void startIdle(account, () => void syncInbox(account))
+      }
+    }
+    const accounts = getAccounts()
+    const current = accounts.find((item) => item.id === account.id)
+    if (current) {
+      current.lastSyncAt = Date.now()
+      current.lastError = undefined
+      saveAccounts(accounts)
+    }
+    status(account.id, 'idle', undefined, 100)
+    const inbox = folders.find((folder) => folder.kind === 'inbox')
+    if (inbox) {
+      await applyRules(account, listMessages({ accountId: account.id, folderPath: inbox.path, limit: 250 }))
+      const blocked = readJson<Contact[]>('contacts', [])
+        .filter((contact) => contact.blocked)
+        .map((contact) => contact.email.toLowerCase())
+      if (blocked.length) {
+        const spam = folders.find((folder) => folder.kind === 'spam')
+        const blockedMessages = listMessages({ accountId: account.id, folderPath: inbox.path, limit: 250 })
+          .filter((message) => blocked.includes(message.from.email.toLowerCase()))
+        if (blockedMessages.length) {
+          if (account.sync === 'imap' && spam) {
+            await imapMove(account, inbox.path, blockedMessages.map((message) => message.uid), spam.path)
+          } else if (account.sync === 'gmail') {
+            await gmailModify(account, blockedMessages.map((message) => message.remoteId ?? message.id).filter(Boolean), ['SPAM'], ['INBOX'])
+          } else if (account.sync === 'graph' && spam) {
+            await graphMove(account, blockedMessages.map((message) => message.remoteId ?? '').filter(Boolean), spam.path)
+          }
+          dbDelete(blockedMessages.map((message) => message.id))
+        }
+      }
+    }
+    statuses.get(account.id)!.lastSyncAt = Date.now()
+    emit({ type: 'accounts', payload: getAccounts() })
+    emit({ type: 'folders', payload: getFolders() })
+    persistNow()
+  } catch (error) {
+    const detail = error as { message?: string; responseText?: string; code?: string; serverResponseCode?: string }
+    const message = [
+      detail?.message || (error instanceof Error ? error.message : String(error)),
+      detail?.responseText,
+      detail?.serverResponseCode,
+      detail?.code
+    ].filter((part, index, list) => Boolean(part) && list.indexOf(part) === index).join(' · ')
+    const accounts = getAccounts()
+    const current = accounts.find((item) => item.id === account.id)
+    if (current) {
+      current.lastError = message
+      saveAccounts(accounts)
+    }
+    status(account.id, 'error', message)
+    emit({ type: 'accounts', payload: getAccounts() })
+    emit({ type: 'toast', payload: { kind: 'error', text: `${account.email}：${message}` } })
+  }
+}
+
+export async function syncInbox(account: Account): Promise<void> {
+  if (!account.enabled || account.sync !== 'imap' || syncing || inboxSyncing.has(account.id)) return
+  inboxSyncing.add(account.id)
+  try {
+    const inbox = getFolders(account.id).find((folder) => folder.kind === 'inbox')
+      ?? getFolders(account.id).find((folder) => folder.path.toLowerCase() === 'inbox')
+    let firstNew: MessageSummary | null = null
+    let newCount = 0
+    await syncFolder(account, inbox?.path ?? 'INBOX', 50, (message) => {
+      newCount += 1
+      if (!firstNew) firstNew = message
+    }, false)
+    if (!firstNew) return
+    if (inbox) {
+      const folders = getFolders(account.id).map((folder) => folder.path === inbox.path
+        ? { ...folder, unread: (folder.unread ?? 0) + newCount, total: (folder.total ?? 0) + newCount }
+        : folder)
+      saveFolders(account.id, folders)
+      emit({ type: 'folders', payload: getFolders() })
+    }
+    emit({ type: 'new-mail', payload: firstNew })
+    emit({ type: 'accounts', payload: getAccounts() })
+    persistNow()
+  } catch (error) {
+    console.error(`[inbox ${account.email}]`, error)
+  } finally {
+    inboxSyncing.delete(account.id)
+  }
+}
+
+export async function syncAll(accountId?: string): Promise<void> {
+  if (syncing) return
+  syncing = true
+  try {
+    const accounts = getAccounts().filter((account) => account.enabled && (!accountId || account.id === accountId))
+    for (const account of accounts) {
+      await syncAccount(account)
+    }
+  } finally {
+    syncing = false
+  }
+}
+
+export function startSyncLoop(): void {
+  stopSyncLoop()
+  const settings = getSettings()
+  timer = setInterval(() => {
+    void syncAll()
+  }, Math.max(30, settings.sync.intervalSeconds) * 1000)
+  inboxTimer = setInterval(() => {
+    for (const account of getAccounts().filter((item) => item.enabled && item.sync === 'imap')) {
+      void syncInbox(account)
+    }
+  }, 20_000)
+  if (settings.sync.syncOnLaunch) {
+    setTimeout(() => void syncAll(), 1200)
+  }
+}
+
+export function stopSyncLoop(): void {
+  if (timer) clearInterval(timer)
+  timer = null
+  if (inboxTimer) clearInterval(inboxTimer)
+  inboxTimer = null
+}
