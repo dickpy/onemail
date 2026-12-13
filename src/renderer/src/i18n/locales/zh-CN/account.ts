@@ -1,0 +1,87 @@
+export default {
+  back: '返回',
+  titleAdd: '添加账户',
+  titleEdit: '编辑账户',
+  subtitleAdd: '选择一个提供商，onemail 会自动找到服务器设置。',
+  subtitleEdit: '修改账户设置，密码留空则保持不变。',
+  onboarding: {
+    headline: '所有账户，一处收件。',
+    lead: 'Gmail、iCloud、Outlook、网易邮箱、QQ 邮箱和任何 IMAP 账户，同一个窗口。新邮件即时通知，AI 按需起草和摘要。',
+    firstAccount: '添加你的第一个账户',
+    privacy: '密码只保存在这台电脑上，由 Windows 凭据保护加密。'
+  },
+  providers: {
+    netease: '网易邮箱',
+    qq: 'QQ 邮箱',
+    imap: '其他 IMAP'
+  },
+  email: '邮箱地址',
+  emailPlaceholder: 'you@example.com',
+  autoDetect: '自动检测',
+  detected: {
+    known: '已知提供商',
+    dns: 'DNS 推断',
+    auto: '自动配置'
+  },
+  displayName: '显示名称',
+  displayNamePlaceholder: '你的名字',
+  fullName: '完整名称（发件人）',
+  fullNamePlaceholder: '可选',
+  aliases: '其他发件地址 / 别名',
+  aliasesPlaceholder: '每行一个地址',
+  signature: '签名',
+  signaturePlaceholder: '会显示在从此账户撰写的邮件末尾',
+  advancedSettings: '高级设置',
+  getAuthorizationCode: '获取客户端授权码',
+  sync: '连接方式',
+  password: '密码 / App 专用密码 / 授权码',
+  passwordPlaceholderNew: '粘贴 App 专用密码或授权码',
+  passwordPlaceholderEdit: '留空则不修改',
+  hints: {
+    netease: '网易邮箱请填写客户端授权码，并先在网页版开启 IMAP/SMTP 服务。',
+    qq: 'QQ 邮箱请填写客户端授权码，并先在网页版开启 IMAP/SMTP 服务。',
+    other: 'Gmail、iCloud、Yahoo、Fastmail 需要 App 专用密码，而不是账户密码。'
+  },
+  oauth: {
+    microsoft: 'Microsoft 登录',
+    google: 'Google 登录',
+    imapNote: '此账户使用 IMAP / SMTP 与授权码登录，不需要 Google 或 Microsoft 登录。',
+    ready: 'OAuth 已获取，保存后使用 Graph / Gmail API。',
+    codeCopied: 'Microsoft 登录代码已复制：{{code}}',
+    codePrompt: '请在 Microsoft 登录页输入代码：{{code}}',
+    microsoftSuccess: 'Microsoft 登录成功',
+    googleSuccess: '登录成功',
+    cancelled: '已取消 Microsoft 登录',
+    copied: '登录代码已复制',
+    copyFailed: '复制失败，请手动输入代码'
+  },
+  servers: {
+    show: '手动设置服务器',
+    hide: '隐藏服务器设置',
+    imap: 'IMAP 服务器',
+    smtp: 'SMTP 服务器',
+    port: '端口'
+  },
+  test: '测试连接',
+  saveEdit: '保存更改',
+  saveAdd: '添加账户',
+  continueWith: '继续使用 {{provider}}',
+  errors: {
+    invalidEmail: '请输入完整的邮箱地址',
+    needCredential: '请输入密码或使用 OAuth 登录',
+    imapNeedsPassword: 'IMAP / SMTP 账户需要填写密码、App 专用密码或授权码',
+    oauthNeeded: '请先完成 Google / Microsoft 登录，或把连接方式改回 IMAP / SMTP'
+  },
+  toast: {
+    updated: '账户已更新',
+    added: '账户已添加，正在同步'
+  },
+  device: {
+    title: '完成 Microsoft 登录',
+    description: '浏览器已打开 Microsoft 登录页。输入下面的代码并允许 onemail 访问邮件，完成后这里会自动继续。',
+    copy: '复制代码',
+    reopen: '重新打开登录页',
+    waiting: '等待授权中… 代码 {{code}} 有效至 {{time}}',
+    cancel: '取消登录'
+  }
+}

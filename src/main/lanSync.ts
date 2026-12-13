@@ -5,6 +5,7 @@ import { getSettings, readJson, saveSettings, writeJson } from './store'
 import { exportTransfer, importTransfer } from './transfer'
 import { emit } from './events'
 import { getAccounts } from './accounts'
+import { mainT } from './i18n'
 import type { LanSyncInfo } from '../shared/types'
 
 let server: http.Server | null = null
@@ -75,12 +76,12 @@ export async function lanSyncJoin(link: string): Promise<{ ok: boolean; message:
   try {
     const url = new URL(link.trim())
     const scheme = url.protocol.replace(/:$/, '')
-    if (scheme !== 'onemail') throw new Error('不是 onemail 同步链接')
+    if (scheme !== 'onemail') throw new Error(mainT('lan.notSyncLink'))
     const key = url.searchParams.get('key') ?? url.searchParams.get('code') ?? ''
     const host = url.searchParams.get('host') ?? url.hostname
     const port = Number(url.searchParams.get('port') ?? 8766)
-    if (!key || key.length < 16) throw new Error('链接里没有有效配对密钥')
-    if (!host || !Number.isFinite(port) || port <= 0) throw new Error('链接里的地址无效')
+    if (!key || key.length < 16) throw new Error(mainT('lan.noKey'))
+    if (!host || !Number.isFinite(port) || port <= 0) throw new Error(mainT('lan.invalidAddress'))
     const settings = getSettings()
     settings.sync.lan = {
       ...settings.sync.lan,
@@ -94,7 +95,7 @@ export async function lanSyncJoin(link: string): Promise<{ ok: boolean; message:
     const pulled = await pullLanSync()
     return {
       ok: pulled.ok,
-      message: pulled.ok ? '已加入同步，之后会自动保持更新' : `已保存配对信息，但首次拉取失败：${pulled.message}`,
+      message: pulled.ok ? mainT('lan.joined') : mainT('lan.joinedPullFailed', { message: pulled.message }),
       info: lanSyncInfo()
     }
   } catch (error) {
@@ -113,8 +114,8 @@ export function lanSyncRegenerate(): LanSyncInfo {
 export async function pushLanSync(): Promise<{ ok: boolean; message: string }> {
   const settings = getSettings()
   const lan = settings.sync.lan
-  if (!lan.enabled || !lan.code) return { ok: false, message: '先启用局域网同步并设置配对码' }
-  if (!lan.peerUrl) return { ok: false, message: '先填写另一台电脑的地址' }
+  if (!lan.enabled || !lan.code) return { ok: false, message: mainT('lan.enableFirst') }
+  if (!lan.peerUrl) return { ok: false, message: mainT('lan.peerFirst') }
   try {
     const payload = exportTransfer(lan.code)
     const next: LanState = { version: Date.now(), payload }
@@ -123,10 +124,10 @@ export async function pushLanSync(): Promise<{ ok: boolean; message: string }> {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(next)
     })
-    if (!response.ok) throw new Error(`对方返回 ${response.status}`)
+    if (!response.ok) throw new Error(mainT('lan.peerStatus', { status: response.status }))
     saveState(next)
     markSynced()
-    return { ok: true, message: '已推送' }
+    return { ok: true, message: mainT('lan.pushed') }
   } catch (error) {
     return { ok: false, message: error instanceof Error ? error.message : String(error) }
   }
@@ -135,19 +136,19 @@ export async function pushLanSync(): Promise<{ ok: boolean; message: string }> {
 export async function pullLanSync(): Promise<{ ok: boolean; message: string }> {
   const settings = getSettings()
   const lan = settings.sync.lan
-  if (!lan.enabled || !lan.code) return { ok: false, message: '先启用局域网同步并设置配对码' }
-  if (!lan.peerUrl) return { ok: false, message: '先填写另一台电脑的地址' }
+  if (!lan.enabled || !lan.code) return { ok: false, message: mainT('lan.enableFirst') }
+  if (!lan.peerUrl) return { ok: false, message: mainT('lan.peerFirst') }
   try {
     const response = await fetch(`${lan.peerUrl.replace(/\/+$/, '')}/state`)
-    if (!response.ok) throw new Error(`对方返回 ${response.status}`)
+    if (!response.ok) throw new Error(mainT('lan.peerStatus', { status: response.status }))
     const remote = await response.json() as LanState
     const local = state()
-    if (!remote.payload || remote.version <= local.version) return { ok: true, message: '已经是最新状态' }
+    if (!remote.payload || remote.version <= local.version) return { ok: true, message: mainT('lan.upToDate') }
     importTransfer(lan.code, remote.payload)
     saveState(remote)
     markSynced()
     emit({ type: 'accounts', payload: getAccounts() })
-    return { ok: true, message: '已拉取对方状态' }
+    return { ok: true, message: mainT('lan.pulled') }
   } catch (error) {
     return { ok: false, message: error instanceof Error ? error.message : String(error) }
   }
@@ -174,7 +175,7 @@ export function startLanSync(): { running: boolean; port: number } {
       request.on('end', () => {
         try {
           const remote = JSON.parse(body) as LanState
-          if (!remote.payload) throw new Error('缺少 payload')
+          if (!remote.payload) throw new Error(mainT('lan.missingPayload'))
           const local = state()
           if (remote.version > local.version) {
             importTransfer(getSettings().sync.lan.code, remote.payload)
@@ -194,7 +195,7 @@ export function startLanSync(): { running: boolean; port: number } {
     response.writeHead(404).end()
   })
   server.once('error', (error) => {
-    emit({ type: 'toast', payload: { kind: 'error', text: `局域网同步端口：${error.message}` } })
+    emit({ type: 'toast', payload: { kind: 'error', text: mainT('lan.portError', { message: error.message }) } })
   })
   server.listen(lan.port, '0.0.0.0')
   currentPort = lan.port

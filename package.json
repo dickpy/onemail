@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "build": "electron-vite build",
     "test:inbox": "npm run build && node scripts/inbox-e2e.cjs",
+    "test:features": "npm run build && node scripts/features-e2e.cjs",
     "build:hello": "dotnet build hello-helper -c Release",
     "dist": "npm run build:hello && electron-vite build && electron-builder --win nsis portable",
     "dist:dir": "npm run build:hello && electron-vite build && electron-builder --win dir"
@@ -19,10 +20,14 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
     "date-fns": "^4.1.0",
+    "i18next": "^27.2.12",
     "imapflow": "^2.12.2",
     "lucide-react": "^1.91.0",
     "mailparser": "^3.15.4",
+    "mammoth": "^1.13.1",
     "nodemailer": "^10.6.6",
+    "pdfjs-dist": "^6.5.438",
+    "react-i18next": "^18.0.3",
     "sanitize-html": "^2.18.2",
     "sql.js": "^1.17.0",
     "zod": "^4.6.7",
@@ -50,6 +55,7 @@
   "build": {
     "appId": "local.onemail.windows",
     "productName": "onemail",
+    "electronDist": "node_modules/electron/dist",
     "directories": {
       "output": "release",
       "buildResources": "build"

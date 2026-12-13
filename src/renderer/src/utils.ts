@@ -1,6 +1,7 @@
 import { format, isThisYear, isToday, isYesterday } from 'date-fns'
-import { zhCN } from 'date-fns/locale'
+import { enUS, zhCN } from 'date-fns/locale'
 import type { Address } from '../../shared/types'
+import i18n from './i18n'
 
 export function cn(...values: (string | false | null | undefined)[]): string {
   return values.filter(Boolean).join(' ')
@@ -9,13 +10,15 @@ export function cn(...values: (string | false | null | undefined)[]): string {
 export function formatMessageDate(timestamp: number): string {
   const date = new Date(timestamp)
   if (isToday(date)) return format(date, 'HH:mm')
-  if (isYesterday(date)) return '昨天'
-  if (isThisYear(date)) return format(date, 'M月d日')
+  if (isYesterday(date)) return i18n.t('common.yesterday')
+  if (isThisYear(date)) return format(date, i18n.language === 'en' ? 'MMM d' : 'M月d日')
   return format(date, 'yyyy/M/d')
 }
 
 export function formatFullDate(timestamp: number): string {
-  return format(new Date(timestamp), 'yyyy年M月d日 EEEE HH:mm', { locale: zhCN })
+  return i18n.language === 'en'
+    ? format(new Date(timestamp), 'EEEE, MMM d, yyyy HH:mm', { locale: enUS })
+    : format(new Date(timestamp), 'yyyy年M月d日 EEEE HH:mm', { locale: zhCN })
 }
 
 export function formatBytes(bytes: number): string {
@@ -48,25 +51,16 @@ export function addressLine(address: Address): string {
 }
 
 export function displayLabel(name: string): string {
-  const names: Record<string, string> = {
-    work: '工作',
-    newsletters: '新闻通讯',
-    receipts: '收据'
-  }
-  return names[name.trim().toLowerCase()] ?? name
+  const key = name.trim().toLowerCase()
+  const translationKey = `common.label.${key}`
+  const translated = i18n.t(translationKey)
+  return translated === translationKey ? name : translated
 }
 
 export function displayCategory(name: string): string {
-  const names: Record<string, string> = {
-    Primary: '主要',
-    Updates: '动态',
-    Promotions: '推广',
-    Social: '社交',
-    Newsletters: '新闻通讯',
-    Receipts: '发票',
-    Forums: '论坛'
-  }
-  return names[name] ?? name
+  const translationKey = `common.category.${name}`
+  const translated = i18n.t(translationKey)
+  return translated === translationKey ? name : translated
 }
 
 export function parseAddresses(text: string): Address[] {
@@ -177,7 +171,7 @@ export function parseIcs(text: string) {
     return match?.[1]?.trim()
   }
   return {
-    title: field('SUMMARY') ?? '日程',
+    title: field('SUMMARY') ?? i18n.t('common.event'),
     start: parseIcsDate(field('DTSTART')) ?? Date.now(),
     end: parseIcsDate(field('DTEND')) ?? (parseIcsDate(field('DTSTART')) ?? Date.now()) + 60 * 60 * 1000,
     location: field('LOCATION'),

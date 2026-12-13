@@ -386,7 +386,7 @@ async function main() {
     await page.locator('.approval-list input').first().waitFor()
     await page.locator('.approval-list input').nth(1).uncheck()
     await screenshot('approval')
-    await button('批准')
+    await page.getByRole('button',{name:/^(?:批准|允许)$/}).first().click()
     await page.locator('.agent-msg.assistant').waitFor()
     await page.locator('.agent-sources button').first().waitFor()
     const pinned = await page.evaluate(async () => (await window.onemail.listMessages({accountId:'studio',limit:2})).map(item => item.pinned))

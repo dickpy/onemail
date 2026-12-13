@@ -5,6 +5,7 @@ import { gmailModify, gmailSetFlags } from './gmail'
 import { graphMove, graphSetFlags } from './graph'
 import { messageKey, moveMessages, setFlags } from './imap'
 import { emit } from './events'
+import { mainT } from './i18n'
 import type { MessageDetail } from '../shared/types'
 
 type Move = 'archive' | 'delete' | 'spam' | 'move'
@@ -15,7 +16,7 @@ export async function moveMail(ids: string[], operation: Move, targetPath?: stri
   const groups = new Map<string, MessageDetail[]>()
   for (const id of unique) {
     const message = getMessage(id)
-    if (!message || changing.has(id)) throw new Error('邮件已变更或正在处理，请刷新列表。')
+    if (!message || changing.has(id)) throw new Error(mainT('err.mailChanged'))
     const key = JSON.stringify([message.accountId,message.folderPath])
     const batch = groups.get(key) ?? []
     batch.push(message)
@@ -24,14 +25,14 @@ export async function moveMail(ids: string[], operation: Move, targetPath?: stri
   const plans = [...groups.values()].map(batch => {
     const first = batch[0]
     const account = getAccount(first.accountId)
-    if (!account?.enabled || account.hidden) throw new Error('账户不可用')
+    if (!account?.enabled || account.hidden) throw new Error(mainT('err.accountUnavailable'))
     const folders = getFolders(account.id)
     const kind = operation === 'delete' ? 'trash' : operation
     const target = operation === 'move' ? folders.find(item => item.path === targetPath)
       : folders.find(item => item.kind === kind) ?? (operation === 'archive' ? folders.find(item => item.kind === 'all') : undefined)
-    if (!target) throw new Error(`${account.email} 缺少对应的目标文件夹。`)
-    if (first.folderPath === target.path) throw new Error('邮件已在目标文件夹中。')
-    if (account.sync !== 'imap' && batch.some(item => !item.remoteId)) throw new Error('缺少服务器邮件标识，请先同步。')
+    if (!target) throw new Error(mainT('err.missingTarget', { email: account.email }))
+    if (first.folderPath === target.path) throw new Error(mainT('err.alreadyInFolder'))
+    if (account.sync !== 'imap' && batch.some(item => !item.remoteId)) throw new Error(mainT('err.missingRemoteId'))
     return { account, target, source:first.folderPath, batch }
   })
   unique.forEach(id => changing.add(id))
@@ -61,7 +62,7 @@ export async function moveMail(ids: string[], operation: Move, targetPath?: stri
       moved += batch.length
     }
   } catch (error) {
-    throw new Error(`已处理 ${moved}/${ids.length} 封。${error instanceof Error ? error.message : String(error)}`)
+    throw new Error(mainT('err.partialMoved', { moved, total: ids.length, error: error instanceof Error ? error.message : String(error) }))
   } finally {
     unique.forEach(id => changing.delete(id))
     emit({type:'mail-changed'})
@@ -80,7 +81,7 @@ export async function updateFlags(ids: string[], flags: { seen?: boolean; flagge
   }
   for (const batch of batches.values()) {
     const account = getAccount(batch[0].accountId)
-    if (!account?.enabled || account.hidden) throw new Error('账户不可用')
+    if (!account?.enabled || account.hidden) throw new Error(mainT('err.accountUnavailable'))
     const path = batch[0].folderPath
     if (account.imap.host !== 'demo.invalid') {
       const remoteIds = batch.map(item => item.remoteId!)

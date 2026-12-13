@@ -1,22 +1,23 @@
 import {
   Activity, Archive, CalendarDays, CheckCheck, Clock3, Contact, FileText, Folder, Hourglass, Inbox, ListChecks,
-  Mail, Monitor, Moon, NotebookPen, Plus, Reply, Send, Settings, ShieldAlert, SquarePen, Star, Sun, Trash2, Users
+  Bookmark, FolderKanban, Mail, Monitor, Moon, NotebookPen, Paperclip, Plus, Reply, Send, Settings, ShieldAlert, Sparkles, SquarePen, Star, Sun, Trash2, Users, X
 } from 'lucide-react'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useApp, visibleAccounts, type MailScope } from '../store'
 import { cn, displayCategory, displayLabel } from '../utils'
 import { dragType, handleDrop, report } from '../mailActions'
 
 const primary = [
-  ['inbox','收件箱',Inbox], ['needsReply','待回复',Reply], ['action','待处理',ListChecks],
-  ['waiting','等待对方',Hourglass], ['snoozed','稍后处理',Clock3], ['important','重要邮件',CheckCheck],
-  ['starred','星标',Star], ['drafts','草稿',FileText], ['sent','已发送',Send], ['archive','归档',Archive]
+  ['inbox',Inbox], ['needsReply',Reply], ['action',ListChecks],
+  ['waiting',Hourglass], ['snoozed',Clock3], ['important',CheckCheck],
+  ['starred',Star], ['drafts',FileText], ['sent',Send], ['archive',Archive]
 ] as const
 const secondary = [
-  ['vip','重要联系人',Contact], ['spam','垃圾邮件',ShieldAlert], ['trash','已删除',Trash2], ['all','全部邮件',Mail]
+  ['vip',Contact], ['spam',ShieldAlert], ['trash',Trash2], ['all',Mail]
 ] as const
 const destinations = [
-  ['contacts','通讯录',Users], ['calendar','日历',CalendarDays], ['notes','备忘录',NotebookPen], ['ai-monitor','AI 用量',Activity]
+  ['today',Sun], ['attachments',Paperclip], ['outbox',Send], ['cleanup',Sparkles], ['projects',FolderKanban], ['contacts',Users], ['calendar',CalendarDays], ['notes',NotebookPen], ['ai-monitor',Activity]
 ] as const
 
 function targetScope(key: typeof primary[number][0] | typeof secondary[number][0]): MailScope {
@@ -43,7 +44,8 @@ function dropProps(kind:'label'|'folder'|'archive'|'delete', target?:string, acc
 }
 
 export function Sidebar() {
-  const {scope,accounts,workspaces,activeWorkspaceId,accountFilter,counts,folders,labels,settings,view,
+  const { t } = useTranslation()
+  const {scope,accounts,workspaces,savedSearches,activeWorkspaceId,accountFilter,counts,folders,labels,settings,view,
     setView,setScope,openSettings,openComposer,openAccountForm} = useApp()
   const [extra,setExtra] = useState(false)
   const visible = visibleAccounts({accounts,workspaces,activeWorkspaceId,accountFilter})
@@ -53,21 +55,21 @@ export function Sidebar() {
   const Theme = theme === 'dark' ? Moon : theme === 'system' ? Monitor : Sun
   const active = scope.kind === 'unified' ? scope.unified : scope.kind
   const accountName = (id:string) => visible.find(item => item.id === id)?.displayName
-  const items = (rows: ReadonlyArray<typeof primary[number] | typeof secondary[number]>) => rows.map(([key,label,Icon]) =>
-    <button key={key} title={label} className={cn('nav-link', view === 'mail' && active === key && 'active')}
+  const items = (rows: ReadonlyArray<typeof primary[number] | typeof secondary[number]>) => rows.map(([key,Icon]) =>
+    <button key={key} title={t(`common.nav.${key}`)} className={cn('nav-link', view === 'mail' && active === key && 'active')}
       onClick={() => setScope(targetScope(key))}
       {...(key === 'archive' ? dropProps('archive') : key === 'trash' ? dropProps('delete') : {})}>
-      <Icon size={17}/><span>{label}</span>
+      <Icon size={17}/><span>{t(`common.nav.${key}`)}</span>
       {key !== 'all' && counts[key] > 0 && <small>{counts[key]}</small>}
     </button>)
   return <aside className="sidebar inbox-nav">
-    <button className="new-message" title="新建邮件" onClick={() => visible.length ? openComposer({mode:'new'}) : openAccountForm('add')}>
-      <SquarePen size={17}/><span>写邮件</span><kbd>{settings?.shortcuts.compose}</kbd>
+    <button className="new-message" title={t('common.nav.newMessage')} onClick={() => visible.length ? openComposer({mode:'new'}) : openAccountForm('add')}>
+      <SquarePen size={17}/><span>{t('common.nav.compose')}</span><kbd>{settings?.shortcuts.compose}</kbd>
     </button>
     <div className="nav-scroll">
       {items(primary)}
-      <button className="nav-link" title="更多文件夹" aria-expanded={extra} onClick={() => setExtra(!extra)}>
-        <Folder size={17}/><span>{extra?'收起文件夹':'更多文件夹'}</span>
+      <button className="nav-link" title={t('common.nav.moreFolders')} aria-expanded={extra} onClick={() => setExtra(!extra)}>
+        <Folder size={17}/><span>{extra ? t('common.nav.collapseFolders') : t('common.nav.moreFolders')}</span>
       </button>
       {extra && <>
         {items(secondary)}
@@ -78,19 +80,35 @@ export function Sidebar() {
           onClick={() => setScope({kind:'folder',accountId:folder.accountId,folderPath:folder.path,name:folder.name})}>
           <Folder size={15}/><span>{folder.name}</span>{visible.length > 1 && <small>{accountName(folder.accountId)}</small>}
         </button>)}
-        <button className="nav-link" title="管理文件夹" onClick={() => openSettings('folders')}><Plus size={16}/><span>管理文件夹</span></button>
+        <button className="nav-link" title={t('common.nav.manageFolders')} onClick={() => openSettings('folders')}><Plus size={16}/><span>{t('common.nav.manageFolders')}</span></button>
       </>}
       {settings?.smartInbox.enabled && <details open className="nav-group">
-        <summary>智能文件夹</summary>
+        <summary>{t('common.nav.smartFolders')}</summary>
         {['Receipts','Newsletters','Forums'].filter(category => settings.smartInbox.categories.includes(category.toLowerCase())).map(category => <button key={category} title={displayCategory(category)}
           className={cn('nav-link',scope.kind === 'category' && scope.category === category && 'active')}
           onClick={() => setScope({kind:'category',category})}>
           <Folder size={16}/><span>{displayCategory(category)}</span>{!!counts[category] && <small>{counts[category]}</small>}
         </button>)}
-        <button className="nav-link" onClick={() => openSettings('rules')}><Plus size={16}/><span>管理规则</span></button>
+        <button className="nav-link" onClick={() => openSettings('rules')}><Plus size={16}/><span>{t('common.nav.manageRules')}</span></button>
       </details>}
+      {savedSearches.length ? <details open className="nav-group">
+        <summary>{t('common.nav.savedSearches')}</summary>
+        {savedSearches.map((saved) => (
+          <div className="saved-search-row" key={saved.id}>
+            <button className={cn('nav-link', scope.kind === 'search' && scope.text === saved.text && 'active')}
+              title={saved.text} onClick={() => setScope({ kind: 'search', text: saved.text, query: saved.query })}>
+              <Bookmark size={15}/><span>{saved.name}</span>
+            </button>
+            <button className="icon-button" title={t('common.delete')} onClick={async (event) => {
+              event.stopPropagation()
+              await window.onemail.deleteSavedSearch(saved.id)
+              await useApp.getState().refreshSavedSearches()
+            }}><X size={12}/></button>
+          </div>
+        ))}
+      </details> : null}
       <details className="nav-group" open>
-        <summary>标签</summary>
+        <summary>{t('common.nav.tags')}</summary>
         {labels.filter(item => ids.has(item.accountId)).map(label => <button key={label.id}
           title={`${accountName(label.accountId)} · ${displayLabel(label.name)}`}
           className={cn('nav-link',scope.kind === 'label' && scope.label === label.name && scope.accountId === label.accountId && 'active')}
@@ -98,20 +116,20 @@ export function Sidebar() {
           <span className="nav-swatch" style={{background:label.color}}/><span>{displayLabel(label.name)}</span>
           {visible.length > 1 && <small>{accountName(label.accountId)}</small>}
         </button>)}
-        <button className="nav-link" onClick={() => openSettings('labels')}><Plus size={16}/><span>管理标签</span></button>
+        <button className="nav-link" onClick={() => openSettings('labels')}><Plus size={16}/><span>{t('common.nav.manageTags')}</span></button>
       </details>
     </div>
     <div className="nav-apps">
-      {destinations.map(([key,label,Icon]) => <button className={cn('icon-button',view === key && 'active')} title={label} key={key}
+      {destinations.map(([key,Icon]) => <button className={cn('icon-button',view === key && 'active')} title={t(`common.nav.${key === 'ai-monitor' ? 'aiMonitor' : key}`)} key={key}
         onClick={() => setView(view === key ? 'mail' : key)}><Icon size={17}/></button>)}
     </div>
     <div className="nav-apps">
-      <button className="icon-button" title="切换主题" onClick={() => {
+      <button className="icon-button" title={t('common.nav.toggleTheme')} onClick={() => {
         if (!settings) return
         const next = theme === 'system' ? 'light' : theme === 'light' ? 'dark' : 'system'
         void window.onemail.saveSettings({...settings,appearance:{...settings.appearance,theme:next}}).catch(report)
       }}><Theme size={17}/></button>
-      <button className="icon-button" title="设置" onClick={() => openSettings('general')}><Settings size={17}/></button>
+      <button className="icon-button" title={t('common.nav.settings')} onClick={() => openSettings('general')}><Settings size={17}/></button>
     </div>
   </aside>
 }

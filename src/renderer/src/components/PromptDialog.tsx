@@ -1,11 +1,12 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 
 export function PromptDialog({
   title,
   description,
   placeholder,
   initialValue = '',
-  submitLabel = '确定',
+  submitLabel,
   multiline = false,
   inputType = 'text',
   validate,
@@ -23,6 +24,7 @@ export function PromptDialog({
   onSubmit: (value: string) => void | Promise<void>
   onCancel: () => void
 }) {
+  const { t } = useTranslation()
   const [value, setValue] = useState(initialValue)
   const [error, setError] = useState('')
 
@@ -61,8 +63,8 @@ export function PromptDialog({
         )}
         {error ? <p className="field-error">{error}</p> : null}
         <div className="row" style={{ marginTop: 14 }}>
-          <button className="btn primary" type="submit">{submitLabel}</button>
-          <button className="btn" type="button" onClick={onCancel}>取消</button>
+          <button className="btn primary" type="submit">{submitLabel ?? t('common.prompt.ok')}</button>
+          <button className="btn" type="button" onClick={onCancel}>{t('common.prompt.cancel')}</button>
         </div>
       </form>
     </div>
@@ -72,7 +74,7 @@ export function PromptDialog({
 export function ConfirmDialog({
   title,
   description,
-  confirmLabel = '确定',
+  confirmLabel,
   danger = false,
   onConfirm,
   onCancel
@@ -84,6 +86,7 @@ export function ConfirmDialog({
   onConfirm: () => void | Promise<void>
   onCancel: () => void
 }) {
+  const { t } = useTranslation()
   return (
     <div className="mini-modal-backdrop" onMouseDown={(event) => {
       if (event.target === event.currentTarget) onCancel()
@@ -92,8 +95,8 @@ export function ConfirmDialog({
         <h3>{title}</h3>
         {description ? <p className="settings-sub">{description}</p> : null}
         <div className="row" style={{ marginTop: 16 }}>
-          <button className={danger ? 'btn danger-soft' : 'btn primary'} onClick={() => void onConfirm()}>{confirmLabel}</button>
-          <button className="btn" onClick={onCancel}>取消</button>
+          <button className={danger ? 'btn danger-soft' : 'btn primary'} onClick={() => void onConfirm()}>{confirmLabel ?? t('common.prompt.ok')}</button>
+          <button className="btn" onClick={onCancel}>{t('common.prompt.cancel')}</button>
         </div>
       </div>
     </div>

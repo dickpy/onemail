@@ -3,11 +3,14 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import initSqlJs, { type Database, type SqlValue } from 'sql.js'
+import { mainT } from './i18n'
 import type {
   AgentEngine,
   AgentMessage,
   AgentSession,
   Contact,
+  AttachmentQuery,
+  MailAttachmentItem,
   MailRange,
   TaskView,
   Workspace,
@@ -20,6 +23,8 @@ import { getFolders } from './folders'
 import { getAccounts } from './accounts'
 import { readJson } from './store'
 import { mailTasks, mailText } from '../shared/mailTasks'
+import { coreInfo } from '../shared/mailInfo'
+import { attachmentTextAvailable, attachmentTextSearch } from './attachmentText'
 
 let db: Database
 let dbFile: string
@@ -117,7 +122,7 @@ export async function initDatabase(): Promise<void> {
   const columns = new Set(rows('PRAGMA table_info(messages)').map(column => column.name))
   const fields: Record<string, string> = {
     internet_id: 'TEXT', thread_id: 'TEXT', answered: 'INTEGER DEFAULT 0', needs_reply: 'INTEGER DEFAULT 0',
-    needs_action: 'INTEGER DEFAULT 0', deadline: 'TEXT', priority: 'INTEGER DEFAULT 0'
+    needs_action: 'INTEGER DEFAULT 0', deadline: 'TEXT', priority: 'INTEGER DEFAULT 0', task_version: 'INTEGER DEFAULT 0'
   }
   for (const [name, type] of Object.entries(fields)) {
     if (!columns.has(name)) db.run(`ALTER TABLE messages ADD COLUMN ${name} ${type}`)
@@ -134,12 +139,12 @@ export async function initDatabase(): Promise<void> {
   db.run('BEGIN')
   try {
     for (;;) {
-      const batch = rows('SELECT id,json FROM messages WHERE internet_id IS NULL LIMIT 300')
+      const batch = rows('SELECT id,json FROM messages WHERE task_version IS NULL OR task_version < 2 LIMIT 300')
       if (!batch.length) break
       for (const row of batch) {
         const mail = JSON.parse(String(row.json)) as MessageDetail
         const task = mailTasks(mail, mailText(mail))
-        db.run(`UPDATE messages SET internet_id=?, thread_id=?, answered=?, needs_reply=?, needs_action=?, deadline=? WHERE id=?`,
+        db.run(`UPDATE messages SET internet_id=?, thread_id=?, answered=?, needs_reply=?, needs_action=?, deadline=?, task_version=2 WHERE id=?`,
           [mail.messageId || String(row.id), mail.threadId || '', Number(!!mail.answered), Number(task.reply),
             Number(task.requiresAction), task.due || null, String(row.id)])
       }
@@ -184,8 +189,8 @@ export function upsertMessage(message: MessageDetail | MessageSummary, detail?: 
   db.run(
     `INSERT INTO messages (id, account_id, folder_path, uid, remote_id, date, subject, from_name, from_email, snippet,
       unread, starred, draft, has_attachments, labels, category, category_source, pinned, snoozed_until, size, json,
-      internet_id, thread_id, answered, needs_reply, needs_action, deadline)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      internet_id, thread_id, answered, needs_reply, needs_action, deadline, task_version)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET
       folder_path = excluded.folder_path,
       uid = excluded.uid,
@@ -210,6 +215,7 @@ export function upsertMessage(message: MessageDetail | MessageSummary, detail?: 
       needs_reply = MAX(messages.needs_reply,excluded.needs_reply),
       needs_action = MAX(messages.needs_action,excluded.needs_action),
       deadline = COALESCE(excluded.deadline,messages.deadline),
+      task_version = 2,
       size = excluded.size,
       json = CASE WHEN ? THEN excluded.json ELSE messages.json END`,
     [
@@ -235,7 +241,7 @@ export function upsertMessage(message: MessageDetail | MessageSummary, detail?: 
       message.size ?? null,
       payload, message.messageId || message.id, message.threadId || '', Number(!!message.answered),
       Number(task.reply), Number(task.requiresAction), task.due ?? null,
-      message.pinned == null ? null : Number(message.pinned), Number(!!detail)
+      2, message.pinned == null ? null : Number(message.pinned), Number(!!detail)
     ]
   )
   persistSoon()
@@ -489,6 +495,68 @@ export function searchMessages(query: SearchQuery): MessageSummary[] {
   return rows(sql, params).map(rowToSummary)
 }
 
+export async function listAttachmentItems(query: AttachmentQuery): Promise<MailAttachmentItem[]> {
+  const ids = activeAccountIds(query)
+  if (!ids.length) return []
+  const where = [`account_id IN (${ids.map(() => '?').join(',')})`, 'draft = 0', 'has_attachments = 1']
+  const params: SqlValue[] = [...ids]
+  const limit = Math.max(1, Math.min(2_000, query.limit ?? 500))
+  const offset = Math.max(0, query.offset ?? 0)
+  params.push(limit, offset)
+  const accounts = new Map(getAccounts().map((account) => [account.id, account]))
+  const items = rows(`SELECT id, account_id, date, subject, snippet, from_name, from_email, json
+    FROM messages WHERE ${where.join(' AND ')} ORDER BY date DESC, id LIMIT ? OFFSET ?`, params)
+    .flatMap((row) => {
+      let mail: MessageDetail
+      try {
+        mail = JSON.parse(String(row.json)) as MessageDetail
+      } catch {
+        return []
+      }
+      const account = accounts.get(String(row.account_id))
+      if (!account) return []
+      const info = coreInfo(mail)
+      return (mail.attachments ?? []).filter((attachment) => !attachment.inline).flatMap((attachment) => {
+        const filename = attachment.filename.toLowerCase()
+        const kind = filename.match(/\.(pdf|ofd|xml)$/) && info?.kind === 'invoice'
+          ? 'invoice'
+          : filename.match(/\.(pdf|docx?|xlsx?|pptx?|odt|ods|txt|csv|rtf)$/)
+            ? 'document'
+            : filename.match(/\.(png|jpe?g|gif|webp|bmp|svg)$/)
+              ? 'image'
+              : filename.match(/\.(zip|7z|rar|tar|gz)$/)
+                ? 'archive'
+                : info?.kind === 'invoice'
+                  ? 'invoice'
+                  : 'other'
+        if (query.kind && query.kind !== 'all' && query.kind !== kind) return []
+        return [{
+          messageId: String(row.id),
+          accountId: String(row.account_id),
+          accountEmail: account.email,
+          subject: String(row.subject ?? ''),
+          sender: { name: String(row.from_name ?? ''), email: String(row.from_email ?? '') },
+          date: Number(row.date),
+          attachment,
+          contentIndexed: attachmentTextAvailable(attachment),
+          invoice: kind === 'invoice' ? {
+            amount: info?.value || undefined,
+            invoiceNumber: info?.details.find((detail) => /^[A-Z0-9-]{6,24}$/i.test(detail)),
+            date: info?.details.find((detail) => /\d{4}[-/.年]\d{1,2}/.test(detail))
+          } : undefined
+        } satisfies MailAttachmentItem]
+      })
+    }) as MailAttachmentItem[]
+  if (!query.text?.trim()) return items
+  const needle = query.text.trim().toLowerCase()
+  const matches: MailAttachmentItem[] = []
+  for (const item of items.slice(0, 500)) {
+    const metadata = `${item.subject} ${item.sender.name} ${item.sender.email} ${item.attachment.filename}`.toLowerCase()
+    if (metadata.includes(needle) || (needle.length >= 2 && await attachmentTextSearch(item.attachment, query.text))) matches.push(item)
+  }
+  return matches
+}
+
 export function getMessage(id: string): MessageDetail | null {
   const row = rows('SELECT * FROM messages WHERE id = ? LIMIT 1', [id])[0]
   if (!row?.json) return null
@@ -684,7 +752,7 @@ export function setMeta(key: string, value: string): void {
 export function upsertAgentSession(id: string, title: string, engine: AgentEngine, scope = rangeKey(), at = Date.now()): AgentSession {
   const existing = rows('SELECT * FROM agent_sessions WHERE id = ?', [id])[0]
   if (existing) {
-    if (existing.scope !== scope) throw new Error('会话的账户范围已变更，请新建会话')
+    if (existing.scope !== scope) throw new Error(mainT('err.sessionScopeChanged'))
     db.run('UPDATE agent_sessions SET engine = ?, updated_at = ? WHERE id = ?', [engine, at, id])
     persistSoon()
     return {

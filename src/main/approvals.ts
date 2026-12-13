@@ -5,6 +5,7 @@ import { emit } from './events'
 import { getMessageSummary } from './db'
 import { getAccount } from './accounts'
 import { currentJob } from './aiRuntime'
+import { mainT } from './i18n'
 
 const pending = new Map<string, (approved: boolean, selected?: string[]) => void>()
 
@@ -18,7 +19,7 @@ export async function requestApproval(tool: string, args: Record<string, unknown
   const id = crypto.randomUUID()
   const items = ids.map(messageId => {
     const message = getMessageSummary(messageId)
-    if (!message) throw new Error('待处理邮件已变更，请重新选择。')
+    if (!message) throw new Error(mainT('err.pendingMailChanged'))
     return { id:messageId, subject:message.subject, sender:message.from.name || message.from.email, account:getAccount(message.accountId)?.email || '' }
   })
   const approval: McpApproval = { id, tool, summary, args, items, sessionId:job?.sessionId }

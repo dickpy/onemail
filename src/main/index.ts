@@ -10,6 +10,7 @@ import { seedDemo } from './demo'
 import { startScheduler } from './scheduled'
 import { startLanSync } from './lanSync'
 import { registerNotchIpc, setNotchMainWindow } from './notch'
+import { mainT, setMainLanguage } from './i18n'
 
 let mainWindow: BrowserWindow | null = null
 let tray: Tray | null = null
@@ -140,11 +141,11 @@ function createTray(): void {
     tray = new Tray(nativeImage.createFromPath(iconPath()).resize({ width: 32, height: 32 }))
     tray.setToolTip('onemail')
     tray.setContextMenu(Menu.buildFromTemplate([
-      { label: '打开 onemail', click: () => mainWindow?.show() },
+      { label: mainT('tray.open'), click: () => mainWindow?.show() },
       { type: 'separator' },
-      { label: '同步全部账户', click: () => mainWindow?.webContents.send('app:sync-all') },
+      { label: mainT('tray.syncAll'), click: () => mainWindow?.webContents.send('app:sync-all') },
       { type: 'separator' },
-      { label: '退出', click: () => { quitting = true; app.quit() } }
+      { label: mainT('tray.quit'), click: () => { quitting = true; app.quit() } }
     ]))
     tray.on('click', () => mainWindow?.show())
   } catch (error) {
@@ -165,6 +166,7 @@ app.whenReady().then(async () => {
   Menu.setApplicationMenu(null)
   await initDatabase()
   const settings = getSettings()
+  setMainLanguage(settings.general.language)
   if (!process.env.ONEMAIL_USER_DATA) app.setLoginItemSettings({
     openAtLogin: settings.general.launchAtLogin,
     path: process.execPath,
@@ -192,7 +194,7 @@ app.whenReady().then(async () => {
       fs.mkdirSync(sendTo, { recursive: true })
       shell.writeShortcutLink(path.join(sendTo, 'onemail.lnk'), 'create', {
         target: process.execPath,
-        description: '发送到 onemail'
+        description: mainT('sendto.description')
       })
     } catch (error) {
       console.error('[sendto]', error)

@@ -1,4 +1,5 @@
 import crypto from 'node:crypto'
+import fs from 'node:fs'
 import type { Account, ScheduledSend, SendRequest } from '../shared/types'
 import { getAccount } from './accounts'
 import { getSettings, readJson, writeJson } from './store'
@@ -7,6 +8,8 @@ import { emit } from './events'
 import { getFolders } from './folders'
 import { getDailyBrief, localDateKey } from './intelligence'
 import { dueReminders, markAnswered } from './db'
+import { mainT } from './i18n'
+import { graphSend } from './graph'
 
 let timer: NodeJS.Timeout | null = null
 let lastBriefRun = ''
@@ -22,15 +25,39 @@ function save(items: ScheduledSend[]): void {
 
 async function trySend(item: ScheduledSend): Promise<boolean> {
   const account = getAccount(item.request.accountId)
-  if (!account) return false
+  if (!account) {
+    item.attempts = (item.attempts ?? 0) + 1
+    item.lastError = 'Account is unavailable'
+    return false
+  }
   try {
     const sent = getFolders(account.id).find((folder) => folder.kind === 'sent')
-    await sendMail(account, item.request, sent?.path)
+    if (account.sync === 'graph' && account.oauth) {
+      const sender = item.request.from?.match(/<([^>]+)>/)?.[1] || item.request.from || account.email
+      await graphSend(account, {
+        from: { emailAddress: { address: sender, name: account.fullName || account.displayName } },
+        subject: item.request.subject,
+        body: { contentType: 'HTML', content: item.request.html || item.request.text },
+        toRecipients: item.request.to.map((address) => ({ emailAddress: { address: address.email, name: address.name } })),
+        ccRecipients: item.request.cc.map((address) => ({ emailAddress: { address: address.email, name: address.name } })),
+        bccRecipients: item.request.bcc.map((address) => ({ emailAddress: { address: address.email, name: address.name } })),
+        attachments: item.request.attachments.map((attachment) => ({
+          '@odata.type': '#microsoft.graph.fileAttachment',
+          name: attachment.filename,
+          contentType: attachment.contentType,
+          contentBytes: fs.readFileSync(attachment.path).toString('base64')
+        }))
+      })
+    } else {
+      await sendMail(account, item.request, sent?.path)
+    }
     markAnswered(account.id,item.request.inReplyTo)
-    emit({ type: 'toast', payload: { kind: 'success', text: `定时邮件已发送：${item.subject || item.to[0]?.email}` } })
+    emit({ type: 'toast', payload: { kind: 'success', text: mainT('notify.scheduledSent', { subject: item.subject || item.to[0]?.email || '' }) } })
     return true
   } catch (error) {
-    emit({ type: 'toast', payload: { kind: 'error', text: `定时邮件发送失败，将稍后重试：${error instanceof Error ? error.message : String(error)}` } })
+    item.attempts = (item.attempts ?? 0) + 1
+    item.lastError = error instanceof Error ? error.message : String(error)
+    emit({ type: 'toast', payload: { kind: 'error', text: mainT('notify.scheduledFailed', { error: error instanceof Error ? error.message : String(error) }) } })
     return false
   }
 }
@@ -82,7 +109,7 @@ async function tickBrief(): Promise<void> {
 
 export function startScheduler(): void {
   if (timer) return
-  timer = setInterval(() => void tick(), 15_000)
+  timer = setInterval(() => void tick(), 1_000)
   setTimeout(() => void tick(), 1500)
 }
 

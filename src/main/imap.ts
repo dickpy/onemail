@@ -18,6 +18,7 @@ import { accountSecret, getAccount } from './accounts'
 import { getMessageSummary, getMeta, setMessageFlags, setMeta, upsertMessage } from './db'
 import { applyCategory } from './category'
 import { getLabels } from './folders'
+import { mainT } from './i18n'
 
 const clients = new Map<string, ImapFlow>()
 const idlers = new Map<string, AbortController>()
@@ -279,15 +280,10 @@ async function fetchByUid(client: ImapFlow, uids: number[]): Promise<FetchMessag
   return messages
 }
 
-async function recentUids(client: ImapFlow, limit: number): Promise<number[]> {
-  const windows = [30, 90, 180, 365, 1095, 3650]
-  let matched: number[] = []
-  for (const days of windows) {
-    const since = new Date(Date.now() - days * 24 * 3600 * 1000)
-    const result = await client.search({ since }, { uid: true })
-    matched = Array.isArray(result) ? result : []
-    if (matched.length >= limit) break
-  }
+async function recentUids(client: ImapFlow, limit: number, windowDays = 60): Promise<number[]> {
+  const since = new Date(Date.now() - Math.max(7, windowDays) * 24 * 3600 * 1000)
+  const result = await client.search({ since }, { uid: true })
+  const matched = Array.isArray(result) ? result : []
   return matched.slice(-limit)
 }
 
@@ -304,7 +300,8 @@ export async function syncFolder(
   folderPath: string,
   limit = 250,
   onNew?: (message: MessageSummary) => void,
-  refreshRecent = true
+  refreshRecent = true,
+  windowDays = 60
 ): Promise<MessageSummary[]> {
   const client = await connect(account)
   const lock = await client.getMailboxLock(folderPath)
@@ -331,7 +328,7 @@ export async function syncFolder(
     const reset = !storedValidity || !storedLast || validityChanged || storedLast >= uidNext
     let messages: FetchMessageObject[] = []
     if (reset) {
-      const uids = await recentUids(client, limit)
+      const uids = await recentUids(client, limit, windowDays)
       messages = uids.length ? await fetchByUid(client, uids) : []
       if (!messages.length) {
         const start = Math.max(1, exists - limit + 1)
@@ -360,7 +357,7 @@ export async function syncFolder(
         }
       }
       if (!messages.length && refreshRecent) {
-        const recent = await recentUids(client, Math.min(80, limit))
+        const recent = await recentUids(client, Math.min(80, limit), windowDays)
         messages = await fetchByUid(client, recent)
       }
     }
@@ -388,19 +385,59 @@ export async function syncFolder(
   return summaries.slice(0, limit)
 }
 
-export async function syncAllFolders(account: Account, onNew?: (message: MessageSummary) => void): Promise<Folder[]> {
+export async function syncAllFolders(account: Account, onNew?: (message: MessageSummary) => void, windowDays = 60): Promise<Folder[]> {
   const folders = await listFolders(account)
   const preferred = folders
     .filter((folder) => ['inbox', 'sent', 'drafts', 'spam', 'trash', 'archive'].includes(folder.kind))
     .sort((left, right) => (left.kind === 'inbox' ? -1 : right.kind === 'inbox' ? 1 : 0))
   for (const folder of preferred) {
     try {
-      await syncFolder(account, folder.path, 250, folder.kind === 'inbox' ? onNew : undefined)
+      await syncFolder(account, folder.path, folder.kind === 'inbox' ? 500 : 250, folder.kind === 'inbox' ? onNew : undefined, true, windowDays)
     } catch (error) {
       console.error(`[sync ${account.email} ${folder.path}]`, error)
     }
   }
   return folders
+}
+
+export async function searchImap(account: Account, text: string, limit = 50): Promise<MessageSummary[]> {
+  const query = text.trim()
+  if (!query) return []
+  const client = await connect(account)
+  const folders = await listFolders(account)
+  const preferred = folders
+    .filter((folder) => ['inbox', 'sent', 'archive', 'custom'].includes(folder.kind))
+    .sort((left, right) => (left.kind === 'inbox' ? -1 : right.kind === 'inbox' ? 1 : 0))
+    .slice(0, 12)
+  const results: MessageSummary[] = []
+  const seen = new Set<string>()
+  for (const folder of preferred) {
+    if (results.length >= limit) break
+    const lock = await client.getMailboxLock(folder.path)
+    try {
+      const ids = await client.search({
+        or: [
+          { subject: query },
+          { from: query },
+          { body: query }
+        ]
+      }, { uid: true })
+      const uids = (Array.isArray(ids) ? ids : []).slice(-Math.max(1, limit - results.length))
+      const messages = uids.length ? await fetchByUid(client, uids) : []
+      for (const message of messages) {
+        const summary = summaryFromFetch(account, folder.path, message)
+        if (seen.has(summary.id)) continue
+        seen.add(summary.id)
+        upsertMessage(summary)
+        results.push(summary)
+      }
+    } catch (error) {
+      console.error(`[imap search ${account.email} ${folder.path}]`, error)
+    } finally {
+      lock.release()
+    }
+  }
+  return results.sort((left, right) => right.date - left.date).slice(0, limit)
 }
 
 function safeFilename(name: string): string {
@@ -445,7 +482,7 @@ export async function fetchMessage(account: Account, folderPath: string, uid: nu
   const lock = await client.getMailboxLock(folderPath)
   try {
     const message = await client.fetchOne(String(uid), { source: true, flags: true, envelope: true, internalDate: true, size: true }, { uid: true })
-    if (!message || !message.source) throw new Error('邮件已不在服务器上')
+    if (!message || !message.source) throw new Error(mainT('err.mailGone'))
     const parsed = await simpleParser(message.source)
     const flags = message.flags ?? new Set<string>()
     const id = messageKey(account.id, folderPath, uid)
@@ -505,7 +542,7 @@ export async function fetchRawMessage(account: Account, folderPath: string, uid:
   const lock = await client.getMailboxLock(folderPath)
   try {
     const message = await client.fetchOne(String(uid), { source: true }, { uid: true })
-    if (!message || !message.source) throw new Error('邮件已不在服务器上')
+    if (!message || !message.source) throw new Error(mainT('err.mailGone'))
     return message.source
   } finally {
     lock.release()
@@ -551,7 +588,7 @@ export async function moveMessages(account: Account, source: string, uids: numbe
   const lock = await client.getMailboxLock(source)
   try {
     const result = await client.messageMove(uids.join(','), target, { uid: true })
-    if (!result) throw new Error('邮件服务器未确认移动。')
+    if (!result) throw new Error(mainT('err.moveUnconfirmed'))
   } finally {
     lock.release()
   }

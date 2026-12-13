@@ -1,4 +1,5 @@
 import { moveMail, updateFlags } from './mailActions'
+import { mainT, setMainLanguage } from './i18n'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -9,6 +10,7 @@ import type {
   AIRequest,
   AgentStartRequest,
   AppSnapshot,
+  AttachmentQuery,
   CalendarEvent,
   Contact,
   Draft,
@@ -21,6 +23,7 @@ import type {
   MessageSummary,
   Note,
   Rule,
+  SavedSearch,
   SearchQuery,
   SendRequest,
   Settings
@@ -34,6 +37,7 @@ import {
   deleteMessages as imapDelete,
   fetchMessage,
   fetchRawMessage,
+  searchImap,
   moveMessages as imapMove,
   parseMessageKey,
   removeKeywords,
@@ -61,6 +65,7 @@ import {
   mailUnreadByAccount,
   markAnswered,
   messageCount,
+  listAttachmentItems,
   searchMessages,
   setMessageFlags,
   setMessageLabels,
@@ -91,11 +96,16 @@ import { resolveApproval } from './approvals'
 import { lanSyncInfo, lanSyncJoin, lanSyncRegenerate, startLanSync } from './lanSync'
 import { activateLicense, deactivateLicense, getLicenseStatus, validateLicense } from './license'
 import { showFloatingMail } from './notch'
+import { listFlow, setFlowStatus } from './flow'
 import { execFile } from 'node:child_process'
 
 let locked = false
 let lockInitialized = false
 let activeWorkspaceId = ''
+
+function senderAddress(value: string): string {
+  return value.match(/<([^>]+)>/)?.[1]?.trim() || value.trim()
+}
 
 const DEFAULT_LABELS = [
   { name: 'Work', color: '#4b6bfb' },
@@ -206,9 +216,9 @@ async function getDetail(id: string): Promise<MessageDetail> {
   const cached = getMessage(id)
   const summary = getMessageSummary(id)
   const base = cached ?? summary
-  if (!base) throw new Error('找不到这封邮件')
+  if (!base) throw new Error(mainT('mail.notFound'))
   const account = getAccount(base.accountId)
-  if (!account) throw new Error('账户已移除')
+  if (!account) throw new Error(mainT('account.removed'))
   if (account.sync === 'graph' && base.remoteId) {
     return await fetchGraphMessage(account, base.folderPath, base.remoteId)
   }
@@ -231,7 +241,7 @@ async function getDetail(id: string): Promise<MessageDetail> {
       : cached
   }
   const parsed = parseMessageKey(id)
-  if (!parsed) throw new Error('邮件 ID 无效')
+  if (!parsed) throw new Error(mainT('mail.invalidId'))
   return await fetchMessage(account, parsed.folderPath, parsed.uid)
 }
 
@@ -279,7 +289,7 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
       if (settings.notifications.enabled && accountAllowed && workspaceAllowed && !inQuiet && (!vipOnly || isVip) && Notification.isSupported()) {
         const notification = new Notification({
           title: event.payload.subject || event.payload.from.name || event.payload.from.email,
-          body: settings.notifications.showPreview ? event.payload.snippet : '收到新邮件',
+          body: settings.notifications.showPreview ? event.payload.snippet : mainT('notify.newMail'),
           silent: !settings.notifications.sound
         })
         notification.on('click', () => {
@@ -309,7 +319,7 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
           await testSmtp(account)
         } catch (error) {
           if (secret) writeSecret(`account-${account.id}`, undefined)
-          throw new Error(`账户验证失败：${error instanceof Error ? error.message : String(error)}`)
+          throw new Error(mainT('account.verifyFailed', { error: error instanceof Error ? error.message : String(error) }))
         }
       }
       persistAccount(account, secret)
@@ -325,12 +335,12 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
     const { account } = await buildAccount(input)
     if (account.sync === 'graph' || account.sync === 'gmail') {
       if (!input.oauth) {
-        return { ok: false, message: '请先完成 Google / Microsoft 登录' }
+        return { ok: false, message: mainT('oauth.loginFirst') }
       }
       try {
         if (account.sync === 'graph') await testGraphConnection(account)
         else await testGmailConnection(account)
-        return { ok: true, message: account.sync === 'graph' ? 'Microsoft Graph 连接成功' : 'Gmail API 连接成功' }
+        return { ok: true, message: account.sync === 'graph' ? mainT('oauth.graphOk') : mainT('oauth.gmailOk') }
       } catch (error) {
         return { ok: false, message: error instanceof Error ? error.message : String(error) }
       }
@@ -340,7 +350,7 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
     try {
       await testImap(account)
       await testSmtp(account)
-      return { ok: true, message: 'IMAP 与 SMTP 连接成功' }
+      return { ok: true, message: mainT('imap.ok') }
     } catch (error) {
       return { ok: false, message: error instanceof Error ? error.message : String(error) }
     } finally {
@@ -367,7 +377,7 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
   ipcMain.handle('oauth:device-poll', async (_event, sessionId: string) => pollMicrosoftDeviceCode(sessionId))
   ipcMain.handle('oauth:device-cancel', (_event, sessionId: string) => cancelMicrosoftDeviceCode(sessionId))
   ipcMain.handle('oauth:complete', async () => {
-    throw new Error('请使用浏览器完成登录')
+    throw new Error(mainT('oauth.useBrowser'))
   })
   ipcMain.handle('mail:list', (_event, query: ListQuery) => listMessages(query))
   ipcMain.handle('mail:counts', (_event, range: MailRange) => mailCounts(range))
@@ -385,7 +395,8 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
       const { searchGraph } = await import('./graph')
       return await searchGraph(account, text)
     }
-    return []
+    if (account.imap.host === 'demo.invalid') return []
+    return await searchImap(account, text)
   })
   ipcMain.handle('mail:get', (_event, id: string) => getDetail(id))
   ipcMain.handle('mail:forget', (_event, id: string) => {
@@ -456,7 +467,7 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
   })
   ipcMain.handle('draft:sync', async (_event, draft: Draft) => {
     const account = getAccount(draft.accountId)
-    if (!account) throw new Error('账户不存在')
+    if (!account) throw new Error(mainT('account.missing'))
     const { publishDraft } = await import('./drafts')
     if (account.imap.host === 'demo.invalid') return draft
     const published = await publishDraft(account, draft)
@@ -481,9 +492,10 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
   })
   ipcMain.handle('mail:send', async (_event, request: SendRequest) => {
     const account = getAccount(request.accountId)
-    if (!account) throw new Error('账户不存在')
+    if (!account) throw new Error(mainT('account.missing'))
     if (account.sync === 'graph' && account.oauth) {
       await graphSend(account, {
+        from: request.from ? { emailAddress: { address: senderAddress(request.from), name: account.fullName || account.displayName } } : undefined,
         subject: request.subject,
         body: { contentType: 'HTML', content: request.html || request.text },
         toRecipients: request.to.map((item) => ({ emailAddress: { address: item.email, name: item.name } })),
@@ -516,11 +528,51 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
     const { cancelScheduled } = await import('./scheduled')
     cancelScheduled(id)
   })
+  ipcMain.handle('attachment:list', (_event, query) => listAttachmentItems(query))
+  ipcMain.handle('attachment:export-csv', async (_event, query: AttachmentQuery) => {
+    const items = await listAttachmentItems({ ...query, limit: 2_000 })
+    const result = await dialog.showSaveDialog({
+      title: mainT('dialog.attachmentDir'),
+      defaultPath: `onemail-attachments-${new Date().toISOString().slice(0, 10)}.csv`,
+      filters: [{ name: 'CSV', extensions: ['csv'] }]
+    })
+    if (result.canceled || !result.filePath) return null
+    const quote = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`
+    const rows = [
+      ['filename', 'amount', 'invoiceNumber', 'invoiceDate', 'account', 'sender', 'date', 'subject'].map(quote).join(','),
+      ...items.map((item) => [
+        item.attachment.filename,
+        item.invoice?.amount,
+        item.invoice?.invoiceNumber,
+        item.invoice?.date,
+        item.accountEmail,
+        item.sender.email,
+        new Date(item.date).toISOString(),
+        item.subject
+      ].map(quote).join(','))
+    ]
+    fs.writeFileSync(result.filePath, `\ufeff${rows.join('\r\n')}`, 'utf8')
+    return result.filePath
+  })
+  ipcMain.handle('flow:list', (_event, range) => listFlow(range))
+  ipcMain.handle('flow:status', (_event, id: string, status, until?: number) => setFlowStatus(id, status, until))
+  ipcMain.handle('search:saved-list', () => readJson<SavedSearch[]>('saved-searches', []))
+  ipcMain.handle('search:saved-save', (_event, search: SavedSearch) => {
+    const items = readJson<SavedSearch[]>('saved-searches', [])
+    const index = items.findIndex((item) => item.id === search.id)
+    if (index >= 0) items[index] = search
+    else items.push(search)
+    writeJson('saved-searches', items)
+    return search
+  })
+  ipcMain.handle('search:saved-delete', (_event, id: string) => {
+    writeJson('saved-searches', readJson<SavedSearch[]>('saved-searches', []).filter((item) => item.id !== id))
+  })
   registerAttachments()
   ipcMain.handle('mail:eml', async (_event, messageId: string) => {
     const detail = await getDetail(messageId)
     const account = getAccount(detail.accountId)
-    if (!account) throw new Error('账户不存在')
+    if (!account) throw new Error(mainT('account.missing'))
     let raw: Buffer
     if (account.sync === 'gmail' && detail.remoteId) {
       const { gmailRawMessage } = await import('./gmail')
@@ -530,12 +582,12 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
       raw = await graphRawMessage(account, detail.remoteId)
     } else {
       const parsed = parseMessageKey(messageId)
-      if (!parsed) throw new Error('邮件 ID 无效')
+      if (!parsed) throw new Error(mainT('mail.invalidId'))
       raw = await fetchRawMessage(account, parsed.folderPath, parsed.uid)
     }
-    const name = (detail.subject || '邮件').replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').slice(0, 120)
+    const name = (detail.subject || mainT('mail.fileFallback')).replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').slice(0, 120)
     const result = await dialog.showSaveDialog({
-      title: '导出邮件',
+      title: mainT('dialog.exportMail'),
       defaultPath: `${name}.eml`,
       filters: [{ name: 'Email', extensions: ['eml'] }]
     })
@@ -545,7 +597,7 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
   })
   ipcMain.handle('files:pick', async () => {
     const result = await dialog.showOpenDialog({
-      title: '添加附件',
+      title: mainT('dialog.addAttachment'),
       properties: ['openFile', 'multiSelections']
     })
     if (result.canceled) return []
@@ -565,7 +617,7 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
   })
   ipcMain.handle('app:check-update', async () => {
     const current = app.getVersion()
-    return { current, message: '当前为 onemail 本地构建，未配置更新源' }
+    return { current, message: mainT('update.localBuild') }
   })
   ipcMain.handle('app:download-update', async (_event, url: string) => {
     const { downloadAndInstall } = await import('./update')
@@ -599,7 +651,7 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
   ipcMain.handle('folder:list', (_event, accountId: string) => getFolders(accountId))
   ipcMain.handle('folder:create', async (_event, accountId: string, folderPath: string) => {
     const account = getAccount(accountId)
-    if (!account) throw new Error('账户不存在')
+    if (!account) throw new Error(mainT('account.missing'))
     if (account.sync === 'imap') {
       const { connect } = await import('./imap')
       const client = await connect(account)
@@ -650,7 +702,7 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
   ipcMain.handle('label:list', (_event, accountId?: string) => getLabels(accountId))
   ipcMain.handle('label:create', async (_event, accountId: string, name: string, color: string) => {
     const account = getAccount(accountId)
-    if (!account) throw new Error('账户不存在')
+    if (!account) throw new Error(mainT('account.missing'))
     let serverName = serverLabelName(name, account)
     if (account.sync === 'gmail' && account.oauth) {
       const { gmailCreateLabel } = await import('./gmail')
@@ -815,6 +867,7 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
         apiKey: ''
       }
     })
+    setMainLanguage(saved.general.language)
     startLanSync()
     if (!process.env.ONEMAIL_USER_DATA) app.setLoginItemSettings({
       openAtLogin: saved.general.launchAtLogin,
@@ -848,23 +901,23 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
     const oneClick = /list-unsubscribe=one-click/i.test(detail.listUnsubscribePost ?? '')
     if (oneClick && urls.length) {
       const response = await fetch(urls[0], { method: 'POST', body: 'List-Unsubscribe=One-Click' })
-      return { ok: response.ok, message: response.ok ? '已发送退订请求' : `退订失败 (${response.status})` }
+      return { ok: response.ok, message: response.ok ? mainT('unsubscribe.sent') : mainT('unsubscribe.failed', { status: response.status }) }
     }
     const http = urls.find((url) => /^https?:/i.test(url))
     if (http) {
       await shell.openExternal(http)
-      return { ok: true, message: '已在浏览器中打开退订页面' }
+      return { ok: true, message: mainT('unsubscribe.page') }
     }
     const mailto = urls.find((url) => /^mailto:/i.test(url))
     if (mailto) {
       await shell.openExternal(mailto)
-      return { ok: true, message: '已打开退订邮件' }
+      return { ok: true, message: mainT('unsubscribe.mail') }
     }
-    return { ok: false, message: '这封邮件没有说明如何退订' }
+    return { ok: false, message: mainT('unsubscribe.none') }
   })
   ipcMain.handle('data:export', async () => {
     const result = await dialog.showSaveDialog({
-      title: '导出 onemail 数据',
+      title: mainT('dialog.exportData'),
       defaultPath: `onemail-backup-${new Date().toISOString().slice(0, 10)}.json`,
       filters: [{ name: 'JSON', extensions: ['json'] }]
     })
@@ -886,7 +939,7 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
   })
   ipcMain.handle('data:import', async () => {
     const result = await dialog.showOpenDialog({
-      title: '导入 onemail 数据',
+      title: mainT('dialog.importData'),
       filters: [{ name: 'JSON', extensions: ['json'] }],
       properties: ['openFile']
     })

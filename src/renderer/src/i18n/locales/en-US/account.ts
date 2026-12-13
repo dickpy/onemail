@@ -1,0 +1,87 @@
+export default {
+  back: 'Back',
+  titleAdd: 'Add account',
+  titleEdit: 'Edit account',
+  subtitleAdd: 'Choose a provider and onemail will find the server settings automatically.',
+  subtitleEdit: 'Update the account settings. Leave the password blank to keep it unchanged.',
+  onboarding: {
+    headline: 'All your accounts, one inbox.',
+    lead: 'Gmail, iCloud, Outlook, NetEase Mail, QQ Mail, and any IMAP account in one window. Instant new-mail alerts, with AI drafting and summaries on demand.',
+    firstAccount: 'Add your first account',
+    privacy: 'Passwords stay on this computer and are encrypted with Windows credential protection.'
+  },
+  providers: {
+    netease: 'NetEase Mail',
+    qq: 'QQ Mail',
+    imap: 'Other IMAP'
+  },
+  email: 'Email address',
+  emailPlaceholder: 'you@example.com',
+  autoDetect: 'Auto-detect',
+  detected: {
+    known: 'Known provider',
+    dns: 'DNS lookup',
+    auto: 'Auto-config'
+  },
+  displayName: 'Display name',
+  displayNamePlaceholder: 'Your name',
+  fullName: 'Full name (sender)',
+  fullNamePlaceholder: 'Optional',
+  aliases: 'Other sending addresses / aliases',
+  aliasesPlaceholder: 'One address per line',
+  signature: 'Signature',
+  signaturePlaceholder: 'Appears at the end of messages sent from this account',
+  advancedSettings: 'Advanced settings',
+  getAuthorizationCode: 'Get client authorization code',
+  sync: 'Connection',
+  password: 'Password / App password / Authorization code',
+  passwordPlaceholderNew: 'Paste an app password or authorization code',
+  passwordPlaceholderEdit: 'Leave blank to keep unchanged',
+  hints: {
+    netease: 'For NetEase Mail, enter the client authorization code and enable IMAP/SMTP in the web settings first.',
+    qq: 'For QQ Mail, enter the client authorization code and enable IMAP/SMTP in the web settings first.',
+    other: 'Gmail, iCloud, Yahoo, and Fastmail require an app password, not your account password.'
+  },
+  oauth: {
+    microsoft: 'Sign in with Microsoft',
+    google: 'Sign in with Google',
+    imapNote: 'This account signs in with IMAP / SMTP and an authorization code. Google or Microsoft sign-in is not needed.',
+    ready: 'OAuth acquired. Graph / Gmail API will be used after saving.',
+    codeCopied: 'Microsoft sign-in code copied: {{code}}',
+    codePrompt: 'Enter this code on the Microsoft sign-in page: {{code}}',
+    microsoftSuccess: 'Signed in with Microsoft',
+    googleSuccess: 'Signed in',
+    cancelled: 'Microsoft sign-in cancelled',
+    copied: 'Sign-in code copied',
+    copyFailed: 'Copy failed. Enter the code manually.'
+  },
+  servers: {
+    show: 'Set up servers manually',
+    hide: 'Hide server settings',
+    imap: 'IMAP server',
+    smtp: 'SMTP server',
+    port: 'Port'
+  },
+  test: 'Test connection',
+  saveEdit: 'Save changes',
+  saveAdd: 'Add account',
+  continueWith: 'Continue with {{provider}}',
+  errors: {
+    invalidEmail: 'Enter a complete email address',
+    needCredential: 'Enter a password or sign in with OAuth',
+    imapNeedsPassword: 'IMAP / SMTP accounts require a password, app password, or authorization code',
+    oauthNeeded: 'Complete Google / Microsoft sign-in first, or switch the connection back to IMAP / SMTP'
+  },
+  toast: {
+    updated: 'Account updated',
+    added: 'Account added. Syncing now.'
+  },
+  device: {
+    title: 'Finish Microsoft sign-in',
+    description: 'The Microsoft sign-in page is open in your browser. Enter the code below and allow onemail to access mail; this window continues automatically when done.',
+    copy: 'Copy code',
+    reopen: 'Reopen sign-in page',
+    waiting: 'Waiting for authorization… Code {{code}} is valid until {{time}}',
+    cancel: 'Cancel sign-in'
+  }
+}

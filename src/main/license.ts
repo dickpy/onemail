@@ -1,6 +1,7 @@
 import os from 'node:os'
 import type { LicenseStatus } from '../shared/types'
 import { readJson, readSecret, writeJson, writeSecret } from './store'
+import { mainT } from './i18n'
 
 const ORGANIZATION_ID = '9b7a299c-7c29-4e4e-adb7-35c9a4176fee'
 const WINDOWS_BENEFIT_ID = 'f8165679-4a7a-4f87-b040-f53a14daf48f'
@@ -22,7 +23,7 @@ function save(value: StoredLicense): void {
   writeJson('license', value)
 }
 
-function currentStatus(message = '未激活'): LicenseStatus {
+function currentStatus(message = mainT('license.inactive')): LicenseStatus {
   const value = load()
   return {
     active: ['granted', 'active'].includes(value.status ?? ''),
@@ -49,20 +50,20 @@ async function polar(path: string, body: Record<string, unknown>): Promise<Recor
   }
   if (!response.ok) {
     const detail = (json.detail ?? json.error ?? text).toString()
-    throw new Error(`授权服务器返回 ${response.status}：${detail.slice(0, 300)}`)
+    throw new Error(mainT('license.serverError', { status: response.status, detail: detail.slice(0, 300) }))
   }
   return json
 }
 
 export function getLicenseStatus(): LicenseStatus {
   const key = readSecret('polar-key')
-  if (!key) return currentStatus('未激活')
-  return currentStatus('已保存授权')
+  if (!key) return currentStatus(mainT('license.inactive'))
+  return currentStatus(mainT('license.saved'))
 }
 
 export async function activateLicense(key: string): Promise<LicenseStatus> {
   const trimmed = key.trim()
-  if (!trimmed) throw new Error('请输入授权码')
+  if (!trimmed) throw new Error(mainT('license.enterKey'))
   const activation = await polar('activate', { key: trimmed, label: os.hostname() })
   const licenseKey = (activation.license_key ?? {}) as Record<string, unknown>
   const customer = (activation.customer ?? licenseKey.customer ?? {}) as Record<string, unknown>
@@ -76,7 +77,7 @@ export async function activateLicense(key: string): Promise<LicenseStatus> {
   }
   writeSecret('polar-key', trimmed)
   save(stored)
-  return currentStatus('授权已激活')
+  return currentStatus(mainT('license.activated'))
 }
 
 export async function deactivateLicense(): Promise<LicenseStatus> {
@@ -91,19 +92,19 @@ export async function deactivateLicense(): Promise<LicenseStatus> {
   }
   writeSecret('polar-key', undefined)
   save({})
-  return currentStatus('已移除授权')
+  return currentStatus(mainT('license.removed'))
 }
 
 export async function validateLicense(): Promise<LicenseStatus> {
   const key = readSecret('polar-key')
-  if (!key) return currentStatus('未激活')
+  if (!key) return currentStatus(mainT('license.inactive'))
   try {
     const result = await polar('validate', { key })
     const licenseKey = (result.license_key ?? result) as Record<string, unknown>
     const status = String(licenseKey.status ?? '')
     const stored = load()
     save({ ...stored, status, lastValidatedAt: Date.now() })
-    return currentStatus(status === 'granted' ? '授权有效' : `授权状态：${status}`)
+    return currentStatus(status === 'granted' ? mainT('license.valid') : mainT('license.status', { status }))
   } catch (error) {
     return { ...currentStatus(error instanceof Error ? error.message : String(error)), active: false }
   }

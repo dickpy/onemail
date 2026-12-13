@@ -4,13 +4,14 @@ import { activeAccountIds, getMessage, getMeta, listMessages, rangeKey, setMeta 
 import { getSettings } from './store'
 import { runAI } from './ai'
 import { createHash } from 'node:crypto'
+import { mainT } from './i18n'
 
 const clean = (value: unknown) => typeof value === 'string' ? value.trim() : ''
 const comparable = (value: string) => value.replace(/\s+/g, '').toLowerCase()
 
 function structured(raw: string): Record<string, unknown> {
   const json = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1))
-  if (!json || Array.isArray(json) || typeof json !== 'object') throw new Error('模型未返回可用数据，请重新生成。')
+  if (!json || Array.isArray(json) || typeof json !== 'object') throw new Error(mainT('err.modelData'))
   return json
 }
 
@@ -19,20 +20,25 @@ function localInsight(mail: MessageDetail): MailInsight {
   const task = mailTasks(mail, text)
   const points: MailInsight['points'] = []
   const money = text.match(/(?:[¥￥$€£]\s*[\d,.]+|\d[\d,.]*\s*(?:元|美元|人民币|USD|EUR|CNY))/i)?.[0]
-  if (task.due && text.includes(task.due)) points.push({ label: '时间', value: task.due, quote: task.due })
-  if (money) points.push({ label: '金额', value: money, quote: money })
+  if (task.due && text.includes(task.due)) points.push({ label: mainT('insight.time'), value: task.due, quote: task.due })
+  if (money) points.push({ label: mainT('insight.amount'), value: money, quote: money })
   const ask = text.split(/(?<=[。？！?!])|\n+/).find(part => /请|麻烦|能否|could you|would you|please|[?？]/i.test(part))?.trim()
-  if (ask) points.push({ label: '诉求', value: ask.slice(0, 100), quote: ask.slice(0, 100) })
+  if (ask) points.push({ label: mainT('insight.ask'), value: ask.slice(0, 100), quote: ask.slice(0, 100) })
   const meeting = /开会|评审|会议|meeting|conference/i.test(mail.subject + text)
   const options = /A\s*版.*B\s*版/is.test(text)
-  const intents = options ? ['选 A 版', '选 B 版', '申请延期'] : meeting ? ['可以参加', '另约时间', '需要确认'] :
-    /发票|付款|账单|invoice|payment/i.test(mail.subject) ? ['确认收到', '核对金额', '索取明细'] : ['确认收到', '补充信息', '稍后答复']
+  const intents = options
+    ? [mainT('insight.chooseA'), mainT('insight.chooseB'), mainT('insight.postpone')]
+    : meeting
+      ? [mainT('insight.attend'), mainT('insight.reschedule'), mainT('insight.needConfirm')]
+      : /发票|付款|账单|invoice|payment/i.test(mail.subject)
+        ? [mainT('insight.confirmReceived'), mainT('insight.checkAmount'), mainT('insight.requestDetails')]
+        : [mainT('insight.confirmReceived'), mainT('insight.addInfo'), mainT('insight.replyLater')]
   return { summary: (ask || mail.snippet || text || mail.subject).slice(0, 115), points, intents, local: true }
 }
 
 export async function insights(id: string, requestId: string, force = false): Promise<MailInsight> {
   const mail = getMessage(id)
-  if (!mail || !activeAccountIds().includes(mail.accountId)) throw new Error('邮件已不可用')
+  if (!mail || !activeAccountIds().includes(mail.accountId)) throw new Error(mainT('err.mailUnavailable'))
   const fallback = localInsight(mail)
   const text = mailText(mail)
   const ai = getSettings().ai
@@ -90,7 +96,7 @@ export async function getDailyBrief(force = false, range: MailRange = {}, reques
   }
   const build = async () => {
     const items: BriefItem[] = []
-    let provider = '本地规则'
+    let provider = mainT('provider.localRules')
     let model = ''
     for (let offset = 0; offset < messages.length; offset += 16) {
       const batch = messages.slice(offset,offset + 16)
@@ -127,14 +133,14 @@ export async function getDailyBrief(force = false, range: MailRange = {}, reques
         items.push({
           messageId: mail.id, accountId: mail.accountId, subject: mail.subject, date: mail.date,
           sender: mail.from.name || mail.from.email, section: mail.answered ? 'other' : item?.section || mail.task || 'other',
-          text: code ? '登录验证码' : item?.text || mail.subject || mail.snippet, quote: item?.quote
+          text: code ? mainT('brief.code') : item?.text || mail.subject || mail.snippet, quote: item?.quote
         })
       }
     }
     const brief: DailyBrief = {
       start, end: now, date, generatedAt: Date.now(), items, total: messages.length,
       unread: messages.filter(mail => mail.unread).length, truncated: source.length > messages.length,
-      model, provider, text: items.map(item => `${item.sender} · ${item.text}`).join('\n') || '过去 24 小时没有新邮件'
+      model, provider, text: items.map(item => `${item.sender} · ${item.text}`).join('\n') || mainT('brief.empty')
     }
     setMeta(key, JSON.stringify({ ...brief, fingerprint }))
     return brief
@@ -179,7 +185,7 @@ export async function interpretSearch(text: string, range: MailRange, requestId:
   if (typeof obj.hasAttachment === 'boolean') query.hasAttachment = obj.hasAttachment
   if (['needsReply','action','waiting','important','snoozed'].includes(clean(obj.task))) query.task = obj.task as SearchQuery['task']
   if (!query.text && !query.from && !query.task && !query.after && !query.before && query.unread == null && query.hasAttachment == null) {
-    throw new Error('没有识别到明确的搜索条件，请调整描述。')
+    throw new Error(mainT('err.noQuery'))
   }
   return query
 }

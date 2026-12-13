@@ -1,0 +1,315 @@
+export default {
+  common: {
+    allAccounts: '所有账户',
+    currentMail: '当前邮件',
+    cancel: '取消',
+    close: '关闭',
+    noSubject: '（无主题）'
+  },
+  agent: {
+    title: '邮件助手',
+    resize: '调整邮件助手宽度',
+    resizeHint: '拖动调整邮件助手宽度，双击恢复默认',
+    history: '历史会话',
+    newSession: '新会话',
+    unnamedSession: '未命名会话',
+    noHistory: '还没有历史会话',
+    accounts: '{{count}} 个账户',
+    selectedCount: '已选 {{count}} 封',
+    mcpConnected: 'MCP 已连接',
+    mcpDisabled: 'MCP 未启用',
+    mcpConnectedHint: 'Codex 可以通过 MCP 操作邮件',
+    mcpDisabledHint: '点击启用 MCP 服务器',
+    welcomeTitle: '今天先处理什么？',
+    welcomeText: '选一封邮件提问，或让我查找、整理和起草。',
+    starters: {
+      today: {
+        title: '今天要处理的事',
+        hint: '结合日历和待回复邮件'
+      },
+      invoice: {
+        title: '找出最近的发票',
+        hint: '金额、开票方和日期'
+      },
+      promotions: {
+        title: '清理推广邮件',
+        hint: '先列清单，再逐封确认'
+      },
+      summary: {
+        title: '总结这封邮件'
+      },
+      review: {
+        title: '回顾最近往来',
+        hint: '共识与未解决事项'
+      }
+    },
+    retry: '重试',
+    toolRunning: '运行中…',
+    sources: '参考邮件 · {{count}} 封',
+    suggestions: {
+      summary: '总结这封',
+      invoice: '找发票',
+      reply: '起草回复'
+    },
+    contextCount: '已带入 {{count}} 封邮件',
+    inputPlaceholder: '给邮件助手发消息…',
+    more: '更多',
+    effortTitle: '思考强度',
+    stop: '停止',
+    send: '发送',
+    menu: {
+      newSession: '新会话',
+      history: '历史会话',
+      aiSettings: 'AI 与模型设置'
+    },
+    localOnlyEngine: '当前账户仅允许本机模型',
+    modelsTitle: '{{name}} 模型',
+    modelsEmpty: '去设置里读取模型',
+    modelsLoadFailed: '读取模型失败',
+    effortHead: '思考强度',
+    footer: {
+      localOnly: '仅使用本机模型',
+      confirm: '发送、删除等操作会先征求确认'
+    },
+    state: {
+      running: '运行中',
+      ready: '就绪'
+    },
+    status: {
+      ready: '就绪',
+      waiting: '等待确认',
+      searching: '正在搜索',
+      reading: '正在阅读',
+      working: '正在处理',
+      analyzing: '正在分析',
+      done: '已完成',
+      failed: '执行失败',
+      stopped: '已停止'
+    },
+    toasts: {
+      selectMail: '先在列表里选一封邮件',
+      selectReply: '先选一封要回复的邮件'
+    },
+    model: {
+      unconfigured: '未配置模型',
+      default: '默认模型'
+    },
+    quickPrompts: {
+      summary: '总结当前这封邮件，给出关键点、截止时间和需要我做的事。',
+      invoice: '找出最近 14 天的发票邮件，列出金额、开票方和日期。',
+      reply: '根据当前邮件起草回复。先给我 3 个不同策略的候选，不要发送。',
+      today: '结合今天的日历、待处理和待回复邮件，列出今天未完成的事，标明对应邮件。',
+      promotions: '找出最近七天的推广邮件，列出待归档项，并提交一次批量归档供我逐封确认。',
+      review: '按时间整理我最近一个月的往来，注明共识、未解决事项和原邮件。'
+    },
+    agents: {
+      builtin: {
+        desc: '内置邮件 Agent · 跟随 AI 渠道'
+      },
+      codex: {
+        desc: '本机 Codex CLI · 可调用邮件工具'
+      },
+      claude: {
+        desc: '本机 Claude Code CLI'
+      }
+    },
+    efforts: {
+      none: { label: '关闭', desc: '不投入额外思考' },
+      minimal: { label: '极简', desc: '最短路径回答' },
+      low: { label: '低', desc: '快速回答，少调工具' },
+      medium: { label: '中', desc: '速度与深度平衡' },
+      high: { label: '高', desc: '仔细核对每封邮件' },
+      xhigh: { label: '极高', desc: '更长的推理链路' },
+      max: { label: '最大', desc: '尽可能深入' },
+      ultra: { label: 'Ultra', desc: '最高推理档位' },
+      persistent: { label: '持续', desc: '持续深入，直到完成' }
+    },
+    tools: {
+      list_mail: '搜索邮件',
+      search_mail: '搜索邮件',
+      read_mail: '阅读邮件',
+      get_mail: '阅读邮件',
+      list_calendar: '查看日程',
+      archive_mail: '归档邮件',
+      move_mail: '移动邮件',
+      draft_mail: '起草邮件',
+      list_accounts: '查看账户'
+    }
+  },
+  aiMonitor: {
+    title: 'AI 监控',
+    subtitle: '查看摘要、翻译、回复和对话等 AI 调用的 Token 消耗与使用时段。',
+    refresh: '刷新',
+    overview: '总览',
+    details: '消耗明细',
+    recordCount: '{{count}} 条记录',
+    stats: {
+      tokens28: '近 28 天 Token',
+      estimated: '包含估算值',
+      returned: '按渠道返回统计',
+      calls: '调用次数',
+      callsHint: '成功返回的 AI 请求',
+      avg: '平均每次',
+      perCall: 'Token / 次',
+      activeDays: '活跃天数',
+      activeDaysHint: '近 28 天内有调用'
+    },
+    trend: {
+      title: '消耗趋势',
+      hint: '最近 14 天的 Token 消耗',
+      aria: 'AI Token 消耗趋势',
+      point: '{{date}} · {{tokens}} tokens · {{count}} 次'
+    },
+    kinds: {
+      ask: 'AI 对话',
+      reply: '回复',
+      draft: '起草',
+      summary: '摘要',
+      translate: '翻译',
+      rewrite: '改写'
+    },
+    kind: {
+      title: '类型消耗',
+      hint: '按对话、翻译、摘要等类型拆分'
+    },
+    callsCount: '{{count}} 次',
+    heat: {
+      title: '使用热力图',
+      hint: '近 28 天，按星期与小时统计 Token 消耗',
+      less: '少',
+      more: '多',
+      cell: '{{day}} {{hour}}:00 · {{tokens}} tokens · {{count}} 次'
+    },
+    detail: {
+      title: '消耗明细',
+      hint: '每次 AI 调用的类型、渠道、Token 和耗时',
+      allKinds: '全部类型',
+      time: '时间',
+      kind: '类型',
+      model: '模型 / 渠道',
+      input: '输入',
+      output: '输出',
+      total: '合计',
+      duration: '耗时',
+      emptyTitle: '还没有 AI 消耗记录',
+      emptyText: '使用摘要、翻译、回复或 AI 对话后，这里会自动出现明细。'
+    },
+    emptyOverviewText: '使用摘要、翻译、回复或 AI 对话后，趋势和热力图会自动更新。'
+  },
+  contacts: {
+    title: '通讯录',
+    count: '{{count}} 位联系人',
+    searchPlaceholder: '搜索姓名或邮箱',
+    newContact: '新建联系人',
+    filters: {
+      all: '全部',
+      vip: '重要联系人',
+      blocked: '已屏蔽'
+    },
+    sortedByRecent: '按最近通信排序',
+    empty: {
+      title: '还没有联系人',
+      text: '收到邮件后，发件人会自动出现在这里。',
+      action: '新建联系人'
+    },
+    form: {
+      title: '新建联系人',
+      name: '姓名',
+      namePlaceholder: '可选',
+      email: '邮箱',
+      save: '保存联系人'
+    },
+    select: {
+      title: '选择一位联系人',
+      text: '查看来往邮件、标为重要联系人，或直接写一封新邮件。'
+    },
+    actions: {
+      write: '写邮件',
+      unmarkVip: '取消重要',
+      markVip: '设为重要联系人',
+      unblock: '取消屏蔽',
+      block: '屏蔽',
+      delete: '删除'
+    },
+    stats: {
+      messages: '封来信',
+      recent: '最近会话',
+      lastContact: '最近联系',
+      files: '相关文件'
+    },
+    recentMail: '最近邮件',
+    viewAll: '查看全部',
+    noRecent: '当前账户下还没有与这位联系人的邮件。',
+    removed: '联系人已移除'
+  },
+  calendar: {
+    title: '日历',
+    prevMonth: '上个月',
+    nextMonth: '下个月',
+    newEvent: '新建日程',
+    today: '今天',
+    myCalendars: '我的日历',
+    personal: '个人',
+    work: '工作',
+    todaySection: '今天',
+    noEventsToday: '今天没有日程',
+    backToMail: '返回邮件',
+    monthView: '月视图',
+    defaultCalendar: '个人',
+    event: {
+      newTitle: '新建日程',
+      editTitle: '编辑日程',
+      title: '标题',
+      start: '开始',
+      end: '结束',
+      location: '地点',
+      notes: '备注',
+      delete: '删除',
+      save: '保存',
+      unnamed: '未命名日程'
+    },
+    toasts: {
+      saved: '日程已保存',
+      deleted: '日程已删除'
+    }
+  },
+  notes: {
+    title: '备忘录',
+    newNote: '新建备忘录',
+    empty: {
+      title: '没有备忘录',
+      text: '把想法、电话号码和待办放在这里。',
+      action: '新建备忘录'
+    },
+    untitled: '无标题',
+    dialog: {
+      title: '备忘录',
+      titlePlaceholder: '标题',
+      textPlaceholder: '写点什么…',
+      pin: '置顶',
+      delete: '删除',
+      save: '保存'
+    },
+    toasts: {
+      saved: '备忘录已保存',
+      deleted: '备忘录已删除'
+    }
+  },
+  ai: {
+    greeting: '我可以读取、总结和起草邮件。问我关于当前邮件的问题，或让我写一封。',
+    subtitle: '只处理邮件',
+    summarize: '摘要',
+    reply: '回复',
+    compose: '写邮件',
+    inputPlaceholder: '问关于邮件的问题，或让我写一封…',
+    selectMail: '先选择一封邮件',
+    close: '关闭',
+    send: '发送',
+    dialog: {
+      title: '让 AI 写一封邮件',
+      description: '说明收件人、目的和语气，AI 会起草一封新邮件。',
+      placeholder: '例如：给客户写一封简短的延期说明，语气礼貌',
+      submit: '开始起草'
+    }
+  }
+}

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   Activity,
   CalendarDays,
@@ -11,6 +12,7 @@ import {
   TrendingUp
 } from 'lucide-react'
 import type { AIUsageEvent } from '../../../shared/types'
+import i18n from '../i18n'
 import { cn } from '../utils'
 
 type UsageKind = AIUsageEvent['kind']
@@ -18,16 +20,14 @@ type MonitorTab = 'overview' | 'details'
 
 const DAY = 24 * 60 * 60 * 1000
 const KIND_ORDER: UsageKind[] = ['ask', 'reply', 'draft', 'summary', 'translate', 'rewrite']
-const KIND_META: Record<UsageKind, { label: string; color: string }> = {
-  ask: { label: 'AI 对话', color: '#4b6bfb' },
-  reply: { label: '回复', color: '#0f81fe' },
-  draft: { label: '起草', color: '#8b5cf6' },
-  summary: { label: '摘要', color: '#10b981' },
-  translate: { label: '翻译', color: '#f59e0b' },
-  rewrite: { label: '改写', color: '#ef4444' }
+const KIND_META: Record<UsageKind, { labelKey: string; color: string }> = {
+  ask: { labelKey: 'workspace.aiMonitor.kinds.ask', color: '#4b6bfb' },
+  reply: { labelKey: 'workspace.aiMonitor.kinds.reply', color: '#0f81fe' },
+  draft: { labelKey: 'workspace.aiMonitor.kinds.draft', color: '#8b5cf6' },
+  summary: { labelKey: 'workspace.aiMonitor.kinds.summary', color: '#10b981' },
+  translate: { labelKey: 'workspace.aiMonitor.kinds.translate', color: '#f59e0b' },
+  rewrite: { labelKey: 'workspace.aiMonitor.kinds.rewrite', color: '#ef4444' }
 }
-const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日']
-const number = new Intl.NumberFormat('zh-CN')
 
 function startOfDay(value: number): number {
   const date = new Date(value)
@@ -36,12 +36,11 @@ function startOfDay(value: number): number {
 }
 
 function shortDate(value: number): string {
-  const date = new Date(value)
-  return `${date.getMonth() + 1}/${date.getDate()}`
+  return new Date(value).toLocaleDateString(i18n.language === 'en' ? 'en-US' : 'zh-CN', { month: 'numeric', day: 'numeric' })
 }
 
 function dateTime(value: number): string {
-  return new Date(value).toLocaleString('zh-CN', {
+  return new Date(value).toLocaleString(i18n.language === 'en' ? 'en-US' : 'zh-CN', {
     month: '2-digit',
     day: '2-digit',
     hour: '2-digit',
@@ -54,6 +53,11 @@ function duration(value: number): string {
 }
 
 export function AIMonitorView() {
+  const { t } = useTranslation()
+  const number = new Intl.NumberFormat(i18n.language === 'en' ? 'en-US' : 'zh-CN')
+  const WEEKDAYS = i18n.language === 'en'
+    ? ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+    : ['一', '二', '三', '四', '五', '六', '日']
   const [events, setEvents] = useState<AIUsageEvent[]>([])
   const [totalEvents, setTotalEvents] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -155,22 +159,22 @@ export function AIMonitorView() {
       <div className="ai-monitor-scroll">
         <header className="ai-monitor-head">
           <div>
-            <h1><Sparkles size={20} /> AI 监控</h1>
-            <p>查看摘要、翻译、回复和对话等 AI 调用的 Token 消耗与使用时段。</p>
+            <h1><Sparkles size={20} /> {t('workspace.aiMonitor.title')}</h1>
+            <p>{t('workspace.aiMonitor.subtitle')}</p>
           </div>
           <button className="btn" onClick={() => void load()} disabled={loading}>
-            <RefreshCw size={14} className={cn(loading && 'spin')} /> 刷新
+            <RefreshCw size={14} className={cn(loading && 'spin')} /> {t('workspace.aiMonitor.refresh')}
           </button>
         </header>
 
         <div className="ai-monitor-tabs">
           <button className={cn(tab === 'overview' && 'active')} onClick={() => setTab('overview')}>
-            <Activity size={15} /> 总览
+            <Activity size={15} /> {t('workspace.aiMonitor.overview')}
           </button>
           <button className={cn(tab === 'details' && 'active')} onClick={() => setTab('details')}>
-            <Table2 size={15} /> 消耗明细
+            <Table2 size={15} /> {t('workspace.aiMonitor.details')}
           </button>
-          <span className="ai-monitor-count">{number.format(totalEvents)} 条记录</span>
+          <span className="ai-monitor-count">{t('workspace.aiMonitor.recordCount', { count: number.format(totalEvents) })}</span>
         </div>
 
         {tab === 'overview' ? (
@@ -178,27 +182,27 @@ export function AIMonitorView() {
             <div className="ai-stat-grid">
               <div className="ai-stat-card">
                 <span className="ai-stat-icon"><Coins size={17} /></span>
-                <small>近 28 天 Token</small>
+                <small>{t('workspace.aiMonitor.stats.tokens28')}</small>
                 <b>{number.format(totalTokens)}</b>
-                <em>{recent.some((event) => event.estimated) ? '包含估算值' : '按渠道返回统计'}</em>
+                <em>{recent.some((event) => event.estimated) ? t('workspace.aiMonitor.stats.estimated') : t('workspace.aiMonitor.stats.returned')}</em>
               </div>
               <div className="ai-stat-card">
                 <span className="ai-stat-icon"><Activity size={17} /></span>
-                <small>调用次数</small>
+                <small>{t('workspace.aiMonitor.stats.calls')}</small>
                 <b>{number.format(recent.length)}</b>
-                <em>成功返回的 AI 请求</em>
+                <em>{t('workspace.aiMonitor.stats.callsHint')}</em>
               </div>
               <div className="ai-stat-card">
                 <span className="ai-stat-icon"><Gauge size={17} /></span>
-                <small>平均每次</small>
+                <small>{t('workspace.aiMonitor.stats.avg')}</small>
                 <b>{number.format(avgTokens)}</b>
-                <em>Token / 次</em>
+                <em>{t('workspace.aiMonitor.stats.perCall')}</em>
               </div>
               <div className="ai-stat-card">
                 <span className="ai-stat-icon"><CalendarDays size={17} /></span>
-                <small>活跃天数</small>
+                <small>{t('workspace.aiMonitor.stats.activeDays')}</small>
                 <b>{number.format(activeDays)}</b>
-                <em>近 28 天内有调用</em>
+                <em>{t('workspace.aiMonitor.stats.activeDaysHint')}</em>
               </div>
             </div>
 
@@ -206,12 +210,12 @@ export function AIMonitorView() {
               <div className="ai-monitor-card ai-trend-card">
                 <div className="ai-card-head">
                   <div>
-                    <h3><TrendingUp size={16} /> 消耗趋势</h3>
-                    <span>最近 14 天的 Token 消耗</span>
+                    <h3><TrendingUp size={16} /> {t('workspace.aiMonitor.trend.title')}</h3>
+                    <span>{t('workspace.aiMonitor.trend.hint')}</span>
                   </div>
                   <b>{number.format(trend.reduce((sum, item) => sum + item.tokens, 0))} Token</b>
                 </div>
-                <svg className="ai-trend-chart" viewBox={`0 0 ${trendGeometry.width} ${trendGeometry.height}`} aria-label="AI Token 消耗趋势">
+                <svg className="ai-trend-chart" viewBox={`0 0 ${trendGeometry.width} ${trendGeometry.height}`} aria-label={t('workspace.aiMonitor.trend.aria')}>
                   <defs>
                     <linearGradient id="ai-monitor-trend-fill" x1="0" y1="0" x2="0" y2="1">
                       <stop offset="0%" stopColor="var(--accent)" stopOpacity="0.28" />
@@ -233,7 +237,7 @@ export function AIMonitorView() {
                   {trendGeometry.points.map((point, index) => (
                     <g key={point.day}>
                       <circle cx={point.x} cy={point.y} r={point.tokens ? 3 : 2} className="ai-trend-dot">
-                        <title>{`${shortDate(point.day)} · ${number.format(point.tokens)} tokens · ${point.calls} 次`}</title>
+                        <title>{t('workspace.aiMonitor.trend.point', { date: shortDate(point.day), tokens: number.format(point.tokens), count: point.calls })}</title>
                       </circle>
                       {index % 3 === 0 || index === trend.length - 1 ? (
                         <text x={point.x} y={trendGeometry.height - 8} textAnchor="middle" className="ai-trend-label">
@@ -254,20 +258,20 @@ export function AIMonitorView() {
               <div className="ai-monitor-card">
                 <div className="ai-card-head">
                   <div>
-                    <h3><Activity size={16} /> 类型消耗</h3>
-                    <span>按对话、翻译、摘要等类型拆分</span>
+                    <h3><Activity size={16} /> {t('workspace.aiMonitor.kind.title')}</h3>
+                    <span>{t('workspace.aiMonitor.kind.hint')}</span>
                   </div>
                 </div>
                 <div className="ai-kind-list">
                   {kindStats.map((item) => (
                     <div className="ai-kind-row" key={item.kind}>
                       <span className="ai-kind-dot" style={{ background: item.color }} />
-                      <span className="ai-kind-name">{item.label}</span>
+                      <span className="ai-kind-name">{t(item.labelKey)}</span>
                       <div className="ai-kind-track">
                         <span style={{ width: `${item.tokens ? Math.max(4, (item.tokens / maxKindTokens) * 100) : 0}%`, background: item.color }} />
                       </div>
                       <span className="ai-kind-value">{number.format(item.tokens)}</span>
-                      <small>{item.calls} 次</small>
+                      <small>{t('workspace.aiMonitor.callsCount', { count: item.calls })}</small>
                     </div>
                   ))}
                 </div>
@@ -276,10 +280,10 @@ export function AIMonitorView() {
               <div className="ai-monitor-card ai-heat-card">
                 <div className="ai-card-head">
                   <div>
-                    <h3><Flame size={16} /> 使用热力图</h3>
-                    <span>近 28 天，按星期与小时统计 Token 消耗</span>
+                    <h3><Flame size={16} /> {t('workspace.aiMonitor.heat.title')}</h3>
+                    <span>{t('workspace.aiMonitor.heat.hint')}</span>
                   </div>
-                  <span className="ai-heat-legend">少 <i /><i /><i /><i /><i /> 多</span>
+                  <span className="ai-heat-legend">{t('workspace.aiMonitor.heat.less')} <i /><i /><i /><i /><i /> {t('workspace.aiMonitor.heat.more')}</span>
                 </div>
                 <div className="ai-heat-grid">
                   <span />
@@ -296,7 +300,12 @@ export function AIMonitorView() {
                             key={hour}
                             className={cn('ai-heat-cell', cell.tokens > 0 && 'filled')}
                             style={cell.tokens > 0 ? { backgroundColor: `rgba(15, 129, 254, ${0.16 + ratio * 0.84})` } : undefined}
-                            title={`周${WEEKDAYS[weekday]} ${String(hour).padStart(2, '0')}:00 · ${number.format(cell.tokens)} tokens · ${cell.calls} 次`}
+                            title={t('workspace.aiMonitor.heat.cell', {
+                              day: i18n.language === 'en' ? WEEKDAYS[weekday] : `周${WEEKDAYS[weekday]}`,
+                              hour: String(hour).padStart(2, '0'),
+                              tokens: number.format(cell.tokens),
+                              count: cell.calls
+                            })}
                           />
                         )
                       })}
@@ -310,30 +319,30 @@ export function AIMonitorView() {
           <div className="ai-monitor-card ai-detail-card">
             <div className="ai-card-head">
               <div>
-                <h3><Table2 size={16} /> 消耗明细</h3>
-                <span>每次 AI 调用的类型、渠道、Token 和耗时</span>
+                <h3><Table2 size={16} /> {t('workspace.aiMonitor.detail.title')}</h3>
+                <span>{t('workspace.aiMonitor.detail.hint')}</span>
               </div>
               <select className="input ai-detail-filter" value={kindFilter} onChange={(event) => setKindFilter(event.target.value as 'all' | UsageKind)}>
-                <option value="all">全部类型</option>
-                {KIND_ORDER.map((kind) => <option key={kind} value={kind}>{KIND_META[kind].label}</option>)}
+                <option value="all">{t('workspace.aiMonitor.detail.allKinds')}</option>
+                {KIND_ORDER.map((kind) => <option key={kind} value={kind}>{t(KIND_META[kind].labelKey)}</option>)}
               </select>
             </div>
             <div className="ai-detail-table">
               <div className="ai-detail-row ai-detail-header">
-                <span>时间</span>
-                <span>类型</span>
-                <span>模型 / 渠道</span>
-                <span>输入</span>
-                <span>输出</span>
-                <span>合计</span>
-                <span>耗时</span>
+                <span>{t('workspace.aiMonitor.detail.time')}</span>
+                <span>{t('workspace.aiMonitor.detail.kind')}</span>
+                <span>{t('workspace.aiMonitor.detail.model')}</span>
+                <span>{t('workspace.aiMonitor.detail.input')}</span>
+                <span>{t('workspace.aiMonitor.detail.output')}</span>
+                <span>{t('workspace.aiMonitor.detail.total')}</span>
+                <span>{t('workspace.aiMonitor.detail.duration')}</span>
               </div>
               {detailEvents.map((event) => (
                 <div className="ai-detail-row" key={event.id}>
                   <span>{dateTime(event.at)}</span>
                   <span className="ai-detail-kind">
                     <i style={{ background: KIND_META[event.kind].color }} />
-                    {KIND_META[event.kind].label}
+                    {t(KIND_META[event.kind].labelKey)}
                   </span>
                   <span className="ai-detail-model">
                     <b>{event.model}</b>
@@ -348,8 +357,8 @@ export function AIMonitorView() {
               {detailEvents.length === 0 ? (
                 <div className="ai-monitor-empty">
                   <Activity size={24} />
-                  <b>还没有 AI 消耗记录</b>
-                  <span>使用摘要、翻译、回复或 AI 对话后，这里会自动出现明细。</span>
+                  <b>{t('workspace.aiMonitor.detail.emptyTitle')}</b>
+                  <span>{t('workspace.aiMonitor.detail.emptyText')}</span>
                 </div>
               ) : null}
             </div>
@@ -359,8 +368,8 @@ export function AIMonitorView() {
         {tab === 'overview' && recent.length === 0 ? (
           <div className="ai-monitor-empty ai-monitor-empty-overview">
             <Activity size={24} />
-            <b>还没有 AI 消耗记录</b>
-            <span>使用摘要、翻译、回复或 AI 对话后，趋势和热力图会自动更新。</span>
+            <b>{t('workspace.aiMonitor.detail.emptyTitle')}</b>
+            <span>{t('workspace.aiMonitor.emptyOverviewText')}</span>
           </div>
         ) : null}
       </div>

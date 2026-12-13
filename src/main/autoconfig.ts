@@ -1,6 +1,7 @@
 import dns from 'node:dns/promises'
 import net from 'node:net'
 import type { DetectedConfig, ProviderId } from '../shared/types'
+import { mainT } from './i18n'
 
 interface Preset {
   provider: ProviderId
@@ -9,7 +10,7 @@ interface Preset {
   smtp: { host: string; port: number; secure: boolean; starttls?: boolean }
   auth: 'password' | 'oauth'
   sync: 'imap' | 'gmail' | 'graph'
-  note?: string
+  noteKey?: string
 }
 
 const PRESETS: Preset[] = [
@@ -20,7 +21,7 @@ const PRESETS: Preset[] = [
     smtp: { host: 'smtp.gmail.com', port: 465, secure: true },
     auth: 'password',
     sync: 'imap',
-    note: 'Gmail 使用 App 专用密码；OAuth 可在设置中配置。'
+    noteKey: 'note.gmail'
   },
   {
     provider: 'icloud',
@@ -29,7 +30,7 @@ const PRESETS: Preset[] = [
     smtp: { host: 'smtp.mail.me.com', port: 587, secure: false, starttls: true },
     auth: 'password',
     sync: 'imap',
-    note: 'iCloud 使用 App 专用密码。'
+    noteKey: 'note.icloud'
   },
   {
     provider: 'outlook',
@@ -38,7 +39,7 @@ const PRESETS: Preset[] = [
     smtp: { host: 'smtp-mail.outlook.com', port: 587, secure: false, starttls: true },
     auth: 'password',
     sync: 'imap',
-    note: 'Microsoft 账户可选用 Graph 连接，需在设置中登录。'
+    noteKey: 'note.microsoft'
   },
   {
     provider: 'yahoo',
@@ -47,7 +48,7 @@ const PRESETS: Preset[] = [
     smtp: { host: 'smtp.mail.yahoo.com', port: 465, secure: true },
     auth: 'password',
     sync: 'imap',
-    note: 'Yahoo 使用 App 专用密码。'
+    noteKey: 'note.yahoo'
   },
   {
     provider: 'fastmail',
@@ -56,7 +57,7 @@ const PRESETS: Preset[] = [
     smtp: { host: 'smtp.fastmail.com', port: 465, secure: true },
     auth: 'password',
     sync: 'imap',
-    note: 'Fastmail 使用 App 专用密码。'
+    noteKey: 'note.fastmail'
   },
   {
     provider: 'zoho',
@@ -89,7 +90,7 @@ const PRESETS: Preset[] = [
     smtp: { host: 'smtp.163.com', port: 465, secure: true },
     auth: 'password',
     sync: 'imap',
-    note: '网易邮箱需先在网页版开启 IMAP/SMTP 服务，并使用客户端授权密码登录。'
+    noteKey: 'note.netease'
   },
   {
     provider: 'netease',
@@ -98,7 +99,7 @@ const PRESETS: Preset[] = [
     smtp: { host: 'smtp.126.com', port: 465, secure: true },
     auth: 'password',
     sync: 'imap',
-    note: '网易邮箱需先在网页版开启 IMAP/SMTP 服务，并使用客户端授权密码登录。'
+    noteKey: 'note.netease'
   },
   {
     provider: 'netease',
@@ -107,7 +108,7 @@ const PRESETS: Preset[] = [
     smtp: { host: 'smtp.yeah.net', port: 465, secure: true },
     auth: 'password',
     sync: 'imap',
-    note: '网易邮箱需先在网页版开启 IMAP/SMTP 服务，并使用客户端授权密码登录。'
+    noteKey: 'note.netease'
   },
   {
     provider: 'netease',
@@ -116,7 +117,7 @@ const PRESETS: Preset[] = [
     smtp: { host: 'smtp.188.com', port: 465, secure: true },
     auth: 'password',
     sync: 'imap',
-    note: '网易邮箱需先在网页版开启 IMAP/SMTP 服务，并使用客户端授权密码登录。'
+    noteKey: 'note.netease'
   },
   {
     provider: 'qq',
@@ -125,7 +126,7 @@ const PRESETS: Preset[] = [
     smtp: { host: 'smtp.qq.com', port: 465, secure: true },
     auth: 'password',
     sync: 'imap',
-    note: 'QQ 邮箱需在设置中开启 IMAP/SMTP 服务，并使用授权码登录。'
+    noteKey: 'note.qq'
   }
 ]
 
@@ -170,7 +171,7 @@ async function mxGuess(email: string): Promise<DetectedConfig | null> {
         smtp: { host: smtpHost, port: 465, secure: true },
         auth: 'password',
         sync: 'imap',
-        note: `根据 ${domain} 的 MX 记录推断，请检查服务器名。`
+        note: mainT('note.dnsGuess', { domain })
       }
     }
   } catch {
@@ -239,7 +240,7 @@ export async function detectAccount(email: string): Promise<DetectedConfig> {
       smtp: { ...preset.smtp, username: email },
       auth: preset.auth,
       sync: preset.sync,
-      note: preset.note
+      note: preset.noteKey ? mainT(preset.noteKey) : undefined
     }
   }
   const discovered = (await thunderbirdConfig(email)) ?? (await mxGuess(email))
@@ -251,6 +252,6 @@ export async function detectAccount(email: string): Promise<DetectedConfig> {
     smtp: { host: `smtp.${email.split('@')[1] ?? 'example.com'}`, port: 465, secure: true, username: email },
     auth: 'password',
     sync: 'imap',
-    note: '没有找到自动配置，服务器名是猜测值，请在连接前检查。'
+    note: mainT('note.noAutoconfig')
   }
 }

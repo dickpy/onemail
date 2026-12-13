@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   Aperture,
   ArrowUp,
@@ -27,6 +28,7 @@ import type {
   AgentModelCatalog,
   AgentSession
 } from '../../../shared/types'
+import i18n from '../i18n'
 import { mailRange, useApp, visibleAccounts } from '../store'
 import { cn } from '../utils'
 import { BrandMark } from './Brand'
@@ -39,6 +41,7 @@ type FeedItem =
   | { id: string; kind: 'note'; text: string }
 
 type Menu = 'agents' | 'models' | 'efforts' | 'more' | null
+type AgentStatus = '' | 'searching' | 'reading' | 'working' | 'analyzing' | 'done' | 'failed' | 'stopped'
 
 const SESSION_KEY = 'onemail-agent-session'
 const ENGINE_KEY = 'onemail-agent-engine'
@@ -48,36 +51,34 @@ const WIDTH_KEY = 'onemail-agent-width'
 const MIN_AGENT_WIDTH = 300
 const MAX_AGENT_WIDTH = 620
 
-const GREETING = '选一封邮件提问，或告诉我想查找、整理哪些邮件。'
-
-const AGENTS: { id: AgentEngine; name: string; desc: string; Icon: typeof Mail }[] = [
-  { id: 'builtin', name: 'onemail', desc: '内置邮件 Agent · 跟随 AI 渠道', Icon: Mail },
-  { id: 'codex', name: 'Codex', desc: '本机 Codex CLI · 可调用邮件工具', Icon: Terminal },
-  { id: 'claude', name: 'Claude', desc: '本机 Claude Code CLI', Icon: Aperture }
+const AGENTS: { id: AgentEngine; name: string; descKey: string; Icon: typeof Mail }[] = [
+  { id: 'builtin', name: 'onemail', descKey: 'workspace.agent.agents.builtin.desc', Icon: Mail },
+  { id: 'codex', name: 'Codex', descKey: 'workspace.agent.agents.codex.desc', Icon: Terminal },
+  { id: 'claude', name: 'Claude', descKey: 'workspace.agent.agents.claude.desc', Icon: Aperture }
 ]
 
-const EFFORT_META: Record<string, { label: string; desc: string }> = {
-  none: { label: '关闭', desc: '不投入额外思考' },
-  minimal: { label: '极简', desc: '最短路径回答' },
-  low: { label: '低', desc: '快速回答，少调工具' },
-  medium: { label: '中', desc: '速度与深度平衡' },
-  high: { label: '高', desc: '仔细核对每封邮件' },
-  xhigh: { label: '极高', desc: '更长的推理链路' },
-  max: { label: '最大', desc: '尽可能深入' },
-  ultra: { label: 'Ultra', desc: '最高推理档位' },
-  persistent: { label: '持续', desc: '持续深入，直到完成' }
+const EFFORT_META: Record<string, { labelKey: string; descKey: string }> = {
+  none: { labelKey: 'workspace.agent.efforts.none.label', descKey: 'workspace.agent.efforts.none.desc' },
+  minimal: { labelKey: 'workspace.agent.efforts.minimal.label', descKey: 'workspace.agent.efforts.minimal.desc' },
+  low: { labelKey: 'workspace.agent.efforts.low.label', descKey: 'workspace.agent.efforts.low.desc' },
+  medium: { labelKey: 'workspace.agent.efforts.medium.label', descKey: 'workspace.agent.efforts.medium.desc' },
+  high: { labelKey: 'workspace.agent.efforts.high.label', descKey: 'workspace.agent.efforts.high.desc' },
+  xhigh: { labelKey: 'workspace.agent.efforts.xhigh.label', descKey: 'workspace.agent.efforts.xhigh.desc' },
+  max: { labelKey: 'workspace.agent.efforts.max.label', descKey: 'workspace.agent.efforts.max.desc' },
+  ultra: { labelKey: 'workspace.agent.efforts.ultra.label', descKey: 'workspace.agent.efforts.ultra.desc' },
+  persistent: { labelKey: 'workspace.agent.efforts.persistent.label', descKey: 'workspace.agent.efforts.persistent.desc' }
 }
 
 const TOOL_LABELS: Record<string, string> = {
-  list_mail: '搜索邮件',
-  search_mail: '搜索邮件',
-  read_mail: '阅读邮件',
-  get_mail: '阅读邮件',
-  list_calendar: '查看日程',
-  archive_mail: '归档邮件',
-  move_mail: '移动邮件',
-  draft_mail: '起草邮件',
-  list_accounts: '查看账户'
+  list_mail: 'workspace.agent.tools.list_mail',
+  search_mail: 'workspace.agent.tools.search_mail',
+  read_mail: 'workspace.agent.tools.read_mail',
+  get_mail: 'workspace.agent.tools.get_mail',
+  list_calendar: 'workspace.agent.tools.list_calendar',
+  archive_mail: 'workspace.agent.tools.archive_mail',
+  move_mail: 'workspace.agent.tools.move_mail',
+  draft_mail: 'workspace.agent.tools.draft_mail',
+  list_accounts: 'workspace.agent.tools.list_accounts'
 }
 
 function newSessionId(): string {
@@ -125,6 +126,7 @@ function effortList(models: AgentModelCatalog['models'] | undefined, catalog: Ag
 }
 
 export function AgentPanel() {
+  const { t } = useTranslation()
   const open = useApp((state) => state.aiOpen)
   const setOpen = useApp((state) => state.setAiOpen)
   const selected = useApp((state) => state.selectedMessage)
@@ -135,7 +137,7 @@ export function AgentPanel() {
   const accounts = visibleAccounts(state)
   const range = mailRange(state)
   const sessionKey = `${SESSION_KEY}.${JSON.stringify([state.activeWorkspaceId, accounts.map((item) => item.id)])}`
-  const scope = state.workspaces.find((item) => item.id === state.activeWorkspaceId)?.name || (state.accountFilter ? accounts[0]?.email : '所有账户')
+  const scope = state.workspaces.find((item) => item.id === state.activeWorkspaceId)?.name || (state.accountFilter ? accounts[0]?.email : t('workspace.common.allAccounts'))
   const localOnly = settings?.ai.localOnly || accounts.some((account) => settings?.ai.localAccountIds.includes(account.id))
   const toast = useApp((state) => state.toast)
   const openSettings = useApp((state) => state.openSettings)
@@ -149,7 +151,7 @@ export function AgentPanel() {
   const [model, setModel] = useState('')
   const [effort, setEffort] = useState<AgentEffort>('medium')
   const [menu, setMenu] = useState<Menu>(null)
-  const [feed, setFeed] = useState<FeedItem[]>([{ id: 'greeting', kind: 'note', text: GREETING }])
+  const [feed, setFeed] = useState<FeedItem[]>([{ id: 'greeting', kind: 'note', text: '' }])
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [usage, setUsage] = useState<string | null>(null)
@@ -157,7 +159,7 @@ export function AgentPanel() {
   const [sessions, setSessions] = useState<AgentSession[]>([])
   const [historyOpen, setHistoryOpen] = useState(false)
   const [sources, setSources] = useState<{ id: string; subject: string }[]>([])
-  const [status, setStatus] = useState('')
+  const [status, setStatus] = useState<AgentStatus>('')
   const [agentWidth, setAgentWidth] = useState(storedAgentWidth)
   const [resizing, setResizing] = useState(false)
   const lastPrompt = useRef('')
@@ -220,7 +222,7 @@ export function AgentPanel() {
       setEffort(nextEffort)
     }).catch(() => {
       if (cancelled) return
-      setCatalog({ engine, models: [], defaultModel: '', efforts: ['low', 'medium', 'high'], hint: '读取模型失败' })
+      setCatalog({ engine, models: [], defaultModel: '', efforts: ['low', 'medium', 'high'], hint: i18n.t('workspace.agent.modelsLoadFailed') })
     })
     return () => {
       cancelled = true
@@ -243,7 +245,7 @@ export function AgentPanel() {
     void window.onemail.agentHistory(sessionId, 100, range).then((rows) => {
       if (cancelled) return
       if (!rows.length) {
-        setFeed([{ id: 'greeting', kind: 'note', text: GREETING }])
+        setFeed([{ id: 'greeting', kind: 'note', text: '' }])
         return
       }
       setFeed(rows.map((row) => ({
@@ -279,7 +281,7 @@ export function AgentPanel() {
         return
       }
       if (payload.type === 'tool-call') {
-        setStatus(/list_|search_/.test(payload.name) ? '正在搜索' : payload.name === 'read_mail' ? '正在阅读' : '正在处理')
+        setStatus(/list_|search_/.test(payload.name) ? 'searching' : payload.name === 'read_mail' ? 'reading' : 'working')
         setFeed((prev) => [...prev, {
           id: payload.id,
           kind: 'tool',
@@ -289,21 +291,21 @@ export function AgentPanel() {
         return
       }
       if (payload.type === 'tool-result') {
-        setStatus('正在分析')
+        setStatus('analyzing')
         setFeed((prev) => prev.map((item) => item.kind === 'tool' && item.id === payload.id
           ? { ...item, ok: payload.ok, result: payload.summary }
           : item))
         return
       }
       if (payload.type === 'done') {
-        setStatus('已完成')
+        setStatus('done')
         setBusy(false)
         setUsage(`${payload.estimated ? '≈' : ''}${payload.totalTokens} tokens · ${(payload.durationMs / 1000).toFixed(1)}s`)
         loadSessions()
         return
       }
       if (payload.type === 'error') {
-        setStatus('执行失败')
+        setStatus('failed')
         setBusy(false)
         setFeed((prev) => [...prev, { id: `e-${Date.now()}`, kind: 'error', text: payload.message }])
         loadSessions()
@@ -321,7 +323,7 @@ export function AgentPanel() {
     if (!prompt || busy) return
     lastPrompt.current = prompt
     setSources([])
-    setStatus('正在分析')
+    setStatus('analyzing')
     setInput('')
     setMenu(null)
     setBusy(true)
@@ -345,7 +347,7 @@ export function AgentPanel() {
         }
       })
     } catch (error) {
-      setStatus('执行失败')
+      setStatus('failed')
       setBusy(false)
       setFeed((prev) => [...prev, {
         id: `e-${Date.now()}`,
@@ -358,13 +360,13 @@ export function AgentPanel() {
   const stop = () => {
     void window.onemail.agentCancel(sessionId)
     setBusy(false)
-    setStatus('已停止')
+    setStatus('stopped')
   }
 
   const startNew = () => {
     void window.onemail.agentCancel(sessionId)
     setSessionId(newSessionId())
-    setFeed([{ id: 'greeting', kind: 'note', text: GREETING }])
+    setFeed([{ id: 'greeting', kind: 'note', text: '' }])
     setUsage(null)
     setBusy(false)
     setHistoryOpen(false)
@@ -375,18 +377,18 @@ export function AgentPanel() {
 
   const quick = (kind: 'summary' | 'invoice' | 'reply') => {
     if (kind === 'summary' && !selected) {
-      toast('info', '先在列表里选一封邮件')
+      toast('info', t('workspace.agent.toasts.selectMail'))
       return
     }
     if (kind === 'reply' && !selected) {
-      toast('info', '先选一封要回复的邮件')
+      toast('info', t('workspace.agent.toasts.selectReply'))
       return
     }
     const prompt = kind === 'summary'
-      ? '总结当前这封邮件，给出关键点、截止时间和需要我做的事。'
+      ? t('workspace.agent.quickPrompts.summary')
       : kind === 'invoice'
-        ? '找出最近 14 天的发票邮件，列出金额、开票方和日期。'
-        : '根据当前邮件起草回复。先给我 3 个不同策略的候选，不要发送。'
+        ? t('workspace.agent.quickPrompts.invoice')
+        : t('workspace.agent.quickPrompts.reply')
     void send(prompt)
   }
 
@@ -458,9 +460,11 @@ export function AgentPanel() {
   const agent = AGENTS.find((item) => item.id === engine) ?? AGENTS[0]
   const AgentIcon = agent.Icon
   const effortOptions = effortList(catalog?.models, catalog, model)
-  const modelLabel = catalog?.models.find((item) => item.id === model)?.label || model || (engine === 'builtin' ? '未配置模型' : '默认模型')
-  const effortLabel = EFFORT_META[effort]?.label ?? effort
-  const statusLabel = approval?.sessionId === sessionId ? '等待确认' : status || '就绪'
+  const modelLabel = catalog?.models.find((item) => item.id === model)?.label || model || (engine === 'builtin' ? t('workspace.agent.model.unconfigured') : t('workspace.agent.model.default'))
+  const effortLabel = EFFORT_META[effort] ? t(EFFORT_META[effort].labelKey) : effort
+  const statusLabel = approval?.sessionId === sessionId
+    ? t('workspace.agent.status.waiting')
+    : status ? t(`workspace.agent.status.${status}`) : t('workspace.agent.status.ready')
 
   if (!open) return null
 
@@ -469,13 +473,13 @@ export function AgentPanel() {
       <div
         className="column-resizer agent-resizer"
         role="separator"
-        aria-label="调整邮件助手宽度"
+        aria-label={t('workspace.agent.resize')}
         aria-orientation="vertical"
         aria-valuemin={MIN_AGENT_WIDTH}
         aria-valuemax={maxAgentWidth()}
         aria-valuenow={agentWidth}
         tabIndex={0}
-        title="拖动调整邮件助手宽度，双击恢复默认"
+        title={t('workspace.agent.resizeHint')}
         onPointerDown={startAgentResize}
         onDoubleClick={resetAgentWidth}
         onKeyDown={(event) => {
@@ -499,21 +503,21 @@ export function AgentPanel() {
       <div className="agent-head">
         <span className="agent-logo"><BrandMark size={22} /></span>
         <div className="agent-title">
-          <b>邮件助手</b>
+          <b>{t('workspace.agent.title')}</b>
           <span className={cn('agent-status', busy && 'working')}>
             <i />
             {statusLabel}
           </span>
         </div>
-        <button className="agent-icon" title="历史会话" onClick={() => setHistoryOpen((value) => !value)}>
+        <button className="agent-icon" title={t('workspace.agent.history')} onClick={() => setHistoryOpen((value) => !value)}>
           <History size={15} />
         </button>
-        <button className="agent-icon" title="新会话" onClick={startNew}><Plus size={15} /></button>
-        <button className="agent-icon" title="关闭" onClick={() => setOpen(false)}><X size={15} /></button>
+        <button className="agent-icon" title={t('workspace.agent.newSession')} onClick={startNew}><Plus size={15} /></button>
+        <button className="agent-icon" title={t('workspace.common.close')} onClick={() => setOpen(false)}><X size={15} /></button>
         {historyOpen ? (
           <div className="agent-sessions" ref={historyRef}>
             <div className="agent-sessions-head">
-              <span>历史会话</span>
+              <span>{t('workspace.agent.history')}</span>
               <span>{sessions.length}</span>
             </div>
             {sessions.map((session) => (
@@ -529,15 +533,15 @@ export function AgentPanel() {
                   setUsage(null)
                 }}
               >
-                <span className="as-title">{session.title || '未命名会话'}</span>
+                <span className="as-title">{session.title || t('workspace.agent.unnamedSession')}</span>
                 <span className="as-meta">
                   {AGENTS.find((item) => item.id === session.engine)?.name ?? 'onemail'}
                   {' · '}
-                  {new Date(session.updatedAt).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}
+                  {new Date(session.updatedAt).toLocaleString(i18n.language === 'en' ? 'en-US' : 'zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}
                 </span>
               </button>
             ))}
-            {!sessions.length ? <div className="as-empty">还没有历史会话</div> : null}
+            {!sessions.length ? <div className="as-empty">{t('workspace.agent.noHistory')}</div> : null}
           </div>
         ) : null}
       </div>
@@ -545,17 +549,17 @@ export function AgentPanel() {
       <div className="agent-scope">
         <span>{scope}</span>
         <i />
-        <span>{accounts.length} 个账户</span>
-        {selectedIds.length ? <><i /><span>已选 {selectedIds.length} 封</span></> : selected ? <><i /><span className="scope-strong">{selected.subject.slice(0, 22) || '当前邮件'}</span></> : null}
+        <span>{t('workspace.agent.accounts', { count: accounts.length })}</span>
+        {selectedIds.length ? <><i /><span>{t('workspace.agent.selectedCount', { count: selectedIds.length })}</span></> : selected ? <><i /><span className="scope-strong">{selected.subject.slice(0, 22) || t('workspace.common.currentMail')}</span></> : null}
         {engine !== 'builtin' ? (
           <>
             <i />
             <button
               className={cn('agent-mcp', mcpRunning && 'on')}
-              title={mcpRunning ? 'Codex 可以通过 MCP 操作邮件' : '点击启用 MCP 服务器'}
+              title={mcpRunning ? t('workspace.agent.mcpConnectedHint') : t('workspace.agent.mcpDisabledHint')}
               onClick={() => { if (!mcpRunning) openSettings('mcp') }}
             >
-              {mcpRunning ? 'MCP 已连接' : 'MCP 未启用'}
+              {mcpRunning ? t('workspace.agent.mcpConnected') : t('workspace.agent.mcpDisabled')}
             </button>
           </>
         ) : null}
@@ -565,34 +569,34 @@ export function AgentPanel() {
         {welcome ? (
           <div className="agent-welcome">
             <span className="agent-welcome-logo"><BrandMark size={46} /></span>
-            <h2>今天先处理什么？</h2>
-            <p>选一封邮件提问，或让我查找、整理和起草。</p>
+            <h2>{t('workspace.agent.welcomeTitle')}</h2>
+            <p>{t('workspace.agent.welcomeText')}</p>
             <div className="agent-starters">
-              <button onClick={() => void send('结合今天的日历、待处理和待回复邮件，列出今天未完成的事，标明对应邮件。')}>
+              <button onClick={() => void send(t('workspace.agent.quickPrompts.today'))}>
                 <ListChecks size={15} />
-                <span><b>今天要处理的事</b><small>结合日历和待回复邮件</small></span>
+                <span><b>{t('workspace.agent.starters.today.title')}</b><small>{t('workspace.agent.starters.today.hint')}</small></span>
                 <ArrowUpRight size={13} />
               </button>
               <button onClick={() => quick('invoice')}>
                 <Receipt size={15} />
-                <span><b>找出最近的发票</b><small>金额、开票方和日期</small></span>
+                <span><b>{t('workspace.agent.starters.invoice.title')}</b><small>{t('workspace.agent.starters.invoice.hint')}</small></span>
                 <ArrowUpRight size={13} />
               </button>
-              <button onClick={() => void send('找出最近七天的推广邮件，列出待归档项，并提交一次批量归档供我逐封确认。')}>
+              <button onClick={() => void send(t('workspace.agent.quickPrompts.promotions'))}>
                 <Archive size={15} />
-                <span><b>清理推广邮件</b><small>先列清单，再逐封确认</small></span>
+                <span><b>{t('workspace.agent.starters.promotions.title')}</b><small>{t('workspace.agent.starters.promotions.hint')}</small></span>
                 <ArrowUpRight size={13} />
               </button>
               {selected ? (
                 <button onClick={() => quick('summary')}>
                   <Mail size={15} />
-                  <span><b>总结这封邮件</b><small>{selected.subject.slice(0, 18) || '当前邮件'}</small></span>
+                  <span><b>{t('workspace.agent.starters.summary.title')}</b><small>{selected.subject.slice(0, 18) || t('workspace.common.currentMail')}</small></span>
                   <ArrowUpRight size={13} />
                 </button>
               ) : (
-                <button onClick={() => void send('按时间整理我最近一个月的往来，注明共识、未解决事项和原邮件。')}>
+                <button onClick={() => void send(t('workspace.agent.quickPrompts.review'))}>
                   <PenLine size={15} />
-                  <span><b>回顾最近往来</b><small>共识与未解决事项</small></span>
+                  <span><b>{t('workspace.agent.starters.review.title')}</b><small>{t('workspace.agent.starters.review.hint')}</small></span>
                   <ArrowUpRight size={13} />
                 </button>
               )}
@@ -612,7 +616,7 @@ export function AgentPanel() {
               }
               if (item.kind === 'error') {
                 return <div key={item.id} className="agent-error">{item.text}
-                  <button disabled={busy} onClick={() => void send(lastPrompt.current)}>重试</button>
+                  <button disabled={busy} onClick={() => void send(lastPrompt.current)}>{t('workspace.agent.retry')}</button>
                 </div>
               }
               return (
@@ -622,14 +626,14 @@ export function AgentPanel() {
                   </span>
                   <span className="agent-tool-name" title={item.name}>
                     <Wrench size={10} />
-                    {TOOL_LABELS[item.name] ?? item.name}
+                    {TOOL_LABELS[item.name] ? t(TOOL_LABELS[item.name]) : item.name}
                   </span>
-                  <span className="agent-tool-detail">{item.result || item.detail || '运行中…'}</span>
+                  <span className="agent-tool-detail">{item.result || item.detail || t('workspace.agent.toolRunning')}</span>
                 </div>
               )
             })}
             {!!sources.length && <details className="agent-sources" open>
-              <summary>参考邮件 · {sources.length} 封</summary>
+              <summary>{t('workspace.agent.sources', { count: sources.length })}</summary>
               {sources.map((item) => <button key={item.id} onClick={() => void state.openMessage(item.id)}>{item.subject}</button>)}
             </details>}
             {busy ? <div className="agent-typing"><span /><span /><span /></div> : null}
@@ -640,23 +644,23 @@ export function AgentPanel() {
       <div className="agent-dock" ref={dockRef}>
         {!welcome && !busy ? (
           <div className="agent-suggest">
-            <button onClick={() => quick('summary')}>总结这封</button>
-            <button onClick={() => quick('invoice')}>找发票</button>
-            <button onClick={() => quick('reply')}>起草回复</button>
+            <button onClick={() => quick('summary')}>{t('workspace.agent.suggestions.summary')}</button>
+            <button onClick={() => quick('invoice')}>{t('workspace.agent.suggestions.invoice')}</button>
+            <button onClick={() => quick('reply')}>{t('workspace.agent.suggestions.reply')}</button>
           </div>
         ) : null}
         <div className="agent-composer agent-input">
           {(selectedIds.length > 0 || selected) ? (
             <div className="agent-context-chip">
               <Mail size={11} />
-              <span>{selectedIds.length ? `已带入 ${selectedIds.length} 封邮件` : (selected?.subject.slice(0, 26) || '当前邮件')}</span>
+              <span>{selectedIds.length ? t('workspace.agent.contextCount', { count: selectedIds.length }) : (selected?.subject.slice(0, 26) || t('workspace.common.currentMail'))}</span>
             </div>
           ) : null}
           <textarea
             ref={inputRef}
             rows={1}
             value={input}
-            placeholder="给邮件助手发消息…"
+            placeholder={t('workspace.agent.inputPlaceholder')}
             onChange={(event) => setInput(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -666,7 +670,7 @@ export function AgentPanel() {
             }}
           />
           <div className="agent-composer-bar">
-            <button className="agent-round" title="更多" onClick={() => setMenu(menu === 'more' ? null : 'more')}>
+            <button className="agent-round" title={t('workspace.agent.more')} onClick={() => setMenu(menu === 'more' ? null : 'more')}>
               <Plus size={15} />
             </button>
             <button className="agent-pill" onClick={() => setMenu(menu === 'agents' ? null : 'agents')}>
@@ -678,22 +682,22 @@ export function AgentPanel() {
               <span className="agent-pill-text">{modelLabel}</span>
               <ChevronDown size={11} />
             </button>
-            <button className="agent-pill effort" title="思考强度" onClick={() => setMenu(menu === 'efforts' ? null : 'efforts')}>
+            <button className="agent-pill effort" title={t('workspace.agent.effortTitle')} onClick={() => setMenu(menu === 'efforts' ? null : 'efforts')}>
               <span>{effortLabel}</span>
               <ChevronDown size={11} />
             </button>
             <span className="agent-bar-spacer" />
             {busy
-              ? <button className="agent-send stop" title="停止" onClick={stop}><Square size={13} /></button>
-              : <button className={cn('agent-send', !input.trim() && 'idle')} title="发送" onClick={() => void send(input)}><ArrowUp size={16} /></button>}
+              ? <button className="agent-send stop" title={t('workspace.agent.stop')} onClick={stop}><Square size={13} /></button>
+              : <button className={cn('agent-send', !input.trim() && 'idle')} title={t('workspace.agent.send')} onClick={() => void send(input)}><ArrowUp size={16} /></button>}
           </div>
         </div>
 
         {menu === 'more' ? (
           <div className="agent-pop pop-left pop-more">
-            <button onClick={startNew}><Plus size={14} /><span>新会话</span></button>
-            <button onClick={() => { setHistoryOpen(true); setMenu(null) }}><History size={14} /><span>历史会话</span></button>
-            <button onClick={() => { openSettings('ai'); setMenu(null) }}><Settings2 size={14} /><span>AI 与模型设置</span></button>
+            <button onClick={startNew}><Plus size={14} /><span>{t('workspace.agent.menu.newSession')}</span></button>
+            <button onClick={() => { setHistoryOpen(true); setMenu(null) }}><History size={14} /><span>{t('workspace.agent.menu.history')}</span></button>
+            <button onClick={() => { openSettings('ai'); setMenu(null) }}><Settings2 size={14} /><span>{t('workspace.agent.menu.aiSettings')}</span></button>
           </div>
         ) : null}
 
@@ -711,7 +715,7 @@ export function AgentPanel() {
                   <span className="agent-option-icon"><ItemIcon size={14} /></span>
                   <span className="agent-option-body">
                     <b>{item.name}</b>
-                    <small>{item.id !== 'builtin' && localOnly ? '当前账户仅允许本机模型' : item.desc}</small>
+                    <small>{item.id !== 'builtin' && localOnly ? t('workspace.agent.localOnlyEngine') : t(item.descKey)}</small>
                   </span>
                   {engine === item.id ? <Check size={13} /> : null}
                 </button>
@@ -723,7 +727,7 @@ export function AgentPanel() {
         {menu === 'models' ? (
           <div className="agent-pop pop-right pop-models">
             <div className="agent-pop-head">
-              <span>{agent.name} 模型</span>
+              <span>{t('workspace.agent.modelsTitle', { name: agent.name })}</span>
               {catalog?.hint ? <small>{catalog.hint}</small> : null}
             </div>
             <div className="agent-pop-scroll">
@@ -742,7 +746,7 @@ export function AgentPanel() {
               ))}
               {!catalog?.models.length ? (
                 <button className="agent-empty-action" onClick={() => { openSettings('ai'); setMenu(null) }}>
-                  去设置里读取模型
+                  {t('workspace.agent.modelsEmpty')}
                   <ArrowUpRight size={12} />
                 </button>
               ) : null}
@@ -752,7 +756,7 @@ export function AgentPanel() {
 
         {menu === 'efforts' ? (
           <div className="agent-pop pop-right pop-efforts">
-            <div className="agent-pop-head"><span>思考强度</span></div>
+            <div className="agent-pop-head"><span>{t('workspace.agent.effortHead')}</span></div>
             {effortOptions.map((value) => (
               <button
                 key={value}
@@ -760,8 +764,8 @@ export function AgentPanel() {
                 onClick={() => chooseEffort(value)}
               >
                 <span className="agent-option-body">
-                  <b>{EFFORT_META[value]?.label ?? value}</b>
-                  <small>{EFFORT_META[value]?.desc ?? ''}</small>
+                  <b>{EFFORT_META[value] ? t(EFFORT_META[value].labelKey) : value}</b>
+                  <small>{EFFORT_META[value] ? t(EFFORT_META[value].descKey) : ''}</small>
                 </span>
                 {effort === value ? <Check size={13} /> : null}
               </button>
@@ -770,9 +774,9 @@ export function AgentPanel() {
         ) : null}
 
         <div className="agent-foot">
-          <span>{usage ?? (localOnly ? '仅使用本机模型' : '发送、删除等操作会先征求确认')}</span>
+          <span>{usage ?? (localOnly ? t('workspace.agent.footer.localOnly') : t('workspace.agent.footer.confirm'))}</span>
           <span className="spacer" />
-          <span>{busy ? '运行中' : '就绪'}</span>
+          <span>{busy ? t('workspace.agent.state.running') : t('workspace.agent.state.ready')}</span>
         </div>
       </div>
     </aside>

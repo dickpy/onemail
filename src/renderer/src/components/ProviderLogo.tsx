@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { cn } from '../utils'
+import i18n from '../i18n'
 import qqMailLogo from '../assets/qqmail.png'
 import neteaseMailLogo from '../assets/netease-mail.png'
 
@@ -55,8 +56,8 @@ export function providerName(key: ProviderKey): string {
     aol: 'AOL',
     spacemail: 'Spacemail',
     proton: 'Proton Mail',
-    netease: '网易邮箱',
-    qq: 'QQ 邮箱',
+    netease: i18n.t('common.provider.netease'),
+    qq: i18n.t('common.provider.qq'),
     generic: 'IMAP'
   }[key]
 }

@@ -1,15 +1,17 @@
 import { Layers3, Plus } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { useApp } from '../store'
 import { cn } from '../utils'
 import { ProviderLogo } from './ProviderLogo'
 import { WorkspaceLogo } from './WorkspaceLogo'
 
-function badge(value: number) {
+function badge(value: number, unreadLabel: string) {
   if (!value) return null
-  return <span className="rail-unread" aria-label={`${value} 封未读`}>{value > 99 ? '99+' : value}</span>
+  return <span className="rail-unread" aria-label={unreadLabel}>{value > 99 ? '99+' : value}</span>
 }
 
 export function AccountRail() {
+  const { t } = useTranslation()
   const accounts = useApp(state => state.accounts)
   const workspaces = useApp(state => state.workspaces)
   const accountFilter = useApp(state => state.accountFilter)
@@ -38,16 +40,16 @@ export function AccountRail() {
     setActiveWorkspace(id)
     setView('mail')
   }
-  return <aside className="account-rail" aria-label="邮箱和工作区">
+  return <aside className="account-rail" aria-label={t('common.rail.label')}>
     <div className="account-rail-scroll">
       <button
         className={cn('rail-scope-button', !accountFilter && !activeWorkspaceId && 'active')}
         aria-pressed={!accountFilter && !activeWorkspaceId}
-        title={`全部邮箱 · ${allUnread} 封未读`}
+        title={t('common.rail.allMailboxes', { count: allUnread })}
         onClick={chooseAll}
       >
         <span className="rail-scope-logo all"><Layers3 size={23}/></span>
-        {badge(allUnread)}
+        {badge(allUnread, t('common.rail.unread', { count: allUnread }))}
       </button>
       <div className="rail-separator" />
       {visible.map(account => {
@@ -57,15 +59,15 @@ export function AccountRail() {
           className={cn('rail-scope-button', accountFilter === account.id && 'active')}
           data-account-id={account.id}
           aria-pressed={accountFilter === account.id}
-          title={`${account.displayName || account.email}${unread ? ` · ${unread} 封未读` : ''}`}
+          title={`${account.displayName || account.email}${unread ? ` · ${t('common.rail.unread', { count: unread })}` : ''}`}
           onClick={() => chooseAccount(account.id)}
         >
           <ProviderLogo email={account.email} provider={account.provider} size={33}/>
-          {badge(unread)}
+          {badge(unread, t('common.rail.unread', { count: unread }))}
           {account.lastError && <span className="rail-sync-error" title={account.lastError}/>}
         </button>
       })}
-      <button className="rail-add-button" title="添加邮箱" aria-label="添加邮箱" onClick={() => openAccountForm('add')}>
+      <button className="rail-add-button" title={t('common.rail.addAccount')} aria-label={t('common.rail.addAccount')} onClick={() => openAccountForm('add')}>
         <Plus size={19}/>
       </button>
       {workspaces.length > 0 && <div className="rail-separator" />}
@@ -76,14 +78,14 @@ export function AccountRail() {
           className={cn('rail-scope-button', !accountFilter && activeWorkspaceId === workspace.id && 'active')}
           data-workspace-id={workspace.id}
           aria-pressed={!accountFilter && activeWorkspaceId === workspace.id}
-          title={`${workspace.name} · ${workspace.accountIds.length} 个邮箱${unread ? ` · ${unread} 封未读` : ''}`}
+          title={`${workspace.name} · ${t('common.rail.accounts', { count: workspace.accountIds.length })}${unread ? ` · ${t('common.rail.unread', { count: unread })}` : ''}`}
           onClick={() => chooseWorkspace(workspace.id)}
         >
           <WorkspaceLogo workspace={workspace} size={34}/>
-          {badge(unread)}
+          {badge(unread, t('common.rail.unread', { count: unread }))}
         </button>
       })}
-      <button className="rail-add-button" title="新建工作区" aria-label="新建工作区" onClick={() => openSettings('workspaces')}>
+      <button className="rail-add-button" title={t('common.rail.addWorkspace')} aria-label={t('common.rail.addWorkspace')} onClick={() => openSettings('workspaces')}>
         <Plus size={19}/>
       </button>
     </div>

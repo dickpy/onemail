@@ -2,6 +2,7 @@ import { app, safeStorage } from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
 import type { Account, Label, Rule, Settings } from '../shared/types'
+import { mainT } from './i18n'
 
 const dataDir = () => {
   const dir = path.join(app.getPath('userData'), 'data')
@@ -169,7 +170,8 @@ export const defaultSettings: Settings = {
     closeToTray: true,
     language: 'zh-CN',
     checkUpdates: true,
-    appLock: false
+    appLock: false,
+    sendUndoSeconds: 10
   },
   sounds: {
     newMail: true,
@@ -193,9 +195,9 @@ function providerLabel(provider?: string): string {
     anthropic: 'Anthropic',
     groq: 'Groq',
     openrouter: 'OpenRouter',
-    local: '本地模型',
+    local: mainT('provider.localModel'),
     apple: 'Apple Intelligence'
-  }[provider ?? ''] ?? 'AI 渠道'
+  }[provider ?? ''] ?? mainT('provider.aiChannel')
 }
 
 export function getSettings(): Settings {

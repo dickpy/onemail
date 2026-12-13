@@ -18,6 +18,7 @@ import {
   setMessageSnooze
 } from './db'
 import { getSettings, readJson, saveSettings } from './store'
+import { mainT } from './i18n'
 import { bindJob, currentJob, mustStayLocal } from './aiRuntime'
 import { emit } from './events'
 import { mailText } from '../shared/mailTasks'
@@ -245,11 +246,11 @@ async function handleWrite(name: string, args: Record<string, unknown>): Promise
     const account = args.account_id
       ? getAccount(String(args.account_id))
       : getAccounts().find((item) => item.enabled && item.auth === 'password')
-    if (!account) return { ok: false, message: '没有可用账户' }
+    if (!account) return { ok: false, message: mainT('mcp.noAccount') }
     const to = (Array.isArray(args.to) ? args.to : []).map(String).map((email) => ({ name: '', email }))
     const body = String(args.body ?? '')
-    const approved = await approve(name, args, `使用 ${account.email} 发送给 ${to.map((item) => item.email).join(', ')}：${String(args.subject ?? '')}`)
-    if (!approved) return { ok: false, message: '用户未批准发送' }
+    const approved = await approve(name, args, mainT('mcp.sendSummary', { account: account.email, to: to.map((item) => item.email).join(', '), subject: String(args.subject ?? '') }))
+    if (!approved) return { ok: false, message: mainT('mcp.notApprovedSend') }
     await sendMail(account, {
       accountId: account.id,
       to,
@@ -261,15 +262,15 @@ async function handleWrite(name: string, args: Record<string, unknown>): Promise
       references: [],
       attachments: []
     })
-    return { ok: true, message: '已发送' }
+    return { ok: true, message: mainT('mcp.sent') }
   }
   if (name === 'draft_mail') {
     const account = args.account_id
       ? getAccount(String(args.account_id))
       : getAccounts().find((item) => item.enabled)
-    if (!account) return { ok: false, message: '没有可用账户' }
-    const approved = await approve(name, args, `创建草稿：${String(args.subject ?? '')}`)
-    if (!approved) return { ok: false, message: '用户未批准' }
+    if (!account) return { ok: false, message: mainT('mcp.noAccount') }
+    const approved = await approve(name, args, mainT('mcp.draftPrompt', { subject: String(args.subject ?? '') }))
+    if (!approved) return { ok: false, message: mainT('mcp.notApproved') }
     const body = String(args.body ?? '')
     const draft = {
       id: crypto.randomUUID(),
@@ -290,39 +291,39 @@ async function handleWrite(name: string, args: Record<string, unknown>): Promise
     const published = await publishDraft(account, draft)
     const { saveDraftRow } = await import('./db')
     saveDraftRow(published.id, published.accountId, published.updatedAt, JSON.stringify(published))
-    return { ok: true, message: `草稿已创建：${published.id}` }
+    return { ok: true, message: mainT('mcp.draftCreated', { id: published.id }) }
   }
-  if (!ids.length) return { ok: false, message: '缺少 ids' }
+  if (!ids.length) return { ok: false, message: mainT('mcp.missingIds') }
   const first = getMessage(ids[0])
   const summary = first
-    ? `共 ${ids.length} 封，请核对操作范围`
-    : `${name}：${ids.length} 封`
+    ? mainT('mcp.batchSummary', { count: ids.length })
+    : mainT('mcp.actionSummary', { name, count: ids.length })
   const approved = await approve(name, args, summary)
-  if (!approved) return { ok: false, message: '用户未批准或当前为只读模式' }
+  if (!approved) return { ok: false, message: mainT('mcp.notApprovedReadonly') }
   ids = idsOf(args)
   const details = detailsOf(ids)
   const visible = activeAccountIds({accountIds:currentJob()?.accounts})
-  if (details.length !== ids.length || details.some(mail => !visible.includes(mail.accountId))) throw new Error('所选邮件已变化，请重新确认')
+  if (details.length !== ids.length || details.some(mail => !visible.includes(mail.accountId))) throw new Error(mainT('mcp.selectionChanged'))
 
   if (name === 'mark_read') {
     const seen = args.read !== false
     await updateFlags(ids,{ seen })
-    return { ok: true, message: seen ? '已标记为已读' : '已标记为未读' }
+    return { ok: true, message: seen ? mainT('mcp.markedRead') : mainT('mcp.markedUnread') }
   }
   if (name === 'star_mail') {
     const starred = args.starred !== false
     await updateFlags(ids,{ flagged: starred })
-    return { ok: true, message: starred ? '已加星标' : '已取消星标' }
+    return { ok: true, message: starred ? mainT('mcp.starred') : mainT('mcp.unstarred') }
   }
   if (name === 'pin_mail') {
     setMessagePinned(ids, args.pinned !== false)
-    return { ok: true, message: '已更新置顶' }
+    return { ok: true, message: mainT('mcp.pinned') }
   }
   if (name === 'snooze_mail') {
     const until = Date.parse(String(args.until ?? ''))
-    if (!Number.isFinite(until)) return { ok: false, message: 'until 不是有效日期' }
+    if (!Number.isFinite(until)) return { ok: false, message: mainT('mcp.invalidUntil') }
     setMessageSnooze(ids, until)
-    return { ok: true, message: '已延后' }
+    return { ok: true, message: mainT('mcp.snoozed') }
   }
   if (name === 'label_mail') {
     const labelName = String(args.label ?? '')
@@ -339,13 +340,13 @@ async function handleWrite(name: string, args: Record<string, unknown>): Promise
       else labels.delete(labelName)
       setMessageLabels([detail.id], [...labels])
     }
-    return { ok: true, message: add ? '已加标签' : '已移除标签' }
+    return { ok: true, message: add ? mainT('mcp.labelAdded') : mainT('mcp.labelRemoved') }
   }
   if (name === 'archive_mail' || name === 'delete_mail') {
     await moveMail(ids,name === 'archive_mail' ? 'archive' : 'delete')
-    return { ok: true, message: `${name === 'archive_mail' ? '已归档' : '已移到垃圾箱'} ${ids.length} 封` }
+    return { ok: true, message: mainT('mcp.moved', { action: name === 'archive_mail' ? mainT('mcp.archived') : mainT('mcp.trashed'), count: ids.length }) }
   }
-  return { ok: false, message: `未知写操作：${name}` }
+  return { ok: false, message: mainT('mcp.unknownAction', { name }) }
 }
 
 async function handle(request: JsonRpcRequest): Promise<unknown> {
@@ -375,18 +376,18 @@ export async function callMcpTool(name: string, args: Record<string, unknown>): 
   const job = currentJob()
   const ai = getSettings().ai
   job?.signal.throwIfAborted()
-  if (job && !ai.allowMailContent) throw new Error('邮件访问权限已关闭。')
+  if (job && !ai.allowMailContent) throw new Error(mainT('mcp.noMailPermission'))
   const accountIds = activeAccountIds({accountIds:job?.accounts}).filter(id => job || (!ai.localOnly && !ai.localAccountIds.includes(id)))
-  if (!accountIds.length && name !== 'list_accounts' && name !== 'find_settings') throw new Error('范围内没有可用邮箱。')
-  if (args.account_id && !accountIds.includes(String(args.account_id))) throw new Error('该账户超出当前范围。')
+  if (!accountIds.length && name !== 'list_accounts' && name !== 'find_settings') throw new Error(mainT('mcp.noMailInScope'))
+  if (args.account_id && !accountIds.includes(String(args.account_id))) throw new Error(mainT('mcp.accountOutOfScope'))
   if (['send_mail','draft_mail'].includes(name) && !args.account_id) {
-    if (accountIds.length !== 1) throw new Error('请明确选择发件账户。')
+    if (accountIds.length !== 1) throw new Error(mainT('mcp.chooseSender'))
     args.account_id = accountIds[0]
   }
   const ids = name === 'read_mail' ? [String(args.id)] : idsOf(args)
   for (const id of ids) {
     const mail = getMessage(id)
-    if (!mail || !accountIds.includes(mail.accountId)) throw new Error('邮件超出当前范围。')
+    if (!mail || !accountIds.includes(mail.accountId)) throw new Error(mainT('mcp.mailOutOfScope'))
   }
   const limit = Math.min(100,Math.max(1,Number(args.limit) || 30))
   const mailResult = (mails: MessageSummary[], detail = false) => {
@@ -397,7 +398,7 @@ export async function callMcpTool(name: string, args: Record<string, unknown>): 
       labels:mail.labels, unread:mail.unread, starred:mail.starred, category:mail.category, task:mail.task,
       ...(detail ? {to:mail.to,cc:mail.cc,text:mailText(mail).slice(0,10000)} : {snippet:mail.snippet.slice(0,240)})
     }))
-    const text = JSON.stringify(detail ? data[0] : data).replace(/(?:code|验证码|verification|passcode|otp)[^\d]{0,16}\d{4,8}/gi,'[验证码已隐藏]')
+    const text = JSON.stringify(detail ? data[0] : data).replace(/(?:code|验证码|verification|passcode|otp)[^\d]{0,16}\d{4,8}/gi, mainT('mcp.hiddenCode'))
     return {content:[{type:'text' as const,text}]}
   }
   if (name === 'list_calendar') {
@@ -460,22 +461,22 @@ export async function callMcpTool(name: string, args: Record<string, unknown>): 
   if (name === 'change_setting') {
     const key = String(args.key ?? '')
     const allowed = /^(notifications\.(enabled|onlyVip|sound|showPreview)|reading\.(markReadOnOpen|loadRemoteImages|conversationView|translationTarget)|smartInbox\.enabled|sync\.(idle|syncOnLaunch|intervalSeconds)|sounds\.(newMail|sent|error))$/
-    if (!allowed.test(key)) throw new Error('这个设置不允许由代理修改')
-    const approved = await approve(name, args, `修改设置 ${key}`)
-    if (!approved) throw new Error('用户未批准修改设置')
+    if (!allowed.test(key)) throw new Error(mainT('mcp.settingProtected'))
+    const approved = await approve(name, args, mainT('mcp.settingPrompt', { key }))
+    if (!approved) throw new Error(mainT('mcp.settingNotApproved'))
     const settings = getSettings() as unknown as Record<string, unknown>
     const parts = key.split('.')
     let target = settings
     for (const part of parts.slice(0, -1)) target = target[part] as Record<string, unknown>
     target[parts[parts.length - 1]] = args.value
     saveSettings(settings as unknown as Settings)
-    return { content: [{ type: 'text', text: `已修改 ${key} = ${JSON.stringify(args.value)}` }] }
+    return { content: [{ type: 'text', text: mainT('mcp.settingChanged', { key, value: JSON.stringify(args.value) }) }] }
   }
   if (MCP_TOOLS.some((tool) => tool.name === name)) {
     const outcome = await handleWrite(name, args)
     if (!outcome.ok) throw new Error(outcome.message)
     emit({type:'mail-changed'})
-    return { content: [{ type: 'text', text: `${outcome.message}${ids.length ? `，已批准 ${idsOf(args).length}/${ids.length} 封` : ''}` }] }
+    return { content: [{ type: 'text', text: `${outcome.message}${ids.length ? mainT('mcp.approvedCount', { approved: idsOf(args).length, total: ids.length }) : ''}` }] }
   }
   throw new Error(`Unknown tool: ${name}`)
 }
@@ -485,7 +486,7 @@ const scopedJobs = new Map<string, () => Server>()
 export function scopedMcpStatus(sessionId: string, signal: AbortSignal) {
   const status = getMcpStatus()
   if (!status.running) return status
-  if (mustStayLocal() || currentJob()?.sessionId !== sessionId) throw new Error('当前范围无法使用外部助手。')
+  if (mustStayLocal() || currentJob()?.sessionId !== sessionId) throw new Error(mainT('mcp.externalUnavailable'))
   const token = crypto.randomUUID()
   scopedJobs.set(token,bindJob(() => createSdkServer(true)))
   signal.addEventListener('abort',() => scopedJobs.delete(token),{once:true})
@@ -498,7 +499,7 @@ function createSdkServer(scoped = false): Server {
     { capabilities: { tools: {} } }
   )
   sdk.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: MCP_TOOLS }))
-  if (scoped && !currentJob()) throw new Error('会话已关闭')
+  if (scoped && !currentJob()) throw new Error(mainT('mcp.sessionClosed'))
   const run = bindJob(callMcpTool)
   sdk.setRequestHandler(CallToolRequestSchema, async (request) => {
     return await run(request.params.name, (request.params.arguments ?? {}) as Record<string, unknown>)
@@ -515,7 +516,7 @@ export function getMcpStatus(): McpStatus {
 
 export async function startMcpServer(): Promise<{ ok: boolean; port: number; url: string }> {
   const settings = getSettings()
-  if (!settings.mcp.enabled) throw new Error('MCP 未启用，请先在设置 → MCP 中打开')
+  if (!settings.mcp.enabled) throw new Error(mainT('mcp.disabled'))
   if (server) {
     if (server.listening && port === settings.mcp.port) {
       return { ok: true, port, url: `http://127.0.0.1:${port}/mcp` }
@@ -603,8 +604,8 @@ export async function startMcpServer(): Promise<{ ok: boolean; port: number; url
       // ignore
     }
     const code = (error as NodeJS.ErrnoException)?.code
-    if (code === 'EADDRINUSE') throw new Error(`端口 ${port} 已被占用，请换一个端口`)
-    if (code === 'EACCES') throw new Error(`没有权限监听端口 ${port}，请换一个端口`)
+    if (code === 'EADDRINUSE') throw new Error(mainT('mcp.portInUse', { port }))
+    if (code === 'EACCES') throw new Error(mainT('mcp.portDenied', { port }))
     throw error
   }
   return { ok: true, port, url: `http://127.0.0.1:${port}/mcp` }

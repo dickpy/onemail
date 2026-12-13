@@ -82,7 +82,7 @@ export async function syncAccount(account: Account): Promise<void> {
         if (notified) return
         notified = true
         emit({ type: 'new-mail', payload: message })
-      })
+      }, getSettings().sync.syncWindowDays)
       saveFolders(account.id, folders)
       if (getSettings().sync.idle) {
         void startIdle(account, () => void syncInbox(account))

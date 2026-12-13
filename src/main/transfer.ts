@@ -1,4 +1,5 @@
 import crypto from 'node:crypto'
+import { mainT } from './i18n'
 import type { Account, CalendarEvent, Contact, Folder, Label, Note, Rule, Settings } from '../shared/types'
 import {
   loadAccounts,
@@ -67,7 +68,7 @@ export function exportTransfer(code: string): string {
 
 export function importTransfer(code: string, payload: string): { accounts: number; settings: boolean } {
   const raw = Buffer.from(payload.trim(), 'base64')
-  if (raw.length < 45) throw new Error('迁移数据无效')
+  if (raw.length < 45) throw new Error(mainT('err.transferInvalid'))
   const salt = raw.subarray(0, 16)
   const iv = raw.subarray(16, 28)
   const tag = raw.subarray(28, 44)
@@ -76,7 +77,7 @@ export function importTransfer(code: string, payload: string): { accounts: numbe
   decipher.setAuthTag(tag)
   const json = Buffer.concat([decipher.update(encrypted), decipher.final()]).toString('utf8')
   const data = JSON.parse(json) as TransferData
-  if (data.version !== 1) throw new Error('不支持的迁移版本')
+  if (data.version !== 1) throw new Error(mainT('err.transferVersion'))
   const localLan = getSettings().sync.lan
   saveAccounts(data.accounts)
   data.settings.sync.lan = localLan

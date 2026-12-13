@@ -12,9 +12,11 @@ import type {
   MailRange,
   SearchQuery,
   TaskView,
-  Settings
+  Settings,
+  SavedSearch
   , Workspace
 } from '../../shared/types'
+import i18n, { applyLanguage } from './i18n'
 import { playNotificationSound } from './utils'
 
 export type MailScope =
@@ -27,13 +29,14 @@ export type MailScope =
   | { kind: TaskView }
   | { kind: 'search'; text: string; query?: SearchQuery }
 
-export type AppView = 'mail' | 'contacts' | 'calendar' | 'notes' | 'ai-monitor' | 'settings' | 'add-account'
+export type AppView = 'mail' | 'today' | 'attachments' | 'outbox' | 'cleanup' | 'projects' | 'contacts' | 'calendar' | 'notes' | 'ai-monitor' | 'settings' | 'add-account'
 
 interface Toast {
   id: string
   kind: 'info' | 'success' | 'error'
   text: string
   undo?: () => void
+  duration?: number
 }
 
 interface State {
@@ -47,6 +50,7 @@ interface State {
   syncStatus: AppSnapshot['syncStatus']
   totalUnread: number
   workspaces: Workspace[]
+  savedSearches: SavedSearch[]
   activeWorkspaceId: string
   accountFilter: string
   sidebarCollapsed: boolean
@@ -86,6 +90,7 @@ interface State {
   closeMessage(): void
   refreshSnapshot(): Promise<void>
   syncAll(accountId?: string): Promise<void>
+  refreshSavedSearches(): Promise<void>
   setSearchText(text: string): Promise<void>
   setSelectedIds(ids: string[]): void
   toggleSelected(id: string, additive: boolean): void
@@ -101,7 +106,7 @@ interface State {
   setContactsFilter(filter: 'all' | 'vip' | 'blocked'): void
   setMcpApproval(approval: McpApproval | null): void
   openAccountForm(mode?: 'add' | 'edit', accountId?: string): void
-  toast(kind: Toast['kind'], text: string, undo?: () => void): void
+  toast(kind: Toast['kind'], text: string, undo?: () => void, duration?: number): void
   dismissToast(id: string): void
 }
 
@@ -155,7 +160,7 @@ async function queryMail(state: State, scope:MailScope, offset = 0) {
 function draftSummary(draft: Draft): MessageSummary {
   return {
     id:`draft:${draft.id}`, localDraftId:draft.id, accountId:draft.accountId, folderPath:'', uid:0,
-    messageId:draft.id, subject:draft.subject || '未命名草稿', from:draft.to[0] || { name:'未填收件人',email:'' },
+    messageId:draft.id, subject:draft.subject || i18n.t('common.store.untitledDraft'), from:draft.to[0] || { name:i18n.t('common.store.noRecipient'),email:'' },
     date:draft.updatedAt, to:draft.to, cc:draft.cc, snippet:draft.text, labels:[], draft:true, answered:false,
     unread:false, starred:false, hasAttachments:!!draft.attachments.length
   }
@@ -172,6 +177,7 @@ export const useApp = create<State>((set, get) => ({
   syncStatus: [],
   totalUnread: 0,
   workspaces: [],
+  savedSearches: [],
   activeWorkspaceId: '',
   accountFilter: '',
   sidebarCollapsed: localStorage.getItem('onemail.sidebarCollapsed') === '1',
@@ -204,7 +210,11 @@ export const useApp = create<State>((set, get) => ({
 
   async init() {
     const snapshot = await window.onemail.getSnapshot()
-    const workspaces = await window.onemail.listWorkspaces()
+    applyLanguage(snapshot.settings.general.language || localStorage.getItem('onemail.language'))
+    const [workspaces,savedSearches] = await Promise.all([
+      window.onemail.listWorkspaces(),
+      window.onemail.listSavedSearches()
+    ])
     const rememberedFilter = localStorage.getItem('onemail.accountFilter') ?? ''
     const rememberedAccount = snapshot.accounts.find((account) => account.id === rememberedFilter && account.enabled && !account.hidden)
     const accountFilter = rememberedAccount ? rememberedFilter : ''
@@ -214,13 +224,14 @@ export const useApp = create<State>((set, get) => ({
       : undefined
     const initialScope: MailScope = accountFilter
       ? rememberedInbox
-        ? { kind: 'folder', accountId: accountFilter, folderPath: rememberedInbox.path, name: '收件箱' }
+        ? { kind: 'folder', accountId: accountFilter, folderPath: rememberedInbox.path, name: i18n.t('common.nav.inbox') }
         : { kind: 'account', accountId: accountFilter }
       : get().scope
     set({
       ready: true,
       ...snapshot,
       workspaces,
+      savedSearches,
       activeWorkspaceId: accountFilter ? '' : workspaces.find(item => item.id === localStorage.getItem('onemail.activeWorkspace'))?.id ?? '',
       messages: [],
       accountFilter,
@@ -380,12 +391,12 @@ export const useApp = create<State>((set, get) => ({
       if (version !== readerVersion) return
       if (!visibleAccounts(get()).some(account => account.id === message.accountId)) {
         set({loadingMessage:false})
-        if (!silent) get().toast('info','请切换到这封邮件所属的账户。')
+        if (!silent) get().toast('info', i18n.t('common.store.switchAccount'))
         return
       }
       if (get().scope.kind !== 'search') localStorage.setItem(positionKey(get()),id)
       set({ selectedMessage:message, loadingMessage:false, view:'mail' })
-      if (get().settings?.reading.markReadOnOpen && message.unread) {
+      if (!silent && get().settings?.reading.markReadOnOpen && message.unread) {
         readDelay = window.setTimeout(async () => {
           if (get().selectedMessage?.id !== id || version !== readerVersion || get().briefOpen || get().view !== 'mail') return
           try {
@@ -394,7 +405,9 @@ export const useApp = create<State>((set, get) => ({
             set(state => ({
               selectedMessage: state.selectedMessage?.id === id ? {...state.selectedMessage,unread:false} : state.selectedMessage,
               messages:state.messages.map(item => item.id === id ? {...item,unread:false} : item),
-              counts:{...state.counts,inbox:Math.max(0,(state.counts.inbox || 0) - Number(state.folders.some(folder => folder.kind === 'inbox' && folder.path === message.folderPath && folder.accountId === message.accountId)))}
+              counts:{...state.counts,inbox:Math.max(0,(state.counts.inbox || 0) - Number(state.folders.some(folder => folder.kind === 'inbox' && folder.path === message.folderPath && folder.accountId === message.accountId)))},
+              unreadByAccount:{...state.unreadByAccount,[message.accountId]:Math.max(0,(state.unreadByAccount[message.accountId] || 0) - Number(state.folders.some(folder => folder.kind === 'inbox' && folder.path === message.folderPath && folder.accountId === message.accountId)))},
+              totalUnread:Math.max(0,state.totalUnread-Number(state.folders.some(folder => folder.kind === 'inbox' && folder.path === message.folderPath && folder.accountId === message.accountId)))
             }))
           } catch (error) { if (version === readerVersion) get().toast('error',String(error)) }
         },get().settings?.reading.markReadDelay ?? 800)
@@ -422,14 +435,18 @@ export const useApp = create<State>((set, get) => ({
   },
 
   async syncAll(accountId) {
-    get().toast('info', '正在同步…')
+    get().toast('info', i18n.t('common.store.syncing'))
     try {
       await window.onemail.syncAccount(accountId)
       await get().refreshSnapshot()
-      get().toast('success', '同步完成')
+      get().toast('success', i18n.t('common.store.syncDone'))
     } catch (error) {
       get().toast('error', error instanceof Error ? error.message : String(error))
     }
+  },
+
+  async refreshSavedSearches() {
+    set({ savedSearches: await window.onemail.listSavedSearches() })
   },
 
   async setSearchText(text) {
@@ -507,11 +524,11 @@ export const useApp = create<State>((set, get) => ({
     set({ accountForm: { mode, accountId }, view: 'add-account' })
   },
 
-  toast(kind, text, undo) {
+  toast(kind, text, undo, duration) {
     if (!undo && get().toasts.some((item) => item.kind === kind && item.text === text)) return
     const id = Math.random().toString(36).slice(2)
-    set({ toasts: [...get().toasts, { id, kind, text, undo }] })
-    setTimeout(() => get().dismissToast(id), undo ? 7000 : 5200)
+    set({ toasts: [...get().toasts, { id, kind, text, undo, duration }] })
+    setTimeout(() => get().dismissToast(id), duration ?? (undo ? 7000 : 5200))
   },
 
   dismissToast(id) {

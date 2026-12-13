@@ -11,21 +11,22 @@ import {
   Sparkles
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { DetectedConfig, OAuthDeviceCode, ProviderId } from '../../../shared/types'
 import { useApp } from '../store'
 import { cn } from '../utils'
 import { BrandMark } from './Brand'
 import { ProviderLogo } from './ProviderLogo'
 
-const providers: { id: ProviderId; name: string; color: string; mark: string }[] = [
+const providers: { id: ProviderId; name?: string; nameKey?: string; color: string; mark: string }[] = [
   { id: 'gmail', name: 'Gmail', color: '#ea4335', mark: 'G' },
   { id: 'icloud', name: 'iCloud', color: '#3b82f6', mark: 'i' },
   { id: 'outlook', name: 'Outlook', color: '#0078d4', mark: 'O' },
-  { id: 'netease', name: '网易邮箱', color: '#d7262e', mark: '163' },
-  { id: 'qq', name: 'QQ 邮箱', color: '#12b7f5', mark: 'QQ' },
+  { id: 'netease', nameKey: 'account.providers.netease', color: '#d7262e', mark: '163' },
+  { id: 'qq', nameKey: 'account.providers.qq', color: '#12b7f5', mark: 'QQ' },
   { id: 'yahoo', name: 'Yahoo', color: '#7b0099', mark: 'Y' },
   { id: 'fastmail', name: 'Fastmail', color: '#1f6feb', mark: 'F' },
-  { id: 'imap', name: '其他 IMAP', color: '#6b7280', mark: '@' }
+  { id: 'imap', nameKey: 'account.providers.imap', color: '#6b7280', mark: '@' }
 ]
 
 function sampleEmail(id: ProviderId) {
@@ -59,6 +60,7 @@ function providerForDomain(domain: string): ProviderId | undefined {
 }
 
 export function AddAccount() {
+  const { t, i18n } = useTranslation()
   const accounts = useApp((state) => state.accounts)
   const settings = useApp((state) => state.settings)
   const form = useApp((state) => state.accountForm)
@@ -93,6 +95,11 @@ export function AddAccount() {
   const isGmailAccount = resolvedProvider === 'gmail'
   const isMicrosoftAccount = resolvedProvider === 'outlook'
   const oauthCapable = isGmailAccount || isMicrosoftAccount || syncMode === 'gmail' || syncMode === 'graph'
+  const providerLabel = (item: (typeof providers)[number]) => item.nameKey ? t(item.nameKey) : item.name ?? item.id
+  const providerName = (id: ProviderId) => {
+    const item = providers.find((entry) => entry.id === id)
+    return item ? providerLabel(item) : id
+  }
 
   useEffect(() => {
     if (editing?.imap.host) {
@@ -139,9 +146,9 @@ export function AddAccount() {
         setDeviceCode(device)
         try {
           await navigator.clipboard.writeText(device.userCode)
-          toast('info', `Microsoft 登录代码已复制：${device.userCode}`)
+          toast('info', t('account.oauth.codeCopied', { code: device.userCode }))
         } catch {
-          toast('info', `请在 Microsoft 登录页输入代码：${device.userCode}`)
+          toast('info', t('account.oauth.codePrompt', { code: device.userCode }))
         }
         const tokens = await window.onemail.oauthDevicePoll(device.sessionId)
         if (oauthCancelledRef.current) return
@@ -149,12 +156,12 @@ export function AddAccount() {
         setDeviceCode(null)
         setOauthTokens(tokens)
         setSyncMode('graph')
-        toast('success', 'Microsoft 登录成功')
+        toast('success', t('account.oauth.microsoftSuccess'))
       } else {
         const tokens = await window.onemail.oauthStart('google')
         setOauthTokens(tokens)
         setSyncMode('gmail')
-        toast('success', '登录成功')
+        toast('success', t('account.oauth.googleSuccess'))
       }
     } catch (error) {
       if (oauthCancelledRef.current) return
@@ -173,7 +180,7 @@ export function AddAccount() {
     setDeviceCode(null)
     setBusy(false)
     if (sessionId) await window.onemail.oauthDeviceCancel(sessionId)
-    toast('info', '已取消 Microsoft 登录')
+    toast('info', t('account.oauth.cancelled'))
   }
 
   const effectiveSyncMode = () => (
@@ -208,11 +215,11 @@ export function AddAccount() {
   const save = async () => {
     const cleanEmail = email.trim()
     if (!cleanEmail.includes('@')) {
-      toast('error', '请输入完整的邮箱地址')
+      toast('error', t('account.errors.invalidEmail'))
       return
     }
     if (!editing && !password && !oauthTokens) {
-      toast('error', '请输入密码或使用 OAuth 登录')
+      toast('error', t('account.errors.needCredential'))
       return
     }
     setBusy(true)
@@ -220,11 +227,11 @@ export function AddAccount() {
       const effectiveSync = effectiveSyncMode()
       const effectiveOAuth = effectiveSync === 'imap' ? undefined : oauthTokens ?? undefined
       if (effectiveSync === 'imap' && !password && !(editing && editing.sync === 'imap')) {
-        toast('error', 'IMAP / SMTP 账户需要填写密码、App 专用密码或授权码')
+        toast('error', t('account.errors.imapNeedsPassword'))
         return
       }
       if (effectiveSync !== 'imap' && !effectiveOAuth) {
-        toast('error', '请先完成 Google / Microsoft 登录，或把连接方式改回 IMAP / SMTP')
+        toast('error', t('account.errors.oauthNeeded'))
         return
       }
       if (editing) {
@@ -241,7 +248,7 @@ export function AddAccount() {
           signature,
           sync: effectiveSync
         }, password || undefined)
-        toast('success', '账户已更新')
+        toast('success', t('account.toast.updated'))
       } else {
         await window.onemail.addAccount({
           email: cleanEmail,
@@ -256,7 +263,7 @@ export function AddAccount() {
           signature,
           sync: effectiveSync
         })
-        toast('success', '账户已添加，正在同步')
+        toast('success', t('account.toast.added'))
       }
       await useApp.getState().refreshSnapshot()
       setView(form?.mode === 'edit' ? 'settings' : 'mail')
@@ -272,24 +279,21 @@ export function AddAccount() {
       <div className="onboarding">
         <div className="onboarding-card">
           <div className="onboarding-logo"><BrandMark size={68} /></div>
-          <h1>所有账户，一处收件。</h1>
-          <p className="lead">
-            Gmail、iCloud、Outlook、网易邮箱、QQ 邮箱和任何 IMAP 账户，同一个窗口。
-            新邮件即时通知，AI 按需起草和摘要。
-          </p>
+          <h1>{t('account.onboarding.headline')}</h1>
+          <p className="lead">{t('account.onboarding.lead')}</p>
           <div className="onboarding-actions">
             <button className="btn primary" style={{ height: 44, padding: '0 22px', borderRadius: 22 }} onClick={() => setStep('details')}>
-              添加你的第一个账户 <ArrowRight size={16} />
+              {t('account.onboarding.firstAccount')} <ArrowRight size={16} />
             </button>
           </div>
           <div className="provider-strip">
             {providers.slice(0, 5).map((item) => (
-              <span key={item.id}><ProviderLogo email={sampleEmail(item.id)} provider={item.id} size={15} />{item.name}</span>
+              <span key={item.id}><ProviderLogo email={sampleEmail(item.id)} provider={item.id} size={15} />{providerLabel(item)}</span>
             ))}
           </div>
           <p className="faint" style={{ fontSize: 11, marginTop: 30 }}>
             <ShieldCheck size={12} style={{ verticalAlign: -2, marginRight: 4 }} />
-            密码只保存在这台电脑上，由 Windows 凭据保护加密。
+            {t('account.onboarding.privacy')}
           </p>
         </div>
       </div>
@@ -300,11 +304,11 @@ export function AddAccount() {
     <div className="onboarding" style={{ placeItems: 'start center', overflowY: 'auto', padding: '40px 20px' }}>
       <div style={{ width: 'min(680px, 94vw)', paddingBottom: 40 }}>
         <button className="btn" style={{ marginBottom: 18 }} onClick={() => setView(accounts.length ? (form?.mode === 'edit' ? 'settings' : 'mail') : 'mail')}>
-          <ArrowLeft size={14} /> 返回
+          <ArrowLeft size={14} /> {t('account.back')}
         </button>
-        <h1 style={{ fontSize: 30, letterSpacing: '-0.03em', margin: '0 0 8px' }}>{editing ? '编辑账户' : '添加账户'}</h1>
+        <h1 style={{ fontSize: 30, letterSpacing: '-0.03em', margin: '0 0 8px' }}>{editing ? t('account.titleEdit') : t('account.titleAdd')}</h1>
         <p className="muted" style={{ margin: '0 0 24px', lineHeight: 1.6 }}>
-          {editing ? '修改账户设置，密码留空则保持不变。' : '选择一个提供商，onemail 会自动找到服务器设置。'}
+          {editing ? t('account.subtitleEdit') : t('account.subtitleAdd')}
         </p>
         {step === 'provider' && !editing ? (
           <div className="provider-grid" style={{ marginBottom: 18 }}>
@@ -319,17 +323,17 @@ export function AddAccount() {
                 }}
               >
                 <ProviderLogo email={sampleEmail(item.id)} provider={item.id} size={24} />
-                {item.name}
+                {providerLabel(item)}
               </button>
             ))}
           </div>
         ) : (
           <>
             <div className="field">
-              <label>邮箱地址</label>
+              <label>{t('account.email')}</label>
               <div className="row">
-                <input className="input" value={email} onChange={(event) => setEmail(event.target.value)} onBlur={() => void detect()} placeholder="you@example.com" autoFocus />
-                <button className="btn" onClick={() => void detect()} disabled={!email.includes('@') || busy}>自动检测</button>
+                <input className="input" value={email} onChange={(event) => setEmail(event.target.value)} onBlur={() => void detect()} placeholder={t('account.emailPlaceholder')} autoFocus />
+                <button className="btn" onClick={() => void detect()} disabled={!email.includes('@') || busy}>{t('account.autoDetect')}</button>
               </div>
             </div>
             {config ? (
@@ -337,32 +341,35 @@ export function AddAccount() {
                 <Check size={15} />
                 <div>
                   <b>{config.provider.toUpperCase()}</b>
-                  <span className="muted"> · {config.source === 'known' ? '已知提供商' : config.source === 'dns' ? 'DNS 推断' : '自动配置'}</span>
+                  <span className="muted"> · {config.source === 'known' ? t('account.detected.known') : config.source === 'dns' ? t('account.detected.dns') : t('account.detected.auto')}</span>
                   {config.note ? <div className="faint" style={{ fontSize: 11, marginTop: 3 }}>{config.note}</div> : null}
                 </div>
               </div>
             ) : null}
-            <div className="row">
-              <div className="field">
-                <label>显示名称</label>
-                <input className="input" value={displayName} onChange={(event) => setDisplayName(event.target.value)} placeholder="你的名字" />
+            <details className="account-advanced-settings" {...(editing ? { open: true } : {})}>
+              <summary>{t('account.advancedSettings')}</summary>
+              <div className="row">
+                <div className="field">
+                  <label>{t('account.displayName')}</label>
+                  <input className="input" value={displayName} onChange={(event) => setDisplayName(event.target.value)} placeholder={t('account.displayNamePlaceholder')} />
+                </div>
+                <div className="field">
+                  <label>{t('account.fullName')}</label>
+                  <input className="input" value={fullName} onChange={(event) => setFullName(event.target.value)} placeholder={t('account.fullNamePlaceholder')} />
+                </div>
               </div>
               <div className="field">
-                <label>完整名称（发件人）</label>
-                <input className="input" value={fullName} onChange={(event) => setFullName(event.target.value)} placeholder="可选" />
+                <label>{t('account.aliases')}</label>
+                <textarea className="textarea" value={aliases} onChange={(event) => setAliases(event.target.value)} placeholder={t('account.aliasesPlaceholder')} style={{ minHeight: 64 }} />
               </div>
-            </div>
-            <div className="field">
-              <label>其他发件地址 / 别名</label>
-              <textarea className="textarea" value={aliases} onChange={(event) => setAliases(event.target.value)} placeholder="每行一个地址" style={{ minHeight: 64 }} />
-            </div>
-            <div className="field">
-              <label>签名</label>
-              <textarea className="textarea" value={signature} onChange={(event) => setSignature(event.target.value)} placeholder="会显示在从此账户撰写的邮件末尾" style={{ minHeight: 70 }} />
-            </div>
+              <div className="field">
+                <label>{t('account.signature')}</label>
+                <textarea className="textarea" value={signature} onChange={(event) => setSignature(event.target.value)} placeholder={t('account.signaturePlaceholder')} style={{ minHeight: 70 }} />
+              </div>
+            </details>
             {oauthCapable ? (
               <div className="field">
-                <label>连接方式</label>
+                <label>{t('account.sync')}</label>
                 <select className="select" value={syncMode} onChange={(event) => setSyncMode(event.target.value as 'imap' | 'gmail' | 'graph')}>
                   <option value="imap">IMAP / SMTP</option>
                   {isMicrosoftAccount || syncMode === 'graph' ? <option value="graph">Microsoft Graph</option> : null}
@@ -371,53 +378,58 @@ export function AddAccount() {
               </div>
             ) : null}
             <div className="field">
-              <label>密码 / App 专用密码 / 授权码</label>
+              <label>{t('account.password')}</label>
               <div style={{ position: 'relative' }}>
-                <input className="input" type={showPassword ? 'text' : 'password'} value={password} onChange={(event) => setPassword(event.target.value)} placeholder={editing ? '留空则不修改' : '粘贴 App 专用密码或授权码'} style={{ paddingRight: 40 }} />
+                <input className="input" type={showPassword ? 'text' : 'password'} value={password} onChange={(event) => setPassword(event.target.value)} placeholder={editing ? t('account.passwordPlaceholderEdit') : t('account.passwordPlaceholderNew')} style={{ paddingRight: 40 }} />
                 <button className="icon-button" style={{ position: 'absolute', right: 3, top: 3 }} onClick={() => setShowPassword((value) => !value)}>
                   {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
                 </button>
               </div>
               <span className="faint" style={{ fontSize: 11 }}>
                 {resolvedProvider === 'netease'
-                  ? '网易邮箱请填写客户端授权码，并先在网页版开启 IMAP/SMTP 服务。'
+                  ? t('account.hints.netease')
                   : resolvedProvider === 'qq'
-                    ? 'QQ 邮箱请填写客户端授权码，并先在网页版开启 IMAP/SMTP 服务。'
-                    : 'Gmail、iCloud、Yahoo、Fastmail 需要 App 专用密码，而不是账户密码。'}
+                    ? t('account.hints.qq')
+                    : t('account.hints.other')}
               </span>
+              {resolvedProvider === 'netease' || resolvedProvider === 'qq' ? (
+                <button type="button" className="link-button" onClick={() => void window.onemail.openExternal(
+                  resolvedProvider === 'qq' ? 'https://mail.qq.com/' : 'https://mail.163.com/'
+                )}>{t('account.getAuthorizationCode')}</button>
+              ) : null}
             </div>
             {oauthCapable ? (
               <div className="row">
                 {isMicrosoftAccount || syncMode === 'graph' ? (
                   <button className="btn" onClick={() => void oauth('microsoft')} disabled={busy}>
-                    <Cloud size={14} /> Microsoft 登录
+                    <Cloud size={14} /> {t('account.oauth.microsoft')}
                   </button>
                 ) : null}
                 {isGmailAccount || syncMode === 'gmail' ? (
                   <button className="btn" onClick={() => void oauth('google')} disabled={busy}>
-                    <KeyRound size={14} /> Google 登录
+                    <KeyRound size={14} /> {t('account.oauth.google')}
                   </button>
                 ) : null}
               </div>
             ) : (
               <p className="faint" style={{ fontSize: 11, margin: '2px 0 0' }}>
-                此账户使用 IMAP / SMTP 与授权码登录，不需要 Google 或 Microsoft 登录。
+                {t('account.oauth.imapNote')}
               </p>
             )}
-            {oauthTokens && oauthCapable ? <p className="muted" style={{ fontSize: 12 }}><Check size={12} /> OAuth 已获取，保存后使用 Graph / Gmail API。</p> : null}
+            {oauthTokens && oauthCapable ? <p className="muted" style={{ fontSize: 12 }}><Check size={12} /> {t('account.oauth.ready')}</p> : null}
             <div className="divider" />
             <button className="btn" onClick={() => setCustomServers((value) => !value)}>
-              <Server size={14} /> {customServers ? '隐藏服务器设置' : '手动设置服务器'}
+              <Server size={14} /> {customServers ? t('account.servers.hide') : t('account.servers.show')}
             </button>
             {customServers ? (
               <div style={{ marginTop: 14 }}>
                 <div className="row">
                   <div className="field">
-                    <label>IMAP 服务器</label>
+                    <label>{t('account.servers.imap')}</label>
                     <input className="input" value={imapHost} onChange={(event) => setImapHost(event.target.value)} placeholder="imap.example.com" />
                   </div>
                   <div className="field" style={{ maxWidth: 100 }}>
-                    <label>端口</label>
+                    <label>{t('account.servers.port')}</label>
                     <input className="input" type="number" value={imapPort} onChange={(event) => setImapPort(Number(event.target.value))} />
                   </div>
                   <div className="field" style={{ maxWidth: 90 }}>
@@ -430,11 +442,11 @@ export function AddAccount() {
                 </div>
                 <div className="row">
                   <div className="field">
-                    <label>SMTP 服务器</label>
+                    <label>{t('account.servers.smtp')}</label>
                     <input className="input" value={smtpHost} onChange={(event) => setSmtpHost(event.target.value)} placeholder="smtp.example.com" />
                   </div>
                   <div className="field" style={{ maxWidth: 100 }}>
-                    <label>端口</label>
+                    <label>{t('account.servers.port')}</label>
                     <input className="input" type="number" value={smtpPort} onChange={(event) => setSmtpPort(Number(event.target.value))} />
                   </div>
                   <div className="field" style={{ maxWidth: 90 }}>
@@ -448,47 +460,47 @@ export function AddAccount() {
               </div>
             ) : null}
             <div className="modal-foot" style={{ padding: '18px 0 0', border: 0 }}>
-              <button className="btn" onClick={() => void test()} disabled={busy}>测试连接</button>
+              <button className="btn" onClick={() => void test()} disabled={busy}>{t('account.test')}</button>
               <span className="spacer" />
               <button className="btn primary" onClick={() => void save()} disabled={busy}>
                 {busy ? <span className="spinner" /> : <Sparkles size={14} />}
-                {editing ? '保存更改' : '添加账户'}
+                {editing ? t('account.saveEdit') : t('account.saveAdd')}
               </button>
             </div>
           </>
         )}
         {accounts.length > 0 && step === 'provider' ? (
           <button className="btn" onClick={() => setStep('details')} style={{ marginTop: 16 }}>
-            继续使用 {provider}
+            {t('account.continueWith', { provider: providerName(provider) })}
           </button>
         ) : null}
       </div>
       {deviceCode ? (
         <div className="mini-modal-backdrop">
           <div className="mini-modal oauth-device-modal">
-            <h3>完成 Microsoft 登录</h3>
+            <h3>{t('account.device.title')}</h3>
             <p className="settings-sub">
-              浏览器已打开 Microsoft 登录页。输入下面的代码并允许 onemail 访问邮件，完成后这里会自动继续。
+              {t('account.device.description')}
             </p>
             <div className="oauth-device-code">{deviceCode.userCode}</div>
             <div className="oauth-device-actions">
               <button className="btn" onClick={async () => {
                 try {
                   await navigator.clipboard.writeText(deviceCode.userCode)
-                  toast('success', '登录代码已复制')
+                  toast('success', t('account.oauth.copied'))
                 } catch {
-                  toast('error', '复制失败，请手动输入代码')
+                  toast('error', t('account.oauth.copyFailed'))
                 }
-              }}>复制代码</button>
+              }}>{t('account.device.copy')}</button>
               <button className="btn" onClick={() => void window.onemail.openExternal(deviceCode.verificationUri)}>
-                重新打开登录页
+                {t('account.device.reopen')}
               </button>
             </div>
             <p className="muted" style={{ fontSize: 12, margin: '14px 0 0' }}>
-              等待授权中… 代码 {deviceCode.userCode} 有效至 {new Date(deviceCode.expiresAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}
+              {t('account.device.waiting', { code: deviceCode.userCode, time: new Date(deviceCode.expiresAt).toLocaleTimeString(i18n.language, { hour: '2-digit', minute: '2-digit' }) })}
             </p>
             <div className="oauth-device-footer">
-              <button className="btn" onClick={() => void cancelOAuth()}>取消登录</button>
+              <button className="btn" onClick={() => void cancelOAuth()}>{t('account.device.cancel')}</button>
             </div>
           </div>
         </div>

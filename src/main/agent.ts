@@ -34,6 +34,7 @@ import {
 import { emit } from './events'
 import { MCP_TOOLS, callMcpTool, scopedMcpStatus } from './mcp'
 import { getSettings } from './store'
+import { mainT } from './i18n'
 
 const MAX_ROUNDS = 6
 const MAX_CONTEXT_CHARS = 8000
@@ -201,7 +202,7 @@ async function streamOpenAI(options: {
 }): Promise<RoundResult> {
   const { baseUrl, key, model, temperature, messages, signal, sessionId } = options
   if (!key && !localUrl(baseUrl)) {
-    throw new Error('尚未设置 AI API 密钥。请在设置 → AI 中添加。')
+    throw new Error(mainT('err.aiNoKey'))
   }
   const response = await aiFetch(`${baseUrl}/chat/completions`, {
     method: 'POST',
@@ -221,9 +222,9 @@ async function streamOpenAI(options: {
   })
   if (!response.ok) {
     const text = await response.text()
-    throw new Error(`AI 请求失败 (${response.status})：${text.slice(0, 300)}`)
+    throw new Error(mainT('err.aiRequest', { status: response.status, detail: text.slice(0, 300) }))
   }
-  if (!response.body) throw new Error('AI 没有返回内容。')
+  if (!response.body) throw new Error(mainT('err.aiEmpty'))
 
   const reader = response.body.getReader()
   const decoder = new TextDecoder()
@@ -309,22 +310,24 @@ function summarizeResult(name: string, text: string): string {
   try {
     const json = JSON.parse(text) as unknown
     if (Array.isArray(json)) {
-      if (!json.length) return '没有找到结果'
-      if (name.includes('account')) return `${json.length} 个账户`
+      if (!json.length) return mainT('status.noResults')
+      if (name.includes('account')) return mainT('status.accounts', { count: json.length })
       const first = json[0] as { subject?: string; from?: { email?: string }; email?: string }
       const sample = first?.subject || first?.from?.email || first?.email || ''
-      return `${json.length} 条${sample ? ` · 例如「${sample.slice(0, 30)}」` : ''}`
+      return sample
+        ? mainT('status.recordSample', { count: json.length, sample: sample.slice(0, 30) })
+        : mainT('status.records', { count: json.length })
     }
     if (json && typeof json === 'object') {
       const record = json as { subject?: string; email?: string }
-      if (record.subject) return `已读取「${record.subject.slice(0, 40)}」`
+      if (record.subject) return mainT('status.readMail', { subject: record.subject.slice(0, 40) })
       if (record.email) return record.email
     }
   } catch {
     // not JSON, use text
   }
   const flat = text.replace(/\s+/g, ' ').trim()
-  return flat.length > 140 ? `${flat.slice(0, 140)}…` : flat || '完成'
+  return flat.length > 140 ? `${flat.slice(0, 140)}…` : flat || mainT('status.done')
 }
 
 async function runTool(sessionId: string, call: ChatToolCall): Promise<string> {
@@ -332,7 +335,7 @@ async function runTool(sessionId: string, call: ChatToolCall): Promise<string> {
   const summary = Object.entries(args)
     .filter(([, value]) => value !== undefined && value !== null && value !== '')
     .slice(0, 3)
-    .map(([key, value]) => `${key}=${Array.isArray(value) ? `${value.length} 项` : String(value).slice(0, 40)}`)
+    .map(([key, value]) => `${key}=${Array.isArray(value) ? mainT('status.items', { count: value.length }) : String(value).slice(0, 40)}`)
     .join(' · ')
   agentEvent({ type: 'tool-call', sessionId, id: call.id, name: call.name, args, summary })
   try {
@@ -366,7 +369,7 @@ async function runOpenAIAgent(
   const { settings, channel, key, baseUrl } = activeChannel()
   const picked = options.model?.trim()
   const model = picked || modelFor('analysis',channel)
-  if (!model) throw new Error('这个渠道还没有可用模型，请先在设置 → AI 中读取模型。')
+  if (!model) throw new Error(mainT('err.noModel'))
   const temperature = effortTemperature(settings.temperature, options.effort)
   const rounds = effortRank(options.effort) <= 1 ? 3 : MAX_ROUNDS
 
@@ -423,7 +426,7 @@ async function runOpenAIAgent(
         const text = await runTool(sessionId, call)
         messages.push({ role: 'tool', tool_call_id: call.id, content: text })
       }
-      if (round === rounds - 1) throw new Error('工具调用轮次过多，已停止。请把任务拆小一点。')
+      if (round === rounds - 1) throw new Error(mainT('err.tooManyRounds'))
     }
     if (!promptTokens) {
       promptTokens = estimateTokens(JSON.stringify(messages))
@@ -432,7 +435,7 @@ async function runOpenAIAgent(
     }
   }
 
-  if (!finalText.trim()) finalText = '（没有返回文字内容，请重试或换一个模型。）'
+  if (!finalText.trim()) finalText = mainT('err.noText')
   signal.throwIfAborted()
   appendAgentMessage(sessionId, 'assistant', finalText)
   const durationMs = Math.max(0, Date.now() - startedAt)
@@ -472,7 +475,7 @@ async function runAnthropicLoop(options: {
 }): Promise<{ text: string; prompt?: number; completion?: number }> {
   const { sessionId, model, baseUrl, key, temperature, messages, signal } = options
   const maxRounds = options.maxRounds ?? MAX_ROUNDS
-  if (!key) throw new Error('尚未设置 Anthropic API 密钥。请在设置 → AI 中添加。')
+  if (!key) throw new Error(mainT('err.anthropicNoKey'))
   const system = messages.find((message) => message.role === 'system')?.content ?? ''
   const conversation: {
     role: 'user' | 'assistant'
@@ -511,7 +514,7 @@ async function runAnthropicLoop(options: {
     })
     if (!response.ok) {
       const errorText = await response.text()
-      throw new Error(`Anthropic 请求失败 (${response.status})：${errorText.slice(0, 300)}`)
+      throw new Error(mainT('err.anthropicRequest', { status: response.status, detail: errorText.slice(0, 300) }))
     }
     const json = await response.json() as {
       content?: { type: string; text?: string; id?: string; name?: string; input?: unknown }[]
@@ -539,7 +542,7 @@ async function runAnthropicLoop(options: {
       results.push({ type: 'tool_result', tool_use_id: call.id, content: await runTool(sessionId, call) })
     }
     conversation.push({ role: 'user', content: results })
-    if (round === maxRounds - 1) throw new Error('工具调用轮次过多，已停止。请把任务拆小一点。')
+    if (round === maxRounds - 1) throw new Error(mainT('err.tooManyRounds'))
   }
   return { text, prompt: promptTokens || undefined, completion: completionTokens || undefined }
 }
@@ -554,7 +557,7 @@ async function completeOpenAI(options: {
 }): Promise<{ text: string; prompt?: number; completion?: number }> {
   const { baseUrl, key, model, system, prompt, temperature } = options
   if (!key && !localUrl(baseUrl)) {
-    throw new Error('尚未设置 AI API 密钥。请在设置 → AI 中添加。')
+    throw new Error(mainT('err.aiNoKey'))
   }
   const response = await aiFetch(`${baseUrl}/chat/completions`, {
     method: 'POST',
@@ -574,7 +577,7 @@ async function completeOpenAI(options: {
   })
   if (!response.ok) {
     const text = await response.text()
-    throw new Error(`AI 请求失败 (${response.status})：${text.slice(0, 300)}`)
+    throw new Error(mainT('err.aiRequest', { status: response.status, detail: text.slice(0, 300) }))
   }
   const json = await response.json() as {
     choices?: { message?: { content?: string } }[]
@@ -596,7 +599,7 @@ async function completeAnthropic(options: {
   temperature: number
 }): Promise<{ text: string; prompt?: number; completion?: number }> {
   const { baseUrl, key, model, system, prompt, temperature } = options
-  if (!key) throw new Error('尚未设置 Anthropic API 密钥。请在设置 → AI 中添加。')
+  if (!key) throw new Error(mainT('err.anthropicNoKey'))
   const response = await aiFetch(`${baseUrl}/messages`, {
     method: 'POST',
     headers: {
@@ -614,7 +617,7 @@ async function completeAnthropic(options: {
   })
   if (!response.ok) {
     const text = await response.text()
-    throw new Error(`Anthropic 请求失败 (${response.status})：${text.slice(0, 300)}`)
+    throw new Error(mainT('err.anthropicRequest', { status: response.status, detail: text.slice(0, 300) }))
   }
   const json = await response.json() as {
     content?: { type?: string; text?: string }[]
@@ -634,7 +637,7 @@ function parseReplyCandidates(text: string): ReplyCandidate[] {
     try {
       const parsed = JSON.parse(text.slice(start, end + 1)) as unknown
       if (Array.isArray(parsed)) {
-        const labels = ['简短确认', '完整答复', '委婉拒绝']
+        const labels = [mainT('reply.shortConfirm'), mainT('reply.fullReply'), mainT('reply.politeDecline')]
         const candidates = parsed
           .map((item, index) => {
             if (!item || typeof item !== 'object') return null
@@ -642,7 +645,7 @@ function parseReplyCandidates(text: string): ReplyCandidate[] {
             const body = typeof record.text === 'string' ? record.text.trim() : ''
             if (!body) return null
             return {
-              label: typeof record.label === 'string' && record.label.trim() ? record.label.trim() : labels[index] ?? '候选',
+              label: typeof record.label === 'string' && record.label.trim() ? record.label.trim() : labels[index] ?? mainT('status.candidates'),
               description: typeof record.description === 'string' ? record.description.trim() : '',
               text: body
             }
@@ -655,13 +658,13 @@ function parseReplyCandidates(text: string): ReplyCandidate[] {
       // fall through to line parsing
     }
   }
-  const labels = ['简短确认', '完整答复', '委婉拒绝']
+  const labels = [mainT('reply.shortConfirm'), mainT('reply.fullReply'), mainT('reply.politeDecline')]
   return text
     .split(/\n+/)
     .map((line) => line.replace(/^\s*[-*\d.)]+\s*/, '').trim())
     .filter(Boolean)
     .slice(0, 3)
-    .map((line, index) => ({ label: labels[index] ?? '候选', description: '', text: line }))
+    .map((line, index) => ({ label: labels[index] ?? mainT('status.candidates'), description: '', text: line }))
 }
 
 export function suggestReplies(messageId: string, requestId?: string) {
@@ -672,13 +675,13 @@ export function suggestReplies(messageId: string, requestId?: string) {
 async function generateCandidates(messageId: string): Promise<ReplyCandidate[]> {
   const settings = getSettings()
   if (!settings.ai.allowMailContent) {
-    throw new Error('AI 未获准读取邮件内容。请在设置 → AI 中打开“允许邮件内容”。')
+    throw new Error(mainT('err.mailContentDenied'))
   }
   const message = getMessage(messageId)
-  if (!message) throw new Error('找不到这封邮件。')
+  if (!message) throw new Error(mainT('err.mailNotFound'))
   const { settings: ai, channel, key, baseUrl } = activeChannel()
   const model = modelFor('draft',channel)
-  if (!model) throw new Error('这个渠道还没有可用模型，请先在设置 → AI 中读取模型。')
+  if (!model) throw new Error(mainT('err.noModel'))
 
   const startedAt = Date.now()
   const prompt = [
@@ -698,7 +701,7 @@ async function generateCandidates(messageId: string): Promise<ReplyCandidate[]> 
     ? await completeAnthropic({ baseUrl, key, model, system: REPLY_SYSTEM, prompt, temperature: 0.5 })
     : await completeOpenAI({ baseUrl, key, model, system: REPLY_SYSTEM, prompt, temperature: 0.5 })
   const candidates = parseReplyCandidates(completed.text)
-  if (!candidates.length) throw new Error('AI 没有返回可用的回复候选。')
+  if (!candidates.length) throw new Error(mainT('err.noCandidates'))
 
   const promptTokens = completed.prompt ?? estimateTokens(prompt)
   const completionTokens = completed.completion ?? estimateTokens(completed.text)
@@ -755,14 +758,14 @@ async function classifyAccount(accountId: string, limit: number, force: boolean)
   if (classifyRunning) return { updated: 0, total: 0 }
   const settings = getSettings()
   if (!settings.ai.smartCategory.enabled) {
-    throw new Error('智能分类未启用。请在设置 → AI 中打开。')
+    throw new Error(mainT('err.smartInboxOff'))
   }
   if (!settings.ai.allowMailContent) {
-    throw new Error('AI 未获准读取邮件内容。请在设置 → AI 中打开“允许邮件内容”。')
+    throw new Error(mainT('err.mailContentDenied'))
   }
   const { settings: ai, channel, key, baseUrl } = activeChannel()
   const model = modelFor('classification',channel)
-  if (!model) throw new Error('这个渠道还没有可用模型，请先在设置 → AI 中读取模型。')
+  if (!model) throw new Error(mainT('err.noModel'))
 
   const messages = listMessages({ accountId, unified:'inbox', limit: Math.min(160, Math.max(limit * 2, 60)) })
     .filter(message => !oneTimeCode(message, message.snippet))
@@ -971,7 +974,7 @@ function codexModelCatalog(): AgentModelCatalog {
     models,
     defaultModel: current || models[0]?.id || '',
     efforts: currentModel?.efforts?.length ? currentModel.efforts : (effortPool.length ? effortPool : ['low', 'medium', 'high']),
-    hint: fs.existsSync(configPath) ? '读取 Codex 本地配置与模型目录' : '未找到 Codex 配置文件，使用默认模型'
+    hint: fs.existsSync(configPath) ? mainT('hint.codexConfig') : mainT('hint.codexDefault')
   }
 }
 
@@ -996,7 +999,7 @@ function claudeModelCatalog(): AgentModelCatalog {
     models,
     defaultModel: preferred,
     efforts: ['low', 'medium', 'high'],
-    hint: configured.length ? '读取 Claude Code 本地模型配置' : '使用 Claude Code 模型别名'
+    hint: configured.length ? mainT('hint.claudeConfig') : mainT('hint.claudeAlias')
   }
 }
 
@@ -1023,7 +1026,7 @@ export function listAgentModels(engine: AgentEngine): AgentModelCatalog {
       models: [],
       defaultModel: '',
       efforts: ['low', 'medium', 'high'],
-      hint: '尚未配置 AI 渠道'
+      hint: mainT('hint.noChannel')
     }
   }
 }
@@ -1037,7 +1040,7 @@ async function runCodexAgent(
 ): Promise<{ text: string; model: string; promptTokens: number; completionTokens: number; durationMs: number }> {
   const startedAt = Date.now()
   const binary = findCodexBinary()
-  if (!binary) throw new Error('没有找到 Codex CLI。请先安装并登录 Codex，再切换到 Codex 引擎。')
+  if (!binary) throw new Error(mainT('err.codexMissing'))
   const picked = options.model?.trim() || ''
   const contextText = `Local date: ${new Date().toLocaleDateString('sv-SE')}. Scope: ${context?.scopeLabel || 'visible accounts'}.\n${contextBlock(context)}`
   const mcp = scopedMcpStatus(sessionId,signal)
@@ -1120,8 +1123,8 @@ async function runCodexAgent(
     child.on('close', (code) => {
       if (settled) return
       settled = true
-      if (signal.aborted) reject(new Error('已停止'))
-      else if (code && !text) reject(new Error(`Codex 退出，代码 ${code}`))
+      if (signal.aborted) reject(new Error(mainT('err.stopped')))
+      else if (code && !text) reject(new Error(mainT('err.codexExit', { code: String(code) })))
       else resolve({ text, usage, durationMs: Math.max(0, Date.now() - startedAt) })
     })
   }).then(({ text, usage, durationMs }) => {
@@ -1156,7 +1159,7 @@ async function runClaudeAgent(
   const startedAt = Date.now()
   const binary = findClaudeBinary()
   if (!binary) {
-    throw new Error('没有找到 Claude Code CLI。请先安装并登录 Claude Code，再切换到 Claude 引擎。')
+    throw new Error(mainT('err.claudeMissing'))
   }
   const picked = options.model?.trim() || ''
   const contextText = `Local date: ${new Date().toLocaleDateString('sv-SE')}. Scope: ${context?.scopeLabel || 'visible accounts'}.\n${contextBlock(context)}`
@@ -1246,7 +1249,7 @@ async function runClaudeAgent(
               }
             }
           } else if (event.type === 'error') {
-            agentEvent({ type: 'error', sessionId, message: event.error ?? 'Claude CLI 返回错误' })
+            agentEvent({ type: 'error', sessionId, message: event.error ?? mainT('err.claudeError') })
           }
         } catch {
           // ignore non-JSON lines
@@ -1261,8 +1264,8 @@ async function runClaudeAgent(
     child.on('close', (code) => {
       if (settled) return
       settled = true
-      if (signal.aborted) reject(new Error('已停止'))
-      else if (code && !text) reject(new Error(`Claude CLI 退出，代码 ${code}`))
+      if (signal.aborted) reject(new Error(mainT('err.stopped')))
+      else if (code && !text) reject(new Error(mainT('err.claudeExit', { code: String(code) })))
       else resolve({ text, usage })
     })
   })
@@ -1289,15 +1292,15 @@ export async function startAgent(request: AgentStartRequest): Promise<{ sessionI
   const sessionId = request.sessionId || crypto.randomUUID()
   const engine: AgentEngine = request.engine ?? 'builtin'
   const prompt = request.prompt.trim()
-  if (!prompt) throw new Error('请输入内容。')
+  if (!prompt) throw new Error(mainT('err.emptyInput'))
 
   const settings = getSettings()
   if (!settings.ai.allowMailContent) {
-    throw new Error('AI 未获准读取邮件内容。请在设置 → AI 中打开“允许邮件内容”。')
+    throw new Error(mainT('err.mailContentDenied'))
   }
 
   if (engine !== 'builtin' && mustStayLocal(activeAccountIds(request.context))) {
-    throw new Error('当前账户范围仅允许本地模型，请选择内置引擎。')
+    throw new Error(mainT('err.localOnly'))
   }
   runs.get(sessionId)?.abort()
   const controller = new AbortController()
@@ -1358,7 +1361,7 @@ export async function startAgent(request: AgentStartRequest): Promise<{ sessionI
     } catch (error) {
       if (runs.get(sessionId) !== controller) return
       const message = controller.signal.aborted
-        ? '已停止'
+        ? mainT('err.stopped')
         : error instanceof Error ? error.message : String(error)
       agentEvent({ type: 'error', sessionId, message })
     } finally {

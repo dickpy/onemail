@@ -1,14 +1,21 @@
 import type { Draft, MessageDetail } from '../../shared/types'
 import { cancelMarkRead, positionKey, useApp } from './store'
 import { escapeHtml } from './utils'
+import i18n from './i18n'
 
 export function replyDraft(message: MessageDetail, mode: Draft['mode'], text?: string): Partial<Draft> {
   const own = new Set(useApp.getState().accounts.flatMap(account => [account.email,...account.aliases]).map(email => email.toLowerCase()))
   const forward = mode === 'forward'
-  const to = forward ? [] : message.replyTo?.length ? message.replyTo : [message.from]
-  to.forEach(item => own.add(item.email.toLowerCase()))
+  const external = (items: Array<{ name: string; email: string }>) =>
+    items.filter(item => item.email && !own.has(item.email.toLowerCase()))
+  const sentLike = own.has(message.from.email.toLowerCase())
+  const to = forward ? [] :
+    external(message.replyTo ?? []).length ? external(message.replyTo ?? []).slice(0, 1) :
+    sentLike ? external([...message.to, ...message.cc]).slice(0, 1) :
+    [message.from]
   const cc = mode === 'replyAll' ? [...message.to,...message.cc].filter(item => {
     if (own.has(item.email.toLowerCase())) return false
+    if (to.some(target => target.email.toLowerCase() === item.email.toLowerCase())) return false
     own.add(item.email.toLowerCase())
     return true
   }) : []
@@ -16,6 +23,7 @@ export function replyDraft(message: MessageDetail, mode: Draft['mode'], text?: s
   const quote = `<blockquote type="cite">${escapeHtml(quoted).replace(/\n/g,'<br>')}</blockquote>`
   return {
     mode, accountId:message.accountId, sourceId:message.id, to, cc,
+    from: sentLike ? message.from.email : undefined,
     subject: forward ? `Fwd: ${message.subject}` : /^re:/i.test(message.subject) ? message.subject : `Re: ${message.subject}`,
     text:text ?? `\n\n${quoted}`,
     html:text == null ? `<div><br></div>${quote}` : `<div>${escapeHtml(text).replace(/\n/g,'<br>')}</div>`,
@@ -93,7 +101,7 @@ export function moveOut(ids: string[], action:'archive'|'delete'|'move'|'spam'|'
   }
   if (action === 'archive' || action === 'delete') {
     const timer = window.setTimeout(perform,7000)
-    state.toast('info',`${targets.length} 封邮件将在 7 秒后${action === 'archive' ? '归档':'移入已删除'}`,() => {
+    state.toast('info', i18n.t(action === 'archive' ? 'common.action.archiveLater' : 'common.action.trashLater', { count: targets.length }),() => {
       window.clearTimeout(timer)
       unhide()
       if (moveReader && positionKey(useApp.getState()) === before) void state.openMessage(current.id)
@@ -112,7 +120,7 @@ export function handleDrop(event: React.DragEvent, kind:'label'|'folder'|'archiv
   const selected = state.messages.filter(item => requested.includes(item.id) && !item.localDraftId)
   if (!selected.length) return
   if (accountId && selected.some(item => item.accountId !== accountId)) {
-    state.toast('info','请选择同一账户下的文件夹或标签。')
+    state.toast('info', i18n.t('common.action.sameAccount'))
     return
   }
   const ids = selected.map(item => item.id)

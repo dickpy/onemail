@@ -169,6 +169,92 @@ export interface MessageDetail extends MessageSummary {
   remoteImagesBlocked: boolean
 }
 
+export type CoreInfoKind =
+  | 'otp'
+  | 'invoice'
+  | 'meeting'
+  | 'parcel'
+  | 'request'
+  | 'contract'
+  | 'digest'
+  | 'foreign'
+
+export interface CoreInfoData {
+  kind: CoreInfoKind
+  value: string
+  details: string[]
+  copyValue?: string
+  attachmentIds: string[]
+  links: string[]
+  event?: {
+    title: string
+    start: number
+    end: number
+    location?: string
+    organizer?: Address
+    invitationId?: string
+    timeZone?: string
+    cancelled?: boolean
+  }
+  confidence: number
+}
+
+export interface MailAttachmentItem {
+  messageId: string
+  accountId: string
+  accountEmail: string
+  subject: string
+  sender: Address
+  date: number
+  attachment: Attachment
+  contentIndexed?: boolean
+  invoice?: {
+    amount?: string
+    invoiceNumber?: string
+    date?: string
+  }
+}
+
+export type FlowItemKind = 'reply' | 'action' | 'waiting' | 'promise' | 'manual'
+export type FlowItemStatus = 'open' | 'done' | 'snoozed'
+
+export interface FlowItem {
+  id: string
+  kind: FlowItemKind
+  status: FlowItemStatus
+  title: string
+  description: string
+  accountId?: string
+  messageId?: string
+  threadId?: string
+  createdAt: number
+  dueAt?: number
+  snoozedUntil?: number
+  counterpart?: string
+  source: 'mail' | 'manual'
+}
+
+export interface FlowList {
+  items: FlowItem[]
+  counts: Record<FlowItemStatus, number>
+}
+
+export interface AttachmentQuery extends MailRange {
+  text?: string
+  accountId?: string
+  kind?: 'all' | 'invoice' | 'document' | 'image' | 'archive' | 'other'
+  limit?: number
+  offset?: number
+}
+
+export interface SavedSearch {
+  id: string
+  name: string
+  text: string
+  query?: SearchQuery
+  createdAt: number
+}
+
 export interface DraftAttachment {
   id: string
   filename: string
@@ -222,6 +308,8 @@ export interface ScheduledSend {
   subject: string
   to: Address[]
   request: SendRequest
+  attempts?: number
+  lastError?: string
 }
 
 export interface RuleCondition {
@@ -290,6 +378,9 @@ export interface Workspace {
   accountIds: string[]
   icon?: string
   image?: string
+  description?: string
+  keywords?: string[]
+  labelNames?: string[]
 }
 
 export type AIProvider = 'openai' | 'anthropic' | 'groq' | 'openrouter' | 'local' | 'apple'
@@ -430,6 +521,7 @@ export interface Settings {
     language: 'zh-CN' | 'en'
     checkUpdates: boolean
     appLock: boolean
+    sendUndoSeconds: number
   }
   sounds: {
     newMail: boolean
@@ -766,6 +858,13 @@ export interface OnemailAPI {
   scheduleMail(request: SendRequest): Promise<ScheduledSend>
   listScheduled(): Promise<ScheduledSend[]>
   cancelScheduled(id: string): Promise<void>
+  listAttachmentItems(query: AttachmentQuery): Promise<MailAttachmentItem[]>
+  exportAttachmentCsv(query: AttachmentQuery): Promise<string | null>
+  listFlow(range: MailRange): Promise<FlowList>
+  setFlowStatus(id: string, status: FlowItemStatus, until?: number): Promise<void>
+  listSavedSearches(): Promise<SavedSearch[]>
+  saveSavedSearch(search: SavedSearch): Promise<SavedSearch>
+  deleteSavedSearch(id: string): Promise<void>
   saveAttachment(messageId: string, attachmentId: string): Promise<string | null>
   previewAttachment(messageId: string, attachmentId: string): Promise<AttachmentPreview>
   downloadAttachments(messageId: string, ids: string[]): Promise<number>

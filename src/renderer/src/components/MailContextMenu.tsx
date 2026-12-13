@@ -13,6 +13,7 @@ import {
   Trash2
 } from 'lucide-react'
 import { useEffect, useRef } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { Folder, Label, MailCategory } from '../../../shared/types'
 
 export interface MailContextAction {
@@ -39,6 +40,7 @@ export function MailContextMenu({
   onAction: (action: MailContextAction) => void
   onClose: () => void
 }) {
+  const { t } = useTranslation()
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const handler = (event: MouseEvent) => {
@@ -61,40 +63,40 @@ export function MailContextMenu({
 
   return (
     <div className="context-menu" ref={ref} style={{ left: Math.min(x, window.innerWidth - 270), top: Math.min(y, window.innerHeight - 520) }}>
-      {item('回复', <Reply size={14} />, { type: 'reply' })}
-      {item('回复所有人', <ReplyAll size={14} />, { type: 'replyAll' })}
+      {item(t('compose.contextMenu.reply'), <Reply size={14} />, { type: 'reply' })}
+      {item(t('compose.contextMenu.replyAll'), <ReplyAll size={14} />, { type: 'replyAll' })}
       <div className="context-sep" />
-      {item('归档', <Archive size={14} />, { type: 'archive' })}
-      {item('移到垃圾邮件', <ShieldAlert size={14} />, { type: 'spam' })}
-      {item('删除', <Trash2 size={14} />, { type: 'delete' }, true)}
+      {item(t('compose.contextMenu.archive'), <Archive size={14} />, { type: 'archive' })}
+      {item(t('compose.contextMenu.spam'), <ShieldAlert size={14} />, { type: 'spam' })}
+      {item(t('compose.contextMenu.delete'), <Trash2 size={14} />, { type: 'delete' }, true)}
       <div className="context-sep" />
-      {item('标记为未读', <MailOpen size={14} />, { type: 'unread' })}
-      {item(starred ? '取消星标' : '加星标', <Star size={14} />, { type: 'star' })}
-      {item(pinned ? '取消置顶' : '置顶', <Pin size={14} />, { type: 'pin' })}
-      {item('延后 1 小时', <Clock3 size={14} />, { type: 'snooze', value: 60 * 60 * 1000 })}
-      {item('延后到明天', <Clock3 size={14} />, { type: 'snooze', value: 24 * 60 * 60 * 1000 })}
-      <div className="context-heading"><Tag size={12} /> 归类为</div>
+      {item(t('compose.contextMenu.markUnread'), <MailOpen size={14} />, { type: 'unread' })}
+      {item(starred ? t('compose.contextMenu.unstar') : t('compose.contextMenu.star'), <Star size={14} />, { type: 'star' })}
+      {item(pinned ? t('compose.contextMenu.unpin') : t('compose.contextMenu.pin'), <Pin size={14} />, { type: 'pin' })}
+      {item(t('compose.contextMenu.snoozeOneHour'), <Clock3 size={14} />, { type: 'snooze', value: 60 * 60 * 1000 })}
+      {item(t('compose.contextMenu.snoozeTomorrow'), <Clock3 size={14} />, { type: 'snooze', value: 24 * 60 * 60 * 1000 })}
+      <div className="context-heading"><Tag size={12} /> {t('compose.contextMenu.categorize')}</div>
       <div className="context-scroll">
         {([
-          ['Primary', '主要'],
-          ['Updates', '动态'],
-          ['Promotions', '推广'],
-          ['Social', '社交'],
-          ['Newsletters', '订阅'],
-          ['Receipts', '收据'],
-          ['Forums', '论坛']
-        ] as [MailCategory, string][]).map(([value, label]) => (
+          ['Primary', 'primary'],
+          ['Updates', 'updates'],
+          ['Promotions', 'promotions'],
+          ['Social', 'social'],
+          ['Newsletters', 'newsletters'],
+          ['Receipts', 'receipts'],
+          ['Forums', 'forums']
+        ] as [MailCategory, string][]).map(([value, key]) => (
           <button className="context-item" key={value} onClick={() => { onAction({ type: 'category', value }); onClose() }}>
-            <span className="faint">·</span><span>{label}</span>
+            <span className="faint">·</span><span>{t(`compose.contextMenu.category.${key}`)}</span>
           </button>
         ))}
       </div>
-      {item('标为重要联系人', <Star size={14} />, { type: 'vip' })}
-      {item('屏蔽发件人', <ShieldAlert size={14} />, { type: 'block' }, true)}
-      {item('复制为 Markdown', <Tag size={14} />, { type: 'copyMarkdown' })}
-      {item('导出为 .eml', <Download size={14} />, { type: 'eml' })}
+      {item(t('compose.contextMenu.markVip'), <Star size={14} />, { type: 'vip' })}
+      {item(t('compose.contextMenu.block'), <ShieldAlert size={14} />, { type: 'block' }, true)}
+      {item(t('compose.contextMenu.copyMarkdown'), <Tag size={14} />, { type: 'copyMarkdown' })}
+      {item(t('compose.contextMenu.exportEml'), <Download size={14} />, { type: 'eml' })}
       <div className="context-sep" />
-      <div className="context-heading"><FolderInput size={12} /> 移到文件夹</div>
+      <div className="context-heading"><FolderInput size={12} /> {t('compose.contextMenu.moveToFolder')}</div>
       <div className="context-scroll">
         {folders.slice(0, 12).map((folder) => (
           <button className="context-item" key={folder.path} onClick={() => { onAction({ type: 'move', value: folder.path }); onClose() }}>
@@ -104,7 +106,7 @@ export function MailContextMenu({
       </div>
       {labels.length ? (
         <>
-          <div className="context-heading"><Tag size={12} /> 标签</div>
+          <div className="context-heading"><Tag size={12} /> {t('compose.contextMenu.labels')}</div>
           <div className="context-scroll">
             {labels.map((label) => (
               <button className="context-item" key={label.id} onClick={() => { onAction({ type: 'label', value: label.name }); onClose() }}>

@@ -5,6 +5,7 @@ import type { AgentContext, MailRange } from '../shared/types'
 import { getSettings } from './store'
 import { activeAccountIds, getMessageSummary } from './db'
 import { listAIUsage } from './aiUsage'
+import { mainT } from './i18n'
 
 interface Job {
   accounts: string[]
@@ -38,31 +39,31 @@ export function mustStayLocal(accounts = jobs.getStore()?.accounts ?? []) {
 export function validateEndpoint(raw: string) {
   const url = new URL(raw)
   if (!/^https?:$/.test(url.protocol) || url.username || url.password || url.search || url.hash) {
-    throw new Error('请使用有效的模型接口地址')
+    throw new Error(mainT('err.invalidUrl'))
   }
-  if (mustStayLocal() && !localUrl(raw)) throw new Error('当前范围只允许本地模型，请在 AI 设置中添加本机渠道。')
+  if (mustStayLocal() && !localUrl(raw)) throw new Error(mainT('err.localOnlyChannel'))
 }
 
 function checkPolicy(job: Job) {
   job.signal.throwIfAborted()
   const ai = getSettings().ai
-  if (job.readsMail && !ai.allowMailContent) throw new Error('请在 AI 设置中允许读取邮件内容。')
+  if (job.readsMail && !ai.allowMailContent) throw new Error(mainT('err.allowMail'))
   const visible = activeAccountIds()
-  if (job.accounts.some(id => !visible.includes(id))) throw new Error('账户范围已变化，请重新选择邮件。')
+  if (job.accounts.some(id => !visible.includes(id))) throw new Error(mainT('err.scopeChanged'))
   if (ai.dailyTokenBudget > 0) {
     const start = new Date().setHours(0, 0, 0, 0)
     const used = listAIUsage(5000).events.reduce((sum, item) => item.at >= start ? sum + item.totalTokens : sum, 0)
-    if (used >= ai.dailyTokenBudget) throw new Error('已达到每日 Token 预算，请在 AI 设置中调整。')
+    if (used >= ai.dailyTokenBudget) throw new Error(mainT('err.tokenBudget'))
   }
 }
 
 export function cancelAI(id: string) {
-  controllers.get(id)?.abort(new Error('已停止'))
+  controllers.get(id)?.abort(new Error(mainT('err.stopped')))
 }
 
 export function resetAI() {
   cache.clear()
-  for (const job of controllers.values()) job.abort(new Error('AI 设置已变化，请重试。'))
+  for (const job of controllers.values()) job.abort(new Error(mainT('err.aiSettingsChanged')))
 }
 
 export function currentJob() {
@@ -105,10 +106,10 @@ export async function aiJob<T>(
   const ids = [...(requested?.messageIds ?? []), ...(requested?.messageId ? [requested.messageId] : [])]
   const job: Job = { accounts, signal, readsMail: options.readsMail ?? true, sessionId: options.sessionId, messages: ids }
   try {
-    if (requested?.accountId && !accounts.length) throw new Error('该账户当前不可用。')
+    if (requested?.accountId && !accounts.length) throw new Error(mainT('err.accountScopeUnavailable'))
     for (const messageId of ids) {
       const message = getMessageSummary(messageId)
-      if (!message || !accounts.includes(message.accountId)) throw new Error('邮件超出所选账户范围。')
+      if (!message || !accounts.includes(message.accountId)) throw new Error(mainT('err.mailOutOfSelected'))
     }
     if (ids.length && !options.sessionId) {
       job.accounts = [...new Set(ids.map(messageId => getMessageSummary(messageId)!.accountId))]

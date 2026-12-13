@@ -4,6 +4,7 @@ import { validAccessToken } from './oauth'
 import { messageKey } from './imap'
 import { deleteByRemoteIds, getMeta, setMeta, upsertMessage } from './db'
 import { applyCategory } from './category'
+import { mainT } from './i18n'
 
 const BASE = 'https://gmail.googleapis.com/gmail/v1/users/me/'
 
@@ -19,7 +20,7 @@ async function api(account: Account, path: string, init?: RequestInit): Promise<
   })
   if (!response.ok) {
     const text = await response.text()
-    throw new Error(`Google 请求失败 (${response.status})：${text.slice(0, 400)}`)
+    throw new Error(mainT('err.googleRequest', { status: response.status, detail: text.slice(0, 400) }))
   }
   return await response.json() as Record<string, unknown>
 }

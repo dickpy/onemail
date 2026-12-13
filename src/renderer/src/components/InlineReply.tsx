@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowUpRight, Maximize2, Reply, Send, Sparkles, Trash2, X } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import type { Draft, MailInsight, MessageDetail, ReplyCandidate } from '../../../shared/types'
 import { oneTimeCode } from '../../../shared/mailTasks'
 import { useApp } from '../store'
@@ -8,6 +9,7 @@ import { escapeHtml } from '../utils'
 import { RevisionPreview, styles, useWriting, WritingBar, type Revision } from './WritingTools'
 
 export function InlineReply({message,insight}:{message:MessageDetail;insight:MailInsight | null}) {
+  const { t } = useTranslation()
   const settings = useApp(state => state.settings)
   const account = useApp(state => state.accounts.find(item => item.id === message.accountId))
   const editing = useApp(state => state.replyId === message.id)
@@ -30,7 +32,7 @@ export function InlineReply({message,insight}:{message:MessageDetail;insight:Mai
   const {request,busy,cancel} = useWriting(message.accountId)
   const ready = !!settings?.ai.allowMailContent && !!settings.ai.channels.length && !oneTimeCode(message,message.text)
   const signature = settings?.signatures[message.accountId] || account?.signature || ''
-  const recipient = message.replyTo?.[0] || message.from
+  const recipient = replyDraft(message, 'reply').to?.[0] || message.from
   const makeDraft = (body:string):Draft => ({
     to:[],cc:[],bcc:[],subject:'',attachments:[],references:[],text:body,html:'',
     ...replyDraft(message,'reply',body),id:draft?.id || crypto.randomUUID(),
@@ -136,25 +138,25 @@ export function InlineReply({message,insight}:{message:MessageDetail;insight:Mai
       dirty.current = false
       await window.onemail.saveDraft(payload)
       const result = await window.onemail.sendMail(payload)
-      if (!result.ok) throw new Error('发送失败，已保留草稿')
+      if (!result.ok) throw new Error(t('mail.reply.sendFailed'))
       latest.current = undefined
       setText('')
       setDraft(undefined)
       finish()
       await window.onemail.deleteDraft(payload.id)
-      toast('success','邮件已发送')
+      toast('success',t('mail.toast.sent'))
       await useApp.getState().loadMail()
     } catch (error) { report(error) } finally { setSending(false) }
   }
   if (editing) return <div className="inline-compose">
-    <header><Reply size={15}/><b>回复 {recipient.name || recipient.email}</b><small>{account?.email}</small><span className="spacer"/>
-      <button className="icon-button" title="打开完整撰写窗口" disabled={sending} onClick={() => {
+    <header><Reply size={15}/><b>{t('mail.reply.replyTo', { recipient: recipient.name || recipient.email })}</b><small>{account?.email}</small><span className="spacer"/>
+      <button className="icon-button" title={t('mail.reply.openFullComposer')} disabled={sending} onClick={() => {
         const payload = latest.current || makeDraft(text)
         void save()
         finish()
         openComposer(payload)
       }}><Maximize2 size={15}/></button>
-      <button className="icon-button" title="丢弃草稿" disabled={sending} onClick={async () => {
+      <button className="icon-button" title={t('mail.reply.discardDraft')} disabled={sending} onClick={async () => {
         dirty.current = false
         const old = latest.current
         if (old) await window.onemail.deleteDraft(old.id)
@@ -162,7 +164,7 @@ export function InlineReply({message,insight}:{message:MessageDetail;insight:Mai
         setText('')
         setDraft(undefined)
         finish()
-        if (old) toast('info','草稿已丢弃',() => {
+        if (old) toast('info',t('mail.toast.draftDiscarded'),() => {
           void window.onemail.saveDraft(old).then(() => {
             if (useApp.getState().selectedMessage?.id === message.id) {
               latest.current = old
@@ -172,24 +174,24 @@ export function InlineReply({message,insight}:{message:MessageDetail;insight:Mai
           })
         })
       }}><Trash2 size={15}/></button>
-      <button className="icon-button" title="收起并保存" disabled={sending} onClick={() => {void save();finish()}}><X size={16}/></button>
+      <button className="icon-button" title={t('mail.reply.collapseAndSave')} disabled={sending} onClick={() => {void save();finish()}}><X size={16}/></button>
     </header>
-    {review ? <div className="inline-review"><b>发送预览</b>
-      <p>发件人　{account?.email}<br/>收件人　{latest.current?.to.map(item => item.email).join('，')}<br/>主题　{latest.current?.subject}</p>
+    {review ? <div className="inline-review"><b>{t('mail.reply.sendPreview')}</b>
+      <p>{t('mail.reply.senderLabel')}　{account?.email}<br/>{t('mail.reply.recipientLabel')}　{latest.current?.to.map(item => item.email).join(t('mail.common.listSeparator'))}<br/>{t('mail.reply.subjectLabel')}　{latest.current?.subject}</p>
       <p>{text}</p>
-      {/附件|attach/i.test(text) && <span className="deadline">正文提到了附件，可在完整撰写窗口添加。</span>}
-      <footer><button className="btn" disabled={sending} onClick={() => setReview(false)}>返回编辑</button>
-        <button className="btn primary" disabled={sending} onClick={() => void send()}><Send size={14}/>{sending?'正在发送':'确认发送'}</button></footer>
+      {/附件|attach/i.test(text) && <span className="deadline">{t('mail.reply.attachmentHint')}</span>}
+      <footer><button className="btn" disabled={sending} onClick={() => setReview(false)}>{t('mail.reply.backToEdit')}</button>
+        <button className="btn primary" disabled={sending} onClick={() => void send()}><Send size={14}/>{sending?t('mail.reply.sending'):t('mail.reply.confirmSend')}</button></footer>
     </div> : <>
       {revision ? <RevisionPreview revision={revision} cancel={() => setRevision(undefined)} apply={() => {write(revision.next);setOriginal(revision.original)}}/> :
-        <textarea ref={editor} value={text} aria-label="回复正文" placeholder="输入回复内容…" onChange={event => write(event.target.value)}
+        <textarea ref={editor} value={text} aria-label={t('mail.reply.bodyAria')} placeholder={t('mail.reply.placeholder')} onChange={event => write(event.target.value)}
           onKeyDown={event => {if (event.ctrlKey && event.key === 'Enter' && text.trim()) {event.preventDefault();setReview(true)}}}/>}
       {!revision && <div className="composer-ai-bar">
         <WritingBar run={mode => void revise(mode)} busy={busy} cancel={cancel} available={!!settings?.ai.channels.length}
           undo={original !== undefined ? () => write(original) : undefined}/>
         <span className="spacer"/>
-        <button onClick={() => {void save();finish()}}>存草稿</button>
-        <button className="btn primary" disabled={!text.trim() || busy} onClick={() => setReview(true)}>发送预览</button>
+        <button onClick={() => {void save();finish()}}>{t('mail.reply.saveDraft')}</button>
+        <button className="btn primary" disabled={!text.trim() || busy} onClick={() => setReview(true)}>{t('mail.reply.sendPreview')}</button>
       </div>}
     </>}
   </div>
@@ -197,12 +199,12 @@ export function InlineReply({message,insight}:{message:MessageDetail;insight:Mai
     {candidates.length > 0 && <div className="reply-options">
       {candidates.map((item,index) => <button className="reply-candidate" key={index} onClick={() => start(item.text)}>
         <b>{item.label}</b><span>{item.text}</span></button>)}
-      <button onClick={() => {setCandidates([]);useApp.getState().setAiOpen(true)}}>在助手中继续 <ArrowUpRight size={13}/></button>
-      <button onClick={() => setCandidates([])}>关闭</button>
+      <button onClick={() => {setCandidates([]);useApp.getState().setAiOpen(true)}}>{t('mail.reply.continueInAssistant')} <ArrowUpRight size={13}/></button>
+      <button onClick={() => setCandidates([])}>{t('mail.common.close')}</button>
     </div>}
     {custom && <form className="custom-intent" onSubmit={event => {event.preventDefault(); if (instruction.trim()) void generate(instruction)}}>
-      <input className="input" autoFocus placeholder="告诉助手你想怎么回复…" value={instruction} onChange={event => setInstruction(event.target.value)}/>
-      <button className="btn" disabled={busy || !instruction.trim()}>起草</button><button type="button" onClick={() => setCustom(false)}><X size={15}/></button>
+      <input className="input" autoFocus placeholder={t('mail.reply.intentPlaceholder')} value={instruction} onChange={event => setInstruction(event.target.value)}/>
+      <button className="btn" disabled={busy || !instruction.trim()}>{t('mail.reply.draft')}</button><button type="button" onClick={() => setCustom(false)}><X size={15}/></button>
     </form>}
     <div className="reply-actions">
       {busy || suggesting ? <button onClick={() => {
@@ -210,13 +212,13 @@ export function InlineReply({message,insight}:{message:MessageDetail;insight:Mai
         if (candidateId.current) window.onemail.cancelAI(candidateId.current)
         candidateId.current = ''
         setSuggesting(false)
-      }}><span className="spinner"/>停止生成</button> : ready && !draft && <>
-        <button className="quick-reply-mark" title="AI 建议回复" onClick={() => void suggest()}><Sparkles size={15}/>帮我写</button>
+      }}><span className="spinner"/>{t('mail.reply.stopGenerating')}</button> : ready && !draft && <>
+        <button className="quick-reply-mark" title={t('mail.reply.suggestTitle')} onClick={() => void suggest()}><Sparkles size={15}/>{t('mail.reply.helpWrite')}</button>
         {insight?.intents.map((intent,i) => <button className="intent" key={i} onClick={() => void generate(intent)}>{intent}</button>)}
-        <button className="intent" onClick={() => setCustom(!custom)}>自定义</button>
+        <button className="intent" onClick={() => setCustom(!custom)}>{t('mail.reply.custom')}</button>
       </>}
       <span className="spacer"/>
-      <button className="btn primary" disabled={busy || suggesting} onClick={() => start()}><Reply size={15}/>{draft?'继续编辑':'回复'}</button>
+      <button className="btn primary" disabled={busy || suggesting} onClick={() => start()}><Reply size={15}/>{draft?t('mail.reply.continueEditing'):t('mail.reply.reply')}</button>
     </div>
   </div>
 }

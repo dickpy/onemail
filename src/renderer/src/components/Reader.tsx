@@ -1,5 +1,6 @@
 import { Archive, ArrowLeft, ArrowRight, Check, Folder, Languages, MailOpen, MoreHorizontal, Plus, Reply, ReplyAll, ShieldAlert, Star, Tag, Trash2, X, ChevronDown } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { MessageDetail, MessageSummary, Draft, MailInsight } from '../../../shared/types'
 import { oneTimeCode } from '../../../shared/mailTasks'
 import { useApp } from '../store'
@@ -10,6 +11,8 @@ import { PromptDialog } from './PromptDialog'
 import { Attachments } from './Attachments'
 import { InlineReply } from './InlineReply'
 import { MailInsights, highlightQuote } from './MailInsights'
+import { CoreInfoCard } from './CoreInfoCard'
+import { coreInfo } from '../../../shared/mailInfo'
 
 export function Reader({
   message,
@@ -38,6 +41,7 @@ export function Reader({
   onOpenThread?: (id: string) => void
   onNext?: () => void
 }) {
+  const { t } = useTranslation()
   const settings = useApp((state) => state.settings)
   const [remoteImages,setRemoteImages] = useState(false)
   const [insight,setInsight] = useState<MailInsight | null>(null)
@@ -72,6 +76,7 @@ export function Reader({
   )
   const blockImages = settings?.reading.loadRemoteImages !== 'always' && !remoteImages
   const loginCode = oneTimeCode(message,message.text || '')
+  const infoCard = useMemo(() => coreInfo(message), [message])
   const trackerCount = useMemo(() => {
     const tracker = /(\/open\.(gif|png|php|aspx|jsp)|pixel\.|mailtrack\.io|gmass\.co|lemlist\.com|mixmax\.com|sidekickopen|\/track\/open|\/tracking\/pixel|\/trk\/open)/i
     return [...message.html.matchAll(/<img\b[^>]*\bsrc\s*=\s*(["'])(.*?)\1[^>]*>/gi)]
@@ -153,7 +158,9 @@ export function Reader({
       }
       setLabelPromptOpen(false)
       setLabelMenuOpen(false)
-      toast('success', existing ? `已标记「${displayLabel(name)}」` : `已新建标签「${displayLabel(name)}」并标记`)
+      toast('success', existing
+        ? t('mail.toast.labelApplied', { label: displayLabel(name) })
+        : t('mail.toast.labelCreated', { label: displayLabel(name) }))
     } catch (error) {
       toast('error', error instanceof Error ? error.message : String(error))
     }
@@ -228,27 +235,27 @@ export function Reader({
     <section className="reader-pane">
       <div className="reader-head">
         <div className="reader-actions">
-          <button className="icon-button" onClick={onClose} title="返回列表">
+          <button className="icon-button" onClick={onClose} title={t('mail.reader.backToList')}>
             <X size={16} />
           </button>
-          <button className="icon-button" title="上一封" disabled={!onPrev} onClick={onPrev}><ArrowLeft size={16}/></button>
-          <button className="icon-button" title="下一封" disabled={!onNext} onClick={onNext}>
+          <button className="icon-button" title={t('mail.reader.previous')} disabled={!onPrev} onClick={onPrev}><ArrowLeft size={16}/></button>
+          <button className="icon-button" title={t('mail.reader.next')} disabled={!onNext} onClick={onNext}>
             <ArrowRight size={17} />
           </button>
           <span className="toolbar-sep" />
-          <button className="icon-button" onClick={onArchive} title="归档">
+          <button className="icon-button" onClick={onArchive} title={t('mail.reader.archive')}>
             <Archive size={17} />
           </button>
-          <button className="icon-button" onClick={onDelete} title="删除">
+          <button className="icon-button" onClick={onDelete} title={t('mail.reader.delete')}>
             <Trash2 size={17} />
           </button>
-          <button className="icon-button" onClick={() => replyDraft('reply')} title="回复">
+          <button className="icon-button" onClick={() => replyDraft('reply')} title={t('mail.reader.reply')}>
             <Reply size={17} />
           </button>
-          <button className="icon-button" onClick={() => replyDraft('replyAll')} title="回复所有人">
+          <button className="icon-button" onClick={() => replyDraft('replyAll')} title={t('mail.reader.replyAll')}>
             <ReplyAll size={17} />
           </button>
-          <button className="icon-button" onClick={() => replyDraft('forward')} title="转发">
+          <button className="icon-button" onClick={() => replyDraft('forward')} title={t('mail.reader.forward')}>
             <ArrowRight size={17} />
           </button>
           <span className="toolbar-sep" />
@@ -262,7 +269,7 @@ export function Reader({
               >
                 <span className="reader-label-swatch" />
                 {displayLabel(label)}
-                <button title="移除标签" onClick={() => toggleLabel(label)}>
+                <button title={t('mail.reader.removeLabel')} onClick={() => toggleLabel(label)}>
                   <X size={10} />
                 </button>
               </span>
@@ -274,17 +281,17 @@ export function Reader({
             ) : null}
             <button
               className={cn('reader-label-add', labelMenuOpen && 'active')}
-              title={message.labels.length ? '添加或管理标签' : '添加标签'}
+              title={message.labels.length ? t('mail.reader.addOrManageLabels') : t('mail.reader.addLabel')}
               onClick={(event) => {
                 event.stopPropagation()
                 setLabelMenuOpen((value) => !value)
               }}
             >
-              <Plus size={12} /> 标签
+              <Plus size={12} /> {t('mail.reader.labels')}
             </button>
             {labelMenuOpen ? (
               <div className="label-popover" onClick={(event) => event.stopPropagation()}>
-                <div className="label-popover-head"><Tag size={12} /> 标签</div>
+                <div className="label-popover-head"><Tag size={12} /> {t('mail.reader.labels')}</div>
                 <div className="label-popover-list">
                   {accountLabels.length ? accountLabels.map((label) => {
                     const checked = message.labels.some((item) => item.toLowerCase() === label.name.toLowerCase())
@@ -297,7 +304,7 @@ export function Reader({
                         <span className="label-popover-name">{displayLabel(label.name)}</span>
                       </button>
                     )
-                  }) : <div className="label-popover-empty">还没有标签</div>}
+                  }) : <div className="label-popover-empty">{t('mail.reader.noLabels')}</div>}
                 </div>
                 <div className="label-popover-sep" />
                 <button
@@ -305,11 +312,11 @@ export function Reader({
                   disabled={!message.labels.length}
                   onClick={removeAllLabels}
                 >
-                  取消所有标签
+                  {t('mail.reader.clearAllLabels')}
                 </button>
                 <div className="label-popover-sep" />
                 <button className="label-popover-action" onClick={() => setLabelPromptOpen(true)}>
-                  新建标签并标记
+                  {t('mail.reader.newLabelAndApply')}
                 </button>
                 <button
                   className="label-popover-action"
@@ -318,25 +325,25 @@ export function Reader({
                     useApp.getState().openSettings('labels')
                   }}
                 >
-                  管理标签
+                  {t('mail.reader.manageLabels')}
                 </button>
               </div>
             ) : null}
           </div>
           <span className="spacer" />
-          <button className={cn('icon-button',message.starred && 'starred')} title={message.starred?'取消星标':'加星标'} onClick={() => void changeFlags([message.id],{flagged:!message.starred}).catch(report)}><Star size={16} fill={message.starred?'currentColor':'none'}/></button>
-          <button className="icon-button" title="移动到文件夹" onClick={(event) => onMore?.(event.clientX, event.clientY)}>
+          <button className={cn('icon-button',message.starred && 'starred')} title={message.starred?t('mail.reader.unstar'):t('mail.reader.star')} onClick={() => void changeFlags([message.id],{flagged:!message.starred}).catch(report)}><Star size={16} fill={message.starred?'currentColor':'none'}/></button>
+          <button className="icon-button" title={t('mail.reader.moveToFolder')} onClick={(event) => onMore?.(event.clientX, event.clientY)}>
             <Folder size={16} />
           </button>
-          <button className="icon-button" title="标为未读" onClick={async () => {
+          <button className="icon-button" title={t('mail.reader.markUnread')} onClick={async () => {
             await changeFlags([message.id],{seen:false})
-            toast('success', '已标为未读')
+            toast('success', t('mail.toast.markedUnread'))
           }}>
             <MailOpen size={16} />
           </button>
-          <button className="icon-button" title="更多" onClick={(event) => onMore?.(event.clientX, event.clientY)}><MoreHorizontal size={17} /></button>
+          <button className="icon-button" title={t('mail.reader.more')} onClick={(event) => onMore?.(event.clientX, event.clientY)}><MoreHorizontal size={17} /></button>
         </div>
-        <h1 className="reader-subject">{message.subject || '（无主题）'}</h1>
+        <h1 className="reader-subject">{message.subject || t('mail.common.noSubject')}</h1>
         <div className="reader-sender-row">
           <Avatar name={message.from.name} email={message.from.email} />
           <div className="sender-info">
@@ -348,34 +355,34 @@ export function Reader({
               </button>
             </div>
             <div className="sender-recipient">
-              收件人：{message.to.length <= 1 ? account?.email || '我' : message.to.map((item) => item.name || item.email).join(', ')}
+              {t('mail.reader.toLabel')}{message.to.length <= 1 ? account?.email || t('mail.common.me') : message.to.map((item) => item.name || item.email).join(', ')}
             </div>
           </div>
           <div className="reader-date">{formatFullDate(message.date)}</div>
         </div>
         {showDetails ? (
           <div className="banner" style={{ display: 'block', marginTop: 10, marginBottom: 0 }}>
-            <div><b>发件人：</b>{addressLine(message.from)}</div>
-            <div><b>收件人：</b>{message.to.map(addressLine).join(', ') || message.accountId}</div>
-            {message.cc.length ? <div><b>抄送：</b>{message.cc.map(addressLine).join(', ')}</div> : null}
+            <div><b>{t('mail.reader.fromLabel')}</b>{addressLine(message.from)}</div>
+            <div><b>{t('mail.reader.toLabel')}</b>{message.to.map(addressLine).join(', ') || message.accountId}</div>
+            {message.cc.length ? <div><b>{t('mail.reader.ccLabel')}</b>{message.cc.map(addressLine).join(', ')}</div> : null}
             <div className="mono" style={{ marginTop: 6, fontSize: 10.5 }}>{message.messageId}</div>
           </div>
         ) : null}
       </div>
       <div className="reader-scroll">
         {loading ? <div className="loading-bar" style={{ marginBottom: 12 }} /> : null}
-        {message.calendarText ? (
+        {message.calendarText && infoCard?.kind !== 'meeting' ? (
           <div className="reader-ai-strip">
             <button className="pill-button" onClick={async () => {
               const parsed = parseIcs(message.calendarText ?? '')
               if (!parsed) {
-                toast('error', '无法读取这个日历邀请')
+                toast('error', t('mail.reader.calendarReadError'))
                 return
               }
               await window.onemail.saveEvent({
                 id: crypto.randomUUID(),
                 accountId: message.accountId,
-                calendarName: '邀请',
+                calendarName: t('mail.reader.calendarInvitation'),
                 color: '#10b981',
                 title: parsed.title,
                 start: parsed.start,
@@ -387,13 +394,13 @@ export function Reader({
                 invitationMessageId: message.id,
                 status: 'confirmed'
               })
-              toast('success', '已添加到日历')
-            }}>添加到日历</button>
+              toast('success', t('mail.toast.addedToCalendar'))
+            }}>{t('mail.reader.addToCalendar')}</button>
           </div>
         ) : null}
         {threadMessages && threadMessages.length > 1 ? (
           <div className="thread-strip">
-            <span className="faint">对话 {threadMessages.length} 封</span>
+            <span className="faint">{t('mail.reader.conversationCount', { count: threadMessages.length })}</span>
             {threadMessages.slice(0, 8).map((item) => (
               <button
                 key={item.id}
@@ -406,26 +413,26 @@ export function Reader({
             ))}
           </div>
         ) : null}
-        {!loginCode && <MailInsights message={message} onResult={setInsight} onLocate={locate} />}
+        {!loginCode && infoCard?.kind !== 'otp' && <MailInsights message={message} onResult={setInsight} onLocate={locate} />}
         {(blockImages && /<img/i.test(message.html)) || message.listUnsubscribe ? (
           <div className="banner reader-status">
             <ShieldAlert size={15} />
-            <span>{trackerCount ? `已阻止 ${trackerCount} 个跟踪器。` : blockImages && /<img/i.test(message.html) ? '已拦截远程图片。' : '这是一封订阅邮件。'}</span>
+            <span>{trackerCount ? t('mail.reader.trackersBlocked', { count: trackerCount }) : blockImages && /<img/i.test(message.html) ? t('mail.reader.remoteImagesBlocked') : t('mail.reader.newsletter')}</span>
             <span className="spacer" />
-            {blockImages && /<img/i.test(message.html) ? <button onClick={() => setRemoteImages(true)}>显示图片</button> : null}
+            {blockImages && /<img/i.test(message.html) ? <button onClick={() => setRemoteImages(true)}>{t('mail.reader.showImages')}</button> : null}
             {message.listUnsubscribe ? (
               <button onClick={async () => {
                 const result = await window.onemail.unsubscribe(message.id)
                 toast(result.ok ? 'success' : 'error', result.message)
-              }}>取消订阅</button>
+              }}>{t('mail.reader.unsubscribe')}</button>
             ) : null}
           </div>
         ) : null}
-        {loginCode ? (
+        {loginCode && infoCard?.kind !== 'otp' ? (
           <div className="banner" style={{ borderColor: 'color-mix(in srgb, var(--green) 40%, var(--border))' }}>
             <span className="mono" style={{ fontSize: 18, fontWeight: 700, letterSpacing: '0.12em', color: 'var(--green)' }}>{loginCode}</span>
-            <span>登录验证码</span>
-            <button onClick={() => void navigator.clipboard.writeText(loginCode)}>复制</button>
+            <span>{t('mail.reader.loginCode')}</span>
+            <button onClick={() => void navigator.clipboard.writeText(loginCode)}>{t('mail.common.copy')}</button>
           </div>
         ) : null}
         {!translation && settings?.ai.allowMailContent && settings.ai.channels.length > 0 && !loginCode ? (
@@ -437,55 +444,58 @@ export function Reader({
               setTranslationBusy(false)
             }}>
               {translationBusy ? <span className="spinner" style={{ width: 12, height: 12 }} /> : <Languages size={13} />}
-              {translationBusy ? '停止翻译' : '翻译正文'}
+              {translationBusy ? t('mail.reader.stopTranslation') : t('mail.reader.translateBody')}
             </button>
           </div>
         ) : (
           translation ? <div className="translation-toolbar">
-            <span className="translation-title"><Languages size={14} /> 译文</span>
-            <div className="translation-modes" role="group" aria-label="译文显示方式">
-              <button className={cn(translationMode === 'compare' && 'active')} onClick={() => setTranslationMode('compare')}>对照</button>
-              <button className={cn(translationMode === 'translated' && 'active')} onClick={() => setTranslationMode('translated')}>仅译文</button>
-              <button className={cn(translationMode === 'original' && 'active')} onClick={() => setTranslationMode('original')}>仅原文</button>
+            <span className="translation-title"><Languages size={14} /> {t('mail.reader.translationTitle')}</span>
+            <div className="translation-modes" role="group" aria-label={t('mail.reader.translationDisplayAria')}>
+              <button className={cn(translationMode === 'compare' && 'active')} onClick={() => setTranslationMode('compare')}>{t('mail.reader.compare')}</button>
+              <button className={cn(translationMode === 'translated' && 'active')} onClick={() => setTranslationMode('translated')}>{t('mail.reader.translatedOnly')}</button>
+              <button className={cn(translationMode === 'original' && 'active')} onClick={() => setTranslationMode('original')}>{t('mail.reader.originalOnly')}</button>
             </div>
             <span className="spacer" />
             <button className="translation-link" disabled={translationBusy} onClick={() => void translateMail()}>
-              {translationBusy ? '翻译中…' : '重新翻译'}
+              {translationBusy ? t('mail.reader.translating') : t('mail.reader.retranslate')}
             </button>
-            <button className="translation-link" onClick={() => { setTranslation(null); setTranslationMode('compare') }}>还原</button>
+            <button className="translation-link" onClick={() => { setTranslation(null); setTranslationMode('compare') }}>{t('mail.reader.restore')}</button>
           </div> : null
         )}
-        <div className={cn('translation-body-wrap', translation && translationMode === 'compare' && 'dual')}>
-          {translationMode !== 'translated' ? (
-            <div className="translation-pane">
-              {translation && translationMode === 'compare' ? <div className="translation-label">原文</div> : null}
-              <iframe
-                ref={frameRef}
-                className="html-frame"
-                sandbox="allow-same-origin allow-popups"
-                srcDoc={srcDoc}
-                title="邮件正文"
-                onLoad={layoutFrame}
-              />
-            </div>
-          ) : null}
-          {translation && translationMode !== 'original' ? (
-            <div className="translation-pane">
-              {translationMode === 'compare' ? <div className="translation-label">译文</div> : null}
-              <div className="translation-body">{translation}</div>
-            </div>
-          ) : null}
+        <div className={cn('reader-body-with-core', infoCard && 'has-core-info')}>
+          <div className={cn('translation-body-wrap', translation && translationMode === 'compare' && 'dual')}>
+            {translationMode !== 'translated' ? (
+              <div className="translation-pane">
+                {translation && translationMode === 'compare' ? <div className="translation-label">{t('mail.reader.originalLabel')}</div> : null}
+                <iframe
+                  ref={frameRef}
+                  className="html-frame"
+                  sandbox="allow-same-origin allow-popups"
+                  srcDoc={srcDoc}
+                  title={t('mail.reader.bodyFrameTitle')}
+                  onLoad={layoutFrame}
+                />
+              </div>
+            ) : null}
+            {translation && translationMode !== 'original' ? (
+              <div className="translation-pane">
+                {translationMode === 'compare' ? <div className="translation-label">{t('mail.reader.translatedLabel')}</div> : null}
+                <div className="translation-body">{translation}</div>
+              </div>
+            ) : null}
+          </div>
+          <CoreInfoCard message={message} onCompose={onCompose} />
         </div>
         <Attachments message={message}/>
       </div>
       <InlineReply message={message} insight={insight} />
       {labelPromptOpen ? (
         <PromptDialog
-          title="新建标签并标记"
-          description={`为「${message.subject || '（无主题）'}」新建一个标签，并立即添加到这封邮件。`}
-          placeholder="标签名称，例如：工作、客户、账单"
-          submitLabel="新建并标记"
-          validate={(value) => value.trim() ? undefined : '请输入标签名称'}
+          title={t('mail.reader.newLabelTitle')}
+          description={t('mail.reader.newLabelDescription', { subject: message.subject || t('mail.common.noSubject') })}
+          placeholder={t('mail.reader.newLabelPlaceholder')}
+          submitLabel={t('mail.reader.newLabelSubmit')}
+          validate={(value) => value.trim() ? undefined : t('mail.reader.labelRequired')}
           onSubmit={(value) => createAndApplyLabel(value)}
           onCancel={() => setLabelPromptOpen(false)}
         />

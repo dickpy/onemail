@@ -1,0 +1,315 @@
+export default {
+  common: {
+    allAccounts: 'All accounts',
+    currentMail: 'Current email',
+    cancel: 'Cancel',
+    close: 'Close',
+    noSubject: '(No subject)'
+  },
+  agent: {
+    title: 'Mail assistant',
+    resize: 'Resize mail assistant',
+    resizeHint: 'Drag to resize the mail assistant; double-click to reset',
+    history: 'Session history',
+    newSession: 'New session',
+    unnamedSession: 'Untitled session',
+    noHistory: 'No session history yet',
+    accounts: '{{count}} accounts',
+    selectedCount: '{{count}} selected',
+    mcpConnected: 'MCP connected',
+    mcpDisabled: 'MCP off',
+    mcpConnectedHint: 'Codex can use mail tools through MCP',
+    mcpDisabledHint: 'Click to enable the MCP server',
+    welcomeTitle: 'What should we tackle first?',
+    welcomeText: 'Pick an email to ask about, or let me find, organize, and draft.',
+    starters: {
+      today: {
+        title: "Today's to-dos",
+        hint: 'Calendar and emails awaiting reply'
+      },
+      invoice: {
+        title: 'Find recent invoices',
+        hint: 'Amounts, issuers, and dates'
+      },
+      promotions: {
+        title: 'Clean up promotions',
+        hint: 'List first, confirm one by one'
+      },
+      summary: {
+        title: 'Summarize this email'
+      },
+      review: {
+        title: 'Review recent threads',
+        hint: 'Agreements and open items'
+      }
+    },
+    retry: 'Retry',
+    toolRunning: 'Running…',
+    sources: 'Referenced emails · {{count}}',
+    suggestions: {
+      summary: 'Summarize this',
+      invoice: 'Find invoices',
+      reply: 'Draft a reply'
+    },
+    contextCount: '{{count}} emails attached',
+    inputPlaceholder: 'Message the mail assistant…',
+    more: 'More',
+    effortTitle: 'Reasoning effort',
+    stop: 'Stop',
+    send: 'Send',
+    menu: {
+      newSession: 'New session',
+      history: 'Session history',
+      aiSettings: 'AI & model settings'
+    },
+    localOnlyEngine: 'This account only allows on-device models',
+    modelsTitle: '{{name}} models',
+    modelsEmpty: 'Load models in settings',
+    modelsLoadFailed: 'Could not load models',
+    effortHead: 'Reasoning effort',
+    footer: {
+      localOnly: 'On-device models only',
+      confirm: 'Sending, deleting, and similar actions ask for confirmation first'
+    },
+    state: {
+      running: 'Running',
+      ready: 'Ready'
+    },
+    status: {
+      ready: 'Ready',
+      waiting: 'Awaiting confirmation',
+      searching: 'Searching',
+      reading: 'Reading',
+      working: 'Working',
+      analyzing: 'Analyzing',
+      done: 'Completed',
+      failed: 'Failed',
+      stopped: 'Stopped'
+    },
+    toasts: {
+      selectMail: 'Select an email in the list first',
+      selectReply: 'Select an email to reply to first'
+    },
+    model: {
+      unconfigured: 'No model configured',
+      default: 'Default model'
+    },
+    quickPrompts: {
+      summary: 'Summarize the current email: key points, deadlines, and anything I need to do.',
+      invoice: 'Find invoice emails from the last 14 days and list the amount, issuer, and date.',
+      reply: 'Draft a reply to the current email. Give me 3 candidates with different strategies first; do not send.',
+      today: "Combine today's calendar with action-needed and reply-needed emails, list what is unfinished today, and note the matching email.",
+      promotions: 'Find promotional emails from the last seven days, list what should be archived, and submit one bulk archive for me to confirm one by one.',
+      review: 'Organize my correspondence from the last month by time, noting agreements, open items, and the original emails.'
+    },
+    agents: {
+      builtin: {
+        desc: 'Built-in mail agent · follows the AI channel'
+      },
+      codex: {
+        desc: 'Local Codex CLI · can use mail tools'
+      },
+      claude: {
+        desc: 'Local Claude Code CLI'
+      }
+    },
+    efforts: {
+      none: { label: 'Off', desc: 'No extra reasoning' },
+      minimal: { label: 'Minimal', desc: 'Shortest path to an answer' },
+      low: { label: 'Low', desc: 'Fast answers, fewer tool calls' },
+      medium: { label: 'Medium', desc: 'Balanced speed and depth' },
+      high: { label: 'High', desc: 'Checks every email carefully' },
+      xhigh: { label: 'Very high', desc: 'Longer reasoning chains' },
+      max: { label: 'Max', desc: 'As deep as possible' },
+      ultra: { label: 'Ultra', desc: 'Highest reasoning tier' },
+      persistent: { label: 'Continuous', desc: 'Keeps going until done' }
+    },
+    tools: {
+      list_mail: 'Search mail',
+      search_mail: 'Search mail',
+      read_mail: 'Read mail',
+      get_mail: 'Read mail',
+      list_calendar: 'View calendar',
+      archive_mail: 'Archive mail',
+      move_mail: 'Move mail',
+      draft_mail: 'Draft mail',
+      list_accounts: 'View accounts'
+    }
+  },
+  aiMonitor: {
+    title: 'AI monitor',
+    subtitle: 'Track token usage and time patterns across summaries, translations, replies, and chat.',
+    refresh: 'Refresh',
+    overview: 'Overview',
+    details: 'Usage details',
+    recordCount: '{{count}} records',
+    stats: {
+      tokens28: 'Tokens · last 28 days',
+      estimated: 'Includes estimates',
+      returned: 'Reported by provider',
+      calls: 'Calls',
+      callsHint: 'AI requests that returned successfully',
+      avg: 'Average per call',
+      perCall: 'Tokens / call',
+      activeDays: 'Active days',
+      activeDaysHint: 'Days with calls in the last 28 days'
+    },
+    trend: {
+      title: 'Usage trend',
+      hint: 'Token usage over the last 14 days',
+      aria: 'AI token usage trend',
+      point: '{{date}} · {{tokens}} tokens · {{count}} calls'
+    },
+    kinds: {
+      ask: 'AI chat',
+      reply: 'Reply',
+      draft: 'Draft',
+      summary: 'Summary',
+      translate: 'Translate',
+      rewrite: 'Rewrite'
+    },
+    kind: {
+      title: 'Usage by type',
+      hint: 'Split by chat, translation, summary, and more'
+    },
+    callsCount: '{{count}} calls',
+    heat: {
+      title: 'Usage heatmap',
+      hint: 'Tokens by weekday and hour over the last 28 days',
+      less: 'Less',
+      more: 'More',
+      cell: '{{day}} {{hour}}:00 · {{tokens}} tokens · {{count}} calls'
+    },
+    detail: {
+      title: 'Usage details',
+      hint: 'Type, provider, tokens, and duration for each AI call',
+      allKinds: 'All types',
+      time: 'Time',
+      kind: 'Type',
+      model: 'Model / provider',
+      input: 'Input',
+      output: 'Output',
+      total: 'Total',
+      duration: 'Duration',
+      emptyTitle: 'No AI usage yet',
+      emptyText: 'Details appear here after you use summary, translation, reply, or AI chat.'
+    },
+    emptyOverviewText: 'Trends and the heatmap update automatically after you use summary, translation, reply, or AI chat.'
+  },
+  contacts: {
+    title: 'Contacts',
+    count: '{{count}} contacts',
+    searchPlaceholder: 'Search name or email',
+    newContact: 'New contact',
+    filters: {
+      all: 'All',
+      vip: 'VIP',
+      blocked: 'Blocked'
+    },
+    sortedByRecent: 'Sorted by recent activity',
+    empty: {
+      title: 'No contacts yet',
+      text: 'Senders appear here automatically when you receive email.',
+      action: 'New contact'
+    },
+    form: {
+      title: 'New contact',
+      name: 'Name',
+      namePlaceholder: 'Optional',
+      email: 'Email',
+      save: 'Save contact'
+    },
+    select: {
+      title: 'Select a contact',
+      text: 'View correspondence, mark as VIP, or write a new email.'
+    },
+    actions: {
+      write: 'Compose',
+      unmarkVip: 'Remove VIP',
+      markVip: 'Mark as VIP',
+      unblock: 'Unblock',
+      block: 'Block',
+      delete: 'Delete'
+    },
+    stats: {
+      messages: 'Received',
+      recent: 'Recent threads',
+      lastContact: 'Last contact',
+      files: 'Files'
+    },
+    recentMail: 'Recent emails',
+    viewAll: 'View all',
+    noRecent: 'No emails with this contact in the current account.',
+    removed: 'Contact removed'
+  },
+  calendar: {
+    title: 'Calendar',
+    prevMonth: 'Previous month',
+    nextMonth: 'Next month',
+    newEvent: 'New event',
+    today: 'Today',
+    myCalendars: 'My calendars',
+    personal: 'Personal',
+    work: 'Work',
+    todaySection: 'Today',
+    noEventsToday: 'No events today',
+    backToMail: 'Back to mail',
+    monthView: 'Month view',
+    defaultCalendar: 'Personal',
+    event: {
+      newTitle: 'New event',
+      editTitle: 'Edit event',
+      title: 'Title',
+      start: 'Start',
+      end: 'End',
+      location: 'Location',
+      notes: 'Notes',
+      delete: 'Delete',
+      save: 'Save',
+      unnamed: 'Untitled event'
+    },
+    toasts: {
+      saved: 'Event saved',
+      deleted: 'Event deleted'
+    }
+  },
+  notes: {
+    title: 'Notes',
+    newNote: 'New note',
+    empty: {
+      title: 'No notes',
+      text: 'Keep ideas, phone numbers, and to-dos here.',
+      action: 'New note'
+    },
+    untitled: 'Untitled',
+    dialog: {
+      title: 'Note',
+      titlePlaceholder: 'Title',
+      textPlaceholder: 'Write something…',
+      pin: 'Pin',
+      delete: 'Delete',
+      save: 'Save'
+    },
+    toasts: {
+      saved: 'Note saved',
+      deleted: 'Note deleted'
+    }
+  },
+  ai: {
+    greeting: 'I can read, summarize, and draft email. Ask about the current email, or have me write one.',
+    subtitle: 'Email only',
+    summarize: 'Summarize',
+    reply: 'Reply',
+    compose: 'Write email',
+    inputPlaceholder: 'Ask about your email, or have me write one…',
+    selectMail: 'Select an email first',
+    close: 'Close',
+    send: 'Send',
+    dialog: {
+      title: 'Have AI write an email',
+      description: 'Describe the recipient, purpose, and tone, and AI will draft a new email.',
+      placeholder: 'e.g. Write a short, polite delay notice to the client',
+      submit: 'Start drafting'
+    }
+  }
+}

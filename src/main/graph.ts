@@ -3,6 +3,7 @@ import { validAccessToken } from './oauth'
 import { messageKey } from './imap'
 import { deleteByRemoteIds, getMeta, setMeta, upsertMessage } from './db'
 import { applyCategory } from './category'
+import { mainT } from './i18n'
 
 const BASE = 'https://graph.microsoft.com/v1.0'
 
@@ -19,7 +20,7 @@ async function api(account: Account, path: string, init?: RequestInit): Promise<
   })
   if (!response.ok) {
     const text = await response.text()
-    throw new Error(`Microsoft 请求失败 (${response.status})：${text.slice(0, 400)}`)
+    throw new Error(mainT('err.microsoftRequest', { status: response.status, detail: text.slice(0, 400) }))
   }
   if (response.status === 202 || response.status === 204) return {}
   return await response.json() as Record<string, unknown>
@@ -298,7 +299,7 @@ export async function graphRawMessage(account: Account, messageId: string): Prom
   const response = await fetch(`${BASE}/me/messages/${encodeURIComponent(messageId)}/$value`, {
     headers: { authorization: `Bearer ${token}` }
   })
-  if (!response.ok) throw new Error(`Microsoft 返回 ${response.status}`)
+  if (!response.ok) throw new Error(mainT('err.microsoftStatus', { status: response.status }))
   return Buffer.from(await response.arrayBuffer())
 }
 

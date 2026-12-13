@@ -20,6 +20,7 @@ import {
   X
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { Address, Contact, Draft, DraftAttachment, MessageSummary } from '../../../shared/types'
 import { useApp } from '../store'
 import { addressLine, cn, escapeHtml, formatBytes, parseAddresses, playNotificationSound } from '../utils'
@@ -72,6 +73,7 @@ function RecipientField({
   placeholder?: string
   extra?: ReactNode
 }) {
+  const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const wrapRef = useRef<HTMLDivElement>(null)
 
@@ -134,7 +136,7 @@ function RecipientField({
           </div>
         ) : null}
       </div>
-      <button type="button" className="recipient-pick" title="从通讯录选择" onClick={onPick}>
+      <button type="button" className="recipient-pick" title={t('compose.contactPickerTitle')} onClick={onPick}>
         <Users size={15} />
       </button>
       {extra}
@@ -143,6 +145,7 @@ function RecipientField({
 }
 
 export function Composer() {
+  const { t, i18n } = useTranslation()
   const draft = useApp((state) => state.composer)
   const accounts = useApp((state) => state.accounts)
   const settings = useApp((state) => state.settings)
@@ -152,11 +155,13 @@ export function Composer() {
   const [to, setTo] = useState((draft?.to ?? []).map(addressLine).join(', '))
   const [cc, setCc] = useState((draft?.cc ?? []).map(addressLine).join(', '))
   const [bcc, setBcc] = useState((draft?.bcc ?? []).map(addressLine).join(', '))
+  const [from, setFrom] = useState(draft?.from || accounts.find((item) => item.id === (draft?.accountId ?? accounts[0]?.id))?.email || '')
   const [showCc, setShowCc] = useState(Boolean(draft?.cc?.length || draft?.bcc?.length))
   const [subject, setSubject] = useState(draft?.subject ?? '')
   const [attachments, setAttachments] = useState<DraftAttachment[]>(draft?.attachments ?? [])
   const [sending, setSending] = useState(false)
   const [sendMenu, setSendMenu] = useState(false)
+  const [templateMenu, setTemplateMenu] = useState(false)
   const [savedAt, setSavedAt] = useState<number | null>(null)
   const {request,busy:aiBusy,cancel} = useWriting(accountId)
   const [revision,setRevision] = useState<(Revision & {range?:Range; html:string})>()
@@ -184,6 +189,12 @@ export function Composer() {
   const dictationRef = useRef<{ stop: () => void } | null>(null)
   const lastSaved = useRef('')
   const account = accounts.find((item) => item.id === accountId)
+
+  useEffect(() => {
+    const next = accounts.find((item) => item.id === accountId)
+    if (!next) return
+    if (!next.aliases.includes(from) && from !== next.email) setFrom(next.email)
+  }, [accountId, accounts, from])
 
   useEffect(() => {
     if (!editorRef.current) return
@@ -265,20 +276,20 @@ export function Composer() {
   const runChecks = () => {
     const body = text()
     const items: { ok: boolean; text: string }[] = [
-      { ok: Boolean(to.trim()), text: '已填写收件人' },
-      { ok: Boolean(subject.trim()), text: '已填写主题' },
-      { ok: Boolean(body.trim()), text: '正文不为空' }
+      { ok: Boolean(to.trim()), text: t('compose.checks.recipient') },
+      { ok: Boolean(subject.trim()), text: t('compose.checks.subject') },
+      { ok: Boolean(body.trim()), text: t('compose.checks.body') }
     ]
     const mentionsAttachment = /(附件|attach|enclosed|attachment)/i.test(body)
     items.push({
       ok: !mentionsAttachment || attachments.length > 0,
-      text: mentionsAttachment && !attachments.length ? '正文提到附件，但没有添加附件' : '附件与正文一致'
+      text: mentionsAttachment && !attachments.length ? t('compose.checks.attachmentMissing') : t('compose.checks.attachmentOk')
     })
     const mentionsDeadline = /(截止|deadline|之前|by\s|due)/i.test(body)
     const hasDate = /(\d{1,2}\s*[月/.-]\s*\d{1,2})|(周[一二三四五六日])|(今天|明天|后天|本周|下周)/.test(body)
     items.push({
       ok: !mentionsDeadline || hasDate,
-      text: mentionsDeadline && !hasDate ? '提到截止时间，但没有写具体日期' : '时间表述包含具体日期'
+      text: mentionsDeadline && !hasDate ? t('compose.checks.dateMissing') : t('compose.checks.dateOk')
     })
     return items
   }
@@ -288,7 +299,7 @@ export function Composer() {
     const range = selection?.rangeCount && !selection.isCollapsed && editorRef.current?.contains(selection.getRangeAt(0).commonAncestorContainer)
       ? selection.getRangeAt(0).cloneRange() : undefined
     const source = range?.toString() || text()
-    if (!source.trim()) return toast('info','先写一点内容，或选中要修改的文字')
+    if (!source.trim()) return toast('info', t('compose.ai.empty'))
     const originalHtml = html()
     const next = await request({kind:mode === 'translate' ? 'translate' : 'rewrite',text:source,
       instruction:styles[mode],language:settings?.reading.translationTarget,
@@ -300,7 +311,7 @@ export function Composer() {
     const editor = editorRef.current
     if (!revision || !editor) return
     setRevision(undefined)
-    if (revision.html !== html()) return toast('info','草稿已修改，请重新生成。')
+    if (revision.html !== html()) return toast('info', t('compose.ai.stale'))
     if (revision.range) {
       const selection = window.getSelection()
       editor.focus()
@@ -350,7 +361,7 @@ export function Composer() {
       to: parseAddresses(to),
       cc: parseAddresses(cc),
       bcc: parseAddresses(bcc),
-      from: account?.email,
+      from,
       subject,
       text: text(),
       html: html(),
@@ -376,43 +387,43 @@ export function Composer() {
           remoteDraftFolder: published.remoteDraftFolder
         })
       } catch (error) {
-        toast('error', `草稿未同步到服务器：${error instanceof Error ? error.message : String(error)}`)
+        toast('error', t('compose.draft.syncFailed', { error: error instanceof Error ? error.message : String(error) }))
       } finally { publishing.current = false }
     }
     setSavedAt(Date.now())
-    if (!silent) toast('success', '草稿已保存')
+    if (!silent) toast('success', t('compose.draft.savedToast'))
   }
 
   useEffect(() => {
     const timer = setInterval(() => {
-      const snapshot = JSON.stringify([accountId,to,cc,bcc,subject,html(),attachments])
+      const snapshot = JSON.stringify([accountId,from,to,cc,bcc,subject,html(),attachments])
       if (snapshot !== lastSaved.current && accountId && !sendingNow.current && !publishing.current) {
         lastSaved.current = snapshot
         void save().catch(report)
       }
     }, 1400)
     return () => clearInterval(timer)
-  }, [to, cc, bcc, subject, attachments, accountId, remoteDraft])
+  }, [to, cc, bcc, subject, attachments, accountId, from, remoteDraft])
 
   const send = async () => {
     if (sendingNow.current || publishing.current) return
     if (!accountId) {
-      toast('error', '请选择发件账户')
+      toast('error', t('compose.send.pickAccount'))
       return
     }
     if (!to.trim()) {
-      toast('error', '请添加至少一个收件人')
+      toast('error', t('compose.send.needRecipient'))
       return
     }
     if (!subject.trim() && !html().trim()) {
-      toast('error', '邮件是空的')
+      toast('error', t('compose.send.empty'))
       return
     }
     const items = runChecks()
     setCheckItems(items)
     if (items.some((item) => !item.ok) && !pendingSend) {
       setPendingSend(true)
-      toast('info', '发送前检查有提醒，确认后再点一次发送')
+      toast('info', t('compose.checks.prompt'))
       return
     }
     if (!preview) {
@@ -422,9 +433,9 @@ export function Composer() {
     sendingNow.current = true
     setSending(true)
     try {
-      const result = await window.onemail.sendMail({
+      const request = {
         accountId,
-        from: account ? `${account.fullName || account.displayName} <${account.email}>` : undefined,
+        from: account ? `${account.fullName || account.displayName} <${from || account.email}>` : undefined,
         to: parseAddresses(to),
         cc: parseAddresses(cc),
         bcc: parseAddresses(bcc),
@@ -435,16 +446,47 @@ export function Composer() {
         references: draft?.references ?? [],
         attachments,
         trackOpens: true
-      })
-      if (result.ok) {
+      }
+      const undoSeconds = Math.max(0, settings?.general.sendUndoSeconds ?? 0)
+      if (undoSeconds > 0) {
+        const undoDraft: Draft = {
+          id: draftId,
+          accountId,
+          mode: draft?.mode ?? 'new',
+          to: parseAddresses(to),
+          cc: parseAddresses(cc),
+          bcc: parseAddresses(bcc),
+          from,
+          subject,
+          text: text(),
+          html: html(),
+          inReplyTo: draft?.inReplyTo,
+          references: draft?.references ?? [],
+          attachments,
+          updatedAt: Date.now(),
+          sourceId: draft?.sourceId
+        }
+        const scheduled = await window.onemail.scheduleMail({ ...request, sendAt: Date.now() + undoSeconds * 1000 })
         await window.onemail.deleteDraft(draftId)
-        toast('success', '邮件已发送')
-        if (useApp.getState().settings?.sounds.sent) playNotificationSound('sent', useApp.getState().settings?.sounds.volume)
+        toast('info', t('compose.send.undoWindow', { seconds: undoSeconds }), () => {
+          void window.onemail.cancelScheduled(scheduled.id).then(() => {
+            useApp.getState().openComposer(undoDraft)
+          })
+        }, undoSeconds * 1000 + 1000)
         close()
         void useApp.getState().loadMail()
+      } else {
+        const result = await window.onemail.sendMail(request)
+        if (result.ok) {
+          await window.onemail.deleteDraft(draftId)
+          toast('success', t('compose.send.success'))
+          if (useApp.getState().settings?.sounds.sent) playNotificationSound('sent', useApp.getState().settings?.sounds.volume)
+          close()
+          void useApp.getState().loadMail()
+        }
       }
     } catch (error) {
-      toast('error', error instanceof Error ? error.message : String(error))
+      toast('error', t('compose.send.failed', { error: error instanceof Error ? error.message : String(error) }))
     } finally {
       sendingNow.current = false
       setSending(false)
@@ -453,13 +495,13 @@ export function Composer() {
 
   const schedule = async (sendAt: number) => {
     if (!accountId) {
-      toast('error', '请选择发件账户')
+      toast('error', t('compose.send.pickAccount'))
       return
     }
     try {
       await window.onemail.scheduleMail({
         accountId,
-        from: account ? `${account.fullName || account.displayName} <${account.email}>` : undefined,
+        from: account ? `${account.fullName || account.displayName} <${from || account.email}>` : undefined,
         to: parseAddresses(to),
         cc: parseAddresses(cc),
         bcc: parseAddresses(bcc),
@@ -472,7 +514,7 @@ export function Composer() {
         sendAt
       })
       await window.onemail.deleteDraft(draftId)
-      toast('success', `已安排在 ${new Date(sendAt).toLocaleString('zh-CN')} 发送`)
+      toast('success', t('compose.send.scheduled', { date: new Date(sendAt).toLocaleString(i18n.language) }))
       close()
     } catch (error) {
       toast('error', error instanceof Error ? error.message : String(error))
@@ -482,6 +524,13 @@ export function Composer() {
   const exec = (command: string, value?: string) => {
     editorRef.current?.focus()
     document.execCommand(command, false, value)
+  }
+
+  const insertTemplate = (value: string) => {
+    editorRef.current?.focus()
+    document.execCommand('insertText', false, value)
+    setTemplateMenu(false)
+    setPendingSend(false)
   }
 
   const pickAttachments = async () => {
@@ -547,11 +596,11 @@ export function Composer() {
     }
     const SpeechRecognition = speechWindow.SpeechRecognition ?? speechWindow.webkitSpeechRecognition
     if (!SpeechRecognition) {
-      toast('error', '此系统不支持语音听写')
+      toast('error', t('compose.voice.unsupported'))
       return
     }
     const recognition = new SpeechRecognition()
-    recognition.lang = 'zh-CN'
+    recognition.lang = i18n.language === 'en' ? 'en-US' : 'zh-CN'
     recognition.interimResults = true
     recognition.continuous = false
     let finalText = ''
@@ -563,7 +612,7 @@ export function Composer() {
     recognition.onerror = () => {
       setDictating(false)
       setDictationText('')
-      toast('error', '没有听清，请再试一次')
+      toast('error', t('compose.voice.failed'))
     }
     recognition.onend = () => {
       if (finalText && editorRef.current) editorRef.current.innerText += finalText
@@ -585,37 +634,43 @@ export function Composer() {
       <div className="modal composer" onMouseDown={(event) => event.stopPropagation()}>
         <div className="composer-head">
           <div style={{ fontWeight: 700, fontSize: 14 }}>
-            {draft.mode === 'reply' ? '回复' : draft.mode === 'replyAll' ? '回复所有人' : draft.mode === 'forward' ? '转发' : '新建邮件'}
+            {draft.mode === 'reply' ? t('compose.title.reply') : draft.mode === 'replyAll' ? t('compose.title.replyAll') : draft.mode === 'forward' ? t('compose.title.forward') : t('compose.title.new')}
           </div>
-          {savedAt ? <span className="faint" style={{ fontSize: 10.5 }}>草稿已保存</span> : null}
+          {savedAt ? <span className="faint" style={{ fontSize: 10.5 }}>{t('compose.draft.saved')}</span> : null}
           <span style={{ flex: 1 }} />
-          <button className="icon-button" onClick={() => void save(false,true).catch(report)} title="保存草稿">
+          <button className="icon-button" onClick={() => void save(false,true).catch(report)} title={t('compose.draft.save')}>
             <FileText size={16} />
           </button>
-          <button className="icon-button" onClick={closeSaved} title="关闭">
+          <button className="icon-button" onClick={closeSaved} title={t('compose.close')}>
             <X size={17} />
           </button>
         </div>
         <div className="composer-field">
-          <label>发件人</label>
+          <label>{t('compose.from')}</label>
           <select
             className="select"
             style={{ border: 0, background: 'transparent', padding: 0, width: 'auto', maxWidth: 360 }}
             value={accountId}
-            onChange={(event) => setAccountId(event.target.value)}
+            onChange={(event) => {
+              const next = accounts.find((item) => item.id === event.target.value)
+              setAccountId(event.target.value)
+              setFrom(next?.email || '')
+            }}
           >
             {accounts.map((item) => (
               <option key={item.id} value={item.id}>{item.fullName ? `${item.fullName} <${item.email}>` : item.email}</option>
             ))}
           </select>
-          {account?.aliases.length ? (
-            <select className="select" style={{ border: 0, background: 'transparent', padding: 0, width: 'auto' }}>
-              {account.aliases.map((alias) => <option key={alias}>{alias}</option>)}
+          {account ? (
+            <select className="select" value={from || account.email} onChange={(event) => setFrom(event.target.value)}
+              style={{ border: 0, background: 'transparent', padding: 0, width: 'auto' }} aria-label={t('compose.preview.from')}>
+              <option value={account.email}>{account.email}</option>
+              {account.aliases.map((alias) => <option key={alias} value={alias}>{alias}</option>)}
             </select>
           ) : null}
         </div>
         <RecipientField
-          label="收件人"
+          label={t('compose.to')}
           value={to}
           onChange={setTo}
           contacts={contactOptions}
@@ -623,26 +678,26 @@ export function Composer() {
           placeholder="name@example.com"
           extra={(
             <button className="faint" style={{ fontSize: 11, whiteSpace: 'nowrap' }} onClick={() => setShowCc((value) => !value)}>
-              抄送/密送 <ChevronDown size={11} />
+              {t('compose.ccBcc')} <ChevronDown size={11} />
             </button>
           )}
         />
         {showCc ? (
           <>
-            <RecipientField label="抄送" value={cc} onChange={setCc} contacts={contactOptions} onPick={() => openPicker('cc')} placeholder="可选" />
-            <RecipientField label="密送" value={bcc} onChange={setBcc} contacts={contactOptions} onPick={() => openPicker('bcc')} placeholder="可选" />
+            <RecipientField label={t('compose.cc')} value={cc} onChange={setCc} contacts={contactOptions} onPick={() => openPicker('cc')} placeholder={t('compose.optional')} />
+            <RecipientField label={t('compose.bcc')} value={bcc} onChange={setBcc} contacts={contactOptions} onPick={() => openPicker('bcc')} placeholder={t('compose.optional')} />
           </>
         ) : null}
         <div className="composer-field">
-          <label>主题</label>
-          <input value={subject} onChange={(event) => setSubject(event.target.value)} placeholder="邮件主题" />
+          <label>{t('compose.subject')}</label>
+          <input value={subject} onChange={(event) => setSubject(event.target.value)} placeholder={t('compose.subjectPlaceholder')} />
         </div>
         <div className="composer-body">
           <div
             ref={editorRef}
             className="composer-editor"
             contentEditable
-            data-placeholder="写点什么…"
+            data-placeholder={t('compose.bodyPlaceholder')}
             suppressContentEditableWarning
             onInput={() => {
               setPendingSend(false)
@@ -674,35 +729,44 @@ export function Composer() {
               setPendingSend(false)
             } : undefined}/>
             <span className="spacer"/>
-            <button className="composer-check-btn" onClick={() => { setCheckItems(runChecks()); setPendingSend(false) }}>发送前检查</button>
+            <button className="composer-check-btn" onClick={() => { setCheckItems(runChecks()); setPendingSend(false) }}>{t('compose.checks.title')}</button>
           </div>
           <div className="format-bar">
-            <button className="icon-button" onClick={() => exec('bold')} title="粗体"><Bold size={15} /></button>
-            <button className="icon-button" onClick={() => exec('italic')} title="斜体"><Italic size={15} /></button>
-            <button className="icon-button" onClick={() => exec('underline')} title="下划线"><Underline size={15} /></button>
+            <button className="icon-button" onClick={() => exec('bold')} title={t('compose.formatting.bold')}><Bold size={15} /></button>
+            <button className="icon-button" onClick={() => exec('italic')} title={t('compose.formatting.italic')}><Italic size={15} /></button>
+            <button className="icon-button" onClick={() => exec('underline')} title={t('compose.formatting.underline')}><Underline size={15} /></button>
             <span className="separator" />
-            <button className="icon-button" onClick={() => exec('insertUnorderedList')} title="项目符号"><List size={15} /></button>
-            <button className="icon-button" onClick={() => exec('insertOrderedList')} title="编号"><ListOrdered size={15} /></button>
-            <button className="icon-button" title="链接" onClick={() => setDialog('link')}><Link2 size={15} /></button>
-            <button className="icon-button" title="表情"><Smile size={15} /></button>
+            <button className="icon-button" onClick={() => exec('insertUnorderedList')} title={t('compose.formatting.bulletList')}><List size={15} /></button>
+            <button className="icon-button" onClick={() => exec('insertOrderedList')} title={t('compose.formatting.numberedList')}><ListOrdered size={15} /></button>
+            <button className="icon-button" title={t('compose.formatting.link')} onClick={() => setDialog('link')}><Link2 size={15} /></button>
+            <button className="icon-button" title={t('compose.formatting.emoji')}><Smile size={15} /></button>
             <span className="separator" />
-            <button className="icon-button" onClick={() => void pickAttachments()} title="添加附件"><Paperclip size={15} /></button>
-            <button className="icon-button" onClick={() => setDialog('ai')} title="AI 起草"><Sparkles size={15} /></button>
-            <button className="icon-button" onClick={dictate} title="语音听写"><Mic size={15} /></button>
+            <button className="icon-button" onClick={() => void pickAttachments()} title={t('compose.attach.add')}><Paperclip size={15} /></button>
+            <button className="icon-button" onClick={() => setDialog('ai')} title={t('compose.ai.draft')}><Sparkles size={15} /></button>
+            <button className="icon-button" onClick={() => setTemplateMenu((value) => !value)} title={t('compose.templates.title')}><FileText size={15} /></button>
+            <button className="icon-button" onClick={dictate} title={t('compose.voice.dictate')}><Mic size={15} /></button>
             <span style={{ flex: 1 }} />
             {signature ? (
               <button className="pill-button" onClick={() => {
                 if (editorRef.current) editorRef.current.innerHTML += `<div><br></div><div>${escapeHtml(signature).replace(/\n/g, '<br>')}</div>`
-              }}>插入签名</button>
+              }}>{t('compose.signature.insert')}</button>
             ) : null}
           </div>
+          {templateMenu ? <div className="composer-template-menu">
+            {(['received', 'review', 'meeting', 'invoice'] as const).map((key) => (
+              <button key={key} onClick={() => insertTemplate(t(`compose.templates.${key}Text`))}>
+                <b>{t(`compose.templates.${key}`)}</b>
+                <span>{t(`compose.templates.${key}Text`)}</span>
+              </button>
+            ))}
+          </div> : null}
         </div>
         {checkItems.length ? (
           <div className="send-checks">
             <div className="send-checks-head">
-              <span>发送前检查</span>
-              <em>{checkItems.filter((item) => !item.ok).length} 项待确认</em>
-              <button onClick={() => { setCheckItems([]); setPendingSend(false) }}>隐藏</button>
+              <span>{t('compose.checks.title')}</span>
+              <em>{t('compose.checks.pending', { count: checkItems.filter((item) => !item.ok).length })}</em>
+              <button onClick={() => { setCheckItems([]); setPendingSend(false) }}>{t('compose.checks.hide')}</button>
             </div>
             {checkItems.map((item, index) => (
               <div key={index} className={cn('send-check', item.ok ? 'ok' : 'warn')}>
@@ -716,56 +780,57 @@ export function Composer() {
           <div className="send-wrap">
             <button className="btn primary" disabled={sending} onClick={() => void send()}>
               {sending ? <span className="spinner" /> : <Send size={15} />}
-              {sending ? '发送中…' : pendingSend ? '仍然发送' : '发送'}
+              {sending ? t('compose.send.sending') : pendingSend ? t('compose.send.anyway') : t('compose.send.label')}
             </button>
-            <button className="btn primary send-caret" onClick={() => setSendMenu((value) => !value)} title="稍后发送">
+            <button className="btn primary send-caret" onClick={() => setSendMenu((value) => !value)} title={t('compose.send.later')}>
               <ChevronDown size={14} />
             </button>
             {sendMenu ? (
               <div className="send-menu">
-                <button onClick={() => void schedule(Date.now() + 60 * 60 * 1000)}>1 小时后</button>
+                <button onClick={() => void schedule(Date.now() + 60 * 60 * 1000)}>{t('compose.schedule.inOneHour')}</button>
                 <button onClick={() => {
                   const date = new Date()
                   date.setHours(18, 0, 0, 0)
                   if (date.getTime() < Date.now()) date.setDate(date.getDate() + 1)
                   void schedule(date.getTime())
-                }}>今天 18:00</button>
+                }}>{t('compose.schedule.todayAt')}</button>
                 <button onClick={() => {
                   const date = new Date()
                   date.setDate(date.getDate() + 1)
                   date.setHours(9, 0, 0, 0)
                   void schedule(date.getTime())
-                }}>明天 09:00</button>
+                }}>{t('compose.schedule.tomorrowAt')}</button>
                 <button onClick={() => {
                   setDialog('schedule')
-                }}>自定义…</button>
+                }}>{t('compose.schedule.custom')}</button>
               </div>
             ) : null}
           </div>
-          <button className="icon-button" title="丢弃草稿" onClick={() => {
+          <button className="icon-button" title={t('compose.draft.discard')} onClick={() => {
+            if (!window.confirm(t('compose.draft.discardConfirm'))) return
             sendingNow.current = true
             void window.onemail.deleteDraft(draftId).then(() => {close(); void useApp.getState().loadMail()}).catch(report)
           }}><Trash2 size={16} /></button>
           <span className="spacer" />
-          <span className="faint" style={{ fontSize: 10.5 }}>Ctrl+Enter 预览</span>
+          <span className="faint" style={{ fontSize: 10.5 }}>{t('compose.preview.shortcut')}</span>
         </div>
         {preview && <div className="modal-backdrop send-preview"><div className="modal small">
-          <div className="modal-head"><b>发送预览</b></div>
+          <div className="modal-head"><b>{t('compose.preview.title')}</b></div>
           <div className="modal-body">
-            <p>发件人　{account?.email}</p><p>收件人　{to}</p>
-            {cc && <p>抄送　{cc}</p>}{bcc && <p>密送　{bcc}</p>}
-            <h3>{subject || '无主题'}</h3><p style={{whiteSpace:'pre-wrap'}}>{text()}</p>
+            <p>{t('compose.preview.from')}　{from || account?.email}</p><p>{t('compose.preview.to')}　{to}</p>
+            {cc && <p>{t('compose.preview.cc')}　{cc}</p>}{bcc && <p>{t('compose.preview.bcc')}　{bcc}</p>}
+            <h3>{subject || t('compose.preview.noSubject')}</h3><p style={{whiteSpace:'pre-wrap'}}>{text()}</p>
             {attachments.map(file => <div key={file.id}>{file.filename} · {formatBytes(file.size)}</div>)}
-          </div><div className="modal-foot"><button className="btn" disabled={sending} onClick={() => setPreview(false)}>返回编辑</button>
-          <button className="btn primary" disabled={sending} onClick={() => void send()}>确认发送</button></div>
+          </div><div className="modal-foot"><button className="btn" disabled={sending} onClick={() => setPreview(false)}>{t('compose.preview.back')}</button>
+          <button className="btn primary" disabled={sending} onClick={() => void send()}>{t('compose.preview.confirm')}</button></div>
         </div></div>}
         {dialog === 'ai' ? (
           <PromptDialog
-            title="AI 起草"
-            description="说明这封邮件想说什么，生成后可以预览修改。"
-            placeholder="例如：感谢对方，确认周五下午可以开会"
+            title={t('compose.aiDraft.title')}
+            description={t('compose.aiDraft.description')}
+            placeholder={t('compose.aiDraft.placeholder')}
             multiline
-            submitLabel="生成草稿"
+            submitLabel={t('compose.aiDraft.submit')}
             onCancel={() => setDialog(null)}
             onSubmit={async (instruction) => {
               setDialog(null)
@@ -775,11 +840,11 @@ export function Composer() {
         ) : null}
         {dialog === 'link' ? (
           <PromptDialog
-            title="插入链接"
-            placeholder="https://example.com"
+            title={t('compose.link.title')}
+            placeholder={t('compose.link.placeholder')}
             initialValue="https://"
-            submitLabel="插入"
-            validate={(value) => /^https?:\/\//i.test(value.trim()) ? undefined : '请输入 http:// 或 https:// 链接'}
+            submitLabel={t('compose.link.submit')}
+            validate={(value) => /^https?:\/\//i.test(value.trim()) ? undefined : t('compose.link.invalid')}
             onCancel={() => setDialog(null)}
             onSubmit={(value) => {
               exec('createLink', value.trim())
@@ -789,11 +854,11 @@ export function Composer() {
         ) : null}
         {dialog === 'schedule' ? (
           <PromptDialog
-            title="自定义发送时间"
-            description="输入本地时间，例如 2026-12-13T09:00。"
+            title={t('compose.schedule.title')}
+            description={t('compose.schedule.description')}
             placeholder="2026-12-13T09:00"
-            submitLabel="安排发送"
-            validate={(value) => Number.isFinite(Date.parse(value)) ? undefined : '时间格式无效'}
+            submitLabel={t('compose.schedule.submit')}
+            validate={(value) => Number.isFinite(Date.parse(value)) ? undefined : t('compose.schedule.invalid')}
             onCancel={() => setDialog(null)}
             onSubmit={(value) => {
               const at = Date.parse(value)
@@ -808,7 +873,7 @@ export function Composer() {
           }}>
             <div className="contact-picker" onMouseDown={(event) => event.stopPropagation()}>
               <div className="contact-picker-head">
-                <b>从通讯录选择 · {pickerField === 'to' ? '收件人' : pickerField === 'cc' ? '抄送' : '密送'}</b>
+                <b>{t('compose.picker.title')} · {pickerField === 'to' ? t('compose.picker.to') : pickerField === 'cc' ? t('compose.picker.cc') : t('compose.picker.bcc')}</b>
                 <button className="icon-button" onClick={() => setPickerField(null)}><X size={15} /></button>
               </div>
               <div className="contact-picker-search">
@@ -817,11 +882,11 @@ export function Composer() {
                   autoFocus
                   value={pickerQuery}
                   onChange={(event) => setPickerQuery(event.target.value)}
-                  placeholder="搜索姓名或邮箱"
+                  placeholder={t('compose.picker.search')}
                 />
               </div>
               <div className="contact-picker-list">
-                {pickerContacts.length === 0 ? <p className="faint" style={{ padding: 14 }}>没有匹配的联系人</p> : null}
+                {pickerContacts.length === 0 ? <p className="faint" style={{ padding: 14 }}>{t('compose.picker.empty')}</p> : null}
                 {pickerContacts.map((contact) => {
                   const checked = pickerSelected.has(contact.email.toLowerCase())
                   return (
@@ -843,10 +908,10 @@ export function Composer() {
                 })}
               </div>
               <div className="contact-picker-foot">
-                <span className="faint">已选 {pickerSelected.size} 位</span>
+                <span className="faint">{t('compose.picker.selected', { count: pickerSelected.size })}</span>
                 <span className="spacer" />
-                <button className="btn" onClick={() => setPickerField(null)}>取消</button>
-                <button className="btn primary" disabled={!pickerSelected.size} onClick={addPicked}>添加</button>
+                <button className="btn" onClick={() => setPickerField(null)}>{t('compose.picker.cancel')}</button>
+                <button className="btn primary" disabled={!pickerSelected.size} onClick={addPicked}>{t('compose.picker.add')}</button>
               </div>
             </div>
           </div>
@@ -855,10 +920,10 @@ export function Composer() {
           <div className="voice-hud">
             <span className="voice-hud-mark"><Mic size={18} /></span>
             <div>
-              <b>正在听写</b>
-              <span>{dictationText || '请开始说话…'}</span>
+              <b>{t('compose.voice.listening')}</b>
+              <span>{dictationText || t('compose.voice.prompt')}</span>
             </div>
-            <button className="btn" onClick={() => dictationRef.current?.stop()}>停止</button>
+            <button className="btn" onClick={() => dictationRef.current?.stop()}>{t('compose.voice.stop')}</button>
           </div>
         ) : null}
       </div>

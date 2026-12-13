@@ -2,12 +2,13 @@ import { BrowserWindow, ipcMain, screen } from 'electron'
 import type { MessageSummary } from '../shared/types'
 import { setMessageFlags } from './db'
 import { getSettings } from './store'
+import { mainT } from './i18n'
 
 let notchWindow: BrowserWindow | null = null
 let hideTimer: NodeJS.Timeout | null = null
 let mainWindowGetter: (() => BrowserWindow | null) | null = null
 
-const html = `<!doctype html><html><head><meta charset="utf-8">
+function notchHtml(): string { return `<!doctype html><html><head><meta charset="utf-8">
 <style>
 html,body{margin:0;height:100%;background:transparent;font:13px "Segoe UI Variable","Microsoft YaHei UI",sans-serif;color:#f4f4f6;overflow:hidden}
 .panel{height:100%;border-radius:16px;background:rgba(28,28,32,.97);border:1px solid #3a3a41;box-shadow:0 16px 40px rgba(0,0,0,.45);padding:13px 15px;box-sizing:border-box;display:flex;gap:11px;align-items:flex-start}
@@ -18,14 +19,14 @@ button{border:0;background:#33333a;color:#e7e7ec;border-radius:7px;height:25px;p
 </style></head><body><div class="panel">
 <div class="avatar" id="avatar">?</div>
 <div class="main"><div class="from" id="from"></div><div class="subject" id="subject"></div><div class="snippet" id="snippet"></div>
-<div class="actions"><button class="primary" id="open">打开</button><button id="read">标为已读</button><button id="close">关闭</button></div></div>
+<div class="actions"><button class="primary" id="open">${mainT('notch.open')}</button><button id="read">${mainT('notch.read')}</button><button id="close">${mainT('notch.close')}</button></div></div>
 </div><script>
 let current="";
-window.notch.onData((data)=>{current=data.id;document.getElementById('avatar').textContent=(data.name||data.email||'?').slice(0,1).toUpperCase();document.getElementById('from').textContent=data.name||data.email;document.getElementById('subject').textContent=data.subject||'（无主题）';document.getElementById('snippet').textContent=data.snippet||''});
+window.notch.onData((data)=>{current=data.id;document.getElementById('avatar').textContent=(data.name||data.email||'?').slice(0,1).toUpperCase();document.getElementById('from').textContent=data.name||data.email;document.getElementById('subject').textContent=data.subject||${JSON.stringify(mainT('notch.noSubject'))};document.getElementById('snippet').textContent=data.snippet||''});
 document.getElementById('open').onclick=()=>window.notch.open(current);
 document.getElementById('read').onclick=()=>window.notch.markRead(current).then(()=>window.notch.dismiss());
 document.getElementById('close').onclick=()=>window.notch.dismiss();
-</script></body></html>`
+</script></body></html>` }
 
 export function setNotchMainWindow(getter: () => BrowserWindow | null): void {
   mainWindowGetter = getter
@@ -50,7 +51,7 @@ export function showFloatingMail(message: MessageSummary): void {
       }
     })
     notchWindow.setAlwaysOnTop(true, 'screen-saver')
-    void notchWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)
+    void notchWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(notchHtml())}`)
     notchWindow.on('closed', () => { notchWindow = null })
   }
   const display = screen.getPrimaryDisplay().workArea
@@ -96,12 +97,12 @@ export function registerNotchIpc(): void {
       folderPath: 'INBOX',
       uid: 0,
       messageId: '',
-      subject: '新邮件会像这样出现',
+      subject: mainT('notch.demoSubject'),
       from: { name: 'onemail', email: 'preview@onemail.local' },
       to: [],
       cc: [],
       date: Date.now(),
-      snippet: '点打开查看邮件，或直接标为已读。',
+      snippet: mainT('notch.demoSnippet'),
       unread: true,
       starred: false,
       answered: false,

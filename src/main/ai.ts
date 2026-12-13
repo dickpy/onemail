@@ -4,6 +4,7 @@ import { aiFetch, aiJob, cachedAI, localUrl, mustStayLocal, validateEndpoint } f
 import { mailText } from '../shared/mailTasks'
 import { getSettings, readSecret } from './store'
 import { recordAIUsage } from './aiUsage'
+import { mainT } from './i18n'
 
 const SYSTEM_PROMPT = `You are onemail's email assistant. You only help with the user's email, the people they write with, and onemail.
 Anything else gets one short line saying you can only help with their email and onemail.
@@ -91,8 +92,8 @@ export function activeChannel(): { settings: ReturnType<typeof getSettings>['ai'
   const settings = getSettings().ai
   const allowed = mustStayLocal() ? settings.channels.filter(item => localUrl(item.baseUrl)) : settings.channels
   const channel = allowed.find(item => item.id === settings.activeChannelId) ?? allowed[0]
-  if (!channel && mustStayLocal()) throw new Error('当前范围只允许本地模型，请先添加本机渠道。')
-  if (!channel) throw new Error('尚未配置 AI 渠道。请在设置 → AI 中添加渠道。')
+  if (!channel && mustStayLocal()) throw new Error(mainT('err.localOnlyAdd'))
+  if (!channel) throw new Error(mainT('err.noChannel'))
   validateEndpoint(channel.baseUrl)
   const key = channelKeys()[channel.id] ?? (channel.id === 'default' ? readSecret('ai-key') : '') ?? ''
   return { settings, channel, key, baseUrl: channel.baseUrl.replace(/\/+$/, '') }
@@ -106,7 +107,7 @@ export function modelFor(task: 'default' | 'classification' | 'summary' | 'analy
   }
   const preferred = candidates[task] || ai.model
   const model = channel.models.length && !channel.models.includes(preferred) ? channel.models[0] : preferred
-  if (!model) throw new Error('请先在设置 → AI 中读取并选择模型。')
+  if (!model) throw new Error(mainT('err.selectModel'))
   return model
 }
 
@@ -142,7 +143,7 @@ function estimateTokens(text: string): number {
 }
 
 async function callOpenAICompatible(prompt: string, model: string, baseUrl: string, key: string, temperature: number): Promise<ProviderReply> {
-  if (!key && !localUrl(baseUrl)) throw new Error('尚未设置 AI API 密钥。请在设置 → AI 中添加。')
+  if (!key && !localUrl(baseUrl)) throw new Error(mainT('err.aiNoKey'))
   const response = await aiFetch(`${baseUrl}/chat/completions`, {
     method: 'POST',
     headers: {
@@ -161,7 +162,7 @@ async function callOpenAICompatible(prompt: string, model: string, baseUrl: stri
   })
   if (!response.ok) {
     const text = await response.text()
-    throw new Error(`AI 请求失败 (${response.status})：${text.slice(0, 300)}`)
+    throw new Error(mainT('err.aiRequest', { status: response.status, detail: text.slice(0, 300) }))
   }
   const json = await response.json() as {
     choices?: { message?: { content?: string } }[]
@@ -176,7 +177,7 @@ async function callOpenAICompatible(prompt: string, model: string, baseUrl: stri
 }
 
 async function callAnthropic(prompt: string, model: string, baseUrl: string, key: string, temperature: number): Promise<ProviderReply> {
-  if (!key) throw new Error('尚未设置 Anthropic API 密钥。请在设置 → AI 中添加。')
+  if (!key) throw new Error(mainT('err.anthropicNoKey'))
   const response = await aiFetch(`${baseUrl}/messages`, {
     method: 'POST',
     headers: {
@@ -194,7 +195,7 @@ async function callAnthropic(prompt: string, model: string, baseUrl: string, key
   })
   if (!response.ok) {
     const text = await response.text()
-    throw new Error(`Anthropic 请求失败 (${response.status})：${text.slice(0, 300)}`)
+    throw new Error(mainT('err.anthropicRequest', { status: response.status, detail: text.slice(0, 300) }))
   }
   const json = await response.json() as {
     content?: { type?: string; text?: string }[]
@@ -211,16 +212,16 @@ async function generate(request: AIRequest): Promise<AIResult> {
   const startedAt = Date.now()
   const { settings, channel, key, baseUrl } = activeChannel()
   if (!settings.allowMailContent && (request.messageIds?.length ?? 0) > 0) {
-    throw new Error('AI 未获准读取邮件内容。请在设置 → AI 中打开“允许邮件内容”。')
+    throw new Error(mainT('err.mailContentDenied'))
   }
   const style = ['reply', 'rewrite', 'draft'].includes(request.kind) ? writingProfile(request.accountId) : ''
   const prompt = [style,buildPrompt(request)].filter(Boolean).join('\n\n')
   const model = modelFor(request.kind === 'ask' ? 'analysis' : request.kind === 'summary' || request.kind === 'translate' ? 'summary' : 'draft', channel)
-  if (!model) throw new Error('这个渠道还没有可用模型，请先在设置 → AI 中读取模型。')
+  if (!model) throw new Error(mainT('err.noModel'))
   const reply = isAnthropic(baseUrl, model)
     ? await callAnthropic(prompt, model, baseUrl, key, settings.temperature)
     : await callOpenAICompatible(prompt, model, baseUrl, key, settings.temperature)
-  if (!reply.text) throw new Error('AI 没有返回内容。')
+  if (!reply.text) throw new Error(mainT('err.aiEmpty'))
   const estimated = reply.promptTokens == null || reply.completionTokens == null
   const promptTokens = reply.promptTokens ?? estimateTokens(prompt)
   const completionTokens = reply.completionTokens ?? estimateTokens(reply.text)
@@ -256,13 +257,13 @@ export async function testAI(): Promise<{ ok: boolean; message: string }> {
 
 export async function listAIModels(request: AIModelRequest): Promise<AIModelList> {
   const baseUrl = request.baseUrl.replace(/\/+$/, '')
-  if (!baseUrl) throw new Error('请先填写渠道 URL。')
+  if (!baseUrl) throw new Error(mainT('err.channelUrl'))
   const key = request.apiKey?.trim()
     || (request.channelId ? channelKeys()[request.channelId] : '')
     || (request.channelId === 'default' ? readSecret('ai-key') : '')
     || ''
   validateEndpoint(baseUrl)
-  if (!key && !localUrl(baseUrl)) throw new Error('请先填写这个渠道的 API Key。')
+  if (!key && !localUrl(baseUrl)) throw new Error(mainT('err.channelKey'))
   const anthropic = /anthropic/i.test(baseUrl)
   const response = await aiFetch(`${baseUrl}/models`, {
     headers: anthropic
@@ -271,7 +272,7 @@ export async function listAIModels(request: AIModelRequest): Promise<AIModelList
   })
   if (!response.ok) {
     const text = await response.text()
-    throw new Error(`读取模型失败 (${response.status})：${text.slice(0, 240)}`)
+    throw new Error(mainT('err.readModels', { status: response.status, detail: text.slice(0, 240) }))
   }
   const json = await response.json() as {
     data?: (string | { id?: string; name?: string })[]

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowDownLeft, RefreshCw, Sparkles, X } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import type { MailInsight, MessageDetail } from '../../../shared/types'
 import { useApp } from '../store'
 
@@ -48,6 +49,7 @@ export function MailInsights({message,onResult,onLocate}:{
   onResult:(data:MailInsight) => void
   onLocate:(quote:string) => void
 }) {
+  const { t } = useTranslation()
   const ai = useApp(state => state.settings?.ai)
   const [data,setData] = useState<MailInsight>()
   const [error,setError] = useState('')
@@ -88,15 +90,15 @@ export function MailInsights({message,onResult,onLocate}:{
   return <div className="mail-insights">
     <div className="insight-head">
       <Sparkles size={16}/>
-      <b>{data && !data.local ? 'AI 要点' : '邮件要点'}</b>
+      <b>{data && !data.local ? t('mail.insights.aiPoints') : t('mail.insights.mailPoints')}</b>
       <span className="spacer"/>
-      {busy ? <button onClick={cancel}>停止 <X size={12}/></button> : ready &&
-        <button onClick={() => void load(true)}><RefreshCw size={12}/>{error ? '重试' : data?.local ? 'AI 总结' : '重新生成'}</button>}
+      {busy ? <button onClick={cancel}>{t('mail.insights.stop')} <X size={12}/></button> : ready &&
+        <button onClick={() => void load(true)}><RefreshCw size={12}/>{error ? t('mail.insights.retry') : data?.local ? t('mail.insights.aiSummary') : t('mail.insights.regenerate')}</button>}
     </div>
-    {error ? <span role="alert">{error}</span> : busy ? <span>正在整理要点…</span> : data && <>
+    {error ? <span role="alert">{error}</span> : busy ? <span>{t('mail.insights.organizing')}</span> : data && <>
       {(!data.local || !data.points.some(item => item.value === data.summary)) && <p>{data.summary}</p>}
       <div className="insight-points">{data.points.map((item,index) =>
-        <button key={index} title={`查看原文 · ${item.quote}`} onClick={() => onLocate(item.quote)}>
+        <button key={index} title={t('mail.insights.viewSource', { quote: item.quote })} onClick={() => onLocate(item.quote)}>
           <b>{item.label}</b> {item.value} <ArrowDownLeft size={13}/>
         </button>)}</div>
     </>}

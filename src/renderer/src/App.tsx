@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useApp } from './store'
 import { BrandMark } from './components/Brand'
 import { TitleBar } from './components/TitleBar'
@@ -19,10 +20,16 @@ import { LockScreen } from './components/LockScreen'
 import { McpApprovalModal } from './components/McpApprovalModal'
 import { ContactsView } from './components/ContactsView'
 import { AIMonitorView } from './components/AIMonitorView'
+import { TodayView } from './components/TodayView'
+import { AttachmentCenterView } from './components/AttachmentCenterView'
+import { OutboxView } from './components/OutboxView'
+import { CleanupView } from './components/CleanupView'
+import { ProjectsView } from './components/ProjectsView'
 import { cn, matchesShortcut } from './utils'
 import type { DraftAttachment } from '../../shared/types'
 
 export default function App() {
+  const { t } = useTranslation()
   const ready = useApp((state) => state.ready)
   const view = useApp((state) => state.view)
   const settings = useApp((state) => state.settings)
@@ -190,7 +197,7 @@ export default function App() {
   return (
     <div className="app-shell">
       <TitleBar />
-      {dragOver ? <div className="drop-overlay"><div><b>松开以撰写邮件</b><span>文件会作为附件加入新邮件</span></div></div> : null}
+      {dragOver ? <div className="drop-overlay"><div><b>{t('common.app.dropTitle')}</b><span>{t('common.app.dropHint')}</span></div></div> : null}
       {locked ? <LockScreen onUnlock={() => setLocked(false)} /> : null}
       {view === 'add-account' ? (
         <AddAccount />
@@ -203,6 +210,11 @@ export default function App() {
           <AccountRail />
           <Sidebar />
           {underlying === 'mail' ? <MailView /> : null}
+          {underlying === 'today' ? <TodayView /> : null}
+          {underlying === 'attachments' ? <AttachmentCenterView /> : null}
+          {underlying === 'outbox' ? <OutboxView /> : null}
+          {underlying === 'cleanup' ? <CleanupView /> : null}
+          {underlying === 'projects' ? <ProjectsView /> : null}
           {underlying === 'mail' && agentOpen ? <AgentPanel key={contextKey} /> : null}
           {underlying === 'contacts' ? <ContactsView /> : null}
           {underlying === 'calendar' ? <CalendarView /> : null}

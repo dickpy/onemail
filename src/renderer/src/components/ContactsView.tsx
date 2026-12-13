@@ -1,6 +1,8 @@
 import { Ban, Mail, Search, Star, Trash2, UserPlus, UserRound, Users } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import type { Contact, MessageSummary } from '../../../shared/types'
+import { useTranslation } from 'react-i18next'
+import type { Contact, MailAttachmentItem, MessageSummary } from '../../../shared/types'
+import i18n from '../i18n'
 import { useApp } from '../store'
 import { cn, formatMessageDate } from '../utils'
 import { Avatar } from './Avatar'
@@ -13,6 +15,7 @@ interface ContactEntry extends Contact {
 }
 
 export function ContactsView() {
+  const { t } = useTranslation()
   const accounts = useApp((state) => state.accounts)
   const accountFilter = useApp((state) => state.accountFilter)
   const filter = useApp((state) => state.contactsFilter)
@@ -23,6 +26,7 @@ export function ContactsView() {
   const toast = useApp((state) => state.toast)
   const [saved, setSaved] = useState<Contact[]>([])
   const [messages, setMessages] = useState<MessageSummary[]>([])
+  const [relatedFiles, setRelatedFiles] = useState<MailAttachmentItem[]>([])
   const [query, setQuery] = useState('')
   const [selectedEmail, setSelectedEmail] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
@@ -106,7 +110,7 @@ export function ContactsView() {
         const text = query.trim().toLowerCase()
         return !text || entry.name.toLowerCase().includes(text) || entry.email.toLowerCase().includes(text)
       })
-      .sort((a, b) => (b.lastSeenAt ?? 0) - (a.lastSeenAt ?? 0) || a.name.localeCompare(b.name, 'zh-CN'))
+      .sort((a, b) => (b.lastSeenAt ?? 0) - (a.lastSeenAt ?? 0) || a.name.localeCompare(b.name, i18n.language === 'en' ? 'en' : 'zh-CN'))
   }, [messages, saved, accounts, accountFilter, filter, query])
 
   const selected = entries.find((entry) => entry.email === selectedEmail) ?? null
@@ -118,6 +122,24 @@ export function ContactsView() {
       .sort((a, b) => b.date - a.date)
       .slice(0, 8)
   }, [messages, selected, accountFilter])
+
+  useEffect(() => {
+    if (!selected) {
+      setRelatedFiles([])
+      return
+    }
+    let active = true
+    void window.onemail.listAttachmentItems({
+      accountIds: selected.accountIds.length ? selected.accountIds : undefined,
+      text: selected.email,
+      limit: 500
+    }).then((items) => {
+      if (active) setRelatedFiles(items)
+    }).catch(() => {
+      if (active) setRelatedFiles([])
+    })
+    return () => { active = false }
+  }, [selected?.email, selected?.accountIds.join('|')])
 
   const save = async (entry: ContactEntry, patch: Partial<Contact>) => {
     const existing = saved.find((contact) => contact.email.toLowerCase() === entry.email.toLowerCase())
@@ -140,7 +162,7 @@ export function ContactsView() {
     await window.onemail.deleteContact(entry.id)
     if (selectedEmail === entry.email) setSelectedEmail(null)
     await load()
-    toast('success', '联系人已移除')
+    toast('success', t('workspace.contacts.removed'))
   }
 
   const write = (entry: ContactEntry) => {
@@ -177,13 +199,13 @@ export function ContactsView() {
     <div className="contacts-view">
       <div className="contacts-top">
         <div>
-          <h1>通讯录</h1>
-          <p>{entries.length} 位联系人{accountFilter ? ` · ${accounts.find((account) => account.id === accountFilter)?.email ?? ''}` : ''}</p>
+          <h1>{t('workspace.contacts.title')}</h1>
+          <p>{t('workspace.contacts.count', { count: entries.length })}{accountFilter ? ` · ${accounts.find((account) => account.id === accountFilter)?.email ?? ''}` : ''}</p>
         </div>
         <div className="contacts-search">
           <Search size={16} />
-          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索姓名或邮箱" />
-          <button className="icon-button" title="新建联系人" onClick={() => setAdding(true)}>
+          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t('workspace.contacts.searchPlaceholder')} />
+          <button className="icon-button" title={t('workspace.contacts.newContact')} onClick={() => setAdding(true)}>
             <UserPlus size={16} />
           </button>
         </div>
@@ -192,7 +214,7 @@ export function ContactsView() {
       <div className="account-strip contacts-accounts">
         <button className={cn('account-chip', !accountFilter && 'active')} onClick={() => setAccountFilter('')}>
           <Users size={15} />
-          <span>所有账户</span>
+          <span>{t('workspace.common.allAccounts')}</span>
         </button>
         {accounts.filter((account) => !account.hidden && account.enabled).map((account) => (
           <button
@@ -208,13 +230,13 @@ export function ContactsView() {
       </div>
 
       <div className="contacts-filters">
-        {[['all', '全部'], ['vip', '重要联系人'], ['blocked', '已屏蔽']].map(([id, label]) => (
+        {[['all', 'workspace.contacts.filters.all'], ['vip', 'workspace.contacts.filters.vip'], ['blocked', 'workspace.contacts.filters.blocked']].map(([id, labelKey]) => (
           <button key={id} className={cn('category-tab', filter === id && 'active')} onClick={() => setContactsFilter(id as typeof filter)}>
-            {label}
+            {t(labelKey)}
           </button>
         ))}
         <span className="spacer" />
-        <span className="faint">按最近通信排序</span>
+        <span className="faint">{t('workspace.contacts.sortedByRecent')}</span>
       </div>
 
       <div className="contacts-body">
@@ -224,10 +246,10 @@ export function ContactsView() {
             <div className="empty-state">
               <div className="inner">
                 <div className="icon-wrap"><UserRound size={26} /></div>
-                <h3>还没有联系人</h3>
-                <p>收到邮件后，发件人会自动出现在这里。</p>
+                <h3>{t('workspace.contacts.empty.title')}</h3>
+                <p>{t('workspace.contacts.empty.text')}</p>
                 <button className="btn primary" style={{ marginTop: 12 }} onClick={() => setAdding(true)}>
-                  <UserPlus size={14} /> 新建联系人
+                  <UserPlus size={14} /> {t('workspace.contacts.empty.action')}
                 </button>
               </div>
             </div>
@@ -258,26 +280,26 @@ export function ContactsView() {
         <div className="contacts-detail">
           {adding ? (
             <form className="contact-new" onSubmit={(event) => void addContact(event)}>
-              <h2>新建联系人</h2>
+              <h2>{t('workspace.contacts.form.title')}</h2>
               <div className="field">
-                <label>姓名</label>
-                <input value={draftName} onChange={(event) => setDraftName(event.target.value)} placeholder="可选" autoFocus />
+                <label>{t('workspace.contacts.form.name')}</label>
+                <input value={draftName} onChange={(event) => setDraftName(event.target.value)} placeholder={t('workspace.contacts.form.namePlaceholder')} autoFocus />
               </div>
               <div className="field">
-                <label>邮箱</label>
+                <label>{t('workspace.contacts.form.email')}</label>
                 <input value={draftEmail} onChange={(event) => setDraftEmail(event.target.value)} placeholder="name@example.com" required />
               </div>
               <div className="row">
-                <button className="btn primary" type="submit"><UserPlus size={14} /> 保存联系人</button>
-                <button className="btn" type="button" onClick={() => setAdding(false)}>取消</button>
+                <button className="btn primary" type="submit"><UserPlus size={14} /> {t('workspace.contacts.form.save')}</button>
+                <button className="btn" type="button" onClick={() => setAdding(false)}>{t('workspace.common.cancel')}</button>
               </div>
             </form>
           ) : !selected ? (
             <div className="empty-state">
               <div className="inner">
                 <div className="icon-wrap"><Users size={28} /></div>
-                <h3>选择一位联系人</h3>
-                <p>查看来往邮件、标为重要联系人，或直接写一封新邮件。</p>
+                <h3>{t('workspace.contacts.select.title')}</h3>
+                <p>{t('workspace.contacts.select.text')}</p>
               </div>
             </div>
           ) : (
@@ -301,31 +323,32 @@ export function ContactsView() {
                   </div>
                 </div>
                 <div className="contact-actions">
-                  <button className="btn primary" onClick={() => write(selected)}><Mail size={14} /> 写邮件</button>
+                  <button className="btn primary" onClick={() => write(selected)}><Mail size={14} /> {t('workspace.contacts.actions.write')}</button>
                   <button className={cn('btn', selected.vip && 'active-soft')} onClick={() => void save(selected, { vip: !selected.vip })}>
-                    <Star size={14} fill={selected.vip ? 'currentColor' : 'none'} /> {selected.vip ? '取消重要' : '设为重要联系人'}
+                    <Star size={14} fill={selected.vip ? 'currentColor' : 'none'} /> {selected.vip ? t('workspace.contacts.actions.unmarkVip') : t('workspace.contacts.actions.markVip')}
                   </button>
                   <button className={cn('btn', selected.blocked && 'danger-soft')} onClick={() => void save(selected, { blocked: !selected.blocked })}>
-                    <Ban size={14} /> {selected.blocked ? '取消屏蔽' : '屏蔽'}
+                    <Ban size={14} /> {selected.blocked ? t('workspace.contacts.actions.unblock') : t('workspace.contacts.actions.block')}
                   </button>
                   {!selected.derived ? (
-                    <button className="btn" onClick={() => void remove(selected)}><Trash2 size={14} /> 删除</button>
+                    <button className="btn" onClick={() => void remove(selected)}><Trash2 size={14} /> {t('workspace.contacts.actions.delete')}</button>
                   ) : null}
                 </div>
               </div>
 
               <div className="contact-stats">
-                <div><b>{selected.messageCount}</b><span>封来信</span></div>
-                <div><b>{recent.length}</b><span>最近会话</span></div>
-                <div><b>{selected.lastSeenAt ? formatMessageDate(selected.lastSeenAt) : '—'}</b><span>最近联系</span></div>
+                <div><b>{selected.messageCount}</b><span>{t('workspace.contacts.stats.messages')}</span></div>
+                <div><b>{recent.length}</b><span>{t('workspace.contacts.stats.recent')}</span></div>
+                <div><b>{selected.lastSeenAt ? formatMessageDate(selected.lastSeenAt) : '—'}</b><span>{t('workspace.contacts.stats.lastContact')}</span></div>
+                <div><b>{relatedFiles.length}</b><span>{t('workspace.contacts.stats.files')}</span></div>
               </div>
 
               <div className="contact-mail-head">
-                <h3>最近邮件</h3>
-                <button className="link-button" onClick={() => showMail(selected)}>查看全部</button>
+                <h3>{t('workspace.contacts.recentMail')}</h3>
+                <button className="link-button" onClick={() => showMail(selected)}>{t('workspace.contacts.viewAll')}</button>
               </div>
               <div className="contact-mail-list">
-                {recent.length === 0 ? <p className="faint">当前账户下还没有与这位联系人的邮件。</p> : null}
+                {recent.length === 0 ? <p className="faint">{t('workspace.contacts.noRecent')}</p> : null}
                 {recent.map((message) => (
                   <button
                     key={message.id}
@@ -336,7 +359,7 @@ export function ContactsView() {
                       useApp.getState().setView('mail')
                     }}
                   >
-                    <span className="contact-mail-subject">{message.subject || '（无主题）'}</span>
+                    <span className="contact-mail-subject">{message.subject || t('workspace.common.noSubject')}</span>
                     <span className="contact-mail-snippet">{message.snippet}</span>
                     <span className="contact-mail-date">{formatMessageDate(message.date)}</span>
                   </button>
