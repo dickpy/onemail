@@ -16,6 +16,6 @@ await page.waitForTimeout(800)
 const reader = await page.locator('.reader-pane').innerText()
 console.log(reader.slice(0, 1600))
 console.log('RAW_IMG_TEXT', reader.includes('width="1"'))
-await page.screenshot({ path: 'E:/逆向/onemail-codex/analysis/onemail-demo-reader2.png' })
+await page.screenshot({ path: '../analysis/onemail-demo-reader2.png' })
 
 await browser.close()

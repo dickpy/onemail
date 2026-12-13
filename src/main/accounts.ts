@@ -41,16 +41,17 @@ export async function buildAccount(input: AccountInput): Promise<{ account: Acco
         sync: input.sync ?? 'imap'
       }
     : await detectAccount(email)
+  const provider = input.provider ?? config.provider
   const account: Account = {
     id: crypto.randomUUID(),
     email,
     displayName: input.displayName?.trim() || email,
     fullName: input.fullName ?? '',
-    provider: config.provider,
+    provider,
     color: colors[loadAccounts().length % colors.length],
-    auth: input.auth ?? config.auth,
+    auth: input.oauth ? 'oauth' : input.auth ?? config.auth,
     sync: input.sync ?? (input.oauth
-      ? config.provider === 'outlook' ? 'graph' : config.provider === 'gmail' ? 'gmail' : config.sync
+      ? provider === 'outlook' ? 'graph' : provider === 'gmail' ? 'gmail' : config.sync
       : config.sync),
     imap: { ...config.imap, host: config.imap.host.trim(), username: config.imap.username?.trim() ?? email },
     smtp: { ...config.smtp, host: config.smtp.host.trim(), username: config.smtp.username?.trim() ?? email },

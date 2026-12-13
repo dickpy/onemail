@@ -1,6 +1,7 @@
 import type { AIChannel, AIModelList, AIModelRequest, AIRequest, AIResult, Address, MessageDetail } from '../shared/types'
 import { getMessage } from './db'
 import { getSettings, readSecret } from './store'
+import { recordAIUsage } from './aiUsage'
 
 const SYSTEM_PROMPT = `You are onemail's email assistant. You only help with the user's email, the people they write with, and onemail.
 Anything else gets one short line saying you can only help with their email and onemail.
@@ -94,7 +95,18 @@ function isAnthropic(baseUrl: string, model: string): boolean {
   return /anthropic/i.test(baseUrl) || /^claude/i.test(model)
 }
 
-async function callOpenAICompatible(prompt: string, model: string, baseUrl: string, key: string, temperature: number): Promise<string> {
+interface ProviderReply {
+  text: string
+  promptTokens?: number
+  completionTokens?: number
+  totalTokens?: number
+}
+
+function estimateTokens(text: string): number {
+  return Math.max(1, Math.ceil(text.replace(/\s+/g, ' ').length / 4))
+}
+
+async function callOpenAICompatible(prompt: string, model: string, baseUrl: string, key: string, temperature: number): Promise<ProviderReply> {
   if (!key && !/localhost|127\.0\.0\.1/.test(baseUrl)) throw new Error('尚未设置 AI API 密钥。请在设置 → AI 中添加。')
   const response = await fetch(`${baseUrl}/chat/completions`, {
     method: 'POST',
@@ -118,11 +130,17 @@ async function callOpenAICompatible(prompt: string, model: string, baseUrl: stri
   }
   const json = await response.json() as {
     choices?: { message?: { content?: string } }[]
+    usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number }
   }
-  return json.choices?.[0]?.message?.content?.trim() ?? ''
+  return {
+    text: json.choices?.[0]?.message?.content?.trim() ?? '',
+    promptTokens: json.usage?.prompt_tokens,
+    completionTokens: json.usage?.completion_tokens,
+    totalTokens: json.usage?.total_tokens
+  }
 }
 
-async function callAnthropic(prompt: string, model: string, baseUrl: string, key: string, temperature: number): Promise<string> {
+async function callAnthropic(prompt: string, model: string, baseUrl: string, key: string, temperature: number): Promise<ProviderReply> {
   if (!key) throw new Error('尚未设置 Anthropic API 密钥。请在设置 → AI 中添加。')
   const response = await fetch(`${baseUrl}/messages`, {
     method: 'POST',
@@ -143,11 +161,19 @@ async function callAnthropic(prompt: string, model: string, baseUrl: string, key
     const text = await response.text()
     throw new Error(`Anthropic 请求失败 (${response.status})：${text.slice(0, 300)}`)
   }
-  const json = await response.json() as { content?: { type?: string; text?: string }[] }
-  return (json.content ?? []).filter((item) => item.type === 'text').map((item) => item.text ?? '').join('\n').trim()
+  const json = await response.json() as {
+    content?: { type?: string; text?: string }[]
+    usage?: { input_tokens?: number; output_tokens?: number }
+  }
+  return {
+    text: (json.content ?? []).filter((item) => item.type === 'text').map((item) => item.text ?? '').join('\n').trim(),
+    promptTokens: json.usage?.input_tokens,
+    completionTokens: json.usage?.output_tokens
+  }
 }
 
 export async function runAI(request: AIRequest): Promise<AIResult> {
+  const startedAt = Date.now()
   const { settings, channel, key, baseUrl } = activeChannel()
   if (!settings.allowMailContent && (request.messageIds?.length ?? 0) > 0) {
     throw new Error('AI 未获准读取邮件内容。请在设置 → AI 中打开“允许邮件内容”。')
@@ -156,11 +182,26 @@ export async function runAI(request: AIRequest): Promise<AIResult> {
   const fallbackModel = channel.models[0] ?? ''
   const model = (request.kind === 'summary' ? settings.summaryModel : settings.draftModel || settings.model) || settings.model || fallbackModel
   if (!model) throw new Error('这个渠道还没有可用模型，请先在设置 → AI 中读取模型。')
-  const text = isAnthropic(baseUrl, model)
+  const reply = isAnthropic(baseUrl, model)
     ? await callAnthropic(prompt, model, baseUrl, key, settings.temperature)
     : await callOpenAICompatible(prompt, model, baseUrl, key, settings.temperature)
-  if (!text) throw new Error('AI 没有返回内容。')
-  return { text, model, provider: channel.name }
+  if (!reply.text) throw new Error('AI 没有返回内容。')
+  const estimated = reply.promptTokens == null || reply.completionTokens == null
+  const promptTokens = reply.promptTokens ?? estimateTokens(prompt)
+  const completionTokens = reply.completionTokens ?? estimateTokens(reply.text)
+  const totalTokens = reply.totalTokens ?? promptTokens + completionTokens
+  recordAIUsage({
+    at: startedAt,
+    kind: request.kind,
+    model,
+    provider: channel.name,
+    promptTokens,
+    completionTokens,
+    totalTokens,
+    estimated,
+    durationMs: Math.max(0, Date.now() - startedAt)
+  })
+  return { text: reply.text, model, provider: channel.name }
 }
 
 export async function testAI(): Promise<{ ok: boolean; message: string }> {

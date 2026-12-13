@@ -7,7 +7,7 @@ Microsoft Graph 和 OAuth；界面采用三栏结构、账户标签、智能分�
 ## 运行
 
 ```powershell
-cd E:\逆向\onemail-codex\windows
+cd windows
 npm install
 npm run dev
 ```
@@ -98,7 +98,7 @@ Claude Code 等只支持 stdio 的客户端可以通过桥接脚本连接：
 ```toml
 [mcp_servers.onemail]
 command = "node"
-args = ["E:\\逆向\\onemail-codex\\windows\\scripts\\onemail-mcp-bridge.mjs"]
+args = ["<repo>\\windows\\scripts\\onemail-mcp-bridge.mjs"]
 ```
 
 ## 目录

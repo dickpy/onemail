@@ -37,7 +37,7 @@ import {
   testImap
 } from './imap'
 import { sendMail, testSmtp } from './smtp'
-import { listGraphFolders, graphDelete, graphMove, graphSetFlags, fetchGraphMessage, graphSend } from './graph'
+import { listGraphFolders, graphDelete, graphMove, graphSetFlags, fetchGraphMessage, graphSend, testGraphConnection } from './graph'
 import {
   fetchGmailMessage,
   gmailDelete,
@@ -45,7 +45,8 @@ import {
   gmailModify,
   gmailSetFlags,
   listGmailFolders,
-  syncGmailFolder
+  syncGmailFolder,
+  testGmailConnection
 } from './gmail'
 import {
   deleteMessages as dbDelete,
@@ -70,7 +71,8 @@ import { getSettings, loadRules, readJson, readSecret, saveRules, saveSettings, 
 import { syncAccount, syncAll, getSyncStatuses, startSyncLoop } from './sync'
 import { emit, onEvent } from './events'
 import { listAIModels, runAI, testAI } from './ai'
-import { startOAuth } from './oauth'
+import { listAIUsage } from './aiUsage'
+import { cancelMicrosoftDeviceCode, pollMicrosoftDeviceCode, startMicrosoftDeviceCode, startOAuth } from './oauth'
 import { resolveApproval } from './approvals'
 import { lanSyncInfo, lanSyncJoin, lanSyncRegenerate, startLanSync } from './lanSync'
 import { activateLicense, deactivateLicense, getLicenseStatus, validateLicense } from './license'
@@ -209,7 +211,8 @@ async function getDetail(id: string): Promise<MessageDetail> {
           answered: summary.answered,
           subject: summary.subject || cached.subject,
           from: summary.from,
-          snippet: summary.snippet || cached.snippet
+          snippet: summary.snippet || cached.snippet,
+          labels: summary.labels
         }
       : cached
   }
@@ -282,11 +285,11 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
   ipcMain.handle('app:version', () => app.getVersion())
   ipcMain.handle('account:detect', (_event, email: string) => detectAccount(email))
   ipcMain.handle('account:add', async (_event, input: AccountInput) => {
-    const { account, config } = await buildAccount(input)
+    const { account } = await buildAccount(input)
     if (input.password || input.oauth) {
       const secret = input.password ?? ''
       if (secret) writeSecret(`account-${account.id}`, secret)
-      if (config.sync === 'imap' || input.password) {
+      if (account.sync === 'imap' && input.password) {
         try {
           await testImap(account)
           await testSmtp(account)
@@ -306,6 +309,18 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
   })
   ipcMain.handle('account:test', async (_event, input: AccountInput) => {
     const { account } = await buildAccount(input)
+    if (account.sync === 'graph' || account.sync === 'gmail') {
+      if (!input.oauth) {
+        return { ok: false, message: '请先完成 Google / Microsoft 登录' }
+      }
+      try {
+        if (account.sync === 'graph') await testGraphConnection(account)
+        else await testGmailConnection(account)
+        return { ok: true, message: account.sync === 'graph' ? 'Microsoft Graph 连接成功' : 'Gmail API 连接成功' }
+      } catch (error) {
+        return { ok: false, message: error instanceof Error ? error.message : String(error) }
+      }
+    }
     const temporarySecret = input.password
     if (temporarySecret) writeSecret(`account-${account.id}`, temporarySecret)
     try {
@@ -334,6 +349,9 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
     if (account) await syncAccount(account)
   })
   ipcMain.handle('oauth:start', async (_event, provider: 'microsoft' | 'google') => startOAuth(provider))
+  ipcMain.handle('oauth:device-start', async () => startMicrosoftDeviceCode())
+  ipcMain.handle('oauth:device-poll', async (_event, sessionId: string) => pollMicrosoftDeviceCode(sessionId))
+  ipcMain.handle('oauth:device-cancel', (_event, sessionId: string) => cancelMicrosoftDeviceCode(sessionId))
   ipcMain.handle('oauth:complete', async () => {
     throw new Error('请使用浏览器完成登录')
   })
@@ -445,7 +463,7 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
       }
     }
     for (const id of ids) {
-      const message = getMessage(id) ?? getMessageSummary(id)
+      const message = getMessageSummary(id) ?? getMessage(id)
       if (!message) continue
       const next = new Set(message.labels)
       for (const name of names) {
@@ -848,6 +866,7 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
     return saved
   })
   ipcMain.handle('ai:run', (_event, request: AIRequest) => runAI(request))
+  ipcMain.handle('ai:usage', (_event, limit?: number) => listAIUsage(limit))
   ipcMain.handle('ai:models', (_event, request: { channelId?: string; baseUrl: string; apiKey?: string }) => listAIModels(request))
   ipcMain.handle('ai:test', () => testAI())
   ipcMain.handle('mail:unsubscribe', async (_event, messageId: string) => {

@@ -99,6 +99,10 @@ export async function listGraphFolders(account: Account): Promise<Folder[]> {
   })
 }
 
+export async function testGraphConnection(account: Account): Promise<void> {
+  await api(account, '/me/mailFolders?$top=1&$select=id,displayName')
+}
+
 const SUMMARY_SELECT = [
   'id',
   'subject',

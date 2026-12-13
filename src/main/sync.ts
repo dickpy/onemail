@@ -2,7 +2,7 @@ import type { Account, Contact, Folder, MessageSummary, SyncStatus } from '../sh
 import { getAccounts } from './accounts'
 import { listGraphFolders, syncGraphDelta, syncGraphFolder } from './graph'
 import { gmailHistory, listGmailFolders, syncGmailFolder, syncGmailIncremental } from './gmail'
-import { moveMessages as imapMove, startIdle, syncAllFolders, syncFolder } from './imap'
+import { moveMessages as imapMove, startIdle, stopIdle, syncAllFolders, syncFolder } from './imap'
 import { getSettings, readJson, saveAccounts } from './store'
 import { emit } from './events'
 import { getFolders, saveFolders } from './folders'
@@ -197,6 +197,11 @@ export function startSyncLoop(): void {
       void syncInbox(account)
     }
   }, 20_000)
+  if (!settings.sync.idle) {
+    for (const account of getAccounts().filter((item) => item.sync === 'imap')) {
+      void stopIdle(account.id)
+    }
+  }
   if (settings.sync.syncOnLaunch) {
     setTimeout(() => void syncAll(), 1200)
   }

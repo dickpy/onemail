@@ -10,8 +10,8 @@ import {
   ShieldCheck,
   Sparkles
 } from 'lucide-react'
-import { useEffect, useState } from 'react'
-import type { DetectedConfig, ProviderId } from '../../../shared/types'
+import { useEffect, useRef, useState } from 'react'
+import type { DetectedConfig, OAuthDeviceCode, ProviderId } from '../../../shared/types'
 import { useApp } from '../store'
 import { cn } from '../utils'
 import { BrandMark } from './Brand'
@@ -82,6 +82,9 @@ export function AddAccount() {
   const [busy, setBusy] = useState(false)
   const [step, setStep] = useState<'provider' | 'details'>('provider')
   const [oauthTokens, setOauthTokens] = useState<{ accessToken: string; refreshToken?: string; expiresAt?: number } | null>(editing?.oauth ?? null)
+  const [deviceCode, setDeviceCode] = useState<OAuthDeviceCode | null>(null)
+  const oauthSessionRef = useRef<string | null>(null)
+  const oauthCancelledRef = useRef(false)
   const [aliases, setAliases] = useState((editing?.aliases ?? []).join('\n'))
   const [signature, setSignature] = useState(editing?.signature ?? '')
   const [syncMode, setSyncMode] = useState(editing?.sync ?? 'imap')
@@ -97,6 +100,12 @@ export function AddAccount() {
       setSmtpHost(editing.smtp.host)
     }
   }, [editing])
+
+  useEffect(() => () => {
+    oauthCancelledRef.current = true
+    const sessionId = oauthSessionRef.current
+    if (sessionId) void window.onemail.oauthDeviceCancel(sessionId)
+  }, [])
 
   const detect = async () => {
     if (!email.includes('@')) return
@@ -122,27 +131,71 @@ export function AddAccount() {
 
   const oauth = async (kind: 'microsoft' | 'google') => {
     setBusy(true)
+    oauthCancelledRef.current = false
     try {
-      const tokens = await window.onemail.oauthStart(kind)
-      setOauthTokens(tokens)
-      setSyncMode(kind === 'microsoft' ? 'graph' : 'gmail')
-      toast('success', '登录成功')
+      if (kind === 'microsoft') {
+        const device = await window.onemail.oauthDeviceStart('microsoft')
+        oauthSessionRef.current = device.sessionId
+        setDeviceCode(device)
+        try {
+          await navigator.clipboard.writeText(device.userCode)
+          toast('info', `Microsoft 登录代码已复制：${device.userCode}`)
+        } catch {
+          toast('info', `请在 Microsoft 登录页输入代码：${device.userCode}`)
+        }
+        const tokens = await window.onemail.oauthDevicePoll(device.sessionId)
+        if (oauthCancelledRef.current) return
+        oauthSessionRef.current = null
+        setDeviceCode(null)
+        setOauthTokens(tokens)
+        setSyncMode('graph')
+        toast('success', 'Microsoft 登录成功')
+      } else {
+        const tokens = await window.onemail.oauthStart('google')
+        setOauthTokens(tokens)
+        setSyncMode('gmail')
+        toast('success', '登录成功')
+      }
     } catch (error) {
+      if (oauthCancelledRef.current) return
+      oauthSessionRef.current = null
+      setDeviceCode(null)
       toast('error', error instanceof Error ? error.message : String(error))
     } finally {
       setBusy(false)
     }
   }
 
+  const cancelOAuth = async () => {
+    oauthCancelledRef.current = true
+    const sessionId = oauthSessionRef.current
+    oauthSessionRef.current = null
+    setDeviceCode(null)
+    setBusy(false)
+    if (sessionId) await window.onemail.oauthDeviceCancel(sessionId)
+    toast('info', '已取消 Microsoft 登录')
+  }
+
+  const effectiveSyncMode = () => (
+    syncMode === 'gmail' && (resolvedProvider === 'gmail' || editing?.sync === 'gmail')
+      ? 'gmail'
+      : syncMode === 'graph' && (resolvedProvider === 'outlook' || editing?.sync === 'graph')
+        ? 'graph'
+        : 'imap'
+  )
+
   const test = async () => {
     setBusy(true)
     try {
+      const effectiveSync = effectiveSyncMode()
       const result = await window.onemail.testAccount({
         email,
         displayName,
         fullName,
         password,
         provider,
+        oauth: effectiveSync === 'imap' ? undefined : oauthTokens ?? undefined,
+        sync: effectiveSync,
         imap: { host: imapHost, port: imapPort, secure: imapSecure, username: email },
         smtp: { host: smtpHost, port: smtpPort, secure: smtpSecure, username: email }
       })
@@ -164,15 +217,12 @@ export function AddAccount() {
     }
     setBusy(true)
     try {
-      const effectiveSync =
-        syncMode === 'gmail' && (resolvedProvider === 'gmail' || editing?.sync === 'gmail')
-          ? 'gmail'
-          : syncMode === 'graph' && (resolvedProvider === 'outlook' || editing?.sync === 'graph')
-            ? 'graph'
-            : 'imap'
-      const effectiveOAuth = resolvedProvider === 'gmail' || resolvedProvider === 'outlook' || effectiveSync !== 'imap'
-        ? oauthTokens ?? undefined
-        : undefined
+      const effectiveSync = effectiveSyncMode()
+      const effectiveOAuth = effectiveSync === 'imap' ? undefined : oauthTokens ?? undefined
+      if (effectiveSync === 'imap' && !password && !(editing && editing.sync === 'imap')) {
+        toast('error', 'IMAP / SMTP 账户需要填写密码、App 专用密码或授权码')
+        return
+      }
       if (effectiveSync !== 'imap' && !effectiveOAuth) {
         toast('error', '请先完成 Google / Microsoft 登录，或把连接方式改回 IMAP / SMTP')
         return
@@ -221,7 +271,7 @@ export function AddAccount() {
     return (
       <div className="onboarding">
         <div className="onboarding-card">
-          <div className="onboarding-logo"><BrandMark size={38} /></div>
+          <div className="onboarding-logo"><BrandMark size={68} /></div>
           <h1>所有账户，一处收件。</h1>
           <p className="lead">
             Gmail、iCloud、Outlook、网易邮箱、QQ 邮箱和任何 IMAP 账户，同一个窗口。
@@ -413,6 +463,36 @@ export function AddAccount() {
           </button>
         ) : null}
       </div>
+      {deviceCode ? (
+        <div className="mini-modal-backdrop">
+          <div className="mini-modal oauth-device-modal">
+            <h3>完成 Microsoft 登录</h3>
+            <p className="settings-sub">
+              浏览器已打开 Microsoft 登录页。输入下面的代码并允许 onemail 访问邮件，完成后这里会自动继续。
+            </p>
+            <div className="oauth-device-code">{deviceCode.userCode}</div>
+            <div className="oauth-device-actions">
+              <button className="btn" onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(deviceCode.userCode)
+                  toast('success', '登录代码已复制')
+                } catch {
+                  toast('error', '复制失败，请手动输入代码')
+                }
+              }}>复制代码</button>
+              <button className="btn" onClick={() => void window.onemail.openExternal(deviceCode.verificationUri)}>
+                重新打开登录页
+              </button>
+            </div>
+            <p className="muted" style={{ fontSize: 12, margin: '14px 0 0' }}>
+              等待授权中… 代码 {deviceCode.userCode} 有效至 {new Date(deviceCode.expiresAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}
+            </p>
+            <div className="oauth-device-footer">
+              <button className="btn" onClick={() => void cancelOAuth()}>取消登录</button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   )
 }

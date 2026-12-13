@@ -131,6 +131,10 @@ export async function listGmailFolders(account: Account): Promise<Folder[]> {
   })
 }
 
+export async function testGmailConnection(account: Account): Promise<void> {
+  await api(account, 'profile')
+}
+
 export async function syncGmailFolder(account: Account, labelId: string, limit = 100): Promise<MessageSummary[]> {
   const params = new URLSearchParams({ maxResults: String(limit) })
   if (labelId) params.set('labelIds', labelId)

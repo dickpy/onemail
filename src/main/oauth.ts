@@ -1,7 +1,7 @@
 import crypto from 'node:crypto'
 import http from 'node:http'
 import { shell } from 'electron'
-import type { Account, OAuthTokens } from '../shared/types'
+import type { Account, OAuthDeviceCode, OAuthTokens } from '../shared/types'
 import { getSettings, loadAccounts, saveAccounts } from './store'
 
 const pending = new Map<string, {
@@ -35,12 +35,44 @@ export const MICROSOFT_SCOPES = [
   'https://graph.microsoft.com/Mail.Send'
 ].join(' ')
 
+const MICROSOFT_DEVICE_SCOPES = [
+  'offline_access',
+  'openid',
+  'email',
+  'profile',
+  'https://graph.microsoft.com/Mail.ReadWrite',
+  'https://graph.microsoft.com/Mail.Send'
+].join(' ')
+
 export const GOOGLE_SCOPES = [
   'openid',
   'email',
   'profile',
   'https://mail.google.com/'
 ].join(' ')
+
+const microsoftDeviceSessions = new Map<string, {
+  clientId: string
+  deviceCode: string
+  scope: string
+  tokenEndpoint: string
+  interval: number
+  expiresAt: number
+}>()
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+function tokensFromJson(json: Record<string, unknown>, previousRefreshToken?: string, previousScope?: string): OAuthTokens {
+  return {
+    accessToken: String(json.access_token),
+    refreshToken: json.refresh_token ? String(json.refresh_token) : previousRefreshToken,
+    expiresAt: Date.now() + Number(json.expires_in ?? 3600) * 1000,
+    scope: json.scope ? String(json.scope) : previousScope,
+    tokenType: json.token_type ? String(json.token_type) : 'Bearer'
+  }
+}
 
 function callbackHtml(title: string, body: string): string {
   return `<!doctype html><meta charset="utf-8"><title>${title}</title>
@@ -140,6 +172,83 @@ export async function startOAuth(provider: 'microsoft' | 'google'): Promise<OAut
   })
 }
 
+export async function startMicrosoftDeviceCode(): Promise<OAuthDeviceCode> {
+  const settings = getSettings()
+  const clientId = settings.oauth.microsoftClientId
+  if (!clientId) throw new Error('缺少 Microsoft Client ID，请在设置 → OAuth 中填写')
+  const endpoint = `https://login.microsoftonline.com/${settings.oauth.tenant}/oauth2/v2.0/devicecode`
+  const response = await fetch(endpoint, {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      client_id: clientId,
+      scope: MICROSOFT_DEVICE_SCOPES
+    })
+  })
+  const json = await response.json() as Record<string, unknown>
+  if (!response.ok) throw new Error(String(json.error_description ?? json.error ?? '无法发起 Microsoft 登录'))
+  const sessionId = crypto.randomUUID()
+  const expiresAt = Date.now() + Number(json.expires_in ?? 900) * 1000
+  microsoftDeviceSessions.set(sessionId, {
+    clientId,
+    deviceCode: String(json.device_code),
+    scope: MICROSOFT_DEVICE_SCOPES,
+    tokenEndpoint: `https://login.microsoftonline.com/${settings.oauth.tenant}/oauth2/v2.0/token`,
+    interval: Number(json.interval ?? 5),
+    expiresAt
+  })
+  const verificationUri = String(json.verification_uri)
+  await shell.openExternal(verificationUri)
+  return {
+    sessionId,
+    provider: 'microsoft',
+    userCode: String(json.user_code),
+    verificationUri,
+    expiresAt,
+    interval: Number(json.interval ?? 5)
+  }
+}
+
+export async function pollMicrosoftDeviceCode(sessionId: string): Promise<OAuthTokens> {
+  const session = microsoftDeviceSessions.get(sessionId)
+  if (!session) throw new Error('登录会话已失效，请重新发起 Microsoft 登录')
+  while (Date.now() < session.expiresAt) {
+    if (!microsoftDeviceSessions.has(sessionId)) throw new Error('登录已取消')
+    await delay(session.interval * 1000)
+    if (!microsoftDeviceSessions.has(sessionId)) throw new Error('登录已取消')
+    const response = await fetch(session.tokenEndpoint, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        client_id: session.clientId,
+        grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
+        device_code: session.deviceCode,
+        scope: session.scope
+      })
+    })
+    const json = await response.json() as Record<string, unknown>
+    if (response.ok) {
+      if (!microsoftDeviceSessions.has(sessionId)) throw new Error('登录已取消')
+      microsoftDeviceSessions.delete(sessionId)
+      return tokensFromJson(json)
+    }
+    const error = String(json.error ?? '')
+    if (error === 'authorization_pending') continue
+    if (error === 'slow_down') {
+      session.interval += 5
+      continue
+    }
+    microsoftDeviceSessions.delete(sessionId)
+    throw new Error(String(json.error_description ?? error ?? 'Microsoft 登录失败'))
+  }
+  microsoftDeviceSessions.delete(sessionId)
+  throw new Error('Microsoft 登录已超时，请重新发起登录')
+}
+
+export function cancelMicrosoftDeviceCode(sessionId: string): void {
+  microsoftDeviceSessions.delete(sessionId)
+}
+
 async function exchangeCode(
   provider: 'microsoft' | 'google',
   endpoint: string,
@@ -162,19 +271,13 @@ async function exchangeCode(
   })
   const json = await response.json() as Record<string, unknown>
   if (!response.ok) throw new Error(String(json.error_description ?? json.error ?? '登录失败'))
-  return {
-    accessToken: String(json.access_token),
-    refreshToken: json.refresh_token ? String(json.refresh_token) : undefined,
-    expiresAt: Date.now() + Number(json.expires_in ?? 3600) * 1000,
-    scope: json.scope ? String(json.scope) : undefined,
-    tokenType: json.token_type ? String(json.token_type) : 'Bearer'
-  }
+  return tokensFromJson(json)
 }
 
 export async function refreshOAuth(account: Account): Promise<OAuthTokens> {
   if (!account.oauth?.refreshToken) throw new Error('登录已过期，请重新登录')
   const settings = getSettings()
-  const provider = account.provider === 'outlook' ? 'microsoft' : 'google'
+  const provider = account.provider === 'outlook' || account.sync === 'graph' ? 'microsoft' : 'google'
   const clientId = provider === 'microsoft' ? settings.oauth.microsoftClientId : settings.oauth.googleClientId
   const endpoint = provider === 'microsoft'
     ? `https://login.microsoftonline.com/${settings.oauth.tenant}/oauth2/v2.0/token`
@@ -190,13 +293,7 @@ export async function refreshOAuth(account: Account): Promise<OAuthTokens> {
   })
   const json = await response.json() as Record<string, unknown>
   if (!response.ok) throw new Error(String(json.error_description ?? json.error ?? '刷新登录失败'))
-  return {
-    accessToken: String(json.access_token),
-    refreshToken: json.refresh_token ? String(json.refresh_token) : account.oauth.refreshToken,
-    expiresAt: Date.now() + Number(json.expires_in ?? 3600) * 1000,
-    scope: json.scope ? String(json.scope) : account.oauth.scope,
-    tokenType: 'Bearer'
-  }
+  return tokensFromJson(json, account.oauth.refreshToken, account.oauth.scope)
 }
 
 export async function validAccessToken(account: Account): Promise<string> {

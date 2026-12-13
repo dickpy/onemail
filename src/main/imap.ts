@@ -106,7 +106,7 @@ export async function connect(account: Account): Promise<ImapFlow> {
   return client
 }
 
-export async function disconnect(accountId: string): Promise<void> {
+export async function stopIdle(accountId: string): Promise<void> {
   idlers.get(accountId)?.abort()
   idlers.delete(accountId)
   const idleClient = idleClients.get(accountId)
@@ -118,6 +118,10 @@ export async function disconnect(accountId: string): Promise<void> {
       // ignored
     }
   }
+}
+
+export async function disconnect(accountId: string): Promise<void> {
+  await stopIdle(accountId)
   const client = clients.get(accountId)
   clients.delete(accountId)
   if (client) {
@@ -236,8 +240,9 @@ function labelsFromFlags(account: Account, flags: Set<string>): string[] {
 }
 
 function decodeLabelKeyword(keyword: string): string | undefined {
-  if (!/^\$onemail_/i.test(keyword)) return undefined
-  const hex = keyword.slice('$onemail_'.length)
+  const prefix = /^\$onemail_/i.exec(keyword)?.[0]
+  if (!prefix) return undefined
+  const hex = keyword.slice(prefix.length)
   if (!hex || hex.length % 2 !== 0 || !/^[0-9a-f]+$/i.test(hex)) return undefined
   return Buffer.from(hex, 'hex').toString('utf8')
 }

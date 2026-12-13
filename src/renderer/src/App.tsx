@@ -16,6 +16,7 @@ import { AIPanel } from './components/AIPanel'
 import { LockScreen } from './components/LockScreen'
 import { McpApprovalModal } from './components/McpApprovalModal'
 import { ContactsView } from './components/ContactsView'
+import { AIMonitorView } from './components/AIMonitorView'
 import { cn, matchesShortcut } from './utils'
 import type { DraftAttachment } from '../../shared/types'
 
@@ -32,6 +33,7 @@ export default function App() {
   const setSearchText = useApp((state) => state.setSearchText)
   const selectedMessage = useApp((state) => state.selectedMessage)
   const selectedIds = useApp((state) => state.selectedIds)
+  const sidebarCollapsed = useApp((state) => state.sidebarCollapsed)
   const closeMessage = useApp((state) => state.closeMessage)
   const [locked, setLocked] = useState(false)
   const [dragOver, setDragOver] = useState(false)
@@ -218,7 +220,7 @@ export default function App() {
         <TitleBar />
         <div style={{ flex: 1, display: 'grid', placeItems: 'center' }}>
           <div style={{ textAlign: 'center' }}>
-            <div className="onboarding-logo"><BrandMark size={34} /></div>
+            <div className="onboarding-logo"><BrandMark size={64} /></div>
             <div className="spinner" style={{ margin: '0 auto' }} />
           </div>
         </div>
@@ -236,13 +238,14 @@ export default function App() {
       {view === 'add-account' ? (
         <AddAccount />
       ) : (
-        <div className={cn('workspace', underlying !== 'mail' && 'no-sidebar')}>
+        <div className={cn('workspace', underlying !== 'mail' && 'no-sidebar', underlying === 'mail' && sidebarCollapsed && 'sidebar-collapsed')}>
           <Rail />
-          {underlying === 'mail' ? <Sidebar /> : null}
+          {underlying === 'mail' && !sidebarCollapsed ? <Sidebar /> : null}
           {underlying === 'mail' ? <MailView /> : null}
           {underlying === 'contacts' ? <ContactsView /> : null}
           {underlying === 'calendar' ? <CalendarView /> : null}
           {underlying === 'notes' ? <NotesView /> : null}
+          {underlying === 'ai-monitor' ? <AIMonitorView /> : null}
         </div>
       )}
       {view === 'settings' ? <SettingsModal /> : null}

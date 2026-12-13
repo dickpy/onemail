@@ -7,6 +7,6 @@ if (await page.getByText('演示账户', { exact: true }).count()) {
   await page.getByText('演示账户', { exact: true }).first().click()
   await page.waitForTimeout(700)
 }
-await page.screenshot({ path: 'E:/逆向/onemail-codex/analysis/onemail-layout-v2.png' })
+await page.screenshot({ path: '../analysis/onemail-layout-v2.png' })
 console.log((await page.locator('body').innerText()).slice(0, 900))
 await browser.close()

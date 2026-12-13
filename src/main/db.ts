@@ -23,7 +23,7 @@ export async function initDatabase(): Promise<void> {
   const SQL = await initSqlJs({
     locateFile: () => wasmFile
   })
-  const dir = path.join(process.env.APPDATA ?? app.getPath('appData'), 'onemail-windows', 'data')
+  const dir = path.join(app.getPath('userData'), 'data')
   fs.mkdirSync(dir, { recursive: true })
   dbFile = path.join(dir, 'mail.sqlite')
   db = fs.existsSync(dbFile) ? new SQL.Database(fs.readFileSync(dbFile)) : new SQL.Database()
@@ -67,15 +67,6 @@ export async function initDatabase(): Promise<void> {
   } catch {
     // column already exists
   }
-  db.run(`
-    UPDATE messages SET
-      subject = replace(subject, 'onemail', 'onemail'),
-      from_name = replace(from_name, 'onemail', 'onemail'),
-      snippet = replace(snippet, 'onemail', 'onemail'),
-      json = replace(json, 'onemail', 'onemail')
-    WHERE account_id = 'demo-account'
-      AND (subject LIKE '%onemail%' OR from_name LIKE '%onemail%' OR snippet LIKE '%onemail%' OR json LIKE '%onemail%')
-  `)
   persistSoon()
 }
 
@@ -240,6 +231,11 @@ export function listMessages(query: ListQuery): MessageSummary[] {
   if (query.starred !== undefined) {
     where.push('starred = ?')
     params.push(query.starred ? 1 : 0)
+  }
+  if (query.label) {
+    const escaped = query.label.replace(/[\\%_]/g, '\\$&')
+    where.push("labels LIKE ? ESCAPE '\\'")
+    params.push(`%"${escaped}"%`)
   }
   const sql = `SELECT * FROM messages ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY pinned DESC, date DESC LIMIT ? OFFSET ?`
   params.push(query.limit ?? 100, query.offset ?? 0)

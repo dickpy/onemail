@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { cn } from '../utils'
 import qqMailLogo from '../assets/qqmail.png'
+import neteaseMailLogo from '../assets/netease-mail.png'
 
 export type ProviderKey =
   | 'gmail'
@@ -141,6 +142,17 @@ function QQMailMark() {
   )
 }
 
+function NeteaseMailMark() {
+  return (
+    <img
+      src={neteaseMailLogo}
+      alt=""
+      draggable={false}
+      style={{ width: '100%', height: '100%', display: 'block', objectFit: 'contain' }}
+    />
+  )
+}
+
 export function ProviderLogo({
   email,
   provider,
@@ -165,7 +177,7 @@ export function ProviderLogo({
   else if (key === 'aol') mark = <LetterMark bg="#000000" text="AOL" small />
   else if (key === 'spacemail') mark = <LetterMark bg="#121826" text="S" />
   else if (key === 'proton') mark = <LetterMark bg="#6D4AFF" text="P" />
-  else if (key === 'netease') mark = <LetterMark bg="#D7262E" text="163" small />
+  else if (key === 'netease') mark = <NeteaseMailMark />
   else if (key === 'qq') mark = <QQMailMark />
   else mark = <LetterMark bg="#5B6472" text="@" />
 

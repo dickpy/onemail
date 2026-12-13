@@ -25,7 +25,7 @@ export type MailScope =
   | { kind: 'vip' }
   | { kind: 'search'; text: string }
 
-export type AppView = 'mail' | 'contacts' | 'calendar' | 'notes' | 'settings' | 'add-account'
+export type AppView = 'mail' | 'contacts' | 'calendar' | 'notes' | 'ai-monitor' | 'settings' | 'add-account'
 
 interface Toast {
   id: string
@@ -46,6 +46,7 @@ interface State {
   workspaces: Workspace[]
   activeWorkspaceId: string
   accountFilter: string
+  sidebarCollapsed: boolean
   contactsFilter: 'all' | 'vip' | 'blocked'
   view: AppView
   scope: MailScope
@@ -82,6 +83,7 @@ interface State {
   setAiOpen(open: boolean): void
   setActiveWorkspace(id: string): void
   setAccountFilter(id: string): void
+  toggleSidebar(): void
   setContactsFilter(filter: 'all' | 'vip' | 'blocked'): void
   setMcpApproval(approval: McpApproval | null): void
   openAccountForm(mode?: 'add' | 'edit', accountId?: string): void
@@ -115,6 +117,7 @@ export const useApp = create<State>((set, get) => ({
   workspaces: [],
   activeWorkspaceId: '',
   accountFilter: '',
+  sidebarCollapsed: localStorage.getItem('onemail.sidebarCollapsed') === '1',
   contactsFilter: 'all',
   view: 'mail',
   scope: { kind: 'unified', unified: 'inbox' },
@@ -418,6 +421,12 @@ export const useApp = create<State>((set, get) => ({
       ...(onMail ? { view: 'mail' as AppView } : {})
     })
     if (onMail) void get().loadMail(scope)
+  },
+
+  toggleSidebar() {
+    const next = !get().sidebarCollapsed
+    localStorage.setItem('onemail.sidebarCollapsed', next ? '1' : '0')
+    set({ sidebarCollapsed: next })
   },
 
   setContactsFilter(filter) {

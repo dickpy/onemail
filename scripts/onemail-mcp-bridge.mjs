@@ -1,6 +1,6 @@
 import readline from 'node:readline'
 
-const endpoint = process.env.onemail_MCP_URL ?? 'http://127.0.0.1:8765'
+const endpoint = process.env.ONEMAIL_MCP_URL ?? 'http://127.0.0.1:8765'
 const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity })
 
 for await (const line of rl) {

@@ -75,7 +75,7 @@ export async function lanSyncJoin(link: string): Promise<{ ok: boolean; message:
   try {
     const url = new URL(link.trim())
     const scheme = url.protocol.replace(/:$/, '')
-    if (scheme !== 'onemail' && scheme !== 'onemail') throw new Error('不是 onemail 同步链接')
+    if (scheme !== 'onemail') throw new Error('不是 onemail 同步链接')
     const key = url.searchParams.get('key') ?? url.searchParams.get('code') ?? ''
     const host = url.searchParams.get('host') ?? url.hostname
     const port = Number(url.searchParams.get('port') ?? 8766)

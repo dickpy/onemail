@@ -1,8 +1,8 @@
-import type { onemailAPI } from '../../shared/types'
+import type { OnemailAPI } from '../../shared/types'
 
 declare global {
   interface Window {
-    onemail: onemailAPI
+    onemail: OnemailAPI
   }
 }
 

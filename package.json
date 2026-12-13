@@ -3,7 +3,7 @@
   "version": "1.6.2",
   "description": "onemail - a native multi-account mail client for Windows",
   "main": "./out/main/index.js",
-  "author": "onemail Windows port",
+  "author": "onemail",
   "license": "UNLICENSED",
   "private": true,
   "scripts": {

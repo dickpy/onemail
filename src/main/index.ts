@@ -15,9 +15,12 @@ let mainWindow: BrowserWindow | null = null
 let tray: Tray | null = null
 let quitting = false
 
+app.setName('onemail-windows')
+app.setPath('userData', path.join(process.env.APPDATA ?? app.getPath('appData'), 'onemail-windows'))
+
 function logCrash(kind: string, error: unknown): void {
   try {
-    const dir = path.join(process.env.APPDATA ?? process.cwd(), 'onemail-windows', 'data')
+    const dir = path.join(app.getPath('userData'), 'data')
     fs.mkdirSync(dir, { recursive: true })
     fs.appendFileSync(path.join(dir, 'crash.log'), `${new Date().toISOString()} ${kind} ${error instanceof Error ? error.stack ?? error.message : String(error)}\n`, 'utf8')
   } catch {

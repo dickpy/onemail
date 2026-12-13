@@ -4,13 +4,14 @@ import type {
   AccountInput,
   AIModelRequest,
   AIRequest,
+  AIUsageSnapshot,
   AppEvent,
   CalendarEvent,
   Contact,
   Draft,
   DraftAttachment,
   Folder,
-  onemailAPI,
+  OnemailAPI,
   Label,
   ListQuery,
   Note,
@@ -21,7 +22,7 @@ import type {
   Settings
 } from '../shared/types'
 
-const api: onemailAPI = {
+const api: OnemailAPI = {
   platform: process.platform,
   appVersion: process.env.npm_package_version ?? '1.6.2',
   getSnapshot: () => ipcRenderer.invoke('app:snapshot'),
@@ -33,6 +34,9 @@ const api: onemailAPI = {
   testAccount: (input: AccountInput) => ipcRenderer.invoke('account:test', input),
   oauthStart: (provider) => ipcRenderer.invoke('oauth:start', provider),
   oauthComplete: (provider, code, state) => ipcRenderer.invoke('oauth:complete', provider, code, state),
+  oauthDeviceStart: (provider) => ipcRenderer.invoke('oauth:device-start', provider),
+  oauthDevicePoll: (sessionId) => ipcRenderer.invoke('oauth:device-poll', sessionId),
+  oauthDeviceCancel: (sessionId) => ipcRenderer.invoke('oauth:device-cancel', sessionId),
   listMessages: (query: ListQuery) => ipcRenderer.invoke('mail:list', query),
   searchMessages: (query: SearchQuery) => ipcRenderer.invoke('mail:search', query),
   searchRemote: (accountId: string, text: string) => ipcRenderer.invoke('mail:search-remote', accountId, text),
@@ -89,6 +93,7 @@ const api: onemailAPI = {
   getSettings: () => ipcRenderer.invoke('settings:get'),
   saveSettings: (settings: Settings) => ipcRenderer.invoke('settings:save', settings),
   ai: (request: AIRequest) => ipcRenderer.invoke('ai:run', request),
+  aiUsage: (limit?: number): Promise<AIUsageSnapshot> => ipcRenderer.invoke('ai:usage', limit),
   listAIModels: (request: AIModelRequest) => ipcRenderer.invoke('ai:models', request),
   testAI: () => ipcRenderer.invoke('ai:test'),
   unsubscribe: (messageId: string) => ipcRenderer.invoke('mail:unsubscribe', messageId),

@@ -64,7 +64,6 @@
 | 导出邮件 | `.eml` 保存 | 完成 |
 | 刘海面板 / Touch ID / Spotlight | 浮动邮件面板 / Windows Hello+PIN / 本地搜索替代 | 平台替代 |
 | Sparkle 更新 | appcast 检查 + `.exe` 下载/静默安装 | 完成 |
-| push.onemail.net 密封同步 | 配对链接 + 局域网 AES-GCM 密封同步平台替代 | 替代 |
 | 服务器草稿 / Gmail Graph 服务端搜索 | 已实现 | 完成 |
 | MCP 写操作审批窗口 | 已实现 | 完成 |
 | 截图标注 / 语音 HUD | 标注已实现；语音 HUD 用听写按钮替代 | 完成/替代 |

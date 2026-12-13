@@ -41,6 +41,15 @@ export interface OAuthTokens {
   tokenType?: string
 }
 
+export interface OAuthDeviceCode {
+  sessionId: string
+  provider: 'microsoft'
+  userCode: string
+  verificationUri: string
+  expiresAt: number
+  interval: number
+}
+
 export interface Account {
   id: string
   email: string
@@ -502,6 +511,24 @@ export interface AIResult {
   provider: string
 }
 
+export interface AIUsageEvent {
+  id: string
+  at: number
+  kind: AIRequest['kind']
+  model: string
+  provider: string
+  promptTokens: number
+  completionTokens: number
+  totalTokens: number
+  estimated: boolean
+  durationMs: number
+}
+
+export interface AIUsageSnapshot {
+  events: AIUsageEvent[]
+  totalEvents: number
+}
+
 export interface AIModelRequest {
   channelId?: string
   baseUrl: string
@@ -548,7 +575,7 @@ export type AppEvent =
   | { type: 'settings'; payload: Settings }
   | { type: 'mcp-approval'; payload: McpApproval }
 
-export interface onemailAPI {
+export interface OnemailAPI {
   platform: string
   appVersion: string
   getSnapshot(): Promise<AppSnapshot>
@@ -560,6 +587,9 @@ export interface onemailAPI {
   testAccount(input: AccountInput): Promise<{ ok: boolean; message: string }>
   oauthStart(provider: 'microsoft' | 'google', email?: string): Promise<OAuthTokens>
   oauthComplete(provider: 'microsoft' | 'google', code: string, state: string): Promise<OAuthTokens>
+  oauthDeviceStart(provider: 'microsoft'): Promise<OAuthDeviceCode>
+  oauthDevicePoll(sessionId: string): Promise<OAuthTokens>
+  oauthDeviceCancel(sessionId: string): Promise<void>
   listMessages(query: ListQuery): Promise<MessageSummary[]>
   searchMessages(query: SearchQuery): Promise<MessageSummary[]>
   searchRemote(accountId: string, text: string): Promise<MessageSummary[]>
@@ -614,6 +644,7 @@ export interface onemailAPI {
   getSettings(): Promise<Settings>
   saveSettings(settings: Settings): Promise<Settings>
   ai(request: AIRequest): Promise<AIResult>
+  aiUsage(limit?: number): Promise<AIUsageSnapshot>
   listAIModels(request: AIModelRequest): Promise<AIModelList>
   testAI(): Promise<{ ok: boolean; message: string }>
   unsubscribe(messageId: string): Promise<{ ok: boolean; message: string }>

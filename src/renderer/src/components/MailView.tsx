@@ -13,6 +13,8 @@ import {
   Languages,
   MailOpen,
   MoreHorizontal,
+  PanelLeftClose,
+  PanelLeftOpen,
   Paperclip,
   Pin,
   Plus,
@@ -96,6 +98,8 @@ export function MailView() {
   const settings = useApp((state) => state.settings)
   const workspaces = useApp((state) => state.workspaces)
   const activeWorkspaceId = useApp((state) => state.activeWorkspaceId)
+  const sidebarCollapsed = useApp((state) => state.sidebarCollapsed)
+  const toggleSidebar = useApp((state) => state.toggleSidebar)
   const setActiveWorkspace = useApp((state) => state.setActiveWorkspace)
   const openMessage = useApp((state) => state.openMessage)
   const loadMoreMail = useApp((state) => state.loadMoreMail)
@@ -396,9 +400,18 @@ export function MailView() {
 
   return (
     <div className="content">
-      <div className="column-resizer sidebar-resizer" onPointerDown={(event) => startColumnResize(event, 'sidebar')} />
+      {!sidebarCollapsed ? (
+        <div className="column-resizer sidebar-resizer" onPointerDown={(event) => startColumnResize(event, 'sidebar')} />
+      ) : null}
       <div className="account-strip">
         <div className="account-strip-tabs">
+          <button
+            className="icon-button sidebar-toggle"
+            title={sidebarCollapsed ? '展开侧边栏' : '收起侧边栏'}
+            onClick={toggleSidebar}
+          >
+            {sidebarCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
+          </button>
           <button
             className={cn('account-chip', !activeWorkspaceId && 'active')}
             onClick={() => {
@@ -955,17 +968,35 @@ function Reader({
             <ArrowRight size={17} />
           </button>
           <span className="toolbar-sep" />
-          <span className="spacer" />
-          <div className="label-menu-wrap" ref={labelMenuRef}>
+          <div className="reader-label-tools" ref={labelMenuRef}>
+            <Tag size={14} className="reader-label-tools-icon" />
+            {message.labels.slice(0, 2).map((label) => (
+              <span
+                key={label}
+                className="reader-label-chip"
+                style={{ '--label-color': accountLabels.find((item) => item.name === label)?.color ?? colorFor(label) } as React.CSSProperties}
+              >
+                <span className="reader-label-swatch" />
+                {displayLabel(label)}
+                <button title="移除标签" onClick={() => toggleLabel(label)}>
+                  <X size={10} />
+                </button>
+              </span>
+            ))}
+            {message.labels.length > 2 ? (
+              <button className="reader-label-more" onClick={() => setLabelMenuOpen(true)}>
+                +{message.labels.length - 2}
+              </button>
+            ) : null}
             <button
-              className={cn('icon-button', labelMenuOpen && 'active')}
-              title="标签"
+              className={cn('reader-label-add', labelMenuOpen && 'active')}
+              title={message.labels.length ? '添加或管理标签' : '添加标签'}
               onClick={(event) => {
                 event.stopPropagation()
                 setLabelMenuOpen((value) => !value)
               }}
             >
-              <Tag size={17} />
+              <Plus size={12} /> 标签
             </button>
             {labelMenuOpen ? (
               <div className="label-popover" onClick={(event) => event.stopPropagation()}>
@@ -1008,6 +1039,7 @@ function Reader({
               </div>
             ) : null}
           </div>
+          <span className="spacer" />
           <button className="icon-button" title="移动到文件夹" onClick={(event) => onMore?.(event.clientX, event.clientY)}>
             <Folder size={16} />
           </button>
@@ -1048,26 +1080,6 @@ function Reader({
       </div>
       <div className="reader-scroll">
         {loading ? <div className="loading-bar" style={{ marginBottom: 12 }} /> : null}
-        <div className="reader-label-bar">
-          <Tag size={13} />
-          <span className="reader-label-bar-title">标签</span>
-          {message.labels.length ? message.labels.map((label) => (
-            <span
-              key={label}
-              className="reader-label-chip"
-              style={{ '--label-color': accountLabels.find((item) => item.name === label)?.color ?? colorFor(label) } as React.CSSProperties}
-            >
-              <span className="reader-label-swatch" />
-              {displayLabel(label)}
-              <button title="移除标签" onClick={() => toggleLabel(label)}>
-                <X size={10} />
-              </button>
-            </span>
-          )) : <span className="reader-label-empty">未添加标签</span>}
-          <button className="reader-label-add" onClick={() => setLabelMenuOpen(true)}>
-            <Plus size={12} /> 添加标签
-          </button>
-        </div>
         {message.calendarText ? (
           <div className="reader-ai-strip">
             <button className="pill-button" onClick={async () => {

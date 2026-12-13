@@ -7,7 +7,7 @@ await page.locator('button[title="设置"]').click()
 await page.waitForTimeout(400)
 await page.locator('.settings-nav button').filter({ hasText: '同步' }).click()
 await page.waitForTimeout(500)
-await page.screenshot({ path: 'E:/逆向/onemail-codex/analysis/onemail-sync-settings.png' })
+await page.screenshot({ path: '../analysis/onemail-sync-settings.png' })
 console.log((await page.locator('.settings-content').innerText()).slice(0, 2200))
 
 await browser.close()

@@ -2,7 +2,6 @@ import {
   Archive,
   ChevronDown,
   ChevronRight,
-  ChevronUp,
   FileText,
   Folder,
   Inbox,
@@ -19,7 +18,6 @@ import { useMemo, useState } from 'react'
 import { useApp, type MailScope } from '../store'
 import { cn, displayLabel } from '../utils'
 import { needsReply } from '../utils'
-import { ProviderLogo } from './ProviderLogo'
 
 function active(scope: MailScope, candidate: MailScope): boolean {
   if (scope.kind !== candidate.kind) return false
@@ -44,17 +42,15 @@ export function Sidebar() {
   const labels = useApp((state) => state.labels)
   const folders = useApp((state) => state.folders)
   const messages = useApp((state) => state.messages)
-  const unread = useApp((state) => state.totalUnread)
   const setScope = useApp((state) => state.setScope)
   const setContactsFilter = useApp((state) => state.setContactsFilter)
   const setView = useApp((state) => state.setView)
-  const setActiveWorkspace = useApp((state) => state.setActiveWorkspace)
   const openComposer = useApp((state) => state.openComposer)
-  const openAccountForm = useApp((state) => state.openAccountForm)
   const openSettings = useApp((state) => state.openSettings)
   const setAiOpen = useApp((state) => state.setAiOpen)
   const [moreMailOpen, setMoreMailOpen] = useState(false)
-  const [expandedWorkspaces, setExpandedWorkspaces] = useState<Record<string, boolean>>({})
+  const [labelsOpen, setLabelsOpen] = useState(true)
+  const [smartFoldersOpen, setSmartFoldersOpen] = useState(true)
 
   const currentMessages = useMemo(
     () => accountFilter ? messages.filter((message) => message.accountId === accountFilter) : messages,
@@ -66,14 +62,6 @@ export function Sidebar() {
   const activeWorkspace = workspaces.find((workspace) => workspace.id === activeWorkspaceId)
   const workspaceAccounts = (activeWorkspace ? accounts.filter((account) => activeWorkspace.accountIds.includes(account.id)) : accounts)
     .filter((account) => account.enabled && !account.hidden)
-  const orderedWorkspaces = useMemo(() => {
-    const order = ['个人', '工作室', '自由职业']
-    return [...workspaces].sort((a, b) => {
-      const left = order.indexOf(a.name)
-      const right = order.indexOf(b.name)
-      return (left < 0 ? 99 : left) - (right < 0 ? 99 : right)
-    })
-  }, [workspaces])
   const visibleLabels = useMemo(() => {
     const seen = new Set<string>()
     const activeAccountIds = new Set(workspaceAccounts.map((account) => account.id))
@@ -86,12 +74,10 @@ export function Sidebar() {
       return true
     })
   }, [labels, workspaceAccounts, accountFilter])
-  const workspaceIds = new Set(workspaceAccounts.map((account) => account.id))
-  const scopedUnread = accountFilter
-    ? currentMessages.filter((message) => message.unread).length
-    : activeWorkspace
-      ? messages.filter((message) => message.unread && workspaceIds.has(message.accountId)).length
-      : unread
+  const scopedAccountIds = new Set(accountFilter ? [accountFilter] : workspaceAccounts.map((account) => account.id))
+  const scopedUnread = folders
+    .filter((folder) => scopedAccountIds.has(folder.accountId))
+    .reduce((sum, folder) => sum + (folder.unread ?? 0), 0)
   const focusedInbox = Boolean(accountFilter || activeWorkspaceId)
 
   type SidebarItem = { label: string; icon: React.ReactNode; scope?: MailScope; count?: number; onClick?: () => void; active?: boolean }
@@ -111,6 +97,7 @@ export function Sidebar() {
 
   return (
     <aside className="sidebar">
+      <div className="sidebar-drag-region" />
       <div className="sidebar-head">
         <button className="new-message" onClick={() => openComposer({ mode: 'new', accountId: accountFilter || workspaceAccounts[0]?.id })}>
           <span>新建邮件</span>
@@ -133,6 +120,13 @@ export function Sidebar() {
             {item.count ? <span className="count">{item.count}</span> : null}
           </div>
         ))}
+        <div
+          className={cn('sidebar-row', view === 'contacts' && 'active')}
+          onClick={() => { setContactsFilter('all'); setView('contacts') }}
+        >
+          <span className="icon"><Users size={16} /></span>
+          <span className="name">通讯录</span>
+        </div>
         <div className="sidebar-row more-row" onClick={() => setMoreMailOpen((value) => !value)}>
           <span className="icon">{moreMailOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />}</span>
           <span className="name">{moreMailOpen ? '收起' : '更多'}</span>
@@ -151,13 +145,22 @@ export function Sidebar() {
 
         {visibleLabels.length > 0 ? (
           <>
-            <div className="section-label">
+            <div className="section-label clickable" onClick={() => setLabelsOpen((value) => !value)}>
               <span>标签</span>
-              <span className="section-actions">
-                <ChevronDown size={14} />
-              </span>
+              <button
+                className="section-actions"
+                title={labelsOpen ? '收起标签' : '展开标签'}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  setLabelsOpen((value) => !value)
+                }}
+              >
+                {labelsOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+              </button>
             </div>
-            {visibleLabels.map((label) => {
+            {labelsOpen ? (
+              <>
+                {visibleLabels.map((label) => {
                   const labelScope: MailScope = { kind: 'label', accountId: label.accountId, label: label.name }
                   return (
                     <div
@@ -170,115 +173,51 @@ export function Sidebar() {
                     </div>
                   )
                 })}
-            <div className="sidebar-row new-item-row" onClick={() => openSettings('labels')}>
+                <div className="sidebar-row new-item-row" onClick={() => openSettings('labels')}>
+                  <span className="icon"><Plus size={16} /></span>
+                  <span className="name">新建标签</span>
+                </div>
+              </>
+            ) : null}
+          </>
+        ) : null}
+
+        <div className="section-label clickable" onClick={() => setSmartFoldersOpen((value) => !value)}>
+          <span>智能文件夹</span>
+          <button
+            className="section-actions"
+            title={smartFoldersOpen ? '收起智能文件夹' : '展开智能文件夹'}
+            onClick={(event) => {
+              event.stopPropagation()
+              setSmartFoldersOpen((value) => !value)
+            }}
+          >
+            {smartFoldersOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+          </button>
+        </div>
+        {smartFoldersOpen ? (
+          <>
+            <div
+              className={cn('sidebar-row', scope.kind === 'category' && scope.category === 'Receipts' && 'active')}
+              onClick={() => setScope({ kind: 'category', category: 'Receipts' })}
+            >
+              <span className="icon"><Folder size={16} /></span>
+              <span className="name">发票</span>
+            </div>
+            <div
+              className={cn('sidebar-row', scope.kind === 'category' && scope.category === 'Newsletters' && 'active')}
+              onClick={() => setScope({ kind: 'category', category: 'Newsletters' })}
+            >
+              <span className="icon"><Folder size={16} /></span>
+              <span className="name">新闻通讯</span>
+            </div>
+            <div className="sidebar-row" onClick={() => openSettings('rules')}>
               <span className="icon"><Plus size={16} /></span>
-              <span className="name">新建标签</span>
+              <span className="name">新建智能文件夹</span>
             </div>
           </>
         ) : null}
 
-        <div className="section-label">
-          <span>智能文件夹</span>
-          <ChevronUp size={14} />
-        </div>
-        <div
-          className={cn('sidebar-row', scope.kind === 'category' && scope.category === 'Receipts' && 'active')}
-          onClick={() => setScope({ kind: 'category', category: 'Receipts' })}
-        >
-          <span className="icon"><Folder size={16} /></span>
-          <span className="name">发票</span>
-        </div>
-        <div
-          className={cn('sidebar-row', scope.kind === 'category' && scope.category === 'Newsletters' && 'active')}
-          onClick={() => setScope({ kind: 'category', category: 'Newsletters' })}
-        >
-          <span className="icon"><Folder size={16} /></span>
-          <span className="name">新闻通讯</span>
-        </div>
-        <div className="sidebar-row" onClick={() => openSettings('rules')}>
-          <span className="icon"><Plus size={16} /></span>
-          <span className="name">新建智能文件夹</span>
-        </div>
-
-        <div className="section-label">
-          <span>账户</span>
-          <ChevronUp size={14} />
-        </div>
-        {orderedWorkspaces.map((workspace) => {
-          const wsAccounts = accounts
-            .filter((account) => workspace.accountIds.includes(account.id) && account.enabled && !account.hidden)
-          const wsUnread = folders
-            .filter((folder) => workspace.accountIds.includes(folder.accountId))
-            .reduce((sum, folder) => sum + (folder.unread ?? 0), 0)
-          const expanded = expandedWorkspaces[workspace.id] ?? false
-          return (
-            <div className="account-group workspace-account" key={workspace.id}>
-              <div
-                className={cn('sidebar-row workspace-row', activeWorkspaceId === workspace.id && 'active')}
-                onClick={() => setActiveWorkspace(workspace.id)}
-              >
-                <span className="icon"><Mail size={16} /></span>
-                <span className="name">{workspace.name}</span>
-                {wsUnread ? <span className="count">{wsUnread}</span> : null}
-                <button
-                  className="workspace-expand"
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    setExpandedWorkspaces((value) => ({ ...value, [workspace.id]: !value[workspace.id] }))
-                  }}
-                  title={expanded ? '收起账户' : '展开账户'}
-                >
-                  <ChevronDown size={12} />
-                </button>
-              </div>
-              {expanded ? wsAccounts.map((account) => {
-                const accountFolders = folders.filter((folder) => folder.accountId === account.id && folder.kind === 'custom')
-                return (
-                  <div className="workspace-account-detail" key={account.id}>
-                    <div className="workspace-account-mail">
-                      <ProviderLogo email={account.email} provider={account.provider} size={16} />
-                      <span>{account.email}</span>
-                      {account.lastError ? <span className="account-error-dot" title={account.lastError} /> : null}
-                    </div>
-                    <div
-                      className={cn('sidebar-row workspace-folder', active(scope, { kind: 'folder', accountId: account.id, folderPath: 'INBOX', name: 'Inbox' }) && 'active')}
-                      onClick={() => setScope({ kind: 'folder', accountId: account.id, folderPath: 'INBOX', name: 'Inbox' })}
-                    >
-                      <span className="icon"><Inbox size={15} /></span>
-                      <span className="name">收件箱</span>
-                    </div>
-                    {accountFolders.map((folder) => {
-                      const folderScope: MailScope = { kind: 'folder', accountId: account.id, folderPath: folder.path, name: folder.name }
-                      return (
-                        <div
-                          key={folder.path}
-                          className={cn('sidebar-row workspace-folder', active(scope, folderScope) && 'active')}
-                          onClick={() => setScope(folderScope)}
-                        >
-                          <span className="icon"><Folder size={15} /></span>
-                          <span className="name">{folder.name}</span>
-                          {folder.unread ? <span className="count">{folder.unread}</span> : null}
-                        </div>
-                      )
-                    })}
-                  </div>
-                )
-              }) : null}
-            </div>
-          )
-        })}
-
-        <div
-          className={cn('sidebar-row', view === 'contacts' && 'active')}
-          onClick={() => { setContactsFilter('all'); setView('contacts') }}
-        >
-          <span className="icon"><Users size={16} /></span>
-          <span className="name">通讯录</span>
-        </div>
-        <div className="sidebar-row" style={{ marginTop: 12, color: '#9a9aa5' }} onClick={() => openAccountForm('add')}>
-          <span className="icon"><Plus size={16} /></span>
-          <span className="name">添加账户</span>
-        </div>
       </div>
     </aside>
   )

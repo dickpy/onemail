@@ -14,6 +14,7 @@ import {
   Mail,
   Monitor,
   Palette,
+  Pencil,
   Plug,
   Plus,
   RefreshCw,
@@ -105,6 +106,11 @@ export function SettingsModal() {
   const [editingRule, setEditingRule] = useState<Rule | null>(null)
   const [contacts, setContacts] = useState<Contact[]>([])
   const [workspaces, setWorkspaces] = useState<Workspace[]>([])
+  const [workspaceDraft, setWorkspaceDraft] = useState<{ id?: string; name: string; color: string; accountIds: string[] }>({
+    name: '',
+    color: '#4b6bfb',
+    accountIds: []
+  })
   const [scheduled, setScheduled] = useState<ScheduledSend[]>([])
   const [transfer, setTransfer] = useState<{ code: string; payload: string } | null>(null)
   const [license, setLicense] = useState<LicenseStatus | null>(null)
@@ -164,6 +170,39 @@ export function SettingsModal() {
     const next = { ...local, [key]: { ...(local[key] as object), ...patch } } as SettingsType
     setLocal(next)
     void window.onemail.saveSettings(next)
+  }
+
+  const resetWorkspaceDraft = () => {
+    setWorkspaceDraft({ name: '', color: '#4b6bfb', accountIds: [] })
+  }
+
+  const toggleWorkspaceAccount = (accountId: string) => {
+    setWorkspaceDraft((draft) => ({
+      ...draft,
+      accountIds: draft.accountIds.includes(accountId)
+        ? draft.accountIds.filter((id) => id !== accountId)
+        : [...draft.accountIds, accountId]
+    }))
+  }
+
+  const saveWorkspaceDraft = async () => {
+    const name = workspaceDraft.name.trim()
+    if (!name) {
+      toast('info', '请输入工作区名称')
+      return
+    }
+    const workspace: Workspace = {
+      id: workspaceDraft.id ?? crypto.randomUUID(),
+      name,
+      color: workspaceDraft.color,
+      accountIds: workspaceDraft.accountIds
+    }
+    await window.onemail.saveWorkspace(workspace)
+    const next = await window.onemail.listWorkspaces()
+    setWorkspaces(next)
+    useApp.setState({ workspaces: next })
+    resetWorkspaceDraft()
+    toast('success', workspaceDraft.id ? '工作区已更新' : '工作区已创建')
   }
 
   const startMcp = async (ensureEnabled: boolean) => {
@@ -464,47 +503,81 @@ export function SettingsModal() {
               <>
                 <h3>工作区</h3>
                 <p className="settings-sub">工作区只显示其账户的邮件；其他账户仍会在后台静默收取。</p>
-                {workspaces.map((workspace) => (
-                  <div className="account-card" key={workspace.id}>
-                    <span className="label-dot" style={{ color: workspace.color }} />
-                    <div className="meta">
-                      <b>{workspace.name}</b>
-                      <span>{workspace.accountIds.length} 个账户</span>
+                {workspaces.map((workspace) => {
+                  const workspaceAccounts = accounts.filter((account) => workspace.accountIds.includes(account.id))
+                  return (
+                    <div className={cn('account-card', workspaceDraft.id === workspace.id && 'editing')} key={workspace.id}>
+                      <span className="label-dot" style={{ color: workspace.color }} />
+                      <div className="meta">
+                        <b>{workspace.name}</b>
+                        <span>
+                          {workspace.accountIds.length} 个账户
+                          {workspaceAccounts.length ? ` · ${workspaceAccounts.map((account) => account.displayName || account.email).join('、')}` : ''}
+                        </span>
+                      </div>
+                      <button
+                        className="icon-button"
+                        title="编辑工作区"
+                        onClick={() => setWorkspaceDraft({
+                          id: workspace.id,
+                          name: workspace.name,
+                          color: workspace.color,
+                          accountIds: [...workspace.accountIds]
+                        })}
+                      >
+                        <Pencil size={14} />
+                      </button>
+                      <button className="icon-button" title="删除工作区" onClick={async () => {
+                        await window.onemail.deleteWorkspace(workspace.id)
+                        if (workspaceDraft.id === workspace.id) resetWorkspaceDraft()
+                        const next = await window.onemail.listWorkspaces()
+                        setWorkspaces(next)
+                        useApp.setState({ workspaces: next })
+                        toast('success', '工作区已删除')
+                      }}><Trash2 size={14} /></button>
                     </div>
-                    <button className="icon-button" onClick={async () => {
-                      await window.onemail.deleteWorkspace(workspace.id)
-                      const next = await window.onemail.listWorkspaces()
-                      setWorkspaces(next)
-                      useApp.setState({ workspaces: next })
-                    }}><Trash2 size={14} /></button>
+                  )
+                })}
+                <div className="banner workspace-editor" style={{ display: 'block' }}>
+                  <div className="workspace-editor-head">
+                    <b>{workspaceDraft.id ? '编辑工作区' : '新建工作区'}</b>
+                    <span>{workspaceDraft.id ? '修改名称、颜色或账户后保存' : '为新工作区选择要显示的账户'}</span>
                   </div>
-                ))}
-                <div className="banner" style={{ display: 'block' }}>
-                  <div className="row">
-                    <input className="input" id="workspace-name" placeholder="工作区名称" />
-                    <input className="input" type="color" id="workspace-color" defaultValue="#4b6bfb" style={{ maxWidth: 56, padding: 3 }} />
+                  <div className="row" style={{ marginTop: 10 }}>
+                    <input
+                      className="input"
+                      value={workspaceDraft.name}
+                      placeholder="工作区名称"
+                      onChange={(event) => setWorkspaceDraft((draft) => ({ ...draft, name: event.target.value }))}
+                    />
+                    <input
+                      className="input"
+                      type="color"
+                      value={workspaceDraft.color}
+                      title="工作区颜色"
+                      onChange={(event) => setWorkspaceDraft((draft) => ({ ...draft, color: event.target.value }))}
+                      style={{ maxWidth: 56, padding: 3 }}
+                    />
                   </div>
                   <div style={{ marginTop: 10 }}>
-                    {accounts.map((account) => (
+                    {accounts.length ? accounts.map((account) => (
                       <label key={account.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '4px 0', fontSize: 12.5 }}>
-                        <input type="checkbox" className={`workspace-account-${account.id}`} />
+                        <input
+                          type="checkbox"
+                          checked={workspaceDraft.accountIds.includes(account.id)}
+                          onChange={() => toggleWorkspaceAccount(account.id)}
+                        />
                         {account.email}
                       </label>
-                    ))}
+                    )) : <p className="muted">还没有可用账户。</p>}
                   </div>
-                  <button className="btn primary" style={{ marginTop: 10 }} onClick={async () => {
-                    const name = (document.getElementById('workspace-name') as HTMLInputElement)?.value ?? ''
-                    const color = (document.getElementById('workspace-color') as HTMLInputElement)?.value ?? '#4b6bfb'
-                    if (!name.trim()) return
-                    const accountIds = accounts
-                      .filter((account) => (document.querySelector(`.workspace-account-${account.id}`) as HTMLInputElement)?.checked)
-                      .map((account) => account.id)
-                    await window.onemail.saveWorkspace({ id: crypto.randomUUID(), name: name.trim(), color, accountIds })
-                    const next = await window.onemail.listWorkspaces()
-                    setWorkspaces(next)
-                    useApp.setState({ workspaces: next })
-                    toast('success', '工作区已创建')
-                  }}><Plus size={14} /> 创建工作区</button>
+                  <div className="workspace-editor-actions">
+                    <button className="btn primary" disabled={!workspaceDraft.name.trim()} onClick={() => void saveWorkspaceDraft()}>
+                      {workspaceDraft.id ? <Check size={14} /> : <Plus size={14} />}
+                      {workspaceDraft.id ? '保存修改' : '创建工作区'}
+                    </button>
+                    {workspaceDraft.id ? <button className="btn" onClick={resetWorkspaceDraft}>取消</button> : null}
+                  </div>
                 </div>
               </>
             ) : null}
@@ -769,12 +842,12 @@ export function SettingsModal() {
             {tab === 'sync' ? (
               <>
                 <h3>同步</h3>
-                <p className="settings-sub">IMAP IDLE、轮询间隔和本地缓存。</p>
+                <p className="settings-sub">新邮件通过 IMAP IDLE 即时推送；未建立 IDLE 时每 20 秒检查一次收件箱。完整同步按下方间隔执行。</p>
                 <SwitchRow title="启动时同步" value={local.sync.syncOnLaunch} onChange={(value) => applyNested('sync', { syncOnLaunch: value })} />
-                <SwitchRow title="IMAP IDLE" description="服务器支持时，新邮件即时到达。" value={local.sync.idle} onChange={(value) => applyNested('sync', { idle: value })} />
+                <SwitchRow title="IMAP IDLE" description="服务器支持时即时收到新邮件；关闭后仍有 20 秒收件箱检查兜底。" value={local.sync.idle} onChange={(value) => applyNested('sync', { idle: value })} />
                 <SwitchRow title="下载附件" description="提前缓存附件，离线也能打开。" value={local.sync.downloadAttachments} onChange={(value) => applyNested('sync', { downloadAttachments: value })} />
                 <div className="field" style={{ marginTop: 16 }}>
-                  <label>轮询间隔（秒）</label>
+                  <label>完整同步间隔（秒）</label>
                   <input className="input" type="number" min={30} value={local.sync.intervalSeconds} onChange={(event) => applyNested('sync', { intervalSeconds: Number(event.target.value) })} />
                 </div>
                 <div className="field">
@@ -1199,7 +1272,7 @@ export function SettingsModal() {
             {tab === 'oauth' ? (
               <>
                 <h3>OAuth</h3>
-                <p className="settings-sub">Gmail 和 Microsoft Graph 使用 OAuth 登录。IMAP 账户也可以继续用 App 专用密码。</p>
+                <p className="settings-sub">Gmail 和 Microsoft Graph 使用 OAuth 登录。Microsoft 使用设备码登录，不需要本地回调地址；IMAP 账户也可以继续用 App 专用密码。</p>
                 <div className="field">
                   <label>Microsoft Client ID</label>
                   <input className="input" value={local.oauth.microsoftClientId} onChange={(event) => applyNested('oauth', { microsoftClientId: event.target.value })} />
@@ -1218,7 +1291,7 @@ export function SettingsModal() {
                     <input className="input" value={local.oauth.tenant} onChange={(event) => applyNested('oauth', { tenant: event.target.value })} />
                   </div>
                 </div>
-                <p className="settings-sub">回调地址：<span className="mono">http://127.0.0.1:{local.oauth.redirectPort}/oauth/microsoft</span> 与 <span className="mono">/oauth/google</span></p>
+                <p className="settings-sub">Google 回调地址：<span className="mono">http://127.0.0.1:{local.oauth.redirectPort}/oauth/google</span>。Microsoft 设备码登录不需要回调地址。</p>
               </>
             ) : null}
 

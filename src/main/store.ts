@@ -4,7 +4,7 @@ import path from 'node:path'
 import type { Account, Label, Rule, Settings } from '../shared/types'
 
 const dataDir = () => {
-  const dir = path.join(process.env.APPDATA ?? app.getPath('appData'), 'onemail-windows', 'data')
+  const dir = path.join(app.getPath('userData'), 'data')
   fs.mkdirSync(dir, { recursive: true })
   return dir
 }
@@ -248,11 +248,6 @@ export function loadAccounts(): Account[] {
   for (const account of [...accounts].sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))) {
     let email = account.email?.trim() ?? ''
     if (!email) continue
-    if (/@onemail\.local$/i.test(email)) {
-      email = email.replace(/@onemail\.local$/i, '@onemail.local')
-      account.fullName = (account.fullName ?? '').replace(/onemail/g, 'onemail')
-      account.displayName = (account.displayName ?? '').replace(/onemail/g, 'onemail')
-    }
     account.email = email
     if (account.id === 'demo-account' || /@onemail\.local$/i.test(email)) {
       account.imap.username = email
@@ -278,12 +273,7 @@ export function saveAccounts(accounts: Account[]): void {
 }
 
 export function loadLabels(): Label[] {
-  return readJson<Label[]>('labels', []).map((label) => ({
-    ...label,
-    serverName: label.serverName
-      .replace(/^\$onemail_/i, '$onemail_')
-      .replace(/^onemail\//i, 'onemail/')
-  }))
+  return readJson<Label[]>('labels', [])
 }
 
 export function saveLabels(labels: Label[]): void {
