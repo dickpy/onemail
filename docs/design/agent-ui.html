@@ -199,11 +199,11 @@
   .rp-body .hist { margin-top: 18px; border-top: 1px solid #f0f0f3; padding-top: 12px; font-size: 11.5px; color: #8d93a0; line-height: 1.7; }
   .rp-body .hist .hh { font-size: 9.5px; color: #a9aeba; margin-bottom: 7px; letter-spacing: .02em; }
   .rp-foot { border-top: 1px solid var(--border); padding: 10px 20px; display: flex; gap: 6px; align-items: center; }
-  .pop { left: 760px; top: 372px; width: 520px; padding: 0; overflow: hidden; z-index: 4; box-shadow: 0 28px 70px rgba(20,25,50,.24); }
+  .pop { left: 760px; top: 340px; width: 520px; padding: 0; overflow: hidden; z-index: 4; box-shadow: 0 28px 70px rgba(20,25,50,.24); }
   .pop-head { padding: 13px 15px 10px; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--border); }
   .pop-head .mk { width: 24px; height: 24px; border-radius: 7px; background: linear-gradient(145deg,#6f86ff,#4058e8); color: #fff; display: grid; place-items: center; }
   .pop-head b { font-size: 12.5px; }
-  .pop-head span { font-size: 9.5px; color: var(--muted); margin-left: auto; }
+  .pop-head .pm { font-size: 9.5px; color: var(--muted); margin-left: auto; }
   .opt { display: flex; gap: 10px; padding: 11px 14px; border-bottom: 1px solid #f0f0f3; }
   .opt.sel { background: #f5f8ff; box-shadow: inset 3px 0 0 var(--accent); }
   .opt .rad { width: 15px; height: 15px; border-radius: 50%; border: 1.5px solid #c9cfdb; margin-top: 2px; flex: 0 0 15px; }
@@ -329,9 +329,9 @@
         <div class="nav-item muted"><svg class="i"><use href="#i-tag"/></svg>发票</div>
         <div class="nav-item muted"><svg class="i"><use href="#i-tag"/></svg>订阅</div>
         <div class="side-title">账户</div>
-        <div class="acct"><span class="av">163</span><span class="nm">work@onemail.dev</span><span class="un">12</span></div>
-        <div class="acct"><span class="av" style="background:#e9f6ef;color:#1d8a55">Q</span><span class="nm">zhangwei@acme.cn</span><span class="un">5</span></div>
-        <div class="acct"><span class="av" style="background:#f0edff;color:#6a4fd8">G</span><span class="nm">{{EMAIL_j95krmuz}}</span><span class="un">8</span></div>
+        <div class="acct"><span class="av">163</span><span class="nm">yg@example.com</span><span class="un">12</span></div>
+        <div class="acct"><span class="av" style="background:#e9f6ef;color:#1d8a55">Q</span><span class="nm">zhangwei@yunqi.example</span><span class="un">5</span></div>
+        <div class="acct"><span class="av" style="background:#f0edff;color:#6a4fd8">G</span><span class="nm">yg.work@example.com</span><span class="un">8</span></div>
       </aside>
 
       <!-- mail list -->
@@ -409,7 +409,7 @@
           <div class="r-labels"><span class="chip accent">供应商</span><span class="chip">合同</span><span class="chip">待回复</span></div>
           <div class="r-meta">
             <span class="av">张</span>
-            <div><div class="who">张伟 <span>&lt;zhangwei@acme.cn&gt;</span></div><div style="font-size:10px;color:var(--faint)">发给 我 · 今天 09:41</div></div>
+            <div><div class="who">张伟 <span>&lt;zhangwei@yunqi.example&gt;</span></div><div style="font-size:10px;color:var(--faint)">发给 我 · 今天 09:41</div></div>
             <span class="date">收件箱 · 主要</span>
           </div>
         </div>
@@ -514,7 +514,7 @@
   <div class="panel rp">
     <div class="rp-head">
       <div class="rp-subject">Q4 供应商合同与交付时间确认</div>
-      <div class="rp-meta"><span class="av">张</span><span>张伟 &lt;zhangwei@acme.cn&gt;</span><span style="color:#c3c6ce">·</span><span>今天 09:41</span><span style="color:#c3c6ce">·</span><span>发给 我</span></div>
+      <div class="rp-meta"><span class="av">张</span><span>张伟 &lt;zhangwei@yunqi.example&gt;</span><span style="color:#c3c6ce">·</span><span>今天 09:41</span><span style="color:#c3c6ce">·</span><span>发给 我</span></div>
     </div>
     <div class="rp-body">
       <p>YG，你好：</p>
@@ -541,7 +541,7 @@
     <div class="pop-head">
       <span class="mk"><svg class="i sm" style="width:12px;height:12px"><use href="#i-sparkles"/></svg></span>
       <b>AI 建议回复</b>
-      <span>基于 6 封往来 · 风格：YG</span>
+      <span class="pm">基于 6 封往来 · 风格：YG</span>
     </div>
     <div class="opt">
       <span class="rad"></span>
@@ -588,7 +588,7 @@
       <span class="icon-btn"><svg class="i"><use href="#i-chevron"/></svg></span>
     </div>
     <div class="c-fields">
-      <div class="line"><span class="lab">收件人</span><span class="to">张伟 &lt;zhangwei@acme.cn&gt;</span></div>
+      <div class="line"><span class="lab">收件人</span><span class="to">张伟 &lt;zhangwei@yunqi.example&gt;</span></div>
       <div class="line"><span class="lab">抄送</span><span class="cc">李娜（上一轮在 Cc 中，未添加）</span></div>
       <div class="line"><span class="lab">主题</span><span>Re: Q4 供应商合同与交付时间确认</span></div>
     </div>
@@ -634,3 +634,5 @@
 
 </body>
 </html>
+
+
