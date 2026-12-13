@@ -1,0 +1,93 @@
+import { getAccount } from './accounts'
+import { getFolders } from './folders'
+import { deleteMessages, getMessage, setMessageFlags, upsertMessage } from './db'
+import { gmailModify, gmailSetFlags } from './gmail'
+import { graphMove, graphSetFlags } from './graph'
+import { messageKey, moveMessages, setFlags } from './imap'
+import { emit } from './events'
+import type { MessageDetail } from '../shared/types'
+
+type Move = 'archive' | 'delete' | 'spam' | 'move'
+const changing = new Set<string>()
+
+export async function moveMail(ids: string[], operation: Move, targetPath?: string) {
+  const unique = [...new Set(ids)]
+  const groups = new Map<string, MessageDetail[]>()
+  for (const id of unique) {
+    const message = getMessage(id)
+    if (!message || changing.has(id)) throw new Error('邮件已变更或正在处理，请刷新列表。')
+    const key = JSON.stringify([message.accountId,message.folderPath])
+    const batch = groups.get(key) ?? []
+    batch.push(message)
+    groups.set(key,batch)
+  }
+  const plans = [...groups.values()].map(batch => {
+    const first = batch[0]
+    const account = getAccount(first.accountId)
+    if (!account?.enabled || account.hidden) throw new Error('账户不可用')
+    const folders = getFolders(account.id)
+    const kind = operation === 'delete' ? 'trash' : operation
+    const target = operation === 'move' ? folders.find(item => item.path === targetPath)
+      : folders.find(item => item.kind === kind) ?? (operation === 'archive' ? folders.find(item => item.kind === 'all') : undefined)
+    if (!target) throw new Error(`${account.email} 缺少对应的目标文件夹。`)
+    if (first.folderPath === target.path) throw new Error('邮件已在目标文件夹中。')
+    if (account.sync !== 'imap' && batch.some(item => !item.remoteId)) throw new Error('缺少服务器邮件标识，请先同步。')
+    return { account, target, source:first.folderPath, batch }
+  })
+  unique.forEach(id => changing.add(id))
+  let moved = 0
+  try {
+    for (const { account,target,source,batch } of plans) {
+      const remoteIds = batch.map(item => item.remoteId!)
+      if (account.imap.host === 'demo.invalid') {
+        for (const item of batch) {
+          const movedMail = { ...item, id:messageKey(account.id,target.path,item.uid), folderPath:target.path }
+          upsertMessage(movedMail,movedMail)
+        }
+      } else if (account.sync === 'graph') {
+        for (const item of batch) {
+          await graphMove(account,[item.remoteId!],target.path)
+          deleteMessages([item.id])
+          moved++
+        }
+        continue
+      } else if (account.sync === 'gmail') {
+        if (operation === 'archive') await gmailModify(account,remoteIds,[],['INBOX'])
+        else await gmailModify(account,remoteIds,[target.path],[source])
+      } else {
+        await moveMessages(account,source,batch.map(item => item.uid),target.path)
+      }
+      deleteMessages(batch.map(item => item.id))
+      moved += batch.length
+    }
+  } catch (error) {
+    throw new Error(`已处理 ${moved}/${ids.length} 封。${error instanceof Error ? error.message : String(error)}`)
+  } finally {
+    unique.forEach(id => changing.delete(id))
+    emit({type:'mail-changed'})
+  }
+}
+
+export async function updateFlags(ids: string[], flags: { seen?: boolean; flagged?: boolean; answered?: boolean }) {
+  const batches = new Map<string,MessageDetail[]>()
+  for (const id of ids) {
+    const mail = getMessage(id)
+    if (!mail) continue
+    const key = JSON.stringify([mail.accountId,mail.folderPath])
+    const group = batches.get(key) ?? []
+    group.push(mail)
+    batches.set(key,group)
+  }
+  for (const batch of batches.values()) {
+    const account = getAccount(batch[0].accountId)
+    if (!account?.enabled || account.hidden) throw new Error('账户不可用')
+    const path = batch[0].folderPath
+    if (account.imap.host !== 'demo.invalid') {
+      const remoteIds = batch.map(item => item.remoteId!)
+      if (account.sync === 'graph') await graphSetFlags(account,remoteIds,flags)
+      else if (account.sync === 'gmail') await gmailSetFlags(account,path,remoteIds,flags)
+      else await setFlags(account,path,batch.map(item => item.uid),flags)
+    }
+    setMessageFlags(batch.map(item => item.id),flags)
+  }
+}

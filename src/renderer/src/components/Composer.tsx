@@ -22,7 +22,9 @@ import {
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Address, Contact, Draft, DraftAttachment, MessageSummary } from '../../../shared/types'
 import { useApp } from '../store'
-import { addressLine, cn, formatBytes, parseAddresses, playNotificationSound } from '../utils'
+import { addressLine, cn, escapeHtml, formatBytes, parseAddresses, playNotificationSound } from '../utils'
+import { RevisionPreview, styles, useWriting, WritingBar, type Revision } from './WritingTools'
+import { report } from '../mailActions'
 import { Avatar } from './Avatar'
 import { PromptDialog } from './PromptDialog'
 
@@ -156,6 +158,15 @@ export function Composer() {
   const [sending, setSending] = useState(false)
   const [sendMenu, setSendMenu] = useState(false)
   const [savedAt, setSavedAt] = useState<number | null>(null)
+  const {request,busy:aiBusy,cancel} = useWriting(accountId)
+  const [revision,setRevision] = useState<(Revision & {range?:Range; html:string})>()
+  const [beforeAI,setBeforeAI] = useState<string>()
+  const [preview,setPreview] = useState(false)
+  const sendingNow = useRef(false)
+  const publishing = useRef(false)
+  const [draftId] = useState(() => draft?.id || crypto.randomUUID())
+  const [checkItems, setCheckItems] = useState<{ ok: boolean; text: string }[]>([])
+  const [pendingSend, setPendingSend] = useState(false)
   const [remoteDraft, setRemoteDraft] = useState({
     remoteDraftId: draft?.remoteDraftId,
     remoteDraftUid: draft?.remoteDraftUid,
@@ -176,9 +187,12 @@ export function Composer() {
 
   useEffect(() => {
     if (!editorRef.current) return
-    const html = draft?.html || (draft?.text ? draft.text.replace(/\n/g, '<br>') : '')
+    const html = draft?.html || (draft?.text ? escapeHtml(draft.text).replace(/\n/g, '<br>') : '')
     editorRef.current.innerHTML = html
     if (!html) editorRef.current.focus()
+    const append = (event:Event) => setAttachments(items => [...items,...(event as CustomEvent<DraftAttachment[]>).detail])
+    window.addEventListener('onemail:append-files',append)
+    return () => window.removeEventListener('onemail:append-files',append)
   }, [])
 
   useEffect(() => {
@@ -248,6 +262,56 @@ export function Composer() {
   const html = () => editorRef.current?.innerHTML ?? ''
   const text = () => editorRef.current?.innerText ?? ''
 
+  const runChecks = () => {
+    const body = text()
+    const items: { ok: boolean; text: string }[] = [
+      { ok: Boolean(to.trim()), text: '已填写收件人' },
+      { ok: Boolean(subject.trim()), text: '已填写主题' },
+      { ok: Boolean(body.trim()), text: '正文不为空' }
+    ]
+    const mentionsAttachment = /(附件|attach|enclosed|attachment)/i.test(body)
+    items.push({
+      ok: !mentionsAttachment || attachments.length > 0,
+      text: mentionsAttachment && !attachments.length ? '正文提到附件，但没有添加附件' : '附件与正文一致'
+    })
+    const mentionsDeadline = /(截止|deadline|之前|by\s|due)/i.test(body)
+    const hasDate = /(\d{1,2}\s*[月/.-]\s*\d{1,2})|(周[一二三四五六日])|(今天|明天|后天|本周|下周)/.test(body)
+    items.push({
+      ok: !mentionsDeadline || hasDate,
+      text: mentionsDeadline && !hasDate ? '提到截止时间，但没有写具体日期' : '时间表述包含具体日期'
+    })
+    return items
+  }
+
+  const aiTransform = async (mode:keyof typeof styles) => {
+    const selection = window.getSelection()
+    const range = selection?.rangeCount && !selection.isCollapsed && editorRef.current?.contains(selection.getRangeAt(0).commonAncestorContainer)
+      ? selection.getRangeAt(0).cloneRange() : undefined
+    const source = range?.toString() || text()
+    if (!source.trim()) return toast('info','先写一点内容，或选中要修改的文字')
+    const originalHtml = html()
+    const next = await request({kind:mode === 'translate' ? 'translate' : 'rewrite',text:source,
+      instruction:styles[mode],language:settings?.reading.translationTarget,
+      messageIds:draft?.sourceId && originalHtml.includes('<blockquote') ? [draft.sourceId] : undefined})
+    if (next) setRevision({original:source,next,range,html:originalHtml})
+  }
+
+  const applyRevision = () => {
+    const editor = editorRef.current
+    if (!revision || !editor) return
+    setRevision(undefined)
+    if (revision.html !== html()) return toast('info','草稿已修改，请重新生成。')
+    if (revision.range) {
+      const selection = window.getSelection()
+      editor.focus()
+      selection?.removeAllRanges()
+      selection?.addRange(revision.range)
+      document.execCommand('insertText',false,revision.next)
+    } else editor.innerHTML = escapeHtml(revision.next).replace(/\n/g,'<br>')
+    setBeforeAI(revision.html)
+    setPendingSend(false)
+  }
+
   const openPicker = (field: 'to' | 'cc' | 'bcc') => {
     setPickerField(field)
     setPickerQuery('')
@@ -277,9 +341,10 @@ export function Composer() {
   }
 
   const save = async (silent = true, remote = false) => {
-    if (!accountId) return
+    if (!accountId || sendingNow.current || publishing.current) return
     const payload: Draft = {
-      id: draft?.id ?? crypto.randomUUID(),
+      id: draftId,
+      sourceId:draft?.sourceId,
       accountId,
       mode: draft?.mode ?? 'new',
       to: parseAddresses(to),
@@ -295,7 +360,13 @@ export function Composer() {
       updatedAt: Date.now(),
       ...remoteDraft
     }
-    await window.onemail.saveDraft(payload)
+    if (!draft?.updatedAt && !to.trim() && !subject.trim() && !payload.text.trim() && !attachments.length) return
+    if (remote) publishing.current = true
+    try { await window.onemail.saveDraft(payload) } catch (error) {
+      publishing.current = false
+      lastSaved.current = ''
+      throw error
+    }
     if (remote) {
       try {
         const published = await window.onemail.syncDraft(payload)
@@ -306,7 +377,7 @@ export function Composer() {
         })
       } catch (error) {
         toast('error', `草稿未同步到服务器：${error instanceof Error ? error.message : String(error)}`)
-      }
+      } finally { publishing.current = false }
     }
     setSavedAt(Date.now())
     if (!silent) toast('success', '草稿已保存')
@@ -314,16 +385,17 @@ export function Composer() {
 
   useEffect(() => {
     const timer = setInterval(() => {
-      const snapshot = `${to}|${cc}|${subject}|${html()}|${attachments.length}`
-      if (snapshot !== lastSaved.current && accountId) {
+      const snapshot = JSON.stringify([accountId,to,cc,bcc,subject,html(),attachments])
+      if (snapshot !== lastSaved.current && accountId && !sendingNow.current && !publishing.current) {
         lastSaved.current = snapshot
-        void save()
+        void save().catch(report)
       }
-    }, 3500)
+    }, 1400)
     return () => clearInterval(timer)
-  }, [to, cc, subject, attachments, accountId])
+  }, [to, cc, bcc, subject, attachments, accountId, remoteDraft])
 
   const send = async () => {
+    if (sendingNow.current || publishing.current) return
     if (!accountId) {
       toast('error', '请选择发件账户')
       return
@@ -336,6 +408,18 @@ export function Composer() {
       toast('error', '邮件是空的')
       return
     }
+    const items = runChecks()
+    setCheckItems(items)
+    if (items.some((item) => !item.ok) && !pendingSend) {
+      setPendingSend(true)
+      toast('info', '发送前检查有提醒，确认后再点一次发送')
+      return
+    }
+    if (!preview) {
+      setPreview(true)
+      return
+    }
+    sendingNow.current = true
     setSending(true)
     try {
       const result = await window.onemail.sendMail({
@@ -353,7 +437,7 @@ export function Composer() {
         trackOpens: true
       })
       if (result.ok) {
-        if (draft?.id) await window.onemail.deleteDraft(draft.id)
+        await window.onemail.deleteDraft(draftId)
         toast('success', '邮件已发送')
         if (useApp.getState().settings?.sounds.sent) playNotificationSound('sent', useApp.getState().settings?.sounds.volume)
         close()
@@ -362,6 +446,7 @@ export function Composer() {
     } catch (error) {
       toast('error', error instanceof Error ? error.message : String(error))
     } finally {
+      sendingNow.current = false
       setSending(false)
     }
   }
@@ -386,7 +471,7 @@ export function Composer() {
         attachments,
         sendAt
       })
-      if (draft?.id) await window.onemail.deleteDraft(draft.id)
+      await window.onemail.deleteDraft(draftId)
       toast('success', `已安排在 ${new Date(sendAt).toLocaleString('zh-CN')} 发送`)
       close()
     } catch (error) {
@@ -406,19 +491,32 @@ export function Composer() {
 
   const aiDraft = async (instruction: string) => {
     if (!instruction.trim()) return
-    try {
-      const result = await window.onemail.ai({ kind: 'draft', instruction, tone: 'natural' })
-      if (editorRef.current) {
-        editorRef.current.innerHTML = result.text
-          .split(/\n{2,}/)
-          .map((paragraph) => `<p>${paragraph.replace(/\n/g, '<br>')}</p>`)
-          .join('')
-      }
-      toast('success', 'AI 草稿已写入')
-    } catch (error) {
-      toast('error', error instanceof Error ? error.message : String(error))
-    }
+    const previous = html()
+    const original = text()
+    const next = await request({kind:'draft',instruction,tone:settings?.ai.writing[accountId]?.tone || 'natural'})
+    if (next) setRevision({original,next,html:previous})
   }
+  const closeSaved = () => {
+    if (publishing.current || sendingNow.current) return
+    void save(true).then(() => {close(); void useApp.getState().loadMail()}).catch(report)
+  }
+  useEffect(() => {
+    const handle = (event:KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || pickerField || dialog) return
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        if (preview) setPreview(false)
+        else if (revision) setRevision(undefined)
+        else closeSaved()
+      } else if (event.ctrlKey && event.key === 'Enter' && !revision && !preview) {
+        event.preventDefault()
+        void send()
+      }
+    }
+    document.addEventListener('keydown',handle)
+    return () => document.removeEventListener('keydown',handle)
+  })
+  useEffect(() => {setPendingSend(false)},[to,cc,bcc,accountId,attachments,subject])
 
   const dictate = () => {
     if (dictating) {
@@ -482,7 +580,7 @@ export function Composer() {
 
   return (
     <div className="modal-backdrop" onMouseDown={(event) => {
-      if (event.target === event.currentTarget) void save(false, true)
+      if (event.target === event.currentTarget) closeSaved()
     }}>
       <div className="modal composer" onMouseDown={(event) => event.stopPropagation()}>
         <div className="composer-head">
@@ -491,10 +589,10 @@ export function Composer() {
           </div>
           {savedAt ? <span className="faint" style={{ fontSize: 10.5 }}>草稿已保存</span> : null}
           <span style={{ flex: 1 }} />
-          <button className="icon-button" onClick={() => void save(false, true)} title="保存草稿">
+          <button className="icon-button" onClick={() => void save(false,true).catch(report)} title="保存草稿">
             <FileText size={16} />
           </button>
-          <button className="icon-button" onClick={() => void save(false, true).then(close)} title="关闭">
+          <button className="icon-button" onClick={closeSaved} title="关闭">
             <X size={17} />
           </button>
         </div>
@@ -546,6 +644,11 @@ export function Composer() {
             contentEditable
             data-placeholder="写点什么…"
             suppressContentEditableWarning
+            onInput={() => {
+              setPendingSend(false)
+              setBeforeAI(undefined)
+              if (checkItems.length) setCheckItems(runChecks())
+            }}
           />
           {attachments.length ? (
             <div className="attachment-grid" style={{ padding: '0 16px 12px', marginTop: 0 }}>
@@ -563,6 +666,16 @@ export function Composer() {
               ))}
             </div>
           ) : null}
+          {revision && <RevisionPreview revision={revision} apply={applyRevision} cancel={() => setRevision(undefined)}/>}
+          <div className="composer-ai-bar" onMouseDown={event => event.preventDefault()}>
+            <WritingBar busy={aiBusy} cancel={cancel} run={mode => void aiTransform(mode)} undo={beforeAI !== undefined ? () => {
+              if (editorRef.current) editorRef.current.innerHTML = beforeAI
+              setBeforeAI(undefined)
+              setPendingSend(false)
+            } : undefined}/>
+            <span className="spacer"/>
+            <button className="composer-check-btn" onClick={() => { setCheckItems(runChecks()); setPendingSend(false) }}>发送前检查</button>
+          </div>
           <div className="format-bar">
             <button className="icon-button" onClick={() => exec('bold')} title="粗体"><Bold size={15} /></button>
             <button className="icon-button" onClick={() => exec('italic')} title="斜体"><Italic size={15} /></button>
@@ -579,16 +692,31 @@ export function Composer() {
             <span style={{ flex: 1 }} />
             {signature ? (
               <button className="pill-button" onClick={() => {
-                if (editorRef.current) editorRef.current.innerHTML += `<div><br></div><div>${signature.replace(/\n/g, '<br>')}</div>`
+                if (editorRef.current) editorRef.current.innerHTML += `<div><br></div><div>${escapeHtml(signature).replace(/\n/g, '<br>')}</div>`
               }}>插入签名</button>
             ) : null}
           </div>
         </div>
+        {checkItems.length ? (
+          <div className="send-checks">
+            <div className="send-checks-head">
+              <span>发送前检查</span>
+              <em>{checkItems.filter((item) => !item.ok).length} 项待确认</em>
+              <button onClick={() => { setCheckItems([]); setPendingSend(false) }}>隐藏</button>
+            </div>
+            {checkItems.map((item, index) => (
+              <div key={index} className={cn('send-check', item.ok ? 'ok' : 'warn')}>
+                <span className="send-check-icon">{item.ok ? '✓' : '!'}</span>
+                {item.text}
+              </div>
+            ))}
+          </div>
+        ) : null}
         <div className="composer-foot">
           <div className="send-wrap">
             <button className="btn primary" disabled={sending} onClick={() => void send()}>
               {sending ? <span className="spinner" /> : <Send size={15} />}
-              {sending ? '发送中…' : '发送'}
+              {sending ? '发送中…' : pendingSend ? '仍然发送' : '发送'}
             </button>
             <button className="btn primary send-caret" onClick={() => setSendMenu((value) => !value)} title="稍后发送">
               <ChevronDown size={14} />
@@ -615,19 +743,29 @@ export function Composer() {
             ) : null}
           </div>
           <button className="icon-button" title="丢弃草稿" onClick={() => {
-            if (draft.id) void window.onemail.deleteDraft(draft.id)
-            close()
+            sendingNow.current = true
+            void window.onemail.deleteDraft(draftId).then(() => {close(); void useApp.getState().loadMail()}).catch(report)
           }}><Trash2 size={16} /></button>
           <span className="spacer" />
-          <span className="faint" style={{ fontSize: 10.5 }}>Ctrl+Enter 发送</span>
+          <span className="faint" style={{ fontSize: 10.5 }}>Ctrl+Enter 预览</span>
         </div>
+        {preview && <div className="modal-backdrop send-preview"><div className="modal small">
+          <div className="modal-head"><b>发送预览</b></div>
+          <div className="modal-body">
+            <p>发件人　{account?.email}</p><p>收件人　{to}</p>
+            {cc && <p>抄送　{cc}</p>}{bcc && <p>密送　{bcc}</p>}
+            <h3>{subject || '无主题'}</h3><p style={{whiteSpace:'pre-wrap'}}>{text()}</p>
+            {attachments.map(file => <div key={file.id}>{file.filename} · {formatBytes(file.size)}</div>)}
+          </div><div className="modal-foot"><button className="btn" disabled={sending} onClick={() => setPreview(false)}>返回编辑</button>
+          <button className="btn primary" disabled={sending} onClick={() => void send()}>确认发送</button></div>
+        </div></div>}
         {dialog === 'ai' ? (
           <PromptDialog
             title="AI 起草"
-            description="说明这封邮件想说什么，AI 会写入正文。"
+            description="说明这封邮件想说什么，生成后可以预览修改。"
             placeholder="例如：感谢对方，确认周五下午可以开会"
             multiline
-            submitLabel="写入正文"
+            submitLabel="生成草稿"
             onCancel={() => setDialog(null)}
             onSubmit={async (instruction) => {
               setDialog(null)

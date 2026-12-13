@@ -9,6 +9,9 @@ import type {
   MessageDetail,
   MessageSummary,
   McpApproval,
+  MailRange,
+  SearchQuery,
+  TaskView,
   Settings
   , Workspace
 } from '../../shared/types'
@@ -21,9 +24,8 @@ export type MailScope =
   | { kind: 'label'; accountId?: string; label: string }
   | { kind: 'category'; category: string }
   | { kind: 'starred' }
-  | { kind: 'needsReply' }
-  | { kind: 'vip' }
-  | { kind: 'search'; text: string }
+  | { kind: TaskView }
+  | { kind: 'search'; text: string; query?: SearchQuery }
 
 export type AppView = 'mail' | 'contacts' | 'calendar' | 'notes' | 'ai-monitor' | 'settings' | 'add-account'
 
@@ -31,6 +33,7 @@ interface Toast {
   id: string
   kind: 'info' | 'success' | 'error'
   text: string
+  undo?: () => void
 }
 
 interface State {
@@ -56,6 +59,16 @@ interface State {
   loadingMessage: boolean
   searchText: string
   selectedIds: string[]
+  counts: Record<string, number>
+  unreadByAccount: Record<string, number>
+  hiddenIds: string[]
+  category: string
+  onlyUnread: boolean
+  briefOpen: boolean
+  replyId: string
+  sourceQuote: string
+  agentPrompt: string
+  approvalQueue: McpApproval[]
   composer: Partial<Draft> | null
   paletteOpen: boolean
   settingsTab: string
@@ -66,6 +79,7 @@ interface State {
   init(): Promise<void>
   setView(view: AppView): void
   setScope(scope: MailScope): void
+  filter(category: string, onlyUnread: boolean): void
   loadMail(scope?: MailScope): Promise<void>
   loadMoreMail(): Promise<void>
   openMessage(id: string, silent?: boolean): Promise<void>
@@ -87,21 +101,64 @@ interface State {
   setContactsFilter(filter: 'all' | 'vip' | 'blocked'): void
   setMcpApproval(approval: McpApproval | null): void
   openAccountForm(mode?: 'add' | 'edit', accountId?: string): void
-  toast(kind: Toast['kind'], text: string): void
+  toast(kind: Toast['kind'], text: string, undo?: () => void): void
   dismissToast(id: string): void
 }
 
-function messageQuery(scope: MailScope, accountFilter: string) {
-  const accountId = accountFilter || undefined
-  if (scope.kind === 'unified') return { unified: scope.unified, accountId, limit: 200 }
-  if (scope.kind === 'account') return { accountId: scope.accountId, limit: 200 }
-  if (scope.kind === 'folder') return { accountId: scope.accountId, folderPath: scope.folderPath, limit: 200 }
-  if (scope.kind === 'label') return { accountId: scope.accountId ?? accountId, label: scope.label, limit: 200 }
-  if (scope.kind === 'category') return { category: scope.category, accountId, limit: 200 }
-  if (scope.kind === 'starred') return { starred: true, accountId, limit: 200 }
-  if (scope.kind === 'needsReply') return { accountId, limit: 500 }
-  if (scope.kind === 'vip') return { accountId, limit: 500 }
-  return { accountId, limit: 200 }
+export function mailRange(state: Pick<State,'activeWorkspaceId'|'accountFilter'>): MailRange {
+  if (state.accountFilter) return { accountIds:[state.accountFilter] }
+  return state.activeWorkspaceId ? { workspaceId:state.activeWorkspaceId } : {}
+}
+
+export function visibleAccounts(state: Pick<State,'accounts'|'accountFilter'|'workspaces'|'activeWorkspaceId'>) {
+  const workspace = state.workspaces.find(item => item.id === state.activeWorkspaceId)
+  return state.accounts.filter(account => account.enabled && !account.hidden &&
+    (!state.accountFilter || account.id === state.accountFilter) &&
+    (!state.activeWorkspaceId || workspace?.accountIds.includes(account.id)))
+}
+
+const pageSize = 120
+let listVersion = 0
+let readerVersion = 0
+let readDelay: number | undefined
+
+export function positionKey(state: Pick<State,'accountFilter'|'activeWorkspaceId'|'scope'|'category'|'onlyUnread'>) {
+  return `onemail.position.${state.accountFilter || state.activeWorkspaceId || 'all'}.${JSON.stringify(state.scope)}.${state.category}.${state.onlyUnread}`
+}
+
+export function cancelMarkRead() {
+  window.clearTimeout(readDelay)
+}
+
+function resetSelection() {
+  readerVersion++
+  cancelMarkRead()
+  return { selectedMessage:null, selectedIds:[], loadingMessage:false, replyId:'', sourceQuote:'', briefOpen:false }
+}
+
+async function queryMail(state: State, scope:MailScope, offset = 0) {
+  const query = {
+    ...mailRange(state), limit:pageSize, offset,
+    unread:state.onlyUnread || undefined, category:state.category || undefined
+  }
+  if (scope.kind === 'search') return window.onemail.searchMessages({text:scope.text,...scope.query,...mailRange(state),limit:pageSize,offset,
+    unread:state.onlyUnread || scope.query?.unread})
+  if (scope.kind === 'unified') return window.onemail.listMessages({...query,unified:scope.unified})
+  if (scope.kind === 'folder') return window.onemail.listMessages({...query,accountId:scope.accountId,folderPath:scope.folderPath})
+  if (scope.kind === 'account') return window.onemail.listMessages({...query,accountId:scope.accountId})
+  if (scope.kind === 'category') return window.onemail.listMessages({...query,category:scope.category,unified:'inbox'})
+  if (scope.kind === 'label') return window.onemail.listMessages({...query,label:scope.label,accountId:scope.accountId})
+  if (scope.kind === 'starred') return window.onemail.listMessages({...query,starred:true})
+  return window.onemail.listMessages({...query,task:scope.kind})
+}
+
+function draftSummary(draft: Draft): MessageSummary {
+  return {
+    id:`draft:${draft.id}`, localDraftId:draft.id, accountId:draft.accountId, folderPath:'', uid:0,
+    messageId:draft.id, subject:draft.subject || '未命名草稿', from:draft.to[0] || { name:'未填收件人',email:'' },
+    date:draft.updatedAt, to:draft.to, cc:draft.cc, snippet:draft.text, labels:[], draft:true, answered:false,
+    unread:false, starred:false, hasAttachments:!!draft.attachments.length
+  }
 }
 
 export const useApp = create<State>((set, get) => ({
@@ -127,6 +184,16 @@ export const useApp = create<State>((set, get) => ({
   loadingMessage: false,
   searchText: '',
   selectedIds: [],
+  counts:{},
+  unreadByAccount:{},
+  hiddenIds:[],
+  category:'',
+  onlyUnread:false,
+  briefOpen:false,
+  replyId:'',
+  sourceQuote:'',
+  agentPrompt:'',
+  approvalQueue:[],
   composer: null,
   paletteOpen: false,
   settingsTab: 'general',
@@ -138,9 +205,7 @@ export const useApp = create<State>((set, get) => ({
   async init() {
     const snapshot = await window.onemail.getSnapshot()
     const workspaces = await window.onemail.listWorkspaces()
-    const rememberedFilter = workspaces.length
-      ? ''
-      : localStorage.getItem('onemail.accountFilter') ?? localStorage.getItem('onemail.accountFilter') ?? ''
+    const rememberedFilter = localStorage.getItem('onemail.accountFilter') ?? ''
     const rememberedAccount = snapshot.accounts.find((account) => account.id === rememberedFilter && account.enabled && !account.hidden)
     const accountFilter = rememberedAccount ? rememberedFilter : ''
     if (!accountFilter && rememberedFilter) localStorage.removeItem('onemail.accountFilter')
@@ -156,7 +221,8 @@ export const useApp = create<State>((set, get) => ({
       ready: true,
       ...snapshot,
       workspaces,
-      activeWorkspaceId: localStorage.getItem('onemail.activeWorkspace') ?? '',
+      activeWorkspaceId: accountFilter ? '' : workspaces.find(item => item.id === localStorage.getItem('onemail.activeWorkspace'))?.id ?? '',
+      messages: [],
       accountFilter,
       scope: initialScope,
       settings: snapshot.settings,
@@ -166,16 +232,23 @@ export const useApp = create<State>((set, get) => ({
     await get().loadMail(initialScope)
     window.onemail.onEvent((event: AppEvent) => {
       if (event.type === 'snapshot') {
-        set({ ...event.payload })
+        const { messages, selectedMessage, ...rest } = event.payload
+        set(rest)
+        void get().loadMail()
         return
       }
       if (event.type === 'accounts') {
+        const old = visibleAccounts(get()).map(item => item.id).join()
         set({ accounts: event.payload })
         if (event.payload.length === 0) set({ view: 'add-account' })
         const currentFilter = get().accountFilter
         if (currentFilter && !event.payload.some((account) => account.id === currentFilter && account.enabled && !account.hidden)) {
-          set({ accountFilter: '', scope: { kind: 'unified', unified: 'inbox' } })
+          set({ accountFilter: '', scope: { kind: 'unified', unified: 'inbox' }, ...resetSelection() })
           localStorage.removeItem('onemail.accountFilter')
+        }
+        if (old !== visibleAccounts(get()).map(item => item.id).join()) {
+          set({ ...resetSelection(), messages:[], aiOpen:false })
+          void get().loadMail()
         }
         return
       }
@@ -211,7 +284,14 @@ export const useApp = create<State>((set, get) => ({
         get().openComposer(event.payload)
       }
       if (event.type === 'mcp-approval') {
-        set({ mcpApproval: event.payload })
+        set(state => ({ mcpApproval:state.mcpApproval ?? event.payload, approvalQueue:[...state.approvalQueue,event.payload] }))
+      }
+      if (event.type === 'approval-ended') {
+        const approvalQueue = get().approvalQueue.filter(approval => approval.id !== event.payload)
+        set({approvalQueue,mcpApproval:approvalQueue[0] ?? null})
+      }
+      if (event.type === 'mail-changed') {
+        void get().loadMail()
       }
     })
     const electron = window as unknown as { onemail?: { onEvent?: unknown } }
@@ -228,100 +308,116 @@ export const useApp = create<State>((set, get) => ({
   },
 
   setScope(scope) {
-    const accountId = 'accountId' in scope ? scope.accountId : undefined
-    set({
-      scope,
-      view: 'mail',
-      selectedMessage: null,
-      selectedIds: [],
-      searchText: '',
-      aiOpen: false,
-      ...(accountId ? { accountFilter: accountId } : {})
-    })
+    set({ ...resetSelection(), view:'mail', scope, messages:[], category:'', onlyUnread:false,
+      searchText:scope.kind === 'search' ? scope.text : '', aiOpen:false })
     void get().loadMail(scope)
   },
 
+  filter(category,onlyUnread) {
+    set({ ...resetSelection(), category, onlyUnread, messages:[] })
+    void get().loadMail()
+  },
+
   async loadMail(scope) {
-    const current = scope ?? get().scope
-    const accountFilter = get().accountFilter
-    const pageSize = 200
-    set({ loadingMessages: true })
+    const version = ++listVersion
+    const state = get()
+    const current = scope ?? state.scope
+    set({ loadingMessages:true, loadingMore:false })
     try {
-      const messages = current.kind === 'search'
-        ? await window.onemail.searchMessages({ text: current.text, accountId: accountFilter || undefined, limit: pageSize })
-        : await window.onemail.listMessages(messageQuery(current, accountFilter))
-      set({ messages, loadingMessages: false, selectedIds: [], hasMore: messages.length >= pageSize })
+      const localDrafts = current.kind === 'unified' && current.unified === 'drafts' && !state.onlyUnread
+      const [page,counts,unreadByAccount,drafts] = await Promise.all([
+        queryMail(state,current), window.onemail.mailCounts(mailRange(state)),
+        window.onemail.mailUnreadByAccount(),
+        localDrafts ? window.onemail.listDrafts() : []
+      ])
+      if (version !== listVersion) return
+      const visible = new Set(visibleAccounts(state).map(account => account.id))
+      const messages = [...drafts.filter(item => visible.has(item.accountId)).map(draftSummary),...page]
+      const selected = get().selectedMessage
+      const summary = messages.find(item => item.id === selected?.id)
+      set({ messages, counts, unreadByAccount, loadingMessages:false, hasMore:page.length === pageSize,
+        selectedIds:get().selectedIds.filter(id => messages.some(item => item.id === id)),
+        ...(summary && selected ? {selectedMessage:{...selected,...summary,to:selected.to,cc:selected.cc}} : {}) })
     } catch (error) {
-      set({ loadingMessages: false })
+      if (version !== listVersion) return
+      set({loadingMessages:false})
       get().toast('error', error instanceof Error ? error.message : String(error))
     }
   },
 
   async loadMoreMail() {
-    if (get().loadingMore || !get().hasMore) return
-    const current = get().scope
-    const accountFilter = get().accountFilter
-    const offset = get().messages.length
-    const pageSize = 200
-    set({ loadingMore: true })
+    const state = get()
+    if (state.loadingMessages || state.loadingMore || !state.hasMore) return
+    const version = listVersion
+    set({loadingMore:true})
     try {
-      const next = current.kind === 'search'
-        ? await window.onemail.searchMessages({ text: current.text, accountId: accountFilter || undefined, limit: pageSize, offset })
-        : await window.onemail.listMessages({ ...messageQuery(current, accountFilter), limit: pageSize, offset })
-      const existing = new Set(get().messages.map((message) => message.id))
-      const fresh = next.filter((message) => !existing.has(message.id))
-      set((state) => ({
-        messages: [...state.messages, ...fresh],
-        loadingMore: false,
-        hasMore: next.length >= pageSize
-      }))
+      const offset = state.messages.filter(item => !item.localDraftId).length
+      const page = await queryMail(state,state.scope,offset)
+      if (version !== listVersion) return
+      const seen = new Set(get().messages.map(item => item.id))
+      const fresh = page.filter(mail => !seen.has(mail.id))
+      set({messages:[...get().messages,...fresh],loadingMore:false,hasMore:page.length === pageSize && fresh.length > 0})
     } catch (error) {
-      set({ loadingMore: false })
-      get().toast('error', error instanceof Error ? error.message : String(error))
+      if (version !== listVersion) return
+      set({loadingMore:false})
+      get().toast('error',String(error))
     }
   },
 
   async openMessage(id, silent = false) {
-    set({ loadingMessage: true })
+    const version = ++readerVersion
+    cancelMarkRead()
+    const current = get()
+    const local = current.messages.find(item => item.id === id)?.localDraftId
+    if (local) {
+      const draft = (await window.onemail.listDrafts()).find(item => item.id === local)
+      if (draft && version === readerVersion) get().openComposer(draft)
+      return
+    }
+    set({ loadingMessage:true, briefOpen:false, replyId:'', sourceQuote:'', selectedIds:[] })
     try {
       const message = await window.onemail.getMessage(id)
-      const accountFilter = get().accountFilter
-      if (accountFilter && message.accountId !== accountFilter) {
-        set({ loadingMessage: false })
-        get().toast('info', '这封邮件属于另一个账户，已按账户隔离隐藏')
+      if (version !== readerVersion) return
+      if (!visibleAccounts(get()).some(account => account.id === message.accountId)) {
+        set({loadingMessage:false})
+        if (!silent) get().toast('info','请切换到这封邮件所属的账户。')
         return
       }
-      set({ selectedMessage: message, loadingMessage: false })
+      if (get().scope.kind !== 'search') localStorage.setItem(positionKey(get()),id)
+      set({ selectedMessage:message, loadingMessage:false, view:'mail' })
       if (get().settings?.reading.markReadOnOpen && message.unread) {
-        setTimeout(() => {
-          void window.onemail.setFlags([id], { seen: true })
-          set((state) => ({
-            selectedMessage: state.selectedMessage ? { ...state.selectedMessage, unread: false } : null,
-            messages: state.messages.map((item) => item.id === id ? { ...item, unread: false } : item)
-          }))
-        }, get().settings?.reading.markReadDelay ?? 800)
+        readDelay = window.setTimeout(async () => {
+          if (get().selectedMessage?.id !== id || version !== readerVersion || get().briefOpen || get().view !== 'mail') return
+          try {
+            await window.onemail.setFlags([id],{seen:true})
+            if (version !== readerVersion) return
+            set(state => ({
+              selectedMessage: state.selectedMessage?.id === id ? {...state.selectedMessage,unread:false} : state.selectedMessage,
+              messages:state.messages.map(item => item.id === id ? {...item,unread:false} : item),
+              counts:{...state.counts,inbox:Math.max(0,(state.counts.inbox || 0) - Number(state.folders.some(folder => folder.kind === 'inbox' && folder.path === message.folderPath && folder.accountId === message.accountId)))}
+            }))
+          } catch (error) { if (version === readerVersion) get().toast('error',String(error)) }
+        },get().settings?.reading.markReadDelay ?? 800)
       }
     } catch (error) {
-      set({ loadingMessage: false })
+      if (version !== readerVersion) return
+      set({loadingMessage:false})
       const text = error instanceof Error ? error.message : String(error)
-      if (!silent) get().toast('error', text)
+      if (!silent) get().toast('error',text)
       if (/不在服务器|not found|已不存在|已删除/i.test(text)) {
-        set((state) => ({
-          messages: state.messages.filter((message) => message.id !== id),
-          selectedMessage: state.selectedMessage?.id === id ? null : state.selectedMessage
-        }))
+        set(state => ({messages:state.messages.filter(item => item.id !== id),selectedMessage:state.selectedMessage?.id === id ? null : state.selectedMessage}))
         await window.onemail.forgetMessage(id)
       }
     }
   },
 
   closeMessage() {
-    set({ selectedMessage: null })
+    set(resetSelection())
   },
 
   async refreshSnapshot() {
-    const snapshot = await window.onemail.getSnapshot()
-    set({ ...snapshot })
+    const { messages,selectedMessage,...snapshot } = await window.onemail.getSnapshot()
+    set(snapshot)
     await get().loadMail()
   },
 
@@ -337,15 +433,7 @@ export const useApp = create<State>((set, get) => ({
   },
 
   async setSearchText(text) {
-    set({ searchText: text })
-    if (text.trim().length >= 2) {
-      const scope: MailScope = { kind: 'search', text: text.trim() }
-      set({ scope, view: 'mail' })
-      await get().loadMail(scope)
-    } else if (get().scope.kind === 'search') {
-      set({ scope: { kind: 'unified', unified: 'inbox' } })
-      await get().loadMail({ kind: 'unified', unified: 'inbox' })
-    }
+    get().setScope(text.trim() ? {kind:'search', text:text.trim()} : {kind:'unified', unified:'inbox'})
   },
 
   setSelectedIds(ids) {
@@ -362,7 +450,7 @@ export const useApp = create<State>((set, get) => ({
   },
 
   openComposer(draft) {
-    set({ composer: draft })
+    set({ composer: { accountId:visibleAccounts(get())[0]?.id, ...draft, id:draft.id || crypto.randomUUID() } })
   },
 
   closeComposer() {
@@ -386,41 +474,19 @@ export const useApp = create<State>((set, get) => ({
   },
 
   setActiveWorkspace(id) {
-    set({
-      activeWorkspaceId: id,
-      ...(id ? { accountFilter: '', selectedMessage: null, selectedIds: [] } : {})
-    })
-    if (id) localStorage.removeItem('onemail.accountFilter')
-    localStorage.setItem('onemail.activeWorkspace', id)
+    localStorage.removeItem('onemail.accountFilter')
+    localStorage.setItem('onemail.activeWorkspace',id)
     window.onemail.setActiveWorkspace(id)
-    void get().loadMail()
+    set({ activeWorkspaceId:id, accountFilter:'',counts:{} })
+    get().setScope({kind:'unified',unified:'inbox'})
   },
 
   setAccountFilter(id) {
-    if (get().accountFilter === id) return
-    const inbox = id
-      ? get().folders.find((folder) => folder.accountId === id && (folder.kind === 'inbox' || folder.path === 'INBOX'))
-      : undefined
-    const scope: MailScope = id
-      ? inbox
-        ? { kind: 'folder', accountId: id, folderPath: inbox.path, name: '收件箱' }
-        : { kind: 'account', accountId: id }
-      : { kind: 'unified', unified: 'inbox' }
-    const onMail = get().view === 'mail'
-    localStorage.setItem('onemail.accountFilter', id)
-    localStorage.setItem('onemail.activeWorkspace', '')
+    localStorage.setItem('onemail.accountFilter',id)
+    localStorage.removeItem('onemail.activeWorkspace')
     window.onemail.setActiveWorkspace('')
-    set({
-      accountFilter: id,
-      activeWorkspaceId: '',
-      scope,
-      selectedMessage: null,
-      selectedIds: [],
-      searchText: '',
-      aiOpen: false,
-      ...(onMail ? { view: 'mail' as AppView } : {})
-    })
-    if (onMail) void get().loadMail(scope)
+    set({accountFilter:id,activeWorkspaceId:'',counts:{}})
+    get().setScope({kind:'unified',unified:'inbox'})
   },
 
   toggleSidebar() {
@@ -441,11 +507,11 @@ export const useApp = create<State>((set, get) => ({
     set({ accountForm: { mode, accountId }, view: 'add-account' })
   },
 
-  toast(kind, text) {
-    if (get().toasts.some((item) => item.kind === kind && item.text === text)) return
+  toast(kind, text, undo) {
+    if (!undo && get().toasts.some((item) => item.kind === kind && item.text === text)) return
     const id = Math.random().toString(36).slice(2)
-    set({ toasts: [...get().toasts, { id, kind, text }] })
-    setTimeout(() => get().dismissToast(id), 5200)
+    set({ toasts: [...get().toasts, { id, kind, text, undo }] })
+    setTimeout(() => get().dismissToast(id), undo ? 7000 : 5200)
   },
 
   dismissToast(id) {

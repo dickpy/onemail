@@ -1,0 +1,453 @@
+// Run after `npm run build`. Everything lives in a fresh profile with reserved example addresses.
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+const os = require('node:os')
+const http = require('node:http')
+const { _electron: electron } = require('playwright-core')
+const sql = require('sql.js')
+const root = path.resolve(__dirname,'..')
+const profile = fs.mkdtempSync(path.join(os.tmpdir(),'onemail-inbox-'))
+const data = path.join(profile,'data')
+fs.mkdirSync(data)
+const image = file => path.join(profile,file+'.png')
+const workspaceLogo = path.join(profile,'workspace-logo.png')
+fs.writeFileSync(workspaceLogo,Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z4foAAAAASUVORK5CYII=','base64'))
+const save = (name,value) => fs.writeFileSync(path.join(data,name+'.json'),JSON.stringify(value))
+const fixture = path.join(profile,'合同说明.txt')
+fs.writeFileSync(fixture,'附件预览测试 · 合同说明')
+const requests = []
+let active = 0
+let peak = 0
+let failOnce = false
+const server = http.createServer(async (req,res) => {
+  if (req.url === '/v1/models') return res.end(JSON.stringify({data:[{id:'local'}]}))
+  let raw = ''
+  for await (const chunk of req) raw += chunk.toString()
+  const payload = JSON.parse(raw)
+  const prompt = payload.messages.at(-1).content
+  requests.push({prompt,model:payload.model})
+  if (failOnce) {
+    failOnce = false
+    return res.writeHead(503).end()
+  }
+  if (payload.stream) {
+    const tools = payload.messages.filter(message => message.role === 'tool')
+    const name = !tools.length ? 'list_mail' : tools.length === 1 ? 'pin_mail' : ''
+    const ids = tools.length ? JSON.parse(tools[0].content).map(item => item.id).slice(0,2) : []
+    const args = !tools.length ? {limit:2} : {ids,pinned:true}
+    const delta = name ? {tool_calls:[{index:0,id:`call-${tools.length}`,type:'function',function:{name,arguments:JSON.stringify(args)}}]} :
+      {content:'已经处理所选邮件。'}
+    res.writeHead(200,{'content-type':'text/event-stream'})
+    res.write(`data: ${JSON.stringify({choices:[{delta}]})}\n\n`)
+    return res.end('data: [DONE]\n\n')
+  }
+  active++
+  peak = Math.max(active,peak)
+  await new Promise(resolve => setTimeout(resolve,/Translate|slow/.test(prompt) ? 800 : 45))
+  active--
+  let content = '知夏，你好。我选择 A 版，请按这版交给印厂。谢谢！'
+  if (prompt.includes('一句话概括')) content = JSON.stringify({
+    summary:'今天 16:00 前确认发布会主视觉，交给印厂。',intents:['选 A 版','选 B 版','申请延期'],
+    points:[{label:'截止时间',value:'今天 16:00',quote:'请在今天 16:00 前确认'},
+      {label:'金额',value:'999 元',quote:'无依据的金额'}]
+  })
+  if (prompt.includes('noticeably shorter')) content = '知夏，请按 A 版定稿。谢谢！'
+  if (prompt.includes('more formal')) content = '感谢你们的努力，烦请采用 A 版。'
+  if (prompt.includes('Translate')) content = '原邮件的译文'
+  if (prompt.includes('Convert this email search')) content = JSON.stringify({from:'林知夏',text:'主视觉'})
+  if (prompt.includes('three candidate replies')) content = JSON.stringify(['选 A 版','选 B 版','申请延期'].map(label => ({label,text:label+'，谢谢。'})))
+  if (prompt.includes('Classify each email')) content = JSON.stringify(prompt.split('\n').filter(line => line.startsWith('{')).map(line =>
+    ({id:JSON.parse(line).id,category:'Primary',important:true})))
+  if (prompt.includes("today's brief")) content = JSON.stringify({items:[{index:0,section:'reply',text:'确认主视觉',quote:'请在今天 16:00 前确认'}]})
+  res.end(JSON.stringify({choices:[{message:{content}}],usage:{prompt_tokens:70,completion_tokens:30}}))
+})
+
+async function seed() {
+  const SQL = await sql()
+  const db = new SQL.Database()
+  db.run(`CREATE TABLE messages (id TEXT PRIMARY KEY,account_id TEXT,folder_path TEXT,uid INTEGER,remote_id TEXT,date INTEGER,
+    subject TEXT,from_name TEXT,from_email TEXT,snippet TEXT,unread INTEGER,starred INTEGER,draft INTEGER,
+    has_attachments INTEGER,labels TEXT,category TEXT,pinned INTEGER,snoozed_until INTEGER,size INTEGER,json TEXT)`)
+  const accounts = ['studio','home'].map((id,index) => ({
+    id,email:`${id}@example.test`,displayName:index?'个人邮箱':'工作室',fullName:'陈安',color:'#367adf',
+    provider:'imap',auth:'password',sync:'imap',imap:{host:'demo.invalid'},smtp:{host:'demo.invalid'},
+    signature:'',aliases:[],enabled:true,hidden:false,notifications:false,createdAt:Date.now()-index
+  }))
+  save('accounts',accounts)
+  save('workspaces',accounts.map((account,index) => ({
+    id:`space-${account.id}`,name:account.displayName,color:account.color,accountIds:[account.id],
+    icon:index ? 'user' : 'briefcase'
+  })))
+  save('folders',accounts.flatMap(item => ['INBOX','Sent','Drafts','Archive','Trash','Junk','Projects'].map((name,i) =>
+    ({accountId:item.id,name,path:name,kind:['inbox','sent','drafts','archive','trash','spam','custom'][i],total:0,unread:0}))))
+  save('labels',accounts.map(item => ({id:'work-'+item.id,accountId:item.id,name:'工作',color:'#2365d0',serverName:'Work',kind:'label'})))
+  save('settings',{
+    ai:{channels:[{id:'test',name:'本地测试',baseUrl:`http://127.0.0.1:${server.address().port}/v1`,models:['short','long','draft','sort'],apiKey:''}],
+      activeChannelId:'test',model:'short',draftModel:'draft',analysisModel:'long',classificationModel:'sort',
+      allowMailContent:true,localOnly:true,autoInsights:true,dailyBrief:{enabled:true,time:'23:59'}},
+    appearance:{theme:'light'}, reading:{markReadOnOpen:false}, general:{closeToTray:false},
+    notifications:{enabled:false,floatingPanel:false},sync:{syncOnLaunch:false,intervalSeconds:9999,idle:false}
+  })
+  const records = [
+    ['林知夏','发布会主视觉定稿确认','阿辰，早上好！\n\n两版主视觉都改好了。A 版保留产品特写，B 版改用团队合照。\n\n请在今天 16:00 前确认选 A 还是 B，我好把定稿交给印厂。\n\n谢谢！\n知夏','Primary'],
+    ['周砚','明天的评审能改到下午吗？','明天下午三点你能参加吗？请在今天 17:30 前告诉我。','Primary'],
+    ['云栖财务','11 月差旅报销已到账','11 月差旅报销 1,280 元已到账，感谢配合。','Receipts'],
+    ['孟可','官网改版 · 文案更新记录','官网首页的品牌故事已经调整为短版。','Updates'],
+    ['山野书店','你预订的书到了','请在周三闭店前凭订单到一楼服务台取书。','Updates'],
+    ['设计周刊','小屏幕上的图标设计','我们选了三个案例，聊聊尺寸和视觉平衡。','Newsletters'],
+    ['云空间','冬季会员优惠','购买会员享八折优惠。','Promotions'],
+    ['通知中心','登录验证码 123456','验证码 123456。','Updates'],
+    ['王经理','合同附件','请查收合同。','Primary']
+  ]
+  const now = Date.now()
+  function add(i,account,folder,name,subject,text,category,time,threadId) {
+    const id = `${account}|${folder}|${i}`
+    const file = i === 0 || i === 8
+    const sender = `user${i}@example.test`
+    const mail = {id,accountId:account,folderPath:folder,uid:i,messageId:`<${account}-${i}@example.test>`,threadId,subject,
+      from:{name,email:sender},to:[{name:'陈安',email:`${account}@example.test`}],cc:[],bcc:[],replyTo:[],date:time,
+      snippet:text.slice(0,100),text,html:text.split('\n\n').map(line => `<p>${line}</p>`).join(''),rawHeaders:{},references:[],
+      unread:i%3 === 1,starred:i===3,answered:false,draft:false,hasAttachments:file,labels:[],category,
+      attachments:file?[{id:'part',path:fixture,filename:'合同说明.txt',contentType:'text/plain',size:36}]:[]}
+    db.run('INSERT INTO messages VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      [id,account,folder,i,null,time,subject,name,sender,mail.snippet,Number(mail.unread),Number(mail.starred),0,Number(file),'[]',category,0,null,500,JSON.stringify(mail)])
+  }
+  records.forEach(([name,subject,text,category],i) => add(i,'studio','INBOX',name,subject,text,category,now-i*1900000))
+  add(150,'home','INBOX','家人','周末见','个人账户独有内容','Primary',now-13000000)
+  add(151,'home','INBOX','商店','电子发票','十一月发票','Receipts',new Date(new Date().getFullYear(),new Date().getMonth()-1,15).getTime())
+  add(20,'studio','Sent','陈安','报价确认','历史写作片段，仅工作室使用。','Primary',now-5*86400000,'waiting')
+  add(21,'studio','Sent','陈安','已答复的会话','请确认','Primary',now-6*86400000,'answered')
+  add(22,'studio','INBOX','客户','已确认','好的。','Primary',now-4*86400000,'answered')
+  db.run('BEGIN')
+  for(let i=1000;i<11000;i++) add(i,'studio','INBOX','产品团队',`历史记录 ${i}`,'往期产品同步','Updates',now-i*864000)
+  db.run('COMMIT')
+  fs.writeFileSync(path.join(data,'mail.sqlite'),db.export())
+  db.close()
+}
+
+async function main() {
+  await new Promise(resolve => server.listen(0,'127.0.0.1',resolve))
+  await seed()
+  console.log('Profile',profile)
+  const executablePath = process.argv[2] || require('electron')
+  const opts = {executablePath, args:process.argv[2]?[]:[root],env:{...process.env,ONEMAIL_USER_DATA:profile},timeout:30000}
+  const started = Date.now()
+  const app = await electron.launch(opts)
+  const page = await app.firstWindow()
+  const errors = []
+  page.on('pageerror',error => errors.push(error.message))
+  page.setDefaultTimeout(6000)
+  const screenshot = async name => {
+    await page.waitForTimeout(350)
+    await page.screenshot({path:image(name)})
+  }
+  const hit = selector => page.locator(selector).first().click()
+  const button = name => page.getByRole('button',{name,exact:true}).first().click()
+  const nav = name => hit(`.nav-link[title="${name}"]`)
+  const select = async value => {
+    if (!value) await page.locator('.account-rail .rail-scope-button').first().click()
+    else if (value.startsWith('a:')) await page.locator(`.account-rail [data-account-id="${value.slice(2)}"]`).click()
+    else await page.locator(`.account-rail [data-workspace-id="${value.slice(2)}"]`).click()
+    await page.waitForTimeout(230)
+  }
+  const resize = async (width,height) => {
+    await app.evaluate(({BrowserWindow},size) => BrowserWindow.getAllWindows()[0].setSize(...size),[width,height])
+    await page.waitForTimeout(150)
+  }
+  const config = patch => page.evaluate(async patch => {
+    const current = await window.onemail.getSettings()
+    for (const [section,options] of Object.entries(patch)) Object.assign(current[section],options)
+    await window.onemail.saveSettings(current)
+  },patch)
+  const mail = id => `.message-row[data-mail="studio|INBOX|${id}"]`
+  const waitTitle = text => page.locator('.reader-subject').filter({hasText:text}).waitFor()
+  const clickText = (selector,text) => page.locator(selector).filter({hasText:text}).first().click()
+  const check = (label,condition) => {assert(condition,label);console.log('OK',label)}
+  try {
+    await page.locator('.reader-subject').waitFor()
+    console.log('First mail after migration (ms)',Date.now()-started)
+    await page.locator('.insight-points button').first().waitFor()
+    await screenshot('inbox')
+    const centerDiff = await page.evaluate(() => {
+      const search = document.querySelector('.top-search-center')?.getBoundingClientRect()
+      const top = document.querySelector('.inbox-top')?.getBoundingClientRect()
+      return search && top ? Math.abs(search.left + search.width / 2 - (top.left + top.width / 2)) : 999
+    })
+    check('Search centered',centerDiff < 2)
+    const unread = await page.evaluate(() => window.onemail.mailUnreadByAccount())
+    const allUnread = Object.values(unread).reduce((sum,value) => sum + value,0)
+    assert.equal(await page.locator('.account-rail .rail-scope-button').first().locator('.rail-unread').getAttribute('aria-label'),`${allUnread} 封未读`)
+    assert.equal(await page.locator('.account-rail [data-account-id="studio"] .rail-unread').getAttribute('aria-label'),`${unread.studio} 封未读`)
+    check('Account rail unread totals',true)
+    await hit('[aria-label="新建工作区"]')
+    await page.locator('.settings-content h3').filter({hasText:'工作区'}).waitFor()
+    await page.locator('.workspace-editor input[placeholder="工作区名称"]').fill('设计团队')
+    await page.locator('.workspace-editor label').filter({hasText:'studio@example.test'}).locator('input').check()
+    await page.locator('.workspace-editor input[type="file"]').setInputFiles(workspaceLogo)
+    await page.locator('.workspace-logo-editor img').waitFor()
+    await screenshot('workspace-settings')
+    await clickText('.workspace-editor .btn.primary','创建工作区')
+    const customWorkspace = await page.evaluate(async () => (await window.onemail.listWorkspaces()).find(item => item.name === '设计团队'))
+    assert(customWorkspace?.image?.startsWith('data:image/png;base64,'))
+    await page.keyboard.press('Escape')
+    const customRail = page.locator(`.account-rail [data-workspace-id="${customWorkspace.id}"]`)
+    await customRail.locator('img').waitFor()
+    assert.match(await customRail.getAttribute('title'),new RegExp(`${unread.studio} 封未读`))
+    check('Workspace image, accounts and unread',true)
+    console.log('Layout',await page.locator('.inbox-nav,.list-pane,.reader-pane').evaluateAll(nodes=>nodes.map(node=>[node.className,node.clientWidth,node.clientHeight])))
+    const cardStyles = await page.locator('.account-rail,.inbox-nav,.list-pane,.reader-pane').evaluateAll(nodes =>
+      nodes.map(node => {
+        const style = getComputedStyle(node)
+        return {className:node.className,radius:Number.parseFloat(style.borderRadius),border:style.borderStyle}
+      }))
+    check('Workspace columns use rounded cards',cardStyles.every(item => item.radius >= 14 && item.border !== 'none'))
+    await hit('.assistant-toggle')
+    await page.locator('.agent-panel').waitFor()
+    await screenshot('agent')
+    const panelBox = await page.locator('.agent-panel').boundingBox()
+    const resizeHandle = await page.locator('.agent-resizer').boundingBox()
+    assert(panelBox && resizeHandle)
+    await page.mouse.move(resizeHandle.x + resizeHandle.width / 2,resizeHandle.y + resizeHandle.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(resizeHandle.x - 72,resizeHandle.y + resizeHandle.height / 2,{steps:6})
+    await page.mouse.up()
+    await page.waitForTimeout(180)
+    const resizedPanel = await page.locator('.agent-panel').boundingBox()
+    assert(resizedPanel)
+    check('AI panel can be resized',resizedPanel.width > panelBox.width + 50)
+    const storedAgentWidth = await page.evaluate(() => Number.parseFloat(localStorage.getItem('onemail-agent-width') || '0'))
+    check('AI panel width is remembered',Math.abs(storedAgentWidth - resizedPanel.width) < 2)
+    await screenshot('agent-resized')
+    await resize(1024,720)
+    await screenshot('small-agent')
+    await hit('.assistant-toggle')
+    await screenshot('small')
+    await resize(1480,920)
+    await hit('.insight-points button')
+    await page.frameLocator('.html-frame').locator('mark[data-source]').first().waitFor()
+    check('Verified original quote only',await page.locator('.insight-points button').count() === 1)
+    await hit('.attachment-chip')
+    await page.locator('.file-preview pre').filter({hasText:'合同说明'}).waitFor()
+    await hit('[title="关闭预览"]')
+    const savedDir = path.join(profile,'downloads')
+    fs.mkdirSync(savedDir)
+    await app.evaluate(({dialog},folder) => {
+      dialog.showOpenDialog = async () => ({canceled:false,filePaths:[folder]})
+    },savedDir)
+    await button('全部下载')
+    await page.waitForTimeout(180)
+    check('Download copies into chosen directory',fs.existsSync(path.join(savedDir,'合同说明.txt')))
+    await button('选 A 版')
+    const inline = page.locator('.inline-compose textarea')
+    await inline.waitFor()
+    const initial = await inline.inputValue()
+    await button('更短')
+    await page.locator('.revision-preview').waitFor()
+    await screenshot('rewrite')
+    await button('采用修改')
+    check('Shorter reply', (await inline.inputValue()).length < initial.length)
+    await button('还原')
+    assert.equal(await inline.inputValue(),initial)
+    await button('发送预览')
+    await page.locator('.inline-review').waitFor()
+    await button('返回编辑')
+    await inline.fill('草稿一，保留这个内容。')
+    await hit(mail(1))
+    await waitTitle('评审')
+    await hit('.reply-actions .primary')
+    assert.equal(await inline.inputValue(),'')
+    await inline.fill('草稿二')
+    await hit(mail(0))
+    await waitTitle('发布会')
+    await button('继续编辑')
+    assert.equal(await inline.inputValue(),'草稿一，保留这个内容。')
+    await hit('[title="打开完整撰写窗口"]')
+    const editor = page.locator('.composer-editor')
+    await editor.waitFor()
+    assert.match(await editor.innerText(),/草稿一/)
+    await editor.fill('第一句。第二句。')
+    await editor.evaluate(node => {
+      const range = document.createRange()
+      const text = document.createTreeWalker(node,NodeFilter.SHOW_TEXT).nextNode()
+      range.setStart(text,0)
+      range.setEnd(text,4)
+      window.getSelection().removeAllRanges()
+      window.getSelection().addRange(range)
+    })
+    await clickText('.composer .composer-ai-bar button','更正式')
+    await page.locator('.composer .revision-preview').waitFor()
+    await button('采用修改')
+    assert.match(await editor.innerText(),/烦请采用 A 版。第二句。/)
+    await clickText('.composer .composer-ai-bar button','还原')
+    assert.equal(await editor.innerText(),'第一句。第二句。')
+    await page.waitForTimeout(1550)
+    await editor.fill('更新同一份草稿')
+    await page.waitForTimeout(1550)
+    await page.keyboard.press('Control+Enter')
+    await page.locator('.send-preview').waitFor()
+    await button('返回编辑')
+    await page.keyboard.press('Escape')
+    await page.locator('.composer').waitFor({state:'hidden'})
+    check('One id per draft',await page.evaluate(async () => (await window.onemail.listDrafts()).length === 2))
+    check('Different rewrite instructions',requests.some(item => item.prompt.includes('more formal')) && requests.some(item => item.prompt.includes('noticeably shorter')))
+    await button('翻译正文')
+    await hit(mail(1))
+    await waitTitle('评审')
+    await page.waitForTimeout(900)
+    assert.equal(await page.locator('.translation-body').count(),0)
+    await hit(mail(0))
+    await waitTitle('发布会')
+    await hit('.reader-actions [title="归档"]')
+    await waitTitle('评审')
+    await hit('.undo-action')
+    await waitTitle('发布会')
+    check('Archive undo reinstates selection',await page.locator(mail(0)).count() === 1)
+    await page.keyboard.press('Delete')
+    await waitTitle('评审')
+    await hit('.undo-action')
+    await waitTitle('发布会')
+    await page.locator(mail(0)).click({modifiers:['Control']})
+    await page.locator(mail(1)).click({modifiers:['Control']})
+    await page.locator('.bulk-actions').filter({hasText:'2 封'}).waitFor()
+    await hit('.bulk-actions [title="清除选择"]')
+    await page.locator(mail(0)).dragTo(page.locator('.nav-link').filter({hasText:'工作'}).first())
+    await page.waitForTimeout(300)
+    check('Tag drop',await page.evaluate(async () => (await window.onemail.getMessage('studio|INBOX|0')).labels.includes('工作')))
+    await clickText('.inbox-tabs button','主要')
+    await waitTitle('发布会')
+    assert.equal(await page.locator(mail(6)).count(),0)
+    await clickText('.inbox-tabs button','推广')
+    await waitTitle('冬季会员')
+    await clickText('.inbox-tabs button','全部')
+    await waitTitle('发布会')
+    await select('a:studio')
+    await hit(mail(1))
+    await waitTitle('评审')
+    await select('a:home')
+    await waitTitle('周末见')
+    await select('a:studio')
+    await waitTitle('评审')
+    await select('w:space-home')
+    await hit('.brief-button')
+    await page.locator('.brief-line').first().waitFor()
+    check('Home brief excludes work',!(await page.locator('.brief-view').innerText()).includes('工作室'))
+    await select('w:space-studio')
+    await hit('.brief-button')
+    await page.locator('.brief-line').first().waitFor()
+    check('Work brief excludes home',!(await page.locator('.brief-view').innerText()).includes('周末见'))
+    await screenshot('brief')
+    await hit('.brief-line [title="添加到日历"]')
+    await page.locator('.brief-calendar input').fill('2031-03-01T15:00')
+    await button('添加日程')
+    await page.waitForTimeout(180)
+    assert.equal(await page.evaluate(async () => (await window.onemail.listCalendar()).length),1)
+    await hit('.brief-source')
+    await waitTitle('发布会')
+    await nav('等待对方')
+    await waitTitle('报价确认')
+    assert.equal(await page.locator('.message-row').count(),1)
+    await nav('待回复')
+    await waitTitle('发布会')
+    await nav('待处理')
+    await page.locator('.message-row').first().waitFor()
+    await nav('重要邮件')
+    await waitTitle('官网改版')
+    await select('')
+    const search = async text => {
+      await page.keyboard.press('Control+k')
+      const input = page.locator('.palette-input input')
+      await input.fill(text)
+      await input.press('Enter')
+      await page.locator('.palette-card').waitFor({state:'hidden'})
+      await page.waitForTimeout(260)
+    }
+    await search('找出上个月收到的所有发票')
+    await waitTitle('电子发票')
+    await search('哪些客户超过三天没有回复我？')
+    await waitTitle('报价确认')
+    await search('找到王经理上次发来的合同附件')
+    await waitTitle('合同附件')
+    await search('帮我查一下主视觉的决定')
+    await waitTitle('发布会')
+    check('Natural language search',requests.some(item => item.model === 'long' && item.prompt.includes('Convert this email search')))
+    await nav('收件箱')
+    await waitTitle('发布会')
+    await page.locator('.list-scroll').evaluate(node => node.scrollTop=node.scrollHeight)
+    await page.waitForTimeout(450)
+    const virtual = await page.locator('.list-scroll').evaluate(node => ({height:node.scrollHeight,rows:node.querySelectorAll('.message-row').length}))
+    check('Bounded DOM after paging',virtual.height > 15000 && virtual.rows < 55)
+    await page.locator('.list-scroll').evaluate(node => node.scrollTop=0)
+    await select('a:studio')
+    await hit('.assistant-toggle')
+    const agentInput = page.locator('.agent-composer textarea')
+    await agentInput.fill('把最近两封邮件置顶，先列出来让我确认。')
+    await agentInput.press('Enter')
+    await page.locator('.approval-list input').first().waitFor()
+    await page.locator('.approval-list input').nth(1).uncheck()
+    await screenshot('approval')
+    await button('批准')
+    await page.locator('.agent-msg.assistant').waitFor()
+    await page.locator('.agent-sources button').first().waitFor()
+    const pinned = await page.evaluate(async () => (await window.onemail.listMessages({accountId:'studio',limit:2})).map(item => item.pinned))
+    assert.deepEqual(pinned,[true,false])
+    await hit('.assistant-toggle')
+    await select('a:home')
+    const sessions = await page.evaluate(() => window.onemail.agentSessions(20,{accountIds:['home']}))
+    check('Scoped history',sessions.length === 0)
+    await select('a:studio')
+    await config({appearance:{theme:'dark',density:'compact'},ai:{autoInsights:false}})
+    await screenshot('dark')
+    assert.equal(await page.locator('.message-row').first().evaluate(node => node.offsetHeight),60)
+    await config({appearance:{theme:'light',density:'comfortable'}})
+    assert.equal(await page.locator('.message-row').first().evaluate(node => node.offsetHeight),98)
+    await hit('.nav-apps [title="设置"]')
+    await page.locator('.settings-search input').fill('预算')
+    await page.locator('.settings-search input').press('Enter')
+    await clickText('.settings-content summary','模型分工')
+    await screenshot('settings')
+    assert.equal(await page.locator('.settings-nav button').count(),1)
+    await page.keyboard.press('Escape')
+    const call = instruction => page.evaluate(instruction => window.onemail.ai({kind:'draft',instruction,accountId:'studio'}),instruction)
+    await config({ai:{writing:{studio:{learn:true,tone:'亲切友好'}},concurrency:2}})
+    await call('style check')
+    check('Opt-in writing examples and task model',requests.some(item => item.model === 'draft' && item.prompt.includes('历史写作片段') && item.prompt.includes('亲切友好')))
+    const recorded = requests.length
+    await call('style check')
+    assert.equal(requests.length,recorded)
+    failOnce = true
+    await call('retry check')
+    assert.equal(requests.length,recorded+2)
+    peak = 0
+    await Promise.all([call('batch1'),call('batch2'),call('batch3'),call('batch4')])
+    check('Concurrency cap',peak <= 2)
+    const cancel = await page.evaluate(async () => {
+      const pending = window.onemail.ai({kind:'draft',requestId:'cancel-1',instruction:'slow'})
+      setTimeout(() => window.onemail.cancelAI('cancel-1'),100)
+      return pending.then(() => false,() => true)
+    })
+    assert(cancel)
+    await config({ai:{dailyTokenBudget:1}})
+    await assert.rejects(call('over budget'),/预算/)
+    await config({ai:{dailyTokenBudget:0,smartCategory:{enabled:true}}})
+    const classified = await page.evaluate(() => window.onemail.classifyMail(12))
+    check('Classification route',classified.updated > 0 && requests.some(item => item.model === 'sort'))
+    await config({ai:{channels:[{id:'cloud',baseUrl:'https://127.0.0.1.example.test/v1',name:'cloud',apiKey:'',models:['test']}],activeChannelId:'cloud'}})
+    await assert.rejects(call('local only'),/本地模型/)
+    await assert.rejects(page.evaluate(() => window.onemail.agentStart({engine:'codex',prompt:'test'})),/本地模型/)
+    await config({ai:{localOnly:false,localAccountIds:['studio']}})
+    await assert.rejects(call('sensitive'),/本地模型/)
+    await config({ai:{allowMailContent:false}})
+    await assert.rejects(page.evaluate(() => window.onemail.suggestReplies('studio|INBOX|0')),/允许/)
+    console.log('Privacy, budget, cancellation, cache and retry passed')
+    assert.deepEqual(errors,[])
+  } catch (error) {
+    await screenshot('failure')
+    console.error(errors,await page.locator('.toast,.agent-error,.reader-subject,.list-header h2').allTextContents())
+    throw error
+  } finally {
+    await app.close()
+  }
+}
+
+main().catch(error => {console.error(error);process.exitCode=1}).finally(() => server.close())

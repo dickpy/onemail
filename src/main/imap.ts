@@ -453,7 +453,8 @@ export async function fetchMessage(account: Account, folderPath: string, uid: nu
     for (const attachment of parsed.attachments ?? []) {
       const file = await saveAttachment(attachment.content, attachment.filename ?? 'attachment', id)
       attachments.push({
-        id: crypto.createHash('sha1').update(`${attachment.filename}:${attachment.size}`).digest('hex').slice(0, 16),
+        id: crypto.createHash('sha1').update(`${attachment.filename}:${attachment.size}`).digest('hex').slice(0, 16)
+          + (attachments.some(item => item.filename === attachment.filename && item.size === attachment.size) ? `-${attachments.length}` : ''),
         filename: attachment.filename ?? 'attachment',
         contentType: attachment.contentType ?? 'application/octet-stream',
         size: attachment.size,
@@ -481,6 +482,7 @@ export async function fetchMessage(account: Account, folderPath: string, uid: nu
       bcc: addressList(parsed.bcc),
       replyTo: addressList(parsed.replyTo),
       text: parsed.text ?? '',
+      snippet: (parsed.text || String(parsed.html || '').replace(/<[^>]+>/g,' ')).replace(/\s+/g,' ').trim().slice(0,300),
       html: sanitizeMessageHtml(parsed.html || escapeHtml(parsed.text ?? '')),
       rawHeaders: headers,
       attachments,
@@ -548,7 +550,8 @@ export async function moveMessages(account: Account, source: string, uids: numbe
   const client = await connect(account)
   const lock = await client.getMailboxLock(source)
   try {
-    await client.messageMove(uids.join(','), target, { uid: true })
+    const result = await client.messageMove(uids.join(','), target, { uid: true })
+    if (!result) throw new Error('邮件服务器未确认移动。')
   } finally {
     lock.release()
   }

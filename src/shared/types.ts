@@ -138,6 +138,7 @@ export interface MessageSummary {
   hasAttachments: boolean
   labels: string[]
   category?: string
+  categorySource?: CategorySource
   pinned?: boolean
   snoozedUntil?: number
   size?: number
@@ -145,6 +146,10 @@ export interface MessageSummary {
   threadCount?: number
   accountColor?: string
   accountEmail?: string
+  deadline?: string
+  task?: 'reply' | 'action' | 'other'
+  important?: boolean
+  localDraftId?: string
 }
 
 export interface MessageDetail extends MessageSummary {
@@ -191,6 +196,7 @@ export interface Draft {
   remoteDraftUid?: number
   remoteDraftFolder?: string
   remoteDraftId?: string
+  sourceId?: string
 }
 
 export interface SendRequest {
@@ -282,9 +288,14 @@ export interface Workspace {
   name: string
   color: string
   accountIds: string[]
+  icon?: string
+  image?: string
 }
 
 export type AIProvider = 'openai' | 'anthropic' | 'groq' | 'openrouter' | 'local' | 'apple'
+
+export type MailCategory = 'Primary' | 'Updates' | 'Promotions' | 'Social' | 'Newsletters' | 'Receipts' | 'Forums'
+export type CategorySource = 'rule' | 'llm' | 'user'
 
 export interface AIChannel {
   id: string
@@ -302,7 +313,16 @@ export interface AISettings {
   draftModel: string
   allowMailContent: boolean
   localOnly: boolean
+  localAccountIds: string[]
+  writing: Record<string, { tone: string; learn: boolean }>
+  classificationModel: string
+  analysisModel: string
+  dailyTokenBudget: number
+  concurrency: number
+  autoInsights: boolean
   temperature: number
+  dailyBrief: { enabled: boolean; time: string }
+  smartCategory: { enabled: boolean }
   provider?: AIProvider
   apiKey?: string
   baseUrl?: string
@@ -324,7 +344,7 @@ export interface NotificationSettings {
 export interface AppearanceSettings {
   theme: 'system' | 'light' | 'dark'
   accent: string
-  density: 'comfortable' | 'compact'
+  density: 'comfortable' | 'standard' | 'compact'
   fontSize: number
   messageList: 'comfortable' | 'compact'
   showAvatars: boolean
@@ -469,7 +489,14 @@ export interface AppSnapshot {
   totalUnread: number
 }
 
-export interface SearchQuery {
+export type TaskView = 'needsReply' | 'action' | 'waiting' | 'snoozed' | 'important' | 'vip'
+
+export interface MailRange {
+  accountIds?: string[]
+  workspaceId?: string
+}
+
+export interface SearchQuery extends MailRange {
   text: string
   accountId?: string
   folderPath?: string
@@ -480,17 +507,23 @@ export interface SearchQuery {
   hasAttachment?: boolean
   before?: number
   after?: number
+  task?: TaskView
   limit?: number
   offset?: number
 }
 
-export interface ListQuery {
+export interface ListQuery extends MailRange {
   accountId?: string
   folderPath?: string
   label?: string
   unified?: 'inbox' | 'sent' | 'drafts' | 'spam' | 'trash' | 'archive' | 'all'
   category?: string
   starred?: boolean
+  unread?: boolean
+  task?: TaskView
+  after?: number
+  before?: number
+  newestFirst?: boolean
   limit?: number
   offset?: number
 }
@@ -503,6 +536,10 @@ export interface AIRequest {
   tone?: string
   language?: string
   thread?: boolean
+  accountId?: string
+  accountIds?: string[]
+  requestId?: string
+  force?: boolean
 }
 
 export interface AIResult {
@@ -539,11 +576,119 @@ export interface AIModelList {
   models: string[]
 }
 
+export type AgentEngine = 'builtin' | 'codex' | 'claude'
+
+export type AgentEffort = 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra' | 'persistent'
+
+export interface AgentContext {
+  messageId?: string
+  messageIds?: string[]
+  accountId?: string
+  scopeLabel?: string
+  accountIds?: string[]
+  workspaceId?: string
+}
+
+export interface AgentStartRequest {
+  sessionId?: string
+  engine?: AgentEngine
+  model?: string
+  effort?: AgentEffort
+  prompt: string
+  context?: AgentContext
+}
+
+export interface AgentModelOption {
+  id: string
+  label: string
+  hint?: string
+  efforts?: AgentEffort[]
+  defaultEffort?: AgentEffort
+}
+
+export interface AgentModelCatalog {
+  engine: AgentEngine
+  models: AgentModelOption[]
+  defaultModel: string
+  efforts: AgentEffort[]
+  hint?: string
+}
+
+export interface AgentSession {
+  id: string
+  title: string
+  engine: AgentEngine
+  createdAt: number
+  updatedAt: number
+}
+
+export interface AgentMessage {
+  id: string
+  sessionId: string
+  role: 'user' | 'assistant'
+  content: string
+  createdAt: number
+}
+
+export interface ReplyCandidate {
+  label: string
+  description: string
+  text: string
+}
+
+export interface DailyBrief {
+  date: string
+  text: string
+  generatedAt: number
+  total: number
+  unread: number
+  model: string
+  provider: string
+  items: BriefItem[]
+  start: number
+  end: number
+  truncated: boolean
+}
+
+export interface BriefItem {
+  messageId: string
+  section: 'reply' | 'action' | 'other'
+  text: string
+  subject: string
+  sender: string
+  accountId: string
+  date: number
+  quote?: string
+}
+
+export interface MailInsight {
+  summary: string
+  points: { label: string; value: string; quote: string }[]
+  intents: string[]
+  local: boolean
+}
+
+export interface AttachmentPreview {
+  kind: 'image' | 'pdf' | 'text' | 'other'
+  content: string
+}
+
+export type AgentEvent =
+  | { type: 'session'; sessionId: string; engine: AgentEngine }
+  | { type: 'text-delta'; sessionId: string; text: string }
+  | { type: 'tool-call'; sessionId: string; id: string; name: string; args: Record<string, unknown>; summary: string }
+  | { type: 'tool-result'; sessionId: string; id: string; name: string; ok: boolean; summary: string }
+  | { type: 'done'; sessionId: string; model: string; provider: string; promptTokens: number; completionTokens: number; totalTokens: number; estimated: boolean; durationMs: number }
+  | { type: 'error'; sessionId: string; message: string }
+  | { type: 'sources'; sessionId: string; sources: { id: string; subject: string }[] }
+
 export interface McpApproval {
   id: string
   tool: string
   summary: string
   args: Record<string, unknown>
+  items?: { id: string; subject: string; sender: string; account: string }[]
+  sessionId?: string
 }
 
 export interface LicenseStatus {
@@ -574,6 +719,9 @@ export type AppEvent =
   | { type: 'new-mail'; payload: MessageSummary }
   | { type: 'settings'; payload: Settings }
   | { type: 'mcp-approval'; payload: McpApproval }
+  | { type: 'approval-ended'; payload: string }
+  | { type: 'mail-changed' }
+  | { type: 'agent'; payload: AgentEvent }
 
 export interface OnemailAPI {
   platform: string
@@ -591,6 +739,10 @@ export interface OnemailAPI {
   oauthDevicePoll(sessionId: string): Promise<OAuthTokens>
   oauthDeviceCancel(sessionId: string): Promise<void>
   listMessages(query: ListQuery): Promise<MessageSummary[]>
+  mailCounts(range: MailRange): Promise<Record<string, number>>
+  mailUnreadByAccount(): Promise<Record<string, number>>
+  listDrafts(): Promise<Draft[]>
+  interpretSearch(text: string, range: MailRange, requestId: string): Promise<SearchQuery>
   searchMessages(query: SearchQuery): Promise<MessageSummary[]>
   searchRemote(accountId: string, text: string): Promise<MessageSummary[]>
   getMessage(messageId: string): Promise<MessageDetail>
@@ -604,6 +756,8 @@ export interface OnemailAPI {
   spamMessages(messageIds: string[]): Promise<void>
   setLabels(messageIds: string[], labels: string[], add: boolean): Promise<void>
   pinMessages(messageIds: string[], pinned: boolean): Promise<void>
+  setMessageCategory(messageIds: string[], category: MailCategory): Promise<void>
+  classifyMail(limit?: number): Promise<{ updated: number; total: number }>
   snoozeMessages(messageIds: string[], until: number): Promise<void>
   saveDraft(draft: Draft): Promise<Draft>
   syncDraft(draft: Draft): Promise<Draft>
@@ -613,6 +767,10 @@ export interface OnemailAPI {
   listScheduled(): Promise<ScheduledSend[]>
   cancelScheduled(id: string): Promise<void>
   saveAttachment(messageId: string, attachmentId: string): Promise<string | null>
+  previewAttachment(messageId: string, attachmentId: string): Promise<AttachmentPreview>
+  downloadAttachments(messageId: string, ids: string[]): Promise<number>
+  dragAttachment(messageId: string, attachmentId: string): void
+  filePath(file: File): string
   saveEml(messageId: string): Promise<string | null>
   pickAttachments(): Promise<DraftAttachment[]>
   openPath(path: string): Promise<void>
@@ -644,9 +802,18 @@ export interface OnemailAPI {
   getSettings(): Promise<Settings>
   saveSettings(settings: Settings): Promise<Settings>
   ai(request: AIRequest): Promise<AIResult>
+  insights(id: string, requestId: string, force?: boolean): Promise<MailInsight>
+  cancelAI(requestId: string): void
   aiUsage(limit?: number): Promise<AIUsageSnapshot>
   listAIModels(request: AIModelRequest): Promise<AIModelList>
   testAI(): Promise<{ ok: boolean; message: string }>
+  agentStart(request: AgentStartRequest): Promise<{ sessionId: string }>
+  agentCancel(sessionId: string): Promise<void>
+  agentModels(engine: AgentEngine): Promise<AgentModelCatalog>
+  agentHistory(sessionId: string, limit?: number, range?: MailRange): Promise<AgentMessage[]>
+  agentSessions(limit?: number, range?: MailRange): Promise<AgentSession[]>
+  suggestReplies(messageId: string, requestId?: string): Promise<ReplyCandidate[]>
+  getDailyBrief(force?: boolean, range?: MailRange, requestId?: string): Promise<DailyBrief>
   unsubscribe(messageId: string): Promise<{ ok: boolean; message: string }>
   exportData(): Promise<string | null>
   importData(): Promise<ImportResult>
@@ -668,7 +835,7 @@ export interface OnemailAPI {
   securityStatus(): Promise<{ locked: boolean; hasPin: boolean }>
   unlock(pin: string): Promise<boolean>
   setPin(pin: string | null): Promise<void>
-  resolveMcpApproval(id: string, approved: boolean): Promise<void>
+  resolveMcpApproval(id: string, approved: boolean, selected?: string[]): Promise<void>
   checkUpdate(): Promise<{ current: string; latest?: string; url?: string; message: string }>
   downloadUpdate(url: string): Promise<{ ok: boolean; message: string }>
   previewFloatingPanel(): Promise<void>

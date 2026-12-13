@@ -50,7 +50,7 @@ export function addressLine(address: Address): string {
 export function displayLabel(name: string): string {
   const names: Record<string, string> = {
     work: '工作',
-    newsletters: '客户',
+    newsletters: '新闻通讯',
     receipts: '收据'
   }
   return names[name.trim().toLowerCase()] ?? name
@@ -100,12 +100,15 @@ export function htmlDocument(html: string, options: { dark: boolean; blockImages
     })
   }
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data: cid: ${options.blockImages ? '' : 'https: http:'}">
   <base target="_blank">
   <style>
     :root { color-scheme: ${options.dark ? 'dark' : 'light'}; }
-    html, body { margin: 0; padding: 0; background: transparent; }
+    :root, html, body { margin: 0; padding: 0; background: ${options.dark ? '#1c1e23' : '#ffffff'} !important; }
     body { font: ${options.fontSize}px/1.6 "Segoe UI Variable","Segoe UI","Microsoft YaHei UI",sans-serif;
       color: ${options.dark ? '#e8e8ec' : '#202024'}; overflow-wrap: anywhere; }
+    :is(body, p, div, td, span)[style*="font-size"] { font-size:${options.fontSize}px !important; }
+    ${options.dark ? 'body,body :is(div,p,span,td,th,table,tr,li,blockquote,font,h1,h2,h3) { background-color:transparent !important; color:#e2e6ef !important; }' : ''}
     a { color: ${options.dark ? '#8ea2ff' : '#3457e8'}; }
     img { max-width: 100%; height: auto; }
     table { max-width: 100%; }
@@ -115,15 +118,7 @@ export function htmlDocument(html: string, options: { dark: boolean; blockImages
       border-radius:8px; background:transparent; color:${options.dark ? '#a8a8b3' : '#666671'}; font:12px "Segoe UI",sans-serif; cursor:pointer; }
     .onemail-quoted { display:none; }
     .onemail-quoted.open { display:block; }
-  </style></head><body>${body}
-  <script>
-    document.addEventListener('click', function (event) {
-      var link = event.target.closest && event.target.closest('a');
-      if (link && link.href) { event.preventDefault(); parent.postMessage({ type: 'onemail-link', url: link.href }, '*'); }
-      var toggle = event.target.closest && event.target.closest('.onemail-quote-toggle');
-      if (toggle) { var quoted = toggle.nextElementSibling; if (quoted) quoted.classList.toggle('open'); }
-    });
-  </script></body></html>`
+  </style></head><body>${body}</body></html>`
 }
 
 export function fileToDataUrl(file: File): Promise<string> {

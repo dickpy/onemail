@@ -9,6 +9,7 @@ import {
   CreditCard,
   Database,
   Eye,
+  ImagePlus,
   Info,
   Keyboard,
   Mail,
@@ -34,31 +35,10 @@ import { Avatar } from './Avatar'
 import { BrandMark } from './Brand'
 import { cn } from '../utils'
 import { ConfirmDialog } from './PromptDialog'
+import { WorkspaceLogo, workspaceIconOptions } from './WorkspaceLogo'
 
-const tabs = [
-  { id: 'general', label: '通用', icon: SlidersHorizontal },
-  { id: 'accounts', label: '账户', icon: Mail },
-  { id: 'notifications', label: '通知', icon: Bell },
-  { id: 'appearance', label: '外观', icon: Palette },
-  { id: 'sounds', label: '声音', icon: Volume2 },
-  { id: 'ai', label: 'AI', icon: Sparkles },
-  { id: 'sync', label: '同步', icon: Cloud },
-  { id: 'signatures', label: '签名', icon: Columns3 },
-  { id: 'smart-inbox', label: '智能收件箱', icon: Bot },
-  { id: 'rules', label: '规则', icon: CalendarClock },
-  { id: 'vip', label: '重要联系人', icon: Check },
-  { id: 'labels', label: '标签', icon: Tag },
-  { id: 'workspaces', label: '工作区', icon: Columns3 },
-  { id: 'folders', label: '文件夹', icon: Columns3 },
-  { id: 'scheduled', label: '定时发送', icon: CalendarClock },
-  { id: 'transfer', label: '迁移', icon: Database },
-  { id: 'license', label: '授权', icon: CreditCard },
-  { id: 'privacy', label: '隐私', icon: Shield },
-  { id: 'shortcuts', label: '快捷键', icon: Keyboard },
-  { id: 'mcp', label: 'MCP', icon: Plug },
-  { id: 'oauth', label: 'OAuth', icon: Eye },
-  { id: 'about', label: '关于', icon: Info }
-]
+import { SettingsNav } from './SettingsNav'
+import { AIOptions } from './AIOptions'
 
 function Toggle({ value, onChange }: { value: boolean; onChange: (value: boolean) => void }) {
   return <button className={cn('switch', value && 'on')} onClick={() => onChange(!value)} aria-pressed={value} />
@@ -86,6 +66,29 @@ function SwitchRow({
   )
 }
 
+async function prepareWorkspaceImage(file: File): Promise<string> {
+  if (file.size > 8 * 1024 * 1024) throw new Error('工作区图片不能超过 8 MB')
+  const source = URL.createObjectURL(file)
+  try {
+    const image = new Image()
+    image.src = source
+    await image.decode()
+    const size = 128
+    const canvas = document.createElement('canvas')
+    canvas.width = size
+    canvas.height = size
+    const context = canvas.getContext('2d')
+    if (!context) throw new Error('无法处理图片')
+    const scale = Math.max(size / image.naturalWidth, size / image.naturalHeight)
+    const width = image.naturalWidth * scale
+    const height = image.naturalHeight * scale
+    context.drawImage(image,(size-width)/2,(size-height)/2,width,height)
+    return canvas.toDataURL('image/png')
+  } finally {
+    URL.revokeObjectURL(source)
+  }
+}
+
 export function SettingsModal() {
   const settings = useApp((state) => state.settings)
   const tab = useApp((state) => state.settingsTab)
@@ -106,10 +109,11 @@ export function SettingsModal() {
   const [editingRule, setEditingRule] = useState<Rule | null>(null)
   const [contacts, setContacts] = useState<Contact[]>([])
   const [workspaces, setWorkspaces] = useState<Workspace[]>([])
-  const [workspaceDraft, setWorkspaceDraft] = useState<{ id?: string; name: string; color: string; accountIds: string[] }>({
+  const [workspaceDraft, setWorkspaceDraft] = useState<{ id?: string; name: string; color: string; accountIds: string[]; icon?: string; image?: string }>({
     name: '',
     color: '#4b6bfb',
-    accountIds: []
+    accountIds: [],
+    icon: 'briefcase'
   })
   const [scheduled, setScheduled] = useState<ScheduledSend[]>([])
   const [transfer, setTransfer] = useState<{ code: string; payload: string } | null>(null)
@@ -173,7 +177,7 @@ export function SettingsModal() {
   }
 
   const resetWorkspaceDraft = () => {
-    setWorkspaceDraft({ name: '', color: '#4b6bfb', accountIds: [] })
+    setWorkspaceDraft({ name: '', color: '#4b6bfb', accountIds: [], icon: 'briefcase' })
   }
 
   const toggleWorkspaceAccount = (accountId: string) => {
@@ -195,7 +199,9 @@ export function SettingsModal() {
       id: workspaceDraft.id ?? crypto.randomUUID(),
       name,
       color: workspaceDraft.color,
-      accountIds: workspaceDraft.accountIds
+      accountIds: workspaceDraft.accountIds,
+      icon: workspaceDraft.icon || 'briefcase',
+      image: workspaceDraft.image
     }
     await window.onemail.saveWorkspace(workspace)
     const next = await window.onemail.listWorkspaces()
@@ -341,18 +347,19 @@ export function SettingsModal() {
     }}>
       <div className="modal wide" onMouseDown={(event) => event.stopPropagation()}>
         <div className="settings-layout">
-          <nav className="settings-nav">
-            {tabs.map((item) => {
-              const Icon = item.icon
-              return (
-                <button key={item.id} className={cn(tab === item.id && 'active')} onClick={() => useApp.setState({ settingsTab: item.id })}>
-                  <Icon size={15} />
-                  {item.label}
-                </button>
-              )
-            })}
-          </nav>
-          <div className="settings-content">
+          <SettingsNav/>
+          <div className="settings-content" key={tab}>
+            {tab === 'reading' && <>
+              <h3>阅读</h3>
+              <SwitchRow title="打开邮件后标为已读" value={local.reading.markReadOnOpen} onChange={value => applyNested('reading',{markReadOnOpen:value})}/>
+              <label className="field">标为已读的延迟（毫秒）<input type="number" className="input" min={0} max={30000}
+                value={local.reading.markReadDelay} onChange={event => applyNested('reading',{markReadDelay:Math.max(0,Number(event.target.value))})}/></label>
+              <SwitchRow title="按对话整理" value={local.reading.conversationView} onChange={value => applyNested('reading',{conversationView:value})}/>
+              <label className="field">正文字号 · {local.reading.textSize}px<input type="range" min={12} max={22} value={local.reading.textSize}
+                onChange={event => applyNested('reading',{textSize:Number(event.target.value)})}/></label>
+              <label className="field">翻译目标语言<input className="input" value={local.reading.translationTarget}
+                onChange={event => applyNested('reading',{translationTarget:event.target.value})}/></label>
+            </>}
             {tab === 'general' ? (
               <>
                 <h3>通用</h3>
@@ -507,7 +514,7 @@ export function SettingsModal() {
                   const workspaceAccounts = accounts.filter((account) => workspace.accountIds.includes(account.id))
                   return (
                     <div className={cn('account-card', workspaceDraft.id === workspace.id && 'editing')} key={workspace.id}>
-                      <span className="label-dot" style={{ color: workspace.color }} />
+                      <WorkspaceLogo workspace={workspace} size={36} />
                       <div className="meta">
                         <b>{workspace.name}</b>
                         <span>
@@ -522,7 +529,9 @@ export function SettingsModal() {
                           id: workspace.id,
                           name: workspace.name,
                           color: workspace.color,
-                          accountIds: [...workspace.accountIds]
+                          accountIds: [...workspace.accountIds],
+                          icon: workspace.icon,
+                          image: workspace.image
                         })}
                       >
                         <Pencil size={14} />
@@ -558,6 +567,59 @@ export function SettingsModal() {
                       onChange={(event) => setWorkspaceDraft((draft) => ({ ...draft, color: event.target.value }))}
                       style={{ maxWidth: 56, padding: 3 }}
                     />
+                  </div>
+                  <div className="workspace-logo-editor">
+                    <WorkspaceLogo
+                      workspace={{
+                        id: workspaceDraft.id ?? 'draft',
+                        name: workspaceDraft.name || '工作区',
+                        color: workspaceDraft.color,
+                        accountIds: workspaceDraft.accountIds,
+                        icon: workspaceDraft.icon,
+                        image: workspaceDraft.image
+                      }}
+                      size={52}
+                    />
+                    <div className="workspace-logo-copy">
+                      <b>工作区 Logo</b>
+                      <span>选择内置图标，或上传自己的方形图片。图片会自动裁切到 128×128。</span>
+                    </div>
+                  </div>
+                  <div className="workspace-icon-grid" role="group" aria-label="选择工作区图标">
+                    {workspaceIconOptions.map(({ id, label, Icon }) => (
+                      <button
+                        key={id}
+                        type="button"
+                        className={cn(workspaceDraft.icon === id && !workspaceDraft.image && 'active')}
+                        title={label}
+                        aria-label={label}
+                        onClick={() => setWorkspaceDraft(draft => ({ ...draft, icon: id, image: undefined }))}
+                      >
+                        <Icon size={17}/><span>{label}</span>
+                      </button>
+                    ))}
+                  </div>
+                  <div className="workspace-image-actions">
+                    <label className="btn">
+                      <ImagePlus size={14}/>上传 Logo
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        hidden
+                        onChange={async event => {
+                          const file = event.target.files?.[0]
+                          event.target.value = ''
+                          if (!file) return
+                          try {
+                            const image = await prepareWorkspaceImage(file)
+                            setWorkspaceDraft(draft => ({ ...draft, image }))
+                          } catch (error) {
+                            toast('error', error instanceof Error ? error.message : String(error))
+                          }
+                        }}
+                      />
+                    </label>
+                    {workspaceDraft.image ? <button className="btn" onClick={() => setWorkspaceDraft(draft => ({ ...draft, image: undefined }))}>使用内置图标</button> : null}
                   </div>
                   <div style={{ marginTop: 10 }}>
                     {accounts.length ? accounts.map((account) => (
@@ -698,18 +760,14 @@ export function SettingsModal() {
                 </div>
                 <div className="field">
                   <label>列表密度</label>
-                  <select className="select" value={local.appearance.messageList} onChange={(event) => applyNested('appearance', { messageList: event.target.value as 'comfortable' | 'compact' })}>
+                  <select className="select" aria-label="列表密度" value={local.appearance.density} onChange={(event) => applyNested('appearance', { density: event.target.value as SettingsType['appearance']['density'] })}>
                     <option value="comfortable">舒适</option>
+                    <option value="standard">标准</option>
                     <option value="compact">紧凑</option>
                   </select>
                 </div>
                 <SwitchRow title="显示头像" value={local.appearance.showAvatars} onChange={(value) => applyNested('appearance', { showAvatars: value })} />
                 <SwitchRow title="在列表中显示账户颜色" value={local.appearance.accountColorInList} onChange={(value) => applyNested('appearance', { accountColorInList: value })} />
-                <SwitchRow title="按对话整理" description="把同一主题的邮件合成一行。" value={local.reading.conversationView} onChange={(value) => applyNested('reading', { conversationView: value })} />
-                <div className="field" style={{ marginTop: 16 }}>
-                  <label>正文字号：{local.appearance.fontSize}px</label>
-                  <input type="range" min={12} max={20} value={local.appearance.fontSize} onChange={(event) => applyNested('appearance', { fontSize: Number(event.target.value) })} />
-                </div>
               </>
             ) : null}
 
@@ -731,6 +789,8 @@ export function SettingsModal() {
               <>
                 <h3>AI</h3>
                 <p className="settings-sub">可以配置多个渠道。只需填写名称、接口地址和 API Key，模型列表会自动读取。</p>
+                <details className="advanced-options" open={!local.ai.channels.length}>
+                <summary>渠道与接口 · {local.ai.channels.find(item => item.id === local.ai.activeChannelId)?.name || '添加渠道'}</summary>
                 <div className="ai-channel-list">
                   {local.ai.channels.map((channel) => {
                     const active = local.ai.activeChannelId === channel.id
@@ -794,6 +854,7 @@ export function SettingsModal() {
                 <button className="btn" style={{ marginTop: 4 }} onClick={addChannel}>
                   <Plus size={14} /> 添加渠道
                 </button>
+                </details>
                 {local.ai.channels.length ? (
                   <div className="row" style={{ marginTop: 18 }}>
                     {[
@@ -825,8 +886,52 @@ export function SettingsModal() {
                 ) : (
                   <div className="banner" style={{ marginTop: 14 }}>还没有渠道。添加渠道并读取模型后才能使用 AI。</div>
                 )}
+                <AIOptions ai={local.ai} change={patch => applyNested('ai',patch)}/>
                 <SwitchRow title="允许 AI 读取邮件内容" description="关闭时，AI 只能处理你手动输入的文字。" value={local.ai.allowMailContent} onChange={(value) => applyNested('ai', { allowMailContent: value })} />
-                <SwitchRow title="只在本地运行" description="使用 Ollama 或 LM Studio，邮件不离开这台电脑。" value={local.ai.localOnly} onChange={(value) => applyNested('ai', { localOnly: value })} />
+                <SwitchRow title="只在本地运行" description="仅调用本机回环地址的模型，同时限制外部助手读取邮件。" value={local.ai.localOnly} onChange={(value) => applyNested('ai', { localOnly: value })} />
+                <div className="divider" />
+                <SwitchRow
+                  title="每日简报"
+                  description="每天按设定时间整理过去 24 小时的收件箱，最多分析最近 80 封。"
+                  value={local.ai.dailyBrief.enabled}
+                  onChange={(value) => applyNested('ai', {
+                    dailyBrief: { ...local.ai.dailyBrief, enabled: value }
+                  })}
+                />
+                <div className="field">
+                  <label>生成时间</label>
+                  <input
+                    className="input"
+                    type="time"
+                    value={local.ai.dailyBrief.time}
+                    disabled={!local.ai.dailyBrief.enabled}
+                    onChange={(event) => applyNested('ai', {
+                      dailyBrief: { ...local.ai.dailyBrief, time: event.target.value }
+                    })}
+                  />
+                </div>
+                <SwitchRow
+                  title="智能分类"
+                  description="用模型把邮件分到主要、动态、推广、社交等分类；你手动改判的邮件不会被覆盖。"
+                  value={local.ai.smartCategory.enabled}
+                  onChange={(value) => applyNested('ai', {
+                    smartCategory: { enabled: value }
+                  })}
+                />
+                <button
+                  className="btn"
+                  disabled={!local.ai.smartCategory.enabled}
+                  onClick={async () => {
+                    try {
+                      const result = await window.onemail.classifyMail(40)
+                      toast('success', `已分类 ${result.updated} / ${result.total} 封`)
+                    } catch (error) {
+                      toast('error', error instanceof Error ? error.message : String(error))
+                    }
+                  }}
+                >
+                  <Sparkles size={14} /> 立即分类最近邮件
+                </button>
                 <button className="btn" style={{ marginTop: 14 }} onClick={async () => {
                   const channels = local.ai.channels.map((channel) => ({
                     ...channel,
@@ -1243,10 +1348,12 @@ export function SettingsModal() {
                 <SwitchRow title="启用 MCP 服务器" value={local.mcp.enabled} onChange={(value) => void setMcpEnabled(value)} />
                 <SwitchRow title="写操作需要批准" value={local.mcp.requireApproval} onChange={(value) => applyNested('mcp', { requireApproval: value })} />
                 <SwitchRow title="只读模式" value={local.mcp.readOnly} onChange={(value) => applyNested('mcp', { readOnly: value })} />
+                <details className="advanced-options"><summary>高级连接设置</summary>
                 <div className="field" style={{ marginTop: 16 }}>
                   <label>端口</label>
                   <input className="input" type="number" value={local.mcp.port} onChange={(event) => applyNested('mcp', { port: Number(event.target.value) })} />
                 </div>
+                </details>
                 <div className="mcp-status">
                   <span className={cn('dot', mcp.running && 'on')} />
                   <b>{mcp.running ? '运行中' : '未运行'}</b>
@@ -1265,7 +1372,7 @@ export function SettingsModal() {
                 </div>
                 <p className="settings-sub" style={{ marginTop: 10 }}>一键配置会启动 MCP，并把 HTTP 端点写入 Codex 的 config.toml，重启 Codex 后生效。</p>
                 {codexConfiguredPath ? <p className="settings-sub" style={{ marginTop: -8 }}>已配置：<span className="mono">{codexConfiguredPath}</span></p> : null}
-                <p className="settings-sub" style={{ marginTop: 12 }}>已启用工具：{local.mcp.allowedTools.join('、')}</p>
+                <p className="settings-sub" style={{ marginTop: 12 }}>发送、删除和批量修改始终需要逐次确认。</p>
               </>
             ) : null}
 

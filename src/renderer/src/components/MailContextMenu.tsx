@@ -13,10 +13,10 @@ import {
   Trash2
 } from 'lucide-react'
 import { useEffect, useRef } from 'react'
-import type { Folder, Label } from '../../../shared/types'
+import type { Folder, Label, MailCategory } from '../../../shared/types'
 
 export interface MailContextAction {
-  type: 'reply' | 'replyAll' | 'archive' | 'delete' | 'spam' | 'unread' | 'read' | 'star' | 'pin' | 'move' | 'label' | 'snooze' | 'unsubscribe' | 'vip' | 'block' | 'copyMarkdown' | 'eml'
+  type: 'reply' | 'replyAll' | 'archive' | 'delete' | 'spam' | 'unread' | 'read' | 'star' | 'pin' | 'move' | 'label' | 'category' | 'snooze' | 'unsubscribe' | 'vip' | 'block' | 'copyMarkdown' | 'eml'
   value?: string | number
 }
 
@@ -73,6 +73,22 @@ export function MailContextMenu({
       {item(pinned ? '取消置顶' : '置顶', <Pin size={14} />, { type: 'pin' })}
       {item('延后 1 小时', <Clock3 size={14} />, { type: 'snooze', value: 60 * 60 * 1000 })}
       {item('延后到明天', <Clock3 size={14} />, { type: 'snooze', value: 24 * 60 * 60 * 1000 })}
+      <div className="context-heading"><Tag size={12} /> 归类为</div>
+      <div className="context-scroll">
+        {([
+          ['Primary', '主要'],
+          ['Updates', '动态'],
+          ['Promotions', '推广'],
+          ['Social', '社交'],
+          ['Newsletters', '订阅'],
+          ['Receipts', '收据'],
+          ['Forums', '论坛']
+        ] as [MailCategory, string][]).map(([value, label]) => (
+          <button className="context-item" key={value} onClick={() => { onAction({ type: 'category', value }); onClose() }}>
+            <span className="faint">·</span><span>{label}</span>
+          </button>
+        ))}
+      </div>
       {item('标为重要联系人', <Star size={14} />, { type: 'vip' })}
       {item('屏蔽发件人', <ShieldAlert size={14} />, { type: 'block' }, true)}
       {item('复制为 Markdown', <Tag size={14} />, { type: 'copyMarkdown' })}

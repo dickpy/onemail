@@ -2,8 +2,10 @@ import { useEffect, useState } from 'react'
 import { useApp } from './store'
 import { BrandMark } from './components/Brand'
 import { TitleBar } from './components/TitleBar'
-import { Rail } from './components/Rail'
+import { changeFlags, moveOut, navigate, replyDraft, report } from './mailActions'
+import { visibleAccounts } from './store'
 import { Sidebar } from './components/Sidebar'
+import { AccountRail } from './components/AccountRail'
 import { MailView } from './components/MailView'
 import { SettingsModal } from './components/Settings'
 import { AddAccount } from './components/AddAccount'
@@ -12,7 +14,7 @@ import { Composer } from './components/Composer'
 import { Toasts } from './components/Toasts'
 import { CalendarView } from './components/CalendarView'
 import { NotesView } from './components/NotesView'
-import { AIPanel } from './components/AIPanel'
+import { AgentPanel } from './components/AgentPanel'
 import { LockScreen } from './components/LockScreen'
 import { McpApprovalModal } from './components/McpApprovalModal'
 import { ContactsView } from './components/ContactsView'
@@ -30,12 +32,20 @@ export default function App() {
   const openComposer = useApp((state) => state.openComposer)
   const openSettings = useApp((state) => state.openSettings)
   const openPalette = useApp((state) => state.openPalette)
-  const setSearchText = useApp((state) => state.setSearchText)
   const selectedMessage = useApp((state) => state.selectedMessage)
   const selectedIds = useApp((state) => state.selectedIds)
   const sidebarCollapsed = useApp((state) => state.sidebarCollapsed)
+  const agentOpen = useApp((state) => state.aiOpen)
   const closeMessage = useApp((state) => state.closeMessage)
   const [locked, setLocked] = useState(false)
+  const [systemDark, setSystemDark] = useState(window.matchMedia('(prefers-color-scheme: dark)').matches)
+  const contextKey = useApp(state => JSON.stringify([state.activeWorkspaceId,state.accountFilter,visibleAccounts(state).map(item => item.id)]))
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-color-scheme: dark)')
+    const update = () => setSystemDark(media.matches)
+    media.addEventListener('change',update)
+    return () => media.removeEventListener('change',update)
+  }, [])
   const [dragOver, setDragOver] = useState(false)
 
   useEffect(() => {
@@ -67,11 +77,12 @@ export default function App() {
       }
     }
     const drop = (event: DragEvent) => {
+      if (!event.dataTransfer?.types.includes('Files')) return
       event.preventDefault()
       setDragOver(false)
       const files = [...(event.dataTransfer?.files ?? [])]
       const attachments: DraftAttachment[] = files.map((file) => {
-        const path = (file as File & { path?: string }).path
+        const path = window.onemail.filePath(file)
         return {
           id: crypto.randomUUID(),
           filename: file.name,
@@ -80,7 +91,9 @@ export default function App() {
           path: path ?? ''
         }
       }).filter((attachment) => attachment.path)
-      if (attachments.length) openComposer({ mode: 'new', attachments })
+      if (!attachments.length) return
+      if (useApp.getState().composer) window.dispatchEvent(new CustomEvent('onemail:append-files',{detail:attachments}))
+      else openComposer({ mode: 'new', attachments })
     }
     const leave = () => setDragOver(false)
     window.addEventListener('dragover', drag)
@@ -96,123 +109,67 @@ export default function App() {
   useEffect(() => {
     if (!settings) return
     const effective = settings.appearance.theme === 'system'
-      ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+      ? (systemDark ? 'dark' : 'light')
       : settings.appearance.theme
     document.documentElement.dataset.theme = effective
     document.documentElement.style.setProperty('--accent', settings.appearance.accent)
     document.documentElement.style.setProperty('--reading-size', `${settings.reading.textSize}px`)
     document.documentElement.style.setProperty('--sidebar-width', `${settings.appearance.sidebarWidth}px`)
-  }, [settings])
+    document.documentElement.dataset.density = settings.appearance.density
+    document.documentElement.style.colorScheme = effective
+    window.dispatchEvent(new Event('onemail:theme'))
+  }, [settings,systemDark])
 
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || locked) return
       const target = event.target as HTMLElement | null
-      const editable = target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA' || target?.isContentEditable
-      const ctrl = event.ctrlKey || event.metaKey
+      const state = useApp.getState()
       const shortcuts = settings?.shortcuts
-      if (matchesShortcut(event, shortcuts?.compose) || (ctrl && event.key.toLowerCase() === 'n')) {
-        event.preventDefault()
-        openComposer({ mode: 'new' })
+      if (state.mcpApproval || state.composer || document.querySelector('.context-menu,.prompt-dialog,.file-preview')) return
+      if (state.paletteOpen) return
+      if (state.view === 'settings') {
+        if (event.key === 'Escape') setView('mail')
         return
       }
-      if (matchesShortcut(event, shortcuts?.search) || (ctrl && event.key.toLowerCase() === 'k')) {
-        event.preventDefault()
-        if (event.shiftKey) openPalette(true)
-        else openPalette(true)
-        return
-      }
-      if (matchesShortcut(event, shortcuts?.settings) || (ctrl && event.key === ',')) {
-        event.preventDefault()
-        openSettings('general')
-        return
-      }
-      if (matchesShortcut(event, shortcuts?.sync) || event.key === 'F5') {
-        event.preventDefault()
-        void useApp.getState().syncAll()
-        return
-      }
+      if (state.view === 'add-account') return
       if (event.key === 'Escape') {
-        if (useApp.getState().paletteOpen) {
-          openPalette(false)
-          return
-        }
-        if (composer) {
-          useApp.getState().closeComposer()
-          return
-        }
-        if (selectedMessage) closeMessage()
+        if (state.aiOpen) state.setAiOpen(false)
+        else if (state.selectedIds.length) state.setSelectedIds([])
+        else if (state.replyId) useApp.setState({replyId:''})
+        else if (state.briefOpen) useApp.setState({briefOpen:false})
+        else if (state.view === 'mail') closeMessage()
+        else setView('mail')
         return
       }
-      if (editable) return
-      const selectedForAction = selectedIds.length ? selectedIds : selectedMessage ? [selectedMessage.id] : []
-      if (matchesShortcut(event, shortcuts?.archive) && selectedForAction.length) {
+      if (matchesShortcut(event,shortcuts?.search)) {
         event.preventDefault()
-        void window.onemail.archiveMessages(selectedForAction).then(() => {
-          closeMessage()
-          void useApp.getState().loadMail()
-        })
+        openPalette(true)
         return
       }
-      if (matchesShortcut(event, shortcuts?.delete) && selectedForAction.length) {
-        event.preventDefault()
-        void window.onemail.deleteMessages(selectedForAction).then(() => {
-          closeMessage()
-          void useApp.getState().loadMail()
-        })
-        return
-      }
-      if (matchesShortcut(event, shortcuts?.star) && selectedForAction.length) {
-        event.preventDefault()
-        void window.onemail.setFlags(selectedForAction, { flagged: !selectedMessage?.starred }).then(() => void useApp.getState().loadMail())
-        return
-      }
-      if (matchesShortcut(event, shortcuts?.unread) && selectedForAction.length) {
-        event.preventDefault()
-        void window.onemail.setFlags(selectedForAction, { seen: false }).then(() => void useApp.getState().loadMail())
-        return
-      }
-      if (matchesShortcut(event, shortcuts?.reply) && selectedMessage) {
-        event.preventDefault()
-        void window.onemail.getMessage(selectedMessage.id).then((detail) => {
-          openComposer({
-            mode: 'reply',
-            accountId: detail.accountId,
-            to: [detail.from],
-            subject: detail.subject.startsWith('Re:') ? detail.subject : `Re: ${detail.subject}`,
-            text: `\n\n${detail.text.slice(0, 4000)}`,
-            html: `<div><br></div><blockquote type="cite">${detail.text.slice(0, 4000).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>')}</blockquote>`,
-            inReplyTo: detail.messageId,
-            references: [...detail.references, detail.messageId].filter(Boolean)
-          })
-        })
-        return
-      }
-      if (matchesShortcut(event, shortcuts?.pin) && selectedForAction.length) {
-        event.preventDefault()
-        void window.onemail.pinMessages(selectedForAction, !selectedMessage?.pinned).then(() => void useApp.getState().loadMail())
-        return
-      }
-      if (event.key === 'Delete' || event.key === 'Backspace') {
-        const ids = selectedIds.length ? selectedIds : selectedMessage ? [selectedMessage.id] : []
-        if (ids.length) {
-          event.preventDefault()
-          void window.onemail.deleteMessages(ids).then(() => {
-            closeMessage()
-            void useApp.getState().loadMail()
-          })
-        }
-      }
-      if (event.key === 'j' || event.key === 'k') {
-        const messages = useApp.getState().messages
-        if (!messages.length) return
-        const index = selectedMessage ? messages.findIndex((item) => item.id === selectedMessage.id) : -1
-        const next = event.key === 'j' ? Math.min(messages.length - 1, index + 1) : Math.max(0, index - 1)
-        if (messages[next]) void useApp.getState().openMessage(messages[next].id)
-      }
+      if (target?.matches('input,textarea,select') || target?.isContentEditable) return
+      const matches = (command:string) => matchesShortcut(event,shortcuts?.[command])
+      const ids = selectedIds.length ? selectedIds : selectedMessage ? [selectedMessage.id] : []
+      if (matches('compose')) openComposer({mode:'new'})
+      else if (matches('settings')) openSettings('general')
+      else if (matches('sync')) void state.syncAll()
+      else if (state.view !== 'mail') return
+      else if (matches('archive') && ids.length) moveOut(ids,'archive')
+      else if (matches('delete') && ids.length) moveOut(ids,'delete')
+      else if (matches('spam') && ids.length) moveOut(ids,'spam')
+      else if (matches('star') && ids.length) void changeFlags(ids,{flagged:!selectedMessage?.starred}).catch(report)
+      else if (matches('unread') && ids.length) void changeFlags(ids,{seen:false}).catch(report)
+      else if (matches('pin') && ids.length) void window.onemail.pinMessages(ids,!selectedMessage?.pinned).then(() => state.loadMail()).catch(report)
+      else if (matches('reply') && selectedMessage) useApp.setState({replyId:selectedMessage.id,briefOpen:false})
+      else if (matches('replyAll') && selectedMessage) openComposer(replyDraft(selectedMessage,'replyAll'))
+      else if (matches('forward') && selectedMessage) openComposer(replyDraft(selectedMessage,'forward'))
+      else if (!event.ctrlKey && !event.altKey && ['j','k'].includes(event.key)) navigate(event.key === 'j' ? 1 : -1)
+      else return
+      event.preventDefault()
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
-  }, [openComposer, openSettings, openPalette, composer, selectedMessage, selectedIds, closeMessage, settings?.shortcuts])
+  }, [openComposer, openSettings, openPalette, composer, selectedMessage, selectedIds, closeMessage, settings?.shortcuts, locked, setView])
 
   if (!ready) {
     return (
@@ -232,16 +189,21 @@ export default function App() {
 
   return (
     <div className="app-shell">
-      <TitleBar overlay={view === 'mail'} />
+      <TitleBar />
       {dragOver ? <div className="drop-overlay"><div><b>松开以撰写邮件</b><span>文件会作为附件加入新邮件</span></div></div> : null}
       {locked ? <LockScreen onUnlock={() => setLocked(false)} /> : null}
       {view === 'add-account' ? (
         <AddAccount />
       ) : (
-        <div className={cn('workspace', underlying !== 'mail' && 'no-sidebar', underlying === 'mail' && sidebarCollapsed && 'sidebar-collapsed')}>
-          <Rail />
-          {underlying === 'mail' && !sidebarCollapsed ? <Sidebar /> : null}
+        <div className={cn(
+          'workspace',
+          sidebarCollapsed && 'sidebar-collapsed',
+          underlying === 'mail' && agentOpen && 'agent-open'
+        )}>
+          <AccountRail />
+          <Sidebar />
           {underlying === 'mail' ? <MailView /> : null}
+          {underlying === 'mail' && agentOpen ? <AgentPanel key={contextKey} /> : null}
           {underlying === 'contacts' ? <ContactsView /> : null}
           {underlying === 'calendar' ? <CalendarView /> : null}
           {underlying === 'notes' ? <NotesView /> : null}
@@ -249,9 +211,8 @@ export default function App() {
         </div>
       )}
       {view === 'settings' ? <SettingsModal /> : null}
-      {composer ? <Composer /> : null}
+      {composer ? <Composer key={composer.id} /> : null}
       <CommandPalette />
-      <AIPanel />
       <McpApprovalModal />
       <Toasts />
     </div>

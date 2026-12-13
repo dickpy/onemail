@@ -1,0 +1,163 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
+import { setTimeout as delay } from 'node:timers/promises'
+import { createHash } from 'node:crypto'
+import type { AgentContext, MailRange } from '../shared/types'
+import { getSettings } from './store'
+import { activeAccountIds, getMessageSummary } from './db'
+import { listAIUsage } from './aiUsage'
+
+interface Job {
+  accounts: string[]
+  signal: AbortSignal
+  readsMail: boolean
+  sessionId?: string
+  messages?: string[]
+}
+
+const jobs = new AsyncLocalStorage<Job>()
+const controllers = new Map<string, AbortController>()
+const waiters = new Set<() => void>()
+const cache = new Map<string, { until: number; result: unknown }>()
+let running = 0
+
+export function localUrl(raw: string) {
+  try {
+    const url = new URL(raw)
+    return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password &&
+      ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
+  } catch {
+    return false
+  }
+}
+
+export function mustStayLocal(accounts = jobs.getStore()?.accounts ?? []) {
+  const ai = getSettings().ai
+  return ai.localOnly || accounts.some(id => ai.localAccountIds.includes(id))
+}
+
+export function validateEndpoint(raw: string) {
+  const url = new URL(raw)
+  if (!/^https?:$/.test(url.protocol) || url.username || url.password || url.search || url.hash) {
+    throw new Error('请使用有效的模型接口地址')
+  }
+  if (mustStayLocal() && !localUrl(raw)) throw new Error('当前范围只允许本地模型，请在 AI 设置中添加本机渠道。')
+}
+
+function checkPolicy(job: Job) {
+  job.signal.throwIfAborted()
+  const ai = getSettings().ai
+  if (job.readsMail && !ai.allowMailContent) throw new Error('请在 AI 设置中允许读取邮件内容。')
+  const visible = activeAccountIds()
+  if (job.accounts.some(id => !visible.includes(id))) throw new Error('账户范围已变化，请重新选择邮件。')
+  if (ai.dailyTokenBudget > 0) {
+    const start = new Date().setHours(0, 0, 0, 0)
+    const used = listAIUsage(5000).events.reduce((sum, item) => item.at >= start ? sum + item.totalTokens : sum, 0)
+    if (used >= ai.dailyTokenBudget) throw new Error('已达到每日 Token 预算，请在 AI 设置中调整。')
+  }
+}
+
+export function cancelAI(id: string) {
+  controllers.get(id)?.abort(new Error('已停止'))
+}
+
+export function resetAI() {
+  cache.clear()
+  for (const job of controllers.values()) job.abort(new Error('AI 设置已变化，请重试。'))
+}
+
+export function currentJob() {
+  return jobs.getStore()
+}
+
+export function bindJob<Args extends unknown[], T>(handler: (...args: Args) => T) {
+  const job = jobs.getStore()
+  return (...args: Args) => job ? jobs.run(job,handler,...args) : handler(...args)
+}
+
+async function acquire(job: Job) {
+  const cap = () => getSettings().ai.dailyTokenBudget > 0 ? 1 : Math.max(1, Math.min(6, getSettings().ai.concurrency || 2))
+  while (running >= cap()) {
+    await new Promise<void>(resolve => {
+      const wake = () => {
+        waiters.delete(wake)
+        job.signal.removeEventListener('abort', wake)
+        resolve()
+      }
+      waiters.add(wake)
+      job.signal.addEventListener('abort', wake, { once: true })
+    })
+    job.signal.throwIfAborted()
+  }
+  running++
+}
+
+export async function aiJob<T>(
+  options: { id?: string; range?: MailRange & AgentContext; readsMail?: boolean; sessionId?: string; signal?: AbortSignal },
+  work: (signal: AbortSignal) => Promise<T>
+) {
+  const control = new AbortController()
+  const id = options.id || crypto.randomUUID()
+  cancelAI(id)
+  controllers.set(id, control)
+  const signal = options.signal ? AbortSignal.any([control.signal, options.signal]) : control.signal
+  const accounts = activeAccountIds(options.range)
+  const requested = options.range
+  const ids = [...(requested?.messageIds ?? []), ...(requested?.messageId ? [requested.messageId] : [])]
+  const job: Job = { accounts, signal, readsMail: options.readsMail ?? true, sessionId: options.sessionId, messages: ids }
+  try {
+    if (requested?.accountId && !accounts.length) throw new Error('该账户当前不可用。')
+    for (const messageId of ids) {
+      const message = getMessageSummary(messageId)
+      if (!message || !accounts.includes(message.accountId)) throw new Error('邮件超出所选账户范围。')
+    }
+    if (ids.length && !options.sessionId) {
+      job.accounts = [...new Set(ids.map(messageId => getMessageSummary(messageId)!.accountId))]
+    }
+    await acquire(job)
+    try {
+      checkPolicy(job)
+      return await jobs.run(job, async () => {
+        const result = await work(signal)
+        signal.throwIfAborted()
+        return result
+      })
+    } finally {
+      running--
+      if (options.sessionId) control.abort()
+      for (const wake of waiters) wake()
+    }
+  } finally {
+    if (controllers.get(id) === control) controllers.delete(id)
+  }
+}
+
+export async function cachedAI<T>(key: unknown, force: boolean, run: () => Promise<T>): Promise<T> {
+  const digest = createHash('sha256').update(JSON.stringify([jobs.getStore()?.accounts, key])).digest('hex')
+  const item = cache.get(digest)
+  if (!force && item && item.until > Date.now()) return item.result as T
+  const result = await run()
+  jobs.getStore()?.signal.throwIfAborted()
+  if (cache.size >= 180) cache.delete(cache.keys().next().value!)
+  cache.set(digest, { until: Date.now() + 30 * 60_000, result })
+  return result
+}
+
+// Only retry transport failures before a response is consumed. Mail actions are never retried here.
+export async function aiFetch(url: string, init: RequestInit): Promise<Response> {
+  const job = jobs.getStore()
+  const signal = job?.signal ?? init.signal ?? new AbortController().signal
+  for (let attempt = 0; ; attempt++) {
+    if (job) checkPolicy(job)
+    validateEndpoint(url)
+    try {
+      const response = await fetch(url, {
+        ...init, redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(90_000)])
+      })
+      if (attempt || ![429, 502, 503, 504].includes(response.status)) return response
+      await response.body?.cancel()
+    } catch (error) {
+      if (attempt || signal.aborted || !(error instanceof TypeError)) throw error
+    }
+    await delay(650, undefined, { signal })
+  }
+}

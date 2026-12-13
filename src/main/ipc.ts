@@ -1,3 +1,4 @@
+import { moveMail, updateFlags } from './mailActions'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -6,6 +7,7 @@ import type {
   Account,
   AccountInput,
   AIRequest,
+  AgentStartRequest,
   AppSnapshot,
   CalendarEvent,
   Contact,
@@ -13,6 +15,8 @@ import type {
   Folder,
   Label,
   ListQuery,
+  MailCategory,
+  MailRange,
   MessageDetail,
   MessageSummary,
   Note,
@@ -53,17 +57,23 @@ import {
   getMessage,
   getMessageSummary,
   listMessages,
+  mailCounts,
+  mailUnreadByAccount,
+  markAnswered,
   messageCount,
   searchMessages,
   setMessageFlags,
   setMessageLabels,
   setMessagePinned,
   setMessageSnooze,
+  setMessageCategory as dbSetCategory,
   unreadCounts,
   upsertMessage,
   listDraftRows,
   saveDraftRow,
   deleteDraftRow,
+  listAgentMessages,
+  listAgentSessions,
   persistNow
 } from './db'
 import { getFolders, getLabels, removeFolders, removeLabel, saveFolders, saveLabel } from './folders'
@@ -71,6 +81,10 @@ import { getSettings, loadRules, readJson, readSecret, saveRules, saveSettings, 
 import { syncAccount, syncAll, getSyncStatuses, startSyncLoop } from './sync'
 import { emit, onEvent } from './events'
 import { listAIModels, runAI, testAI } from './ai'
+import { cancelAgent, classifyMail, listAgentModels, startAgent, suggestReplies } from './agent'
+import { getDailyBrief, insights, interpretSearch } from './intelligence'
+import { cancelAI, resetAI } from './aiRuntime'
+import { registerAttachments } from './attachments'
 import { listAIUsage } from './aiUsage'
 import { cancelMicrosoftDeviceCode, pollMicrosoftDeviceCode, startMicrosoftDeviceCode, startOAuth } from './oauth'
 import { resolveApproval } from './approvals'
@@ -356,6 +370,9 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
     throw new Error('请使用浏览器完成登录')
   })
   ipcMain.handle('mail:list', (_event, query: ListQuery) => listMessages(query))
+  ipcMain.handle('mail:counts', (_event, range: MailRange) => mailCounts(range))
+  ipcMain.handle('mail:unread-by-account', () => mailUnreadByAccount())
+  ipcMain.handle('mail:interpret', (_event,text:string,range:MailRange,id:string) => interpretSearch(text,range,id))
   ipcMain.handle('mail:search', (_event, query: SearchQuery) => searchMessages(query))
   ipcMain.handle('mail:search-remote', async (_event, accountId: string, text: string) => {
     const account = getAccount(accountId)
@@ -389,59 +406,16 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
     const { syncFolder } = await import('./imap')
     return await syncFolder(account, folderPath)
   })
-  ipcMain.handle('mail:flags', async (_event, ids: string[], flags: { seen?: boolean; flagged?: boolean; deleted?: boolean; answered?: boolean }) => {
-    for (const group of groupMessageIds(ids).values()) {
-      if (group.account.sync === 'graph') await graphSetFlags(group.account, group.remoteIds, flags)
-      else if (group.account.sync === 'gmail') await gmailSetFlags(group.account, group.folderPath, group.remoteIds, flags)
-      else await imapSetFlags(group.account, group.folderPath, group.uids, flags)
-    }
-    setMessageFlags(ids, flags)
-  })
-  ipcMain.handle('mail:move', async (_event, ids: string[], target: string) => {
-    for (const group of groupMessageIds(ids).values()) {
-      if (group.account.sync === 'graph') await graphMove(group.account, group.remoteIds, target)
-      else if (group.account.sync === 'gmail') await gmailModify(group.account, group.remoteIds, [target], [group.folderPath])
-      else await imapMove(group.account, group.folderPath, group.uids, target)
-    }
-    dbDelete(ids)
-  })
-  ipcMain.handle('mail:archive', async (_event, ids: string[]) => {
-    for (const group of groupMessageIds(ids).values()) {
-      const folder = archiveFolder(group.account.id) ?? foldersForAccount(group.account.id).find((item) => item.kind === 'all')
-      if (!folder) continue
-      if (group.account.sync === 'graph') await graphMove(group.account, group.remoteIds, folder.path)
-      else if (group.account.sync === 'gmail') await gmailModify(group.account, group.remoteIds, [], ['INBOX'])
-      else await imapMove(group.account, group.folderPath, group.uids, folder.path)
-    }
-    dbDelete(ids)
-  })
-  ipcMain.handle('mail:delete', async (_event, ids: string[]) => {
-    for (const group of groupMessageIds(ids).values()) {
-      const folder = trashFolder(group.account.id)
-      if (group.account.sync === 'graph') await graphDelete(group.account, group.remoteIds)
-      else if (group.account.sync === 'gmail') await gmailModify(group.account, group.remoteIds, ['TRASH'], ['INBOX'])
-      else if (folder) await imapMove(group.account, group.folderPath, group.uids, folder.path)
-      else await imapDelete(group.account, group.folderPath, group.uids)
-    }
-    dbDelete(ids)
-  })
-  ipcMain.handle('mail:spam', async (_event, ids: string[]) => {
-    for (const group of groupMessageIds(ids).values()) {
-      const folder = spamFolder(group.account.id)
-      if (group.account.sync === 'graph') {
-        if (folder) await graphMove(group.account, group.remoteIds, folder.path)
-      } else if (group.account.sync === 'gmail') {
-        await gmailModify(group.account, group.remoteIds, ['SPAM'], ['INBOX'])
-      } else if (folder) {
-        await imapMove(group.account, group.folderPath, group.uids, folder.path)
-      }
-    }
-    dbDelete(ids)
-  })
+  ipcMain.handle('mail:flags', (_event, ids: string[], flags) => updateFlags(ids,flags))
+  ipcMain.handle('mail:move', (_event, ids: string[], target: string) => moveMail(ids,'move',target))
+  for (const action of ['archive','delete','spam'] as const) {
+    ipcMain.handle(`mail:${action}`, (_event, ids: string[]) => moveMail(ids,action))
+  }
   ipcMain.handle('mail:labels', async (_event, ids: string[], names: string[], add: boolean) => {
     const wanted = new Set(names.map((name) => name.trim().toLowerCase()))
     for (const group of groupMessageIds(ids).values()) {
       const labels = getLabels(group.account.id).filter((label) => wanted.has(label.name.trim().toLowerCase()))
+      if (group.account.imap.host === 'demo.invalid') continue
       if (group.account.sync === 'imap') {
         const keywords = labels.map((label) => label.serverName)
         if (keywords.length) {
@@ -484,6 +458,7 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
     const account = getAccount(draft.accountId)
     if (!account) throw new Error('账户不存在')
     const { publishDraft } = await import('./drafts')
+    if (account.imap.host === 'demo.invalid') return draft
     const published = await publishDraft(account, draft)
     saveDraftRow(published.id, published.accountId, published.updatedAt, JSON.stringify(published))
     return published
@@ -521,10 +496,13 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
           contentBytes: fs.readFileSync(attachment.path).toString('base64')
         }))
       })
+      markAnswered(account.id, request.inReplyTo)
       return { ok: true }
     }
     const folder = sentFolder(account.id)
-    return await sendMail(account, request, folder?.path)
+    const result = await sendMail(account, request, folder?.path)
+    if (result.ok) markAnswered(account.id,request.inReplyTo)
+    return result
   })
   ipcMain.handle('mail:schedule', async (_event, request: SendRequest) => {
     const { scheduleSend } = await import('./scheduled')
@@ -538,27 +516,7 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
     const { cancelScheduled } = await import('./scheduled')
     cancelScheduled(id)
   })
-  ipcMain.handle('mail:attachment', async (_event, messageId: string, attachmentId: string) => {
-    const detail = getMessage(messageId) ?? await getDetail(messageId)
-    const attachment = detail.attachments.find((item) => item.id === attachmentId)
-    if (!attachment) return null
-    if (attachment.path && fs.existsSync(attachment.path)) return attachment.path
-    const account = getAccount(detail.accountId)
-    if (!account) return null
-    let data: Buffer | null = null
-    if (account.sync === 'gmail' && detail.remoteId) {
-      data = await gmailDownloadAttachment(account, detail.remoteId, attachmentId)
-    } else if (account.sync === 'graph' && detail.remoteId) {
-      const { graphDownloadAttachment } = await import('./graph')
-      data = await graphDownloadAttachment(account, detail.remoteId, attachmentId)
-    }
-    if (!data) return null
-    const dir = path.join(app.getPath('userData'), 'attachments', crypto.createHash('sha1').update(messageId).digest('hex'))
-    fs.mkdirSync(dir, { recursive: true })
-    const file = path.join(dir, attachment.filename)
-    fs.writeFileSync(file, data)
-    return file
-  })
+  registerAttachments()
   ipcMain.handle('mail:eml', async (_event, messageId: string) => {
     const detail = await getDetail(messageId)
     const account = getAccount(detail.accountId)
@@ -785,9 +743,9 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
       .filter((account) => account.enabled && !account.hidden)
       .map((account) => account.id)
     const seeded: Workspace[] = [
-      { id: 'workspace-studio', name: '工作室', color: '#2f6fed', accountIds },
-      { id: 'workspace-personal', name: '个人', color: '#10b981', accountIds },
-      { id: 'workspace-freelance', name: '自由职业', color: '#f59f00', accountIds }
+      { id: 'workspace-studio', name: '工作室', color: '#2f6fed', accountIds, icon: 'briefcase' },
+      { id: 'workspace-personal', name: '个人', color: '#10b981', accountIds, icon: 'user' },
+      { id: 'workspace-freelance', name: '自由职业', color: '#f59f00', accountIds, icon: 'rocket' }
     ]
     writeJson('workspaces', seeded)
     return seeded
@@ -833,6 +791,7 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
   ipcMain.handle('security:hello-status', async () => await runHelloHelper('check'))
   ipcMain.handle('security:hello-verify', async () => await runHelloHelper('verify'))
   ipcMain.handle('settings:save', (_event, settings: Settings) => {
+    if (JSON.stringify(getSettings().ai) !== JSON.stringify(settings.ai)) resetAI()
     let storedKeys: Record<string, string> = {}
     try {
       storedKeys = JSON.parse(readSecret('ai-channel-keys') ?? '{}') as Record<string, string>
@@ -857,7 +816,7 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
       }
     })
     startLanSync()
-    app.setLoginItemSettings({
+    if (!process.env.ONEMAIL_USER_DATA) app.setLoginItemSettings({
       openAtLogin: saved.general.launchAtLogin,
       path: process.execPath,
       args: app.isPackaged ? [] : [app.getAppPath()]
@@ -866,9 +825,22 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
     return saved
   })
   ipcMain.handle('ai:run', (_event, request: AIRequest) => runAI(request))
+  ipcMain.handle('ai:insights', (_event,id:string,requestId:string,force?:boolean) => insights(id,requestId,force))
+  ipcMain.on('ai:cancel',(_event,id:string) => cancelAI(id))
   ipcMain.handle('ai:usage', (_event, limit?: number) => listAIUsage(limit))
   ipcMain.handle('ai:models', (_event, request: { channelId?: string; baseUrl: string; apiKey?: string }) => listAIModels(request))
   ipcMain.handle('ai:test', () => testAI())
+  ipcMain.handle('agent:start', (_event, request: AgentStartRequest) => startAgent(request))
+  ipcMain.handle('agent:models', (_event, engine: AgentStartRequest['engine']) => listAgentModels(engine ?? 'builtin'))
+  ipcMain.handle('agent:cancel', (_event, sessionId: string) => cancelAgent(sessionId))
+  ipcMain.handle('agent:history', (_event, sessionId: string, limit?: number, range?:MailRange) => listAgentMessages(sessionId, limit,range ?? {}))
+  ipcMain.handle('agent:sessions', (_event, limit?: number, range?:MailRange) => listAgentSessions(limit,range))
+  ipcMain.handle('agent:suggest-replies', (_event, messageId: string, requestId?:string) => suggestReplies(messageId,requestId))
+  ipcMain.handle('brief:get', (_event, force?: boolean, range?:MailRange,requestId?:string) => getDailyBrief(force,range,requestId))
+  ipcMain.handle('classify:run', (_event, limit?: number) => classifyMail(limit ?? 40, true))
+  ipcMain.handle('mail:set-category', (_event, ids: string[], category: MailCategory) => {
+    dbSetCategory(ids, category, 'user')
+  })
   ipcMain.handle('mail:unsubscribe', async (_event, messageId: string) => {
     const detail = await getDetail(messageId)
     const header = detail.listUnsubscribe ?? ''
@@ -943,8 +915,8 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
     const { configureCodex } = await import('./mcp')
     return await configureCodex()
   })
-  ipcMain.handle('mcp:approval', (_event, id: string, approved: boolean) => {
-    resolveApproval(id, approved)
+  ipcMain.handle('mcp:approval', (_event, id: string, approved: boolean, selected?:string[]) => {
+    resolveApproval(id, approved, selected)
   })
   ipcMain.handle('shell:open', (_event, url: string) => shell.openExternal(url))
   ipcMain.handle('window:show-message', async (_event, id: string) => {
@@ -969,5 +941,4 @@ export function initializeIpc(getWindow: () => BrowserWindow | null): void {
   registerHandlers(getWindow)
   for (const account of getAccounts()) ensureLabels(account)
   startSyncLoop()
-  process.on('before-quit', () => persistNow())
 }

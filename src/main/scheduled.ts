@@ -1,12 +1,16 @@
 import crypto from 'node:crypto'
 import type { Account, ScheduledSend, SendRequest } from '../shared/types'
 import { getAccount } from './accounts'
-import { readJson, writeJson } from './store'
+import { getSettings, readJson, writeJson } from './store'
 import { sendMail } from './smtp'
 import { emit } from './events'
 import { getFolders } from './folders'
+import { getDailyBrief, localDateKey } from './intelligence'
+import { dueReminders, markAnswered } from './db'
 
 let timer: NodeJS.Timeout | null = null
+let lastBriefRun = ''
+let lastBriefAttempt = 0
 
 function load(): ScheduledSend[] {
   return readJson<ScheduledSend[]>('scheduled', [])
@@ -22,6 +26,7 @@ async function trySend(item: ScheduledSend): Promise<boolean> {
   try {
     const sent = getFolders(account.id).find((folder) => folder.kind === 'sent')
     await sendMail(account, item.request, sent?.path)
+    markAnswered(account.id,item.request.inReplyTo)
     emit({ type: 'toast', payload: { kind: 'success', text: `定时邮件已发送：${item.subject || item.to[0]?.email}` } })
     return true
   } catch (error) {
@@ -32,6 +37,7 @@ async function trySend(item: ScheduledSend): Promise<boolean> {
 
 async function tick(): Promise<void> {
   const now = Date.now()
+  for (const mail of dueReminders(now)) emit({type:'new-mail',payload:mail})
   const items = load()
   const remaining: ScheduledSend[] = []
   for (const item of items) {
@@ -46,6 +52,32 @@ async function tick(): Promise<void> {
     }
   }
   save(remaining)
+  void tickBrief()
+}
+
+function briefDue(time: string, now: Date): boolean {
+  const [hours, minutes] = time.split(':').map(Number)
+  if (!Number.isFinite(hours) || !Number.isFinite(minutes)) return false
+  const due = new Date(now)
+  due.setHours(hours, minutes, 0, 0)
+  return now.getTime() >= due.getTime()
+}
+
+async function tickBrief(): Promise<void> {
+  const settings = getSettings()
+  const config = settings.ai.dailyBrief
+  if (!config?.enabled || !settings.ai.allowMailContent || !settings.ai.channels.length) return
+  const date = localDateKey()
+  if (lastBriefRun === date) return
+  if (!briefDue(config.time, new Date())) return
+  if (Date.now() - lastBriefAttempt < 10 * 60 * 1000) return
+  lastBriefAttempt = Date.now()
+  try {
+    await getDailyBrief(false)
+    lastBriefRun = date
+  } catch (error) {
+    console.error('[brief]', error)
+  }
 }
 
 export function startScheduler(): void {

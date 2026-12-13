@@ -35,7 +35,7 @@ export function getSyncStatuses(): SyncStatus[] {
 }
 
 export async function syncAccount(account: Account): Promise<void> {
-  if (!account.enabled) return
+  if (!account.enabled || account.imap.host === 'demo.invalid') return
   status(account.id, 'connecting')
   try {
     let folders: Folder[] = []
@@ -122,6 +122,9 @@ export async function syncAccount(account: Account): Promise<void> {
     emit({ type: 'accounts', payload: getAccounts() })
     emit({ type: 'folders', payload: getFolders() })
     persistNow()
+    if (getSettings().ai.smartCategory.enabled && getSettings().ai.allowMailContent) {
+      void import('./agent').then(({classifyMail}) => classifyMail(20,false,account.id)).catch(error => console.error('[classify]',error))
+    }
   } catch (error) {
     const detail = error as { message?: string; responseText?: string; code?: string; serverResponseCode?: string }
     const message = [
@@ -143,7 +146,7 @@ export async function syncAccount(account: Account): Promise<void> {
 }
 
 export async function syncInbox(account: Account): Promise<void> {
-  if (!account.enabled || account.sync !== 'imap' || syncing || inboxSyncing.has(account.id)) return
+  if (!account.enabled || account.imap.host === 'demo.invalid' || account.sync !== 'imap' || syncing || inboxSyncing.has(account.id)) return
   inboxSyncing.add(account.id)
   try {
     const inbox = getFolders(account.id).find((folder) => folder.kind === 'inbox')

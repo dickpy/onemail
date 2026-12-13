@@ -1,0 +1,222 @@
+import { useEffect, useRef, useState } from 'react'
+import { ArrowUpRight, Maximize2, Reply, Send, Sparkles, Trash2, X } from 'lucide-react'
+import type { Draft, MailInsight, MessageDetail, ReplyCandidate } from '../../../shared/types'
+import { oneTimeCode } from '../../../shared/mailTasks'
+import { useApp } from '../store'
+import { replyDraft, report } from '../mailActions'
+import { escapeHtml } from '../utils'
+import { RevisionPreview, styles, useWriting, WritingBar, type Revision } from './WritingTools'
+
+export function InlineReply({message,insight}:{message:MessageDetail;insight:MailInsight | null}) {
+  const settings = useApp(state => state.settings)
+  const account = useApp(state => state.accounts.find(item => item.id === message.accountId))
+  const editing = useApp(state => state.replyId === message.id)
+  const composer = useApp(state => state.composer)
+  const {openComposer,toast} = useApp.getState()
+  const [draft,setDraft] = useState<Draft>()
+  const [text,setText] = useState('')
+  const [review,setReview] = useState(false)
+  const [sending,setSending] = useState(false)
+  const [custom,setCustom] = useState(false)
+  const [instruction,setInstruction] = useState('')
+  const [revision,setRevision] = useState<Revision>()
+  const [original,setOriginal] = useState<string>()
+  const [candidates,setCandidates] = useState<ReplyCandidate[]>([])
+  const [suggesting,setSuggesting] = useState(false)
+  const candidateId = useRef('')
+  const editor = useRef<HTMLTextAreaElement>(null)
+  const dirty = useRef(false)
+  const latest = useRef<Draft | undefined>(undefined)
+  const {request,busy,cancel} = useWriting(message.accountId)
+  const ready = !!settings?.ai.allowMailContent && !!settings.ai.channels.length && !oneTimeCode(message,message.text)
+  const signature = settings?.signatures[message.accountId] || account?.signature || ''
+  const recipient = message.replyTo?.[0] || message.from
+  const makeDraft = (body:string):Draft => ({
+    to:[],cc:[],bcc:[],subject:'',attachments:[],references:[],text:body,html:'',
+    ...replyDraft(message,'reply',body),id:draft?.id || crypto.randomUUID(),
+    accountId:message.accountId,mode:'reply',updatedAt:Date.now()
+  })
+  const finish = () => {
+    setReview(false)
+    setRevision(undefined)
+    setOriginal(undefined)
+    useApp.setState({replyId:''})
+  }
+  function save() {
+    const payload = latest.current
+    if (!dirty.current || !payload || !payload.text.trim()) return
+    dirty.current = false
+    return window.onemail.saveDraft(payload).then(() => {
+      if (useApp.getState().selectedMessage?.id === message.id) setDraft(payload)
+    }).catch(error => {
+      dirty.current = true
+      report(error)
+    })
+  }
+  function write(body:string) {
+    const next = {...(latest.current || makeDraft(body)), text:body,html:`<div>${escapeHtml(body).replace(/\n/g,'<br>')}</div>`,updatedAt:Date.now()}
+    latest.current = next
+    dirty.current = true
+    setText(body)
+    setReview(false)
+    setRevision(undefined)
+    setOriginal(undefined)
+  }
+  useEffect(() => {
+    if (composer) return
+    let active = true
+    void window.onemail.listDrafts().then(items => {
+      if (!active || dirty.current) return
+      const found = items.find(item => item.sourceId === message.id && item.mode === 'reply' && item.accountId === message.accountId)
+      setDraft(found)
+      latest.current = found
+      setText(found?.text || '')
+    })
+    return () => {active = false}
+  },[message.id,composer])
+  useEffect(() => {
+    if (!editing) return
+    const timer = setTimeout(save,650)
+    return () => clearTimeout(timer)
+  },[text,editing])
+  useEffect(() => {
+    if (editing) editor.current?.focus()
+    else void save()
+  },[editing])
+  useEffect(() => () => {
+    void save()
+    if (candidateId.current) window.onemail.cancelAI(candidateId.current)
+  },[])
+  const start = (body?:string) => {
+    if (draft && (draft.attachments.length || draft.cc.length || draft.bcc.length || draft.remoteDraftId || draft.remoteDraftUid ||
+      draft.to[0]?.email !== recipient.email || draft.to.length !== 1 || draft.html.includes('<blockquote'))) {
+      openComposer(draft)
+      return
+    }
+    if (body !== undefined) write(body + (signature ? `\n\n${signature}` : ''))
+    setCustom(false)
+    setCandidates([])
+    useApp.setState({replyId:message.id})
+  }
+  async function generate(intent:string) {
+    const next = await request({kind:'reply',messageIds:[message.id],instruction:`My decision: ${intent}. Use the incoming language. No invented commitments or signature.`})
+    if (!next) return
+    if (latest.current?.text.trim()) {
+      start()
+      setRevision({original:latest.current.text,next})
+    } else start(next)
+  }
+  async function suggest() {
+    const id = crypto.randomUUID()
+    candidateId.current = id
+    setSuggesting(true)
+    try {
+      const list = await window.onemail.suggestReplies(message.id,id)
+      if (id === candidateId.current) setCandidates(list)
+    } catch (error) {
+      if (id === candidateId.current) report(error)
+    } finally { if (id === candidateId.current) setSuggesting(false) }
+  }
+  const revise = async (mode:keyof typeof styles) => {
+    if (!editor.current || !text.trim()) return
+    const {selectionStart,selectionEnd} = editor.current
+    const selected = selectionEnd > selectionStart
+    const source = selected ? text.slice(selectionStart,selectionEnd) : text
+    const next = await request({kind:mode === 'translate' ? 'translate':'rewrite',text:source,
+      instruction:styles[mode],language:settings?.reading.translationTarget})
+    if (next && latest.current?.text === text) {
+      setRevision({original:text,next:selected ? text.slice(0,selectionStart)+next+text.slice(selectionEnd) : next})
+    }
+  }
+  async function send() {
+    const payload = latest.current
+    if (!payload?.text.trim() || sending || !review) return
+    setSending(true)
+    try {
+      dirty.current = false
+      await window.onemail.saveDraft(payload)
+      const result = await window.onemail.sendMail(payload)
+      if (!result.ok) throw new Error('发送失败，已保留草稿')
+      latest.current = undefined
+      setText('')
+      setDraft(undefined)
+      finish()
+      await window.onemail.deleteDraft(payload.id)
+      toast('success','邮件已发送')
+      await useApp.getState().loadMail()
+    } catch (error) { report(error) } finally { setSending(false) }
+  }
+  if (editing) return <div className="inline-compose">
+    <header><Reply size={15}/><b>回复 {recipient.name || recipient.email}</b><small>{account?.email}</small><span className="spacer"/>
+      <button className="icon-button" title="打开完整撰写窗口" disabled={sending} onClick={() => {
+        const payload = latest.current || makeDraft(text)
+        void save()
+        finish()
+        openComposer(payload)
+      }}><Maximize2 size={15}/></button>
+      <button className="icon-button" title="丢弃草稿" disabled={sending} onClick={async () => {
+        dirty.current = false
+        const old = latest.current
+        if (old) await window.onemail.deleteDraft(old.id)
+        latest.current = undefined
+        setText('')
+        setDraft(undefined)
+        finish()
+        if (old) toast('info','草稿已丢弃',() => {
+          void window.onemail.saveDraft(old).then(() => {
+            if (useApp.getState().selectedMessage?.id === message.id) {
+              latest.current = old
+              setDraft(old)
+              setText(old.text)
+            }
+          })
+        })
+      }}><Trash2 size={15}/></button>
+      <button className="icon-button" title="收起并保存" disabled={sending} onClick={() => {void save();finish()}}><X size={16}/></button>
+    </header>
+    {review ? <div className="inline-review"><b>发送预览</b>
+      <p>发件人　{account?.email}<br/>收件人　{latest.current?.to.map(item => item.email).join('，')}<br/>主题　{latest.current?.subject}</p>
+      <p>{text}</p>
+      {/附件|attach/i.test(text) && <span className="deadline">正文提到了附件，可在完整撰写窗口添加。</span>}
+      <footer><button className="btn" disabled={sending} onClick={() => setReview(false)}>返回编辑</button>
+        <button className="btn primary" disabled={sending} onClick={() => void send()}><Send size={14}/>{sending?'正在发送':'确认发送'}</button></footer>
+    </div> : <>
+      {revision ? <RevisionPreview revision={revision} cancel={() => setRevision(undefined)} apply={() => {write(revision.next);setOriginal(revision.original)}}/> :
+        <textarea ref={editor} value={text} aria-label="回复正文" placeholder="输入回复内容…" onChange={event => write(event.target.value)}
+          onKeyDown={event => {if (event.ctrlKey && event.key === 'Enter' && text.trim()) {event.preventDefault();setReview(true)}}}/>}
+      {!revision && <div className="composer-ai-bar">
+        <WritingBar run={mode => void revise(mode)} busy={busy} cancel={cancel} available={!!settings?.ai.channels.length}
+          undo={original !== undefined ? () => write(original) : undefined}/>
+        <span className="spacer"/>
+        <button onClick={() => {void save();finish()}}>存草稿</button>
+        <button className="btn primary" disabled={!text.trim() || busy} onClick={() => setReview(true)}>发送预览</button>
+      </div>}
+    </>}
+  </div>
+  return <div className="reply-dock">
+    {candidates.length > 0 && <div className="reply-options">
+      {candidates.map((item,index) => <button className="reply-candidate" key={index} onClick={() => start(item.text)}>
+        <b>{item.label}</b><span>{item.text}</span></button>)}
+      <button onClick={() => {setCandidates([]);useApp.getState().setAiOpen(true)}}>在助手中继续 <ArrowUpRight size={13}/></button>
+      <button onClick={() => setCandidates([])}>关闭</button>
+    </div>}
+    {custom && <form className="custom-intent" onSubmit={event => {event.preventDefault(); if (instruction.trim()) void generate(instruction)}}>
+      <input className="input" autoFocus placeholder="告诉助手你想怎么回复…" value={instruction} onChange={event => setInstruction(event.target.value)}/>
+      <button className="btn" disabled={busy || !instruction.trim()}>起草</button><button type="button" onClick={() => setCustom(false)}><X size={15}/></button>
+    </form>}
+    <div className="reply-actions">
+      {busy || suggesting ? <button onClick={() => {
+        cancel()
+        if (candidateId.current) window.onemail.cancelAI(candidateId.current)
+        candidateId.current = ''
+        setSuggesting(false)
+      }}><span className="spinner"/>停止生成</button> : ready && !draft && <>
+        <button className="quick-reply-mark" title="AI 建议回复" onClick={() => void suggest()}><Sparkles size={15}/>帮我写</button>
+        {insight?.intents.map((intent,i) => <button className="intent" key={i} onClick={() => void generate(intent)}>{intent}</button>)}
+        <button className="intent" onClick={() => setCustom(!custom)}>自定义</button>
+      </>}
+      <span className="spacer"/>
+      <button className="btn primary" disabled={busy || suggesting} onClick={() => start()}><Reply size={15}/>{draft?'继续编辑':'回复'}</button>
+    </div>
+  </div>
+}

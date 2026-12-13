@@ -1,12 +1,14 @@
+import { moveMail, updateFlags } from './mailActions'
 import http from 'node:http'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import type { Account, MessageDetail, MessageSummary, Settings } from '../shared/types'
+import type { Account, CalendarEvent, MessageDetail, MessageSummary, Settings, TaskView } from '../shared/types'
 import { getAccount, getAccounts } from './accounts'
 import {
   deleteMessages as dbDelete,
+  activeAccountIds,
   getMessage,
   listMessages,
   searchMessages,
@@ -15,7 +17,10 @@ import {
   setMessagePinned,
   setMessageSnooze
 } from './db'
-import { getSettings, saveSettings } from './store'
+import { getSettings, readJson, saveSettings } from './store'
+import { bindJob, currentJob, mustStayLocal } from './aiRuntime'
+import { emit } from './events'
+import { mailText } from '../shared/mailTasks'
 import { getFolders, getLabels } from './folders'
 import { parseMessageKey, moveMessages as imapMove, deleteMessages as imapDelete, setFlags as imapSetFlags } from './imap'
 import { gmailModify, gmailSetFlags } from './gmail'
@@ -42,7 +47,12 @@ interface JsonRpcRequest {
   params?: Record<string, unknown>
 }
 
-const TOOLS = [
+export const MCP_TOOLS = [
+  {
+    name: 'list_calendar',
+    description: 'List calendar events on a local date, defaults to today.',
+    inputSchema: { type:'object', properties: { date:{ type:'string', description:'YYYY-MM-DD' } } }
+  },
   {
     name: 'list_accounts',
     description: 'List the mail accounts available in onemail.',
@@ -62,11 +72,13 @@ const TOOLS = [
   },
   {
     name: 'search_mail',
-    description: 'Search mail by text, sender, label or flags.',
+    description: 'Search mail. Text supports after:YYYY-MM-DD before:YYYY-MM-DD has:attachment. Use task needsReply, action, waiting or important for follow-up.',
     inputSchema: {
       type: 'object',
       properties: {
         text: { type: 'string' },
+        account_id: { type:'string' },
+        task: { type:'string', enum:['needsReply','action','waiting','important','snoozed'] },
         from: { type: 'string' },
         label: { type: 'string' },
         unread: { type: 'boolean' },
@@ -228,7 +240,7 @@ async function approve(tool: string, args: Record<string, unknown>, summary: str
 }
 
 async function handleWrite(name: string, args: Record<string, unknown>): Promise<{ ok: boolean; message: string }> {
-  const ids = idsOf(args)
+  let ids = idsOf(args)
   if (name === 'send_mail') {
     const account = args.account_id
       ? getAccount(String(args.account_id))
@@ -236,7 +248,7 @@ async function handleWrite(name: string, args: Record<string, unknown>): Promise
     if (!account) return { ok: false, message: '没有可用账户' }
     const to = (Array.isArray(args.to) ? args.to : []).map(String).map((email) => ({ name: '', email }))
     const body = String(args.body ?? '')
-    const approved = await approve(name, args, `发送邮件给 ${to.map((item) => item.email).join(', ')}：${String(args.subject ?? '')}`)
+    const approved = await approve(name, args, `使用 ${account.email} 发送给 ${to.map((item) => item.email).join(', ')}：${String(args.subject ?? '')}`)
     if (!approved) return { ok: false, message: '用户未批准发送' }
     await sendMail(account, {
       accountId: account.id,
@@ -281,34 +293,25 @@ async function handleWrite(name: string, args: Record<string, unknown>): Promise
     return { ok: true, message: `草稿已创建：${published.id}` }
   }
   if (!ids.length) return { ok: false, message: '缺少 ids' }
-  const details = detailsOf(ids)
-  const first = details[0]
+  const first = getMessage(ids[0])
   const summary = first
-    ? `${name}：${details.length} 封，例如“${first.subject || first.from.email}”`
+    ? `共 ${ids.length} 封，请核对操作范围`
     : `${name}：${ids.length} 封`
   const approved = await approve(name, args, summary)
   if (!approved) return { ok: false, message: '用户未批准或当前为只读模式' }
+  ids = idsOf(args)
+  const details = detailsOf(ids)
+  const visible = activeAccountIds({accountIds:currentJob()?.accounts})
+  if (details.length !== ids.length || details.some(mail => !visible.includes(mail.accountId))) throw new Error('所选邮件已变化，请重新确认')
 
   if (name === 'mark_read') {
     const seen = args.read !== false
-    for (const group of groups(ids).values()) {
-      if (!group.account.enabled) continue
-      if (group.account.sync === 'graph') await graphSetFlags(group.account, group.remoteIds, { seen })
-      else if (group.account.sync === 'gmail') await gmailSetFlags(group.account, group.folder, group.remoteIds, { seen })
-      else await imapSetFlags(group.account, group.folder, group.uids, { seen })
-    }
-    setMessageFlags(ids, { seen })
+    await updateFlags(ids,{ seen })
     return { ok: true, message: seen ? '已标记为已读' : '已标记为未读' }
   }
   if (name === 'star_mail') {
     const starred = args.starred !== false
-    for (const group of groups(ids).values()) {
-      if (!group.account.enabled) continue
-      if (group.account.sync === 'graph') await graphSetFlags(group.account, group.remoteIds, { flagged: starred })
-      else if (group.account.sync === 'gmail') await gmailSetFlags(group.account, group.folder, group.remoteIds, { flagged: starred })
-      else await imapSetFlags(group.account, group.folder, group.uids, { flagged: starred })
-    }
-    setMessageFlags(ids, { flagged: starred })
+    await updateFlags(ids,{ flagged: starred })
     return { ok: true, message: starred ? '已加星标' : '已取消星标' }
   }
   if (name === 'pin_mail') {
@@ -339,26 +342,8 @@ async function handleWrite(name: string, args: Record<string, unknown>): Promise
     return { ok: true, message: add ? '已加标签' : '已移除标签' }
   }
   if (name === 'archive_mail' || name === 'delete_mail') {
-    for (const group of groups(ids).values()) {
-      const folders = getFolders(group.account.id)
-      const target = name === 'archive_mail'
-        ? folders.find((folder) => folder.kind === 'archive')
-        : folders.find((folder) => folder.kind === 'trash')
-      if (!group.account.enabled) continue
-      if (group.account.sync === 'graph') {
-        if (name === 'delete_mail') await graphDelete(group.account, group.remoteIds)
-        else if (target) await graphMove(group.account, group.remoteIds, target.path)
-      } else if (group.account.sync === 'gmail') {
-        if (name === 'archive_mail') await gmailModify(group.account, group.remoteIds, [], ['INBOX'])
-        else await gmailModify(group.account, group.remoteIds, ['TRASH'], ['INBOX'])
-      } else if (target) {
-        await imapMove(group.account, group.folder, group.uids, target.path)
-      } else if (name === 'delete_mail') {
-        await imapDelete(group.account, group.folder, group.uids)
-      }
-    }
-    dbDelete(ids)
-    return { ok: true, message: name === 'archive_mail' ? '已归档' : '已移到垃圾箱' }
+    await moveMail(ids,name === 'archive_mail' ? 'archive' : 'delete')
+    return { ok: true, message: `${name === 'archive_mail' ? '已归档' : '已移到垃圾箱'} ${ids.length} 封` }
   }
   return { ok: false, message: `未知写操作：${name}` }
 }
@@ -372,13 +357,13 @@ async function handle(request: JsonRpcRequest): Promise<unknown> {
     })
   }
   if (request.method === 'notifications/initialized') return null
-  if (request.method === 'tools/list') return result(request.id, { tools: TOOLS })
+  if (request.method === 'tools/list') return result(request.id, { tools: MCP_TOOLS })
   if (request.method === 'tools/call') {
     const params = request.params ?? {}
     const name = String(params.name ?? '')
     const args = (params.arguments ?? {}) as Record<string, unknown>
     try {
-      return result(request.id, await callTool(name, args))
+      return result(request.id, await callMcpTool(name, args))
     } catch (toolError) {
       return error(request.id, 500, toolError instanceof Error ? toolError.message : String(toolError))
     }
@@ -386,9 +371,45 @@ async function handle(request: JsonRpcRequest): Promise<unknown> {
   return error(request.id, -32601, `Unknown method: ${request.method}`)
 }
 
-async function callTool(name: string, args: Record<string, unknown>): Promise<{ content: { type: 'text'; text: string }[] }> {
+export async function callMcpTool(name: string, args: Record<string, unknown>): Promise<{ content: { type: 'text'; text: string }[] }> {
+  const job = currentJob()
+  const ai = getSettings().ai
+  job?.signal.throwIfAborted()
+  if (job && !ai.allowMailContent) throw new Error('邮件访问权限已关闭。')
+  const accountIds = activeAccountIds({accountIds:job?.accounts}).filter(id => job || (!ai.localOnly && !ai.localAccountIds.includes(id)))
+  if (!accountIds.length && name !== 'list_accounts' && name !== 'find_settings') throw new Error('范围内没有可用邮箱。')
+  if (args.account_id && !accountIds.includes(String(args.account_id))) throw new Error('该账户超出当前范围。')
+  if (['send_mail','draft_mail'].includes(name) && !args.account_id) {
+    if (accountIds.length !== 1) throw new Error('请明确选择发件账户。')
+    args.account_id = accountIds[0]
+  }
+  const ids = name === 'read_mail' ? [String(args.id)] : idsOf(args)
+  for (const id of ids) {
+    const mail = getMessage(id)
+    if (!mail || !accountIds.includes(mail.accountId)) throw new Error('邮件超出当前范围。')
+  }
+  const limit = Math.min(100,Math.max(1,Number(args.limit) || 30))
+  const mailResult = (mails: MessageSummary[], detail = false) => {
+    if (job?.sessionId) emit({type:'agent',payload:{type:'sources',sessionId:job.sessionId,
+      sources:mails.map(mail => ({id:mail.id,subject:mail.subject || mail.from.email}))}})
+    const data = mails.map(mail => ({
+      id:mail.id, accountId:mail.accountId, from:mail.from, date:new Date(mail.date).toISOString(), subject:mail.subject,
+      labels:mail.labels, unread:mail.unread, starred:mail.starred, category:mail.category, task:mail.task,
+      ...(detail ? {to:mail.to,cc:mail.cc,text:mailText(mail).slice(0,10000)} : {snippet:mail.snippet.slice(0,240)})
+    }))
+    const text = JSON.stringify(detail ? data[0] : data).replace(/(?:code|验证码|verification|passcode|otp)[^\d]{0,16}\d{4,8}/gi,'[验证码已隐藏]')
+    return {content:[{type:'text' as const,text}]}
+  }
+  if (name === 'list_calendar') {
+    const date = args.date ? new Date(`${String(args.date)}T00:00:00`) : new Date()
+    const start = date.setHours(0,0,0,0)
+    const end = date.setDate(date.getDate()+1)
+    const events = readJson<CalendarEvent[]>('calendar',[]).filter(event =>
+      event.start < end && event.end > start && (!event.accountId || accountIds.includes(event.accountId)))
+    return { content:[{ type:'text', text:JSON.stringify(events.map(({title,start,end,location}) => ({title,start,end,location}))) }] }
+  }
   if (name === 'list_accounts') {
-    return { content: [{ type: 'text', text: JSON.stringify(getAccounts().map((account) => ({
+    return { content: [{ type: 'text', text: JSON.stringify(getAccounts().filter(item => accountIds.includes(item.id)).map((account) => ({
       id: account.id,
       email: account.email,
       provider: account.provider,
@@ -397,26 +418,29 @@ async function callTool(name: string, args: Record<string, unknown>): Promise<{ 
     })), null, 2) }] }
   }
   if (name === 'list_mail') {
-    return { content: [{ type: 'text', text: JSON.stringify(listMessages({
+    return mailResult(listMessages({
+      accountIds,
       accountId: args.account_id ? String(args.account_id) : undefined,
       folderPath: args.folder ? String(args.folder) : undefined,
-      limit: Number(args.limit ?? 30)
-    }), null, 2) }] }
+      limit
+    }))
   }
   if (name === 'search_mail') {
-    return { content: [{ type: 'text', text: JSON.stringify(searchMessages({
+    return mailResult(searchMessages({
+      accountIds, accountId:args.account_id ? String(args.account_id) : undefined,
+      task:['needsReply','action','waiting','important','snoozed'].includes(String(args.task)) ? args.task as TaskView : undefined,
       text: String(args.text ?? ''),
       from: args.from ? String(args.from) : undefined,
       label: args.label ? String(args.label) : undefined,
       unread: args.unread as boolean | undefined,
       starred: args.starred as boolean | undefined,
-      limit: Number(args.limit ?? 30)
-    }), null, 2) }] }
+      limit
+    }))
   }
   if (name === 'read_mail') {
     const detail = getMessage(String(args.id ?? ''))
     if (!detail) throw new Error('Message not found')
-    return { content: [{ type: 'text', text: JSON.stringify(detail, null, 2) }] }
+    return mailResult([detail],true)
   }
   if (name === 'find_settings') {
     const query = String(args.query ?? '').toLowerCase()
@@ -429,13 +453,16 @@ async function callTool(name: string, args: Record<string, unknown>): Promise<{ 
       }
     }
     walk(getSettings(), '')
-    const matches = Object.fromEntries(Object.entries(flat).filter(([key]) => !query || key.toLowerCase().includes(query)))
+    const matches = Object.fromEntries(Object.entries(flat).filter(([key]) =>
+      !/code|secret|key|token|channel|signature|writing|localaccount|peraccount|oauth|lan\./i.test(key) && (!query || key.toLowerCase().includes(query))))
     return { content: [{ type: 'text', text: JSON.stringify(matches, null, 2) }] }
   }
   if (name === 'change_setting') {
     const key = String(args.key ?? '')
-    const allowed = /^(notifications\.(enabled|onlyVip|sound|showPreview)|reading\.(markReadOnOpen|loadRemoteImages|conversationView|translationTarget)|smartInbox\.enabled|sync\.(idle|syncOnLaunch|intervalSeconds)|sounds\.(newMail|sent|error)|ai\.(provider|model|allowMailContent|localOnly))$/
+    const allowed = /^(notifications\.(enabled|onlyVip|sound|showPreview)|reading\.(markReadOnOpen|loadRemoteImages|conversationView|translationTarget)|smartInbox\.enabled|sync\.(idle|syncOnLaunch|intervalSeconds)|sounds\.(newMail|sent|error))$/
     if (!allowed.test(key)) throw new Error('这个设置不允许由代理修改')
+    const approved = await approve(name, args, `修改设置 ${key}`)
+    if (!approved) throw new Error('用户未批准修改设置')
     const settings = getSettings() as unknown as Record<string, unknown>
     const parts = key.split('.')
     let target = settings
@@ -444,22 +471,37 @@ async function callTool(name: string, args: Record<string, unknown>): Promise<{ 
     saveSettings(settings as unknown as Settings)
     return { content: [{ type: 'text', text: `已修改 ${key} = ${JSON.stringify(args.value)}` }] }
   }
-  if (TOOLS.some((tool) => tool.name === name)) {
+  if (MCP_TOOLS.some((tool) => tool.name === name)) {
     const outcome = await handleWrite(name, args)
     if (!outcome.ok) throw new Error(outcome.message)
-    return { content: [{ type: 'text', text: outcome.message }] }
+    emit({type:'mail-changed'})
+    return { content: [{ type: 'text', text: `${outcome.message}${ids.length ? `，已批准 ${idsOf(args).length}/${ids.length} 封` : ''}` }] }
   }
   throw new Error(`Unknown tool: ${name}`)
 }
 
-function createSdkServer(): Server {
+const scopedJobs = new Map<string, () => Server>()
+
+export function scopedMcpStatus(sessionId: string, signal: AbortSignal) {
+  const status = getMcpStatus()
+  if (!status.running) return status
+  if (mustStayLocal() || currentJob()?.sessionId !== sessionId) throw new Error('当前范围无法使用外部助手。')
+  const token = crypto.randomUUID()
+  scopedJobs.set(token,bindJob(() => createSdkServer(true)))
+  signal.addEventListener('abort',() => scopedJobs.delete(token),{once:true})
+  return { ...status, url:`${status.url}/${token}` }
+}
+
+function createSdkServer(scoped = false): Server {
   const sdk = new Server(
     { name: 'onemail', version: '1.6.2' },
     { capabilities: { tools: {} } }
   )
-  sdk.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: TOOLS }))
+  sdk.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: MCP_TOOLS }))
+  if (scoped && !currentJob()) throw new Error('会话已关闭')
+  const run = bindJob(callMcpTool)
   sdk.setRequestHandler(CallToolRequestSchema, async (request) => {
-    return await callTool(request.params.name, (request.params.arguments ?? {}) as Record<string, unknown>)
+    return await run(request.params.name, (request.params.arguments ?? {}) as Record<string, unknown>)
   })
   return sdk
 }
@@ -483,7 +525,12 @@ export async function startMcpServer(): Promise<{ ok: boolean; port: number; url
   port = settings.mcp.port
   const created = http.createServer(async (request, response) => {
     const url = new URL(request.url ?? '/', 'http://127.0.0.1')
-    if (url.pathname === '/mcp') {
+    const scoped = scopedJobs.get(url.pathname.slice(5))
+    if (url.pathname.startsWith('/mcp/') && !scoped) {
+      response.writeHead(403).end()
+      return
+    }
+    if (url.pathname === '/mcp' || scoped) {
       try {
         let parsedBody: unknown
         if (request.method === 'POST') {
@@ -493,7 +540,7 @@ export async function startMcpServer(): Promise<{ ok: boolean; port: number; url
           parsedBody = raw ? JSON.parse(raw) : undefined
         }
         const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined })
-        const sdk = createSdkServer()
+        const sdk = scoped ? scoped() : createSdkServer()
         await sdk.connect(transport)
         response.on('close', () => {
           void transport.close()

@@ -2,7 +2,7 @@ import { app, BrowserWindow, Menu, Tray, globalShortcut, nativeImage, shell } fr
 import path from 'node:path'
 import fs from 'node:fs'
 import crypto from 'node:crypto'
-import { initDatabase } from './db'
+import { initDatabase, persistNow } from './db'
 import { initializeIpc } from './ipc'
 import { clearImapClients } from './imap'
 import { getSettings } from './store'
@@ -16,7 +16,11 @@ let tray: Tray | null = null
 let quitting = false
 
 app.setName('onemail-windows')
-app.setPath('userData', path.join(process.env.APPDATA ?? app.getPath('appData'), 'onemail-windows'))
+app.setPath(
+  'userData',
+  process.env.ONEMAIL_USER_DATA
+    || path.join(process.env.APPDATA ?? app.getPath('appData'), 'onemail-windows')
+)
 
 function logCrash(kind: string, error: unknown): void {
   try {
@@ -54,7 +58,7 @@ function createWindow(): void {
   mainWindow = new BrowserWindow({
     width: 1480,
     height: 920,
-    minWidth: 980,
+    minWidth: 720,
     minHeight: 640,
     show: false,
     frame: false,
@@ -161,7 +165,7 @@ app.whenReady().then(async () => {
   Menu.setApplicationMenu(null)
   await initDatabase()
   const settings = getSettings()
-  app.setLoginItemSettings({
+  if (!process.env.ONEMAIL_USER_DATA) app.setLoginItemSettings({
     openAtLogin: settings.general.launchAtLogin,
     path: process.execPath,
     args: app.isPackaged ? [] : [app.getAppPath()]
@@ -182,7 +186,7 @@ app.whenReady().then(async () => {
   registerNotchIpc()
   startScheduler()
   startLanSync()
-  if (app.isPackaged) {
+  if (app.isPackaged && !process.env.ONEMAIL_USER_DATA) {
     try {
       const sendTo = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'SendTo')
       fs.mkdirSync(sendTo, { recursive: true })
@@ -210,6 +214,7 @@ app.on('window-all-closed', () => {
 })
 
 app.on('before-quit', () => {
+  persistNow()
   quitting = true
   globalShortcut.unregisterAll()
   clearImapClients()

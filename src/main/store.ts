@@ -63,13 +63,13 @@ export const defaultSettings: Settings = {
   appearance: {
     theme: 'system',
     accent: '#0f81fe',
-    density: 'comfortable',
+    density: 'standard',
     fontSize: 14,
     messageList: 'comfortable',
     showAvatars: true,
     accountColorInList: false,
     readingPane: 'right',
-    sidebarWidth: 268,
+    sidebarWidth: 210,
     listWidth: 320
   },
   reading: {
@@ -102,7 +102,16 @@ export const defaultSettings: Settings = {
     draftModel: '',
     allowMailContent: false,
     localOnly: false,
-    temperature: 0.4
+    localAccountIds: [],
+    writing: {},
+    classificationModel: '',
+    analysisModel: '',
+    dailyTokenBudget: 0,
+    concurrency: 2,
+    autoInsights: false,
+    temperature: 0.4,
+    dailyBrief: { enabled: true, time: '08:30' },
+    smartCategory: { enabled: false }
   },
   smartInbox: {
     enabled: true,

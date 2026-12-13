@@ -14,6 +14,7 @@ export function Toasts() {
             : toast.kind === 'success' ? <CheckCircle2 size={16} style={{ color: 'var(--green)', flex: '0 0 auto' }} />
               : <Info size={16} style={{ color: 'var(--accent)', flex: '0 0 auto' }} />}
           <span style={{ flex: 1, whiteSpace: 'pre-wrap' }}>{toast.text}</span>
+          {toast.undo ? <button className="undo-action" onClick={() => { toast.undo?.(); dismiss(toast.id) }}>撤销</button> : null}
           <button onClick={() => dismiss(toast.id)}><X size={13} /></button>
         </div>
       ))}

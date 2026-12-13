@@ -1,5 +1,7 @@
 import { Bot, Check, ShieldAlert, X } from 'lucide-react'
 import { useApp } from '../store'
+import { useState } from 'react'
+import type { McpApproval } from '../../../shared/types'
 
 const labels: Record<string, string> = {
   archive_mail: '归档邮件',
@@ -14,11 +16,18 @@ const labels: Record<string, string> = {
 
 export function McpApprovalModal() {
   const approval = useApp((state) => state.mcpApproval)
-  const setApproval = useApp((state) => state.setMcpApproval)
   if (!approval) return null
+  return <Approval key={approval.id} approval={approval}/>
+}
+
+function Approval({approval}:{approval:McpApproval}) {
+  const [selected,setSelected] = useState(approval.items?.map(item => item.id) ?? [])
+  const [busy,setBusy] = useState(false)
   const decide = async (approved: boolean) => {
-    await window.onemail.resolveMcpApproval(approval.id, approved)
-    setApproval(null)
+    if (busy) return
+    setBusy(true)
+    try { await window.onemail.resolveMcpApproval(approval.id, approved, selected) }
+    finally { setBusy(false) }
   }
   return (
     <div className="modal-backdrop">
@@ -37,17 +46,21 @@ export function McpApprovalModal() {
               <div style={{ marginTop: 4 }}>{approval.summary}</div>
             </div>
           </div>
-          <pre className="mono" style={{ fontSize: 10.5, overflow: 'auto', maxHeight: 160, background: 'var(--content-soft)', padding: 10, borderRadius: 8 }}>
-            {JSON.stringify(approval.args, null, 2)}
-          </pre>
-          <p className="muted" style={{ fontSize: 12 }}>
-            这是由本机 MCP 客户端发起的请求。只有你在这里批准后，onemail 才会执行。
-          </p>
+          {!!approval.items?.length && <div className="approval-list">
+            <p>已选 {selected.length} / {approval.items.length} 封</p>
+            {approval.items.map(item => <label key={item.id}>
+              <input type="checkbox" checked={selected.includes(item.id)} onChange={event =>
+                setSelected(event.target.checked ? [...selected,item.id] : selected.filter(id => id !== item.id))}/>
+              <span>{item.subject || '无主题'}<small>{item.sender} · {item.account}</small></span>
+            </label>)}
+          </div>}
+          {approval.args.body != null && <p style={{whiteSpace:'pre-wrap'}}>{String(approval.args.body)}</p>}
+          <details><summary>操作详情</summary><pre className="mono">{JSON.stringify(approval.args,null,2)}</pre></details>
         </div>
         <div className="modal-foot">
           <button className="btn" onClick={() => void decide(false)}>拒绝</button>
           <span className="spacer" />
-          <button className="btn primary" onClick={() => void decide(true)}><Check size={14} /> 批准</button>
+          <button className="btn primary" disabled={busy || (!!approval.items?.length && !selected.length)} onClick={() => void decide(true)}><Check size={14} /> 批准</button>
         </div>
       </div>
     </div>
