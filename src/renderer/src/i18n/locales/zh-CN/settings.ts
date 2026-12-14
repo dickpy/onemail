@@ -458,6 +458,7 @@ export default {
     googleClientId: 'Google Client ID',
     redirectPort: '回调端口',
     microsoftTenant: 'Microsoft 租户',
+    microsoftClientHint: '默认使用 Microsoft 365 公共客户端登录，不再引用遗留应用信息。要显示 onemail 品牌，请填入你自己的 Microsoft Entra 应用 Client ID。',
     redirectHint: 'Google 回调地址：<code>{{url}}</code>。Microsoft 设备码登录不需要回调地址。'
   },
   about: {

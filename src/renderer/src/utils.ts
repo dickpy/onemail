@@ -79,8 +79,28 @@ export function escapeHtml(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 }
 
+function emailBody(html: string): string {
+  const styles = [...html.matchAll(/<style\b[^>]*>[\s\S]*?<\/style>/gi)].map(match => match[0]).join('')
+  const body = html.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i)?.[1] ?? html
+  return `${styles}${body}`
+    .replace(/<!doctype[^>]*>/gi, '')
+    .replace(/<(?:script|noscript|iframe|object|embed|form)\b[\s\S]*?<\/(?:script|noscript|iframe|object|embed|form)>/gi, '')
+    .replace(/<(?:base|meta|link)\b[^>]*>/gi, '')
+}
+
+function foldQuotedReplies(body: string): string {
+  return body.replace(/<blockquote\b([^>]*)>([\s\S]*?)<\/blockquote>/gi, (block, attrs: string, inner: string) => {
+    const text = inner.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
+    if (text.length < 120) return block
+    const show = escapeHtml(i18n.t('mail.reader.showQuoted'))
+    const hide = escapeHtml(i18n.t('mail.reader.hideQuoted'))
+    const marked = `<blockquote${attrs} data-onemail-prepared="true">${inner}</blockquote>`
+    return `<button type="button" class="onemail-quote-toggle" aria-expanded="false" data-show-label="${show}" data-hide-label="${hide}">${show}</button><div class="onemail-quoted">${marked}</div>`
+  })
+}
+
 export function htmlDocument(html: string, options: { dark: boolean; blockImages: boolean; blockTrackers?: boolean; fontSize: number }): string {
-  let body = html
+  let body = emailBody(html)
   if (options.blockTrackers) {
     const tracker = /(\/open\.(gif|png|php|aspx|jsp)|pixel\.|mailtrack\.io|gmass\.co|lemlist\.com|mixmax\.com|sidekickopen|\/track\/open|\/tracking\/pixel|\/trk\/open)/i
     body = body.replace(/<img\b[^>]*\bsrc\s*=\s*(["'])(.*?)\1[^>]*>/gi, (match, _quote, src: string) => {
@@ -93,23 +113,35 @@ export function htmlDocument(html: string, options: { dark: boolean; blockImages
       return `<img${attrs}data-onemail-src="${src.replace(/"/g, '&quot;')}" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs="`
     })
   }
+  body = foldQuotedReplies(body)
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data: cid: ${options.blockImages ? '' : 'https: http:'}">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'; style-src 'unsafe-inline'; img-src data: cid: ${options.blockImages ? '' : 'https: http:'}">
   <base target="_blank">
   <style>
     :root { color-scheme: ${options.dark ? 'dark' : 'light'}; }
-    :root, html, body { margin: 0; padding: 0; background: ${options.dark ? '#1c1e23' : '#ffffff'} !important; }
-    body { font: ${options.fontSize}px/1.6 "Segoe UI Variable","Segoe UI","Microsoft YaHei UI",sans-serif;
-      color: ${options.dark ? '#e8e8ec' : '#202024'}; overflow-wrap: anywhere; }
+    * { box-sizing: border-box; }
+    :root, html, body { margin: 0; padding: 0; min-height: 100%; background: ${options.dark ? '#1c1e23' : '#ffffff'} !important; }
+    body { font: ${options.fontSize}px/1.7 "Segoe UI Variable","Segoe UI","Microsoft YaHei UI",sans-serif;
+      color: ${options.dark ? '#e8e8ec' : '#202024'}; overflow-wrap:anywhere; word-break:break-word;
+      text-rendering:optimizeLegibility; -webkit-font-smoothing:antialiased; }
     :is(body, p, div, td, span)[style*="font-size"] { font-size:${options.fontSize}px !important; }
     ${options.dark ? 'body,body :is(div,p,span,td,th,table,tr,li,blockquote,font,h1,h2,h3) { background-color:transparent !important; color:#e2e6ef !important; }' : ''}
-    a { color: ${options.dark ? '#8ea2ff' : '#3457e8'}; }
-    img { max-width: 100%; height: auto; }
-    table { max-width: 100%; }
-    blockquote { border-left: 3px solid ${options.dark ? '#3a3a42' : '#d9d9e1'}; margin-left: 0; padding-left: 14px; color: ${options.dark ? '#a2a2ad' : '#62626d'}; }
-    pre { white-space: pre-wrap; }
+    p { margin:0 0 .82em; } p:last-child { margin-bottom:0; }
+    h1,h2,h3,h4 { color:${options.dark ? '#f2f5fb' : '#182235'}; line-height:1.35; margin:1.2em 0 .55em; }
+    h1 { font-size:1.65em; } h2 { font-size:1.4em; } h3 { font-size:1.18em; }
+    a { color:${options.dark ? '#9fb1ff' : '#3158e8'}; text-decoration-thickness:1px; text-underline-offset:2px; }
+    img,svg,video { max-width:100% !important; height:auto !important; }
+    table { max-width:100% !important; width:auto !important; border-collapse:collapse; }
+    table[width],td[width],th[width] { max-width:100% !important; }
+    td,th { min-width:0; overflow-wrap:anywhere; vertical-align:top; }
+    img[style*="width"],table[style*="width"] { max-width:100% !important; }
+    ul,ol { padding-left:1.55em; } li+li { margin-top:.25em; }
+    blockquote { border-left:3px solid ${options.dark ? '#414757' : '#d7deea'}; margin:1em 0; padding:2px 0 2px 14px; color:${options.dark ? '#aab2c2' : '#5e6a7d'}; }
+    pre,code { white-space:pre-wrap; overflow-wrap:anywhere; }
+    hr { border:0; border-top:1px solid ${options.dark ? '#353b47' : '#e4e9f1'}; margin:1.2em 0; }
     .onemail-quote-toggle { display:block; margin:14px 0; padding:7px 10px; border:1px solid ${options.dark ? '#35353d' : '#e2e2e9'};
       border-radius:8px; background:transparent; color:${options.dark ? '#a8a8b3' : '#666671'}; font:12px "Segoe UI",sans-serif; cursor:pointer; }
+    .onemail-quote-toggle:hover { background:${options.dark ? '#282c34' : '#f5f7fb'}; }
     .onemail-quoted { display:none; }
     .onemail-quoted.open { display:block; }
   </style></head><body>${body}</body></html>`

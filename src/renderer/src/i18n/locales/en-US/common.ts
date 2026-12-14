@@ -153,6 +153,7 @@ export default {
     receipts: 'Receipts'
   },
   provider: {
+    outlook: 'Outlook',
     netease: 'NetEase Mail',
     qq: 'QQ Mail'
   },

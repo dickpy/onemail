@@ -766,6 +766,7 @@ export function SettingsModal() {
             <SettingsField label={t('settings.oauth.microsoftClientId')}>
               <input className="input" value={local.oauth.microsoftClientId} onChange={(event) => applyNested('oauth', { microsoftClientId: event.target.value })} />
             </SettingsField>
+            <p className="sc-note">{t('settings.oauth.microsoftClientHint')}</p>
             <SettingsField label={t('settings.oauth.googleClientId')}>
               <input className="input" value={local.oauth.googleClientId} onChange={(event) => applyNested('oauth', { googleClientId: event.target.value })} />
             </SettingsField>

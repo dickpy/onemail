@@ -51,7 +51,7 @@ export async function buildAccount(input: AccountInput): Promise<{ account: Acco
     color: colors[loadAccounts().length % colors.length],
     auth: input.oauth ? 'oauth' : input.auth ?? config.auth,
     sync: input.sync ?? (input.oauth
-      ? provider === 'outlook' ? 'graph' : provider === 'gmail' ? 'gmail' : config.sync
+      ? provider === 'outlook' || provider === 'exchange' ? 'graph' : provider === 'gmail' ? 'gmail' : config.sync
       : config.sync),
     imap: { ...config.imap, host: config.imap.host.trim(), username: config.imap.username?.trim() ?? email },
     smtp: { ...config.smtp, host: config.smtp.host.trim(), username: config.smtp.username?.trim() ?? email },

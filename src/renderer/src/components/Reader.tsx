@@ -224,6 +224,21 @@ export function Reader({
     const frame = frameRef.current
     const doc = frame?.contentDocument
     if (!frame || !doc?.body) return
+    const quotes = [...doc.querySelectorAll('blockquote')].filter((quote, index, all) =>
+      !quote.closest('.onemail-quoted') &&
+      !all.some((other, otherIndex) => otherIndex !== index && other.contains(quote)))
+    for (const quote of quotes) {
+      if (quote.dataset.onemailPrepared === 'true' || !quote.closest('body')) continue
+      if ((quote.textContent?.trim().length ?? 0) < 120) continue
+      quote.dataset.onemailPrepared = 'true'
+      quote.classList.add('onemail-quoted')
+      const toggle = doc.createElement('button')
+      toggle.type = 'button'
+      toggle.className = 'onemail-quote-toggle'
+      toggle.textContent = t('mail.reader.showQuoted')
+      toggle.setAttribute('aria-expanded', 'false')
+      quote.parentNode?.insertBefore(toggle, quote)
+    }
     if (doc.documentElement.scrollWidth>frame.clientWidth+5 && frame.clientWidth>0) setFixedWidth(doc.documentElement.scrollWidth)
     doc.onclick = event => {
       const element = event.target as HTMLElement
@@ -234,12 +249,14 @@ export function Reader({
       }
       const quoteToggle = element.closest('.onemail-quote-toggle')
       if (quoteToggle) {
-        quoteToggle.nextElementSibling?.classList.toggle('open')
+        const open = quoteToggle.nextElementSibling?.classList.toggle('open') ?? false
+        quoteToggle.setAttribute('aria-expanded', String(open))
+        quoteToggle.textContent = t(open ? 'mail.reader.hideQuoted' : 'mail.reader.showQuoted')
         layoutFrame()
       }
     }
     frame.style.height = '1px'
-    frame.style.height = `${Math.max(84,doc.documentElement.scrollHeight+6)}px`
+    frame.style.height = `${Math.max(120,doc.documentElement.scrollHeight+6)}px`
     if (source || quote) highlightQuote(frame,source || quote)
   }
   useEffect(()=>{

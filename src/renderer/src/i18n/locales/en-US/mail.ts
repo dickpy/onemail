@@ -128,6 +128,8 @@ export default {
     calendarInvitation: 'Invitation',
     addToCalendar: 'Add to calendar',
     conversationCount: 'Conversation: {{count}}',
+    showQuoted: 'Show quoted message',
+    hideQuoted: 'Hide quoted message',
     trackersBlocked: 'Trackers blocked: {{count}}.',
     remoteImagesBlocked: 'Remote images blocked.',
     newsletter: 'This is a newsletter.',
@@ -248,6 +250,7 @@ export default {
     open: 'Open',
     closePreview: 'Close preview',
     pdfPreview: 'PDF preview',
+    documentPreview: 'Document preview',
     unsupported: 'Download this file or open it with a system app.'
   },
   attachmentCenter: {

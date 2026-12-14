@@ -25,7 +25,8 @@ import { ProviderLogo } from './ProviderLogo'
 const providers: { id: ProviderId; name?: string; nameKey?: string; color: string; mark: string }[] = [
   { id: 'gmail', name: 'Gmail', color: '#ea4335', mark: 'G' },
   { id: 'icloud', name: 'iCloud', color: '#3b82f6', mark: 'i' },
-  { id: 'outlook', name: 'Outlook', color: '#0078d4', mark: 'O' },
+  { id: 'outlook', nameKey: 'account.providers.outlook', color: '#0078d4', mark: 'O' },
+  { id: 'exchange', nameKey: 'account.providers.exchange', color: '#2563a8', mark: 'E' },
   { id: 'netease', nameKey: 'account.providers.netease', color: '#d7262e', mark: '163' },
   { id: 'qq', nameKey: 'account.providers.qq', color: '#12b7f5', mark: 'QQ' },
   { id: 'yahoo', name: 'Yahoo', color: '#7b0099', mark: 'Y' },
@@ -36,6 +37,7 @@ const providers: { id: ProviderId; name?: string; nameKey?: string; color: strin
 function sampleEmail(id: ProviderId) {
   if (id === 'gmail') return 'user@gmail.com'
   if (id === 'outlook') return 'user@outlook.com'
+  if (id === 'exchange') return 'user@contoso.com'
   if (id === 'icloud') return 'user@icloud.com'
   if (id === 'yahoo') return 'user@yahoo.com'
   if (id === 'fastmail') return 'user@fastmail.com'
@@ -60,6 +62,7 @@ function providerForDomain(domain: string): ProviderId | undefined {
   if (domain === 'aol.com') return 'aol'
   if (domain === 'spacemail.com') return 'spacemail'
   if (['proton.me', 'protonmail.com', 'pm.me'].includes(domain)) return 'proton'
+  if (domain.endsWith('.onmicrosoft.com')) return 'outlook'
   return undefined
 }
 
@@ -101,6 +104,7 @@ export function AddAccount() {
   const resolvedProvider = providerForDomain(domain) ?? provider
   const isGmailAccount = resolvedProvider === 'gmail'
   const isMicrosoftAccount = resolvedProvider === 'outlook'
+  const isExchangeAccount = resolvedProvider === 'exchange'
   const isCodeAccount=resolvedProvider==='netease'||resolvedProvider==='qq'
   const oauthCapable = !isCodeAccount && (isGmailAccount || isMicrosoftAccount) && (!!domain || accounts.length>0)
   const [testResult,setTestResult]=useState<{ok:boolean;message:string}>()
@@ -289,7 +293,11 @@ export function AddAccount() {
   }
 
   const providerTint = providers.find((item) => item.id === resolvedProvider)?.color ?? '#0f81fe'
-  const protocolLabel = syncMode === 'gmail' ? 'Gmail API' : syncMode === 'graph' ? 'Microsoft Graph' : 'IMAP · SMTP'
+  const protocolLabel = syncMode === 'gmail'
+    ? 'Gmail API'
+    : syncMode === 'graph'
+      ? 'Microsoft Graph'
+      : isExchangeAccount ? 'Exchange · IMAP' : 'IMAP · SMTP'
   const connected = Boolean(testResult?.ok) || Boolean(oauthTokens && syncMode !== 'imap')
   const back = () => {
     if (!editing && step === 'details') setStep('provider')
@@ -399,6 +407,10 @@ export function AddAccount() {
                     className="acct-provider-option"
                     onClick={() => {
                       setProvider(item.id)
+                      if (item.id === 'exchange') {
+                        setCustomServers(true)
+                        setAdvancedOpen(true)
+                      }
                       setStep('details')
                     }}
                   >
@@ -468,7 +480,15 @@ export function AddAccount() {
                     <div className="acct-detect">
                       <CheckCircle2 size={13} />
                       <b>{providerName(config.provider)}</b>
-                      <span>{config.source === 'known' ? t('account.detected.known') : config.source === 'dns' ? t('account.detected.dns') : t('account.detected.auto')}</span>
+                      <span>{
+                        config.source === 'known'
+                          ? t('account.detected.known')
+                          : config.source === 'dns'
+                            ? t('account.detected.dns')
+                            : config.source === 'autodiscover'
+                              ? t('account.detected.autodiscover')
+                              : t('account.detected.auto')
+                      }</span>
                       <span className="acct-detect-host">{config.imap.host}</span>
                     </div>
                   ) : null}
@@ -522,6 +542,17 @@ export function AddAccount() {
                         </span>
                         <button type="button" className="acct-callout-link" onClick={openWebmail}>
                           {t('account.getAuthorizationCode')}<ArrowUpRight size={12} />
+                        </button>
+                      </div>
+                    ) : isExchangeAccount ? (
+                      <div className="acct-callout">
+                        <span className="acct-callout-icon"><Info size={14} /></span>
+                        <span className="acct-callout-copy">
+                          <b>{t('account.calloutExchangeTitle')}</b>
+                          <small>{t('account.hints.exchange')}</small>
+                        </span>
+                        <button type="button" className="acct-callout-link" onClick={() => setCustomServers(true)}>
+                          {t('account.servers.show')}<ArrowUpRight size={12} />
                         </button>
                       </div>
                     ) : (

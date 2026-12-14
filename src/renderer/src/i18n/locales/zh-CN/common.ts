@@ -153,6 +153,7 @@ export default {
     receipts: '收据'
   },
   provider: {
+    outlook: 'Outlook',
     netease: '网易邮箱',
     qq: 'QQ 邮箱'
   },

@@ -128,6 +128,8 @@ export default {
     calendarInvitation: '邀请',
     addToCalendar: '添加到日历',
     conversationCount: '对话 {{count}} 封',
+    showQuoted: '显示引用邮件',
+    hideQuoted: '收起引用邮件',
     trackersBlocked: '已阻止 {{count}} 个跟踪器。',
     remoteImagesBlocked: '已拦截远程图片。',
     newsletter: '这是一封订阅邮件。',
@@ -248,6 +250,7 @@ export default {
     open: '打开',
     closePreview: '关闭预览',
     pdfPreview: 'PDF 预览',
+    documentPreview: '文档预览',
     unsupported: '请下载或用系统应用打开此文件。'
   },
   attachmentCenter: {

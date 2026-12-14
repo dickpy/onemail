@@ -463,7 +463,10 @@ button svg { flex-shrink: 0; }
 .attachment-facts dd { margin:2px 0 0;font-size:12px;overflow-wrap:anywhere; }
 .attachment-preview-area { min-height:180px;display:grid;place-items:center;overflow:hidden;border:1px solid var(--border);border-radius:9px;background:var(--content-soft); }
 .attachment-preview-area img,.attachment-preview-area iframe { width:100%;max-height:46vh;object-fit:contain;border:0;background:var(--card-bg); }
-.attachment-preview-area iframe { height:40vh; }
+.attachment-preview-area iframe { height:42vh; }
+.attachment-preview-area .document-preview-frame { background:#fff; }
+.attachment-preview-area .text-preview { margin:0;max-height:42vh;overflow:auto;white-space:pre-wrap;padding:16px;border:1px solid var(--border);border-radius:12px;background:var(--content-soft); }
+.attachment-preview-area .preview-unsupported { min-height:220px;display:grid;place-content:center;justify-items:center;gap:10px;color:var(--muted); }
 .attachment-preview-area pre { width:100%;max-height:42vh;overflow:auto;margin:0;padding:14px;white-space:pre-wrap;font:12px/1.6 "Cascadia Mono",monospace; }
 .attachment-actions { display:flex;gap:7px;flex-wrap:wrap;margin-top:auto; }
 .outbox-view {

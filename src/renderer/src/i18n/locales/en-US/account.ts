@@ -14,6 +14,7 @@ export default {
   },
   privacyShort: 'Credentials stay on this computer, protected by Windows credential encryption.',
   calloutCodeTitle: 'Client authorization code required',
+  calloutExchangeTitle: 'Connect corporate or local Exchange',
   oauthDescribe: 'Authorize in your browser. No password to type.',
   brief: {
     inboxTitle: 'One inbox',
@@ -30,6 +31,8 @@ export default {
     privacy: 'Passwords stay on this computer and are encrypted with Windows credential protection.'
   },
   providers: {
+    outlook: 'Outlook',
+    exchange: 'Exchange',
     netease: 'NetEase Mail',
     qq: 'QQ Mail',
     imap: 'Other IMAP'
@@ -40,7 +43,8 @@ export default {
   detected: {
     known: 'Known provider',
     dns: 'DNS lookup',
-    auto: 'Auto-config'
+    auto: 'Auto-config',
+    autodiscover: 'Exchange Autodiscover'
   },
   displayName: 'Display name',
   displayNamePlaceholder: 'Your name',
@@ -57,6 +61,7 @@ export default {
   passwordPlaceholderNew: 'Paste an app password or authorization code',
   passwordPlaceholderEdit: 'Leave blank to keep unchanged',
   hints: {
+    exchange: 'Enter your corporate mailbox password. onemail tries Exchange Autodiscover first, and you can enter server details under advanced settings.',
     netease: 'For NetEase Mail, enter the client authorization code and enable IMAP / SMTP in the web settings first.',
     qq: 'For QQ Mail, enter the client authorization code and enable IMAP / SMTP in the web settings first.',
     other: 'Gmail, iCloud, Yahoo, and Fastmail require an app password, not your account password.'

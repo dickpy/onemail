@@ -37,8 +37,8 @@ const PRESETS: Preset[] = [
     domains: ['outlook.com', 'hotmail.com', 'live.com', 'msn.com', 'outlook.cn'],
     imap: { host: 'outlook.office365.com', port: 993, secure: true },
     smtp: { host: 'smtp-mail.outlook.com', port: 587, secure: false, starttls: true },
-    auth: 'password',
-    sync: 'imap',
+    auth: 'oauth',
+    sync: 'graph',
     noteKey: 'note.microsoft'
   },
   {
@@ -180,6 +180,129 @@ async function mxGuess(email: string): Promise<DetectedConfig | null> {
   return null
 }
 
+async function microsoft365Config(email: string): Promise<DetectedConfig | null> {
+  const domain = email.split('@')[1]?.toLowerCase()
+  if (!domain) return null
+  try {
+    const records = await dns.resolveMx(domain)
+    const microsoftHost = records
+      .map(record => record.exchange.toLowerCase())
+      .find(host => /\.mail\.protection\.outlook\.(?:com|de|cn)$/i.test(host))
+    if (!microsoftHost) return null
+    return {
+      provider: 'outlook',
+      source: 'domain',
+      imap: { host: 'outlook.office365.com', port: 993, secure: true, username: email },
+      smtp: { host: 'smtp.office365.com', port: 587, secure: false, starttls: true, username: email },
+      auth: 'oauth',
+      sync: 'graph',
+      note: mainT('note.microsoft365')
+    }
+  } catch {
+    return null
+  }
+}
+
+function escapeXml(value: string): string {
+  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&apos;')
+}
+
+function decodeXml(value: string): string {
+  return value
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'").replace(/&#(\d+);/g, (_match, code) => String.fromCodePoint(Number(code)))
+    .replace(/&#x([0-9a-f]+);/gi, (_match, code) => String.fromCodePoint(Number.parseInt(code, 16)))
+    .replace(/&amp;/g, '&')
+}
+
+function tagValue(block: string, name: string): string | undefined {
+  const value = block.match(new RegExp(`<${name}(?:\\s[^>]*)?>([\\s\\S]*?)</${name}>`, 'i'))?.[1]
+  return value === undefined ? undefined : decodeXml(value.replace(/<[^>]+>/g, '').trim())
+}
+
+export function parseAutodiscoverXml(xml: string, email: string): DetectedConfig | null {
+  const protocols = [...xml.matchAll(/<Protocol\b[^>]*>([\s\S]*?)<\/Protocol>/gi)].map(match => match[1])
+  const parsed = protocols.map(block => {
+    const type = tagValue(block, 'Type')?.toUpperCase()
+    const host = tagValue(block, 'Server')
+    const port = Number(tagValue(block, 'Port') ?? 0)
+    const encryption = tagValue(block, 'Encryption') ?? tagValue(block, 'SSL') ?? ''
+    return { type, host, port, encryption }
+  })
+  const imap = parsed.find(item => item.type === 'IMAP' && item.host && item.port)
+  const smtp = parsed.find(item => item.type === 'SMTP' && item.host && item.port)
+  if (!imap?.host || !smtp?.host) return null
+  return {
+    provider: 'exchange',
+    source: 'autodiscover',
+    imap: {
+      host: imap.host,
+      port: imap.port,
+      secure: imap.port === 993 || /SSL/i.test(imap.encryption),
+      starttls: imap.port !== 993 && /TLS/i.test(imap.encryption),
+      username: email
+    },
+    smtp: {
+      host: smtp.host,
+      port: smtp.port,
+      secure: smtp.port === 465 || /SSL/i.test(smtp.encryption),
+      starttls: smtp.port !== 465 && /TLS/i.test(smtp.encryption),
+      username: email
+    },
+    auth: 'password',
+    sync: 'imap',
+    note: mainT('note.exchange')
+  }
+}
+
+async function exchangeAutodiscover(email: string): Promise<DetectedConfig | null> {
+  const domain = email.split('@')[1]?.toLowerCase()
+  if (!domain) return null
+  const endpoints = new Set([
+    `https://autodiscover.${domain}/autodiscover/autodiscover.xml`,
+    `https://${domain}/autodiscover/autodiscover.xml`
+  ])
+  try {
+    const services = await dns.resolveSrv(`_autodiscover._tcp.${domain}`)
+    for (const service of services) endpoints.add(`https://${service.name.replace(/\.$/, '')}/autodiscover/autodiscover.xml`)
+  } catch {
+    // SRV records are optional.
+  }
+  const body = `<?xml version="1.0" encoding="utf-8"?>
+<Autodiscover xmlns="http://schemas.microsoft.com/exchange/autodiscover/outlook/requestschema/2006">
+  <Request>
+    <EMailAddress>${escapeXml(email)}</EMailAddress>
+    <AcceptableResponseSchema>http://schemas.microsoft.com/exchange/autodiscover/outlook/responseschema/2006a</AcceptableResponseSchema>
+  </Request>
+</Autodiscover>`
+  const attempts = [...endpoints].map(async endpoint => {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 6000)
+    try {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'content-type': 'text/xml; charset=utf-8' },
+        body,
+        redirect: 'follow',
+        signal: controller.signal
+      })
+      if (!response.ok) return null
+      const discovered = parseAutodiscoverXml(await response.text(), email)
+      if (discovered) discovered.source = 'autodiscover'
+      return discovered
+    } catch {
+      return null
+    } finally {
+      clearTimeout(timer)
+    }
+  })
+  for (const result of await Promise.all(attempts)) {
+    if (result) return result
+  }
+  return null
+}
+
 async function thunderbirdConfig(email: string): Promise<DetectedConfig | null> {
   const domain = email.split('@')[1]
   if (!domain) return null
@@ -243,6 +366,10 @@ export async function detectAccount(email: string): Promise<DetectedConfig> {
       note: preset.noteKey ? mainT(preset.noteKey) : undefined
     }
   }
+  const microsoft365 = await microsoft365Config(email)
+  if (microsoft365) return microsoft365
+  const exchange = await exchangeAutodiscover(email)
+  if (exchange) return exchange
   const discovered = (await thunderbirdConfig(email)) ?? (await mxGuess(email))
   if (discovered) return discovered
   return {

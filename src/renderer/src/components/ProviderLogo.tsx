@@ -7,6 +7,7 @@ import neteaseMailLogo from '../assets/netease-mail.png'
 export type ProviderKey =
   | 'gmail'
   | 'outlook'
+  | 'exchange'
   | 'icloud'
   | 'yahoo'
   | 'fastmail'
@@ -31,7 +32,7 @@ export function providerKeyFor(email: string, provider?: string): ProviderKey {
   if (['proton.me', 'protonmail.com', 'pm.me'].includes(domain)) return 'proton'
   if (['163.com', '126.com', 'yeah.net', '188.com', 'vip.163.com', 'vip.126.com'].includes(domain)) return 'netease'
   if (['qq.com', 'foxmail.com', 'vip.qq.com', 'vip.foxmail.com'].includes(domain)) return 'qq'
-  if (provider === 'outlook') return 'outlook'
+  if (provider === 'outlook' || provider === 'exchange') return 'outlook'
   if (provider === 'gmail') return 'gmail'
   if (provider === 'icloud') return 'icloud'
   if (provider === 'yahoo') return 'yahoo'
@@ -48,7 +49,8 @@ export function providerKeyFor(email: string, provider?: string): ProviderKey {
 export function providerName(key: ProviderKey): string {
   return {
     gmail: 'Gmail',
-    outlook: 'Outlook',
+    outlook: i18n.t('common.provider.outlook'),
+    exchange: i18n.t('common.provider.outlook'),
     icloud: 'iCloud',
     yahoo: 'Yahoo',
     fastmail: 'Fastmail',

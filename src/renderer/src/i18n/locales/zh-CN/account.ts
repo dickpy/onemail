@@ -14,6 +14,7 @@ export default {
   },
   privacyShort: '凭据仅保存在本机，由 Windows 凭据保护加密。',
   calloutCodeTitle: '需要客户端授权码',
+  calloutExchangeTitle: '连接企业或本地 Exchange',
   oauthDescribe: '在浏览器中完成授权，无需填写密码。',
   brief: {
     inboxTitle: '统一收件箱',
@@ -30,6 +31,8 @@ export default {
     privacy: '密码只保存在这台电脑上，由 Windows 凭据保护加密。'
   },
   providers: {
+    outlook: 'Outlook',
+    exchange: 'Exchange',
     netease: '网易邮箱',
     qq: 'QQ 邮箱',
     imap: '其他 IMAP'
@@ -40,7 +43,8 @@ export default {
   detected: {
     known: '已知提供商',
     dns: 'DNS 推断',
-    auto: '自动配置'
+    auto: '自动配置',
+    autodiscover: 'Exchange Autodiscover'
   },
   displayName: '显示名称',
   displayNamePlaceholder: '你的名字',
@@ -57,6 +61,7 @@ export default {
   passwordPlaceholderNew: '粘贴 App 专用密码或授权码',
   passwordPlaceholderEdit: '留空则不修改',
   hints: {
+    exchange: '输入企业邮箱密码；服务器将优先通过 Exchange Autodiscover 自动配置，也可以在高级设置中手动填写。',
     netease: '网易邮箱请填写客户端授权码，并先在网页版开启 IMAP / SMTP 服务。',
     qq: 'QQ 邮箱请填写客户端授权码，并先在网页版开启 IMAP / SMTP 服务。',
     other: 'Gmail、iCloud、Yahoo、Fastmail 需要 App 专用密码，而不是账户密码。'

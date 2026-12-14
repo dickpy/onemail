@@ -458,6 +458,7 @@ export default {
     googleClientId: 'Google Client ID',
     redirectPort: 'Redirect port',
     microsoftTenant: 'Microsoft tenant',
+    microsoftClientHint: 'The default uses the Microsoft 365 public sign-in client instead of legacy application details. Enter your own Microsoft Entra app Client ID to show onemail branding.',
     redirectHint: 'Google redirect URI: <code>{{url}}</code>. Microsoft device-code sign-in does not need a redirect URI.'
   },
   about: {

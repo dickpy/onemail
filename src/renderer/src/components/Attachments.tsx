@@ -5,6 +5,7 @@ import type { Attachment, AttachmentPreview, MessageDetail } from '../../../shar
 import { formatBytes } from '../utils'
 import { report } from '../mailActions'
 import { useApp } from '../store'
+import { AttachmentPreviewContent } from './ui/AttachmentPreviewContent'
 
 export function Attachments({message,part,setPart,covered=[]}:{
   message:MessageDetail
@@ -69,9 +70,7 @@ export function Attachments({message,part,setPart,covered=[]}:{
             .then(file => file ? window.onemail.openPath(file) : undefined).catch(report)}><ExternalLink size={14}/>{t('mail.attachments.open')}</button>
           <button className="icon-button" title={t('mail.attachments.closePreview')} onClick={() => setPart(undefined)}><X size={16}/></button>
         </div>
-        {!preview ? <div className="spinner"/> : preview.kind === 'image' ? <img src={preview.content} alt={part.filename}/> :
-          preview.kind === 'pdf' ? <iframe src={preview.content} title={t('mail.attachments.pdfPreview')}/> :
-          preview.kind === 'text' ? <pre>{preview.content}</pre> : <p>{t('mail.attachments.unsupported')}</p>}
+        {!preview ? <div className="spinner"/> : <AttachmentPreviewContent preview={preview} title={part.filename} />}
       </div>
     </div>}
   </div>

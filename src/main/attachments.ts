@@ -7,7 +7,8 @@ import { getMessage } from './db'
 import { gmailDownloadAttachment } from './gmail'
 import { graphDownloadAttachment } from './graph'
 import { downloadPart, fetchMessage } from './imap'
-import { cachedAttachment, extract } from './attachmentText'
+import { cachedAttachment } from './attachmentText'
+import { previewOfficeDocument } from './documentPreview'
 import { emit } from './events'
 import { mainT } from './i18n'
 
@@ -55,7 +56,8 @@ async function preview(id:string, part:string): Promise<AttachmentPreview> {
       const data = await fs.promises.readFile(file)
       return { kind:'pdf', content:data.toString('base64') }
     }
-    if (ext==='.docx') return {kind:'text',content:await extract(file,ext)}
+    const office = await previewOfficeDocument(file, ext)
+    if (office) return office
     if (size < 1_000_000 && /\.(txt|csv|log|md|json|ics|xml)$/.test(ext)) {
       return {kind:'text',content:await fs.promises.readFile(file,'utf8')}
     }

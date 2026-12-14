@@ -6,6 +6,7 @@ const os = require('node:os')
 const http = require('node:http')
 const { _electron: electron } = require('playwright-core')
 const sql = require('sql.js')
+const JSZip = require('jszip')
 const root = path.resolve(__dirname,'..')
 const profile = fs.mkdtempSync(path.join(os.tmpdir(),'onemail-inbox-'))
 const data = path.join(profile,'data')
@@ -14,6 +15,37 @@ const image = file => path.join(profile,file+'.png')
 const save = (name,value) => fs.writeFileSync(path.join(data,name+'.json'),JSON.stringify(value))
 const fixture = path.join(profile,'合同说明.txt')
 fs.writeFileSync(fixture,'附件预览测试 · 合同说明')
+
+async function createOfficeFixtures() {
+  const docx = new JSZip()
+  docx.file('[Content_Types].xml','<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>')
+  docx.file('_rels/.rels','<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>')
+  docx.file('word/document.xml','<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>项目说明</w:t></w:r></w:p><w:p><w:r><w:t>这是内置 Word 预览内容。</w:t></w:r></w:p></w:body></w:document>')
+
+  const xlsx = new JSZip()
+  xlsx.file('[Content_Types].xml','<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>')
+  xlsx.file('xl/workbook.xml','<?xml version="1.0"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="预算表" sheetId="1" r:id="rId1"/></sheets></workbook>')
+  xlsx.file('xl/_rels/workbook.xml.rels','<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>')
+  xlsx.file('xl/sharedStrings.xml','<?xml version="1.0"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><t>项目</t></si><si><t>预算</t></si><si><t>设计</t></si><si><t>12000</t></si></sst>')
+  xlsx.file('xl/worksheets/sheet1.xml','<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row><row r="2"><c r="A2" t="s"><v>2</v></c><c r="B2" t="s"><v>3</v></c></row></sheetData></worksheet>')
+
+  const pptx = new JSZip()
+  pptx.file('ppt/slides/slide1.xml','<?xml version="1.0"?><p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>年度产品规划</a:t></a:r></a:p><a:p><a:r><a:t>第三季度发布内置预览</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>')
+  pptx.file('ppt/slides/slide2.xml','<?xml version="1.0"?><p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>下一步</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>')
+
+  const values = [
+    ['office-docx','项目说明.docx','application/vnd.openxmlformats-officedocument.wordprocessingml.document',docx],
+    ['office-xlsx','预算表.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',xlsx],
+    ['office-pptx','年度规划.pptx','application/vnd.openxmlformats-officedocument.presentationml.presentation',pptx]
+  ]
+  const files = []
+  for (const [id,filename,contentType,zip] of values) {
+    const file = path.join(profile,filename)
+    fs.writeFileSync(file,await zip.generateAsync({type:'nodebuffer'}))
+    files.push({id,path:file,filename,contentType,size:fs.statSync(file).size})
+  }
+  return files
+}
 const requests = []
 let active = 0
 let peak = 0
@@ -62,6 +94,7 @@ const server = http.createServer(async (req,res) => {
 })
 
 async function seed() {
+  const officeFixtures = await createOfficeFixtures()
   const SQL = await sql()
   const db = new SQL.Database()
   db.run(`CREATE TABLE messages (id TEXT PRIMARY KEY,account_id TEXT,folder_path TEXT,uid INTEGER,remote_id TEXT,date INTEGER,
@@ -81,7 +114,8 @@ async function seed() {
       activeChannelId:'test',model:'short',draftModel:'draft',analysisModel:'long',classificationModel:'sort',
       allowMailContent:true,localOnly:true,autoInsights:true,dailyBrief:{enabled:true,time:'23:59'}},
     appearance:{theme:'light'}, reading:{markReadOnOpen:false}, general:{closeToTray:false},
-    notifications:{enabled:false,floatingPanel:false},sync:{syncOnLaunch:false,intervalSeconds:9999,idle:false}
+    notifications:{enabled:false,floatingPanel:false},sync:{syncOnLaunch:false,intervalSeconds:9999,idle:false},
+    oauth:{microsoftClientId:'e7783645-4cbd-45a8-b0bd-efda5475e34a',tenant:'common'}
   })
   const records = [
     ['林知夏','发布会主视觉定稿确认','阿辰，早上好！\n\n两版主视觉都改好了。A 版保留产品特写，B 版改用团队合照。\n\n请在今天 16:00 前确认选 A 还是 B，我好把定稿交给印厂。\n\n谢谢！\n知夏','Primary'],
@@ -92,19 +126,27 @@ async function seed() {
     ['设计周刊','小屏幕上的图标设计','我们选了三个案例，聊聊尺寸和视觉平衡。','Newsletters'],
     ['云空间','冬季会员优惠','购买会员享八折优惠。','Promotions'],
     ['通知中心','登录验证码 123456','验证码 123456。','Updates'],
-    ['王经理','合同附件','请查收合同。','Primary']
+    ['王经理','合同附件','请查收合同。','Primary'],
+    ['产品团队','Office 文档预览','Word、Excel 和 PowerPoint 附件已整理完成。','Updates'],
+    ['项目群','引用内容展示测试','顶部是本次邮件内容。','Primary']
   ]
   const now = Date.now()
   function add(i,account,folder,name,subject,text,category,time,threadId) {
     const id = `${account}|${folder}|${i}`
-    const file = i === 0 || i === 8
+    const attachments = i === 0 || i === 8
+      ? [{id:'part',path:fixture,filename:'合同说明.txt',contentType:'text/plain',size:36}]
+      : i === 9 ? officeFixtures : []
+    const file = attachments.length > 0
     const sender = folder==='Sent' ? `${account}@example.test` : `user${i}@example.test`
     const recipient = folder==='Sent' ? `user${i+1}@example.test` : `${account}@example.test`
-    const mail = {id,accountId:account,folderPath:folder,uid:i,messageId:`<${account}-${i}@example.test>`,threadId,subject,
+    const quoted = i === 10
+      ? `<p>顶部是本次邮件内容。</p><blockquote type="cite">${Array(5).fill('这是一段需要折叠的历史引用内容，用于保持正文干净和易读。').map(item => `<p>${item}</p>`).join('')}</blockquote>`
+      : text.split('\n\n').map(line => `<p>${line}</p>`).join('')
+    const mail = {id,accountId:account,folderPath:folder,uid:i,remoteId:null,date:new Date(time).toISOString(),subject,
       from:{name,email:sender},to:[{name:folder==='Sent'?'客户':'陈安',email:recipient}],cc:[],bcc:[],replyTo:[],date:time,
-      snippet:text.slice(0,100),text,html:text.split('\n\n').map(line => `<p>${line}</p>`).join(''),rawHeaders:{},references:[],
+      snippet:text.slice(0,100),text,html:quoted,rawHeaders:{},references:[],
       unread:i%3 === 1,starred:i===3,answered:false,draft:false,hasAttachments:file,labels:[],category,
-      attachments:file?[{id:'part',path:fixture,filename:'合同说明.txt',contentType:'text/plain',size:36}]:[]}
+      attachments}
     db.run('INSERT INTO messages VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
       [id,account,folder,i,null,time,subject,name,sender,mail.snippet,Number(mail.unread),Number(mail.starred),0,Number(file),'[]',category,0,null,500,JSON.stringify(mail)])
   }
@@ -187,6 +229,53 @@ async function main() {
     check('Contacts expose and switch every mailbox',true)
     await select('a:studio')
     await page.locator('.reader-subject').waitFor()
+    const clientId = await page.evaluate(async () => (await window.onemail.getSettings()).oauth.microsoftClientId)
+    assert(clientId && clientId !== 'e7783645-4cbd-45a8-b0bd-efda5475e34a')
+    check('Legacy Microsoft sign-in client is migrated',true)
+    const officePreviews = await page.evaluate(async () => {
+      const ids = ['office-docx','office-xlsx','office-pptx']
+      const result = {}
+      for (const id of ids) result[id] = await window.onemail.previewAttachment('studio|INBOX|9',id)
+      return result
+    })
+    assert.equal(officePreviews['office-docx'].kind,'document')
+    assert.match(officePreviews['office-docx'].content,/内置 Word 预览内容/)
+    assert.equal(officePreviews['office-xlsx'].kind,'document')
+    assert.match(officePreviews['office-xlsx'].content,/预算表/)
+    assert.equal(officePreviews['office-pptx'].kind,'document')
+    assert.match(officePreviews['office-pptx'].content,/年度产品规划/)
+    check('Word, Excel and PowerPoint previews render internally',true)
+    await hit(mail(9))
+    await waitTitle('Office 文档预览')
+    await page.locator('.attachment-chip').filter({hasText:'项目说明.docx'}).click()
+    const wordPreview = page.frameLocator('.document-preview-frame')
+    await wordPreview.getByText('内置 Word 预览内容').waitFor()
+    await hit('[title="关闭预览"]')
+    check('Office preview opens inside the attachment viewer',true)
+    await hit(mail(10))
+    await waitTitle('引用内容展示测试')
+    const quoteFrame = page.frameLocator('.html-frame')
+    await quoteFrame.locator('.onemail-quote-toggle').waitFor()
+    assert.equal(await quoteFrame.locator('.onemail-quoted.open').count(),0)
+    await quoteFrame.locator('.onemail-quote-toggle').click()
+    assert.equal(await quoteFrame.locator('.onemail-quoted.open').count(),1)
+    const bodyBreak = await quoteFrame.locator('body').evaluate(node => getComputedStyle(node).overflowWrap)
+    assert.equal(bodyBreak,'anywhere')
+    check('Mail body normalization and quote folding work',true)
+    await hit('.rail-add-button')
+    await page.locator('.account-onboarding').waitFor()
+    const exchangeOption = page.locator('.acct-provider-option').filter({hasText:'Exchange'})
+    assert.equal(await exchangeOption.count(),1)
+    await exchangeOption.click()
+    await page.locator('.acct-server-row').first().waitFor()
+    check('Corporate Exchange account setup is available',true)
+    await page.locator('.acct-brief-back').click()
+    await page.locator('.acct-provider-option').first().waitFor()
+    await page.locator('.acct-brief-back').click()
+    await page.locator('.list-scroll').evaluate(node => { node.scrollTop = 0 })
+    await page.waitForTimeout(220)
+    await hit(mail(0))
+    await waitTitle('发布会')
     await screenshot('inbox')
     const centerDiff = await page.evaluate(() => {
       const search = document.querySelector('.top-search-center')?.getBoundingClientRect()
@@ -352,7 +441,7 @@ async function main() {
     await nav('今日')
     await clickText('.today-tabs button','等待对方')
     await page.locator('.today-item').filter({hasText:'报价确认'}).waitFor()
-    assert.equal(await page.locator('.today-item').count(),1)
+    assert.equal(await page.locator('.today-item').filter({hasText:'报价确认'}).count(),1)
     await page.locator('.today-quote .link-button').click()
     await waitTitle('报价确认')
     await select('')

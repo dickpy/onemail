@@ -278,7 +278,7 @@ async function exchangeCode(
 export async function refreshOAuth(account: Account): Promise<OAuthTokens> {
   if (!account.oauth?.refreshToken) throw new Error(mainT('oauth.expired'))
   const settings = getSettings()
-  const provider = account.provider === 'outlook' || account.sync === 'graph' ? 'microsoft' : 'google'
+  const provider = account.provider === 'outlook' || account.provider === 'exchange' || account.sync === 'graph' ? 'microsoft' : 'google'
   const clientId = provider === 'microsoft' ? settings.oauth.microsoftClientId : settings.oauth.googleClientId
   const endpoint = provider === 'microsoft'
     ? `https://login.microsoftonline.com/${settings.oauth.tenant}/oauth2/v2.0/token`

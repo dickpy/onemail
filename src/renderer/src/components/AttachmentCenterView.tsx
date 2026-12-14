@@ -6,6 +6,7 @@ import { mailRange, useApp, visibleAccounts } from '../store'
 import { cn, formatBytes, formatFullDate } from '../utils'
 import { report } from '../mailActions'
 import { displayAmount } from '../../../shared/mailInfo'
+import { AttachmentPreviewContent } from './ui/AttachmentPreviewContent'
 
 type Kind = NonNullable<AttachmentQuery['kind']>
 const fileKey = (item: MailAttachmentItem) => JSON.stringify([item.messageId, item.attachment.id])
@@ -442,17 +443,8 @@ export function AttachmentCenterView() {
               <div className="attachment-preview-area">
                 {!preview ? (
                   <div className="spinner" />
-                ) : preview.kind === 'image' ? (
-                  <img src={preview.content} alt={selected.attachment.filename} />
-                ) : preview.kind === 'pdf' ? (
-                  <iframe src={preview.content} title={selected.attachment.filename} />
-                ) : preview.kind === 'text' ? (
-                  <pre>{preview.content}</pre>
                 ) : (
-                  <div className="today-placeholder">
-                    <FileText size={25} />
-                    <span>{t('mail.attachments.unsupported')}</span>
-                  </div>
+                  <AttachmentPreviewContent preview={preview} title={selected.attachment.filename} />
                 )}
               </div>
               <div className="attachment-actions">

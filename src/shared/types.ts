@@ -2,6 +2,7 @@ export type ProviderId =
   | 'gmail'
   | 'icloud'
   | 'outlook'
+  | 'exchange'
   | 'yahoo'
   | 'fastmail'
   | 'zoho'
@@ -614,7 +615,7 @@ export interface AccountInput {
 
 export interface DetectedConfig {
   provider: ProviderId
-  source: 'known' | 'dns' | 'thunderbird' | 'domain'
+  source: 'known' | 'dns' | 'thunderbird' | 'domain' | 'autodiscover'
   imap: ServerSettings
   smtp: ServerSettings
   auth: AuthKind
@@ -820,7 +821,7 @@ export interface MailInsight {
 }
 
 export interface AttachmentPreview {
-  kind: 'image' | 'pdf' | 'text' | 'other'
+  kind: 'image' | 'pdf' | 'text' | 'document' | 'other'
   content: string
 }
 
