@@ -3,7 +3,7 @@ import { getAccounts } from './accounts'
 import { listGraphFolders, syncGraphDelta, syncGraphFolder } from './graph'
 import { gmailHistory, listGmailFolders, syncGmailFolder, syncGmailIncremental } from './gmail'
 import { moveMessages as imapMove, startIdle, stopIdle, syncAllFolders, syncFolder } from './imap'
-import { getSettings, readJson, saveAccounts } from './store'
+import { getSettings, loadRules, readJson, saveAccounts } from './store'
 import { emit } from './events'
 import { getFolders, saveFolders } from './folders'
 import { persistNow } from './db'
@@ -46,7 +46,8 @@ export async function syncAccount(account: Account): Promise<void> {
       if (inbox) {
         const delta = getMeta(`graph-delta-${account.id}-${inbox.path}`)
         try {
-          await syncGraphDelta(account, inbox.path, delta)
+          const result = await syncGraphDelta(account, inbox.path, delta)
+          if (!delta || result.messages.some(mail=>mail.hasAttachments)) await syncGraphFolder(account, inbox.path)
         } catch (error) {
           console.error('[graph delta]', error)
           await syncGraphFolder(account, inbox.path)
@@ -78,12 +79,14 @@ export async function syncAccount(account: Account): Promise<void> {
       await syncGmailFolder(account, 'SENT', 80)
     } else {
       let notified = false
-      folders = await syncAllFolders(account, (message) => {
+      const result = await syncAllFolders(account, (message) => {
         if (notified) return
         notified = true
         emit({ type: 'new-mail', payload: message })
       }, getSettings().sync.syncWindowDays)
+      folders=result.folders
       saveFolders(account.id, folders)
+      if (result.errors.length) throw new Error(result.errors.join('\n'))
       if (getSettings().sync.idle) {
         void startIdle(account, () => void syncInbox(account))
       }
@@ -92,13 +95,18 @@ export async function syncAccount(account: Account): Promise<void> {
     const current = accounts.find((item) => item.id === account.id)
     if (current) {
       current.lastSyncAt = Date.now()
+      if (account.sync==='imap') current.syncSince=Date.now()-Math.max(7,getSettings().sync.syncWindowDays)*86400000
       current.lastError = undefined
       saveAccounts(accounts)
     }
     status(account.id, 'idle', undefined, 100)
     const inbox = folders.find((folder) => folder.kind === 'inbox')
     if (inbox) {
-      await applyRules(account, listMessages({ accountId: account.id, folderPath: inbox.path, limit: 250 }))
+      const enabled = loadRules().filter(rule => rule.enabled)
+      if (enabled.length) {
+        const after = Math.min(...enabled.map(rule => rule.enabledAt ?? Date.now() - 30 * 86400000))
+        await applyRules(account, listMessages({ accountId: account.id, folderPath: inbox.path, after, limit: -1 }))
+      }
       const blocked = readJson<Contact[]>('contacts', [])
         .filter((contact) => contact.blocked)
         .map((contact) => contact.email.toLowerCase())
@@ -151,13 +159,13 @@ export async function syncInbox(account: Account): Promise<void> {
   try {
     const inbox = getFolders(account.id).find((folder) => folder.kind === 'inbox')
       ?? getFolders(account.id).find((folder) => folder.path.toLowerCase() === 'inbox')
-    let firstNew: MessageSummary | null = null
-    let newCount = 0
+    const arrivals: MessageSummary[] = []
     await syncFolder(account, inbox?.path ?? 'INBOX', 50, (message) => {
-      newCount += 1
-      if (!firstNew) firstNew = message
-    }, false)
+      arrivals.push(message)
+    }, false, getSettings().sync.syncWindowDays)
+    const firstNew = arrivals[0]
     if (!firstNew) return
+    const newCount = arrivals.length
     if (inbox) {
       const folders = getFolders(account.id).map((folder) => folder.path === inbox.path
         ? { ...folder, unread: (folder.unread ?? 0) + newCount, total: (folder.total ?? 0) + newCount }
@@ -166,7 +174,7 @@ export async function syncInbox(account: Account): Promise<void> {
       emit({ type: 'folders', payload: getFolders() })
     }
     emit({ type: 'new-mail', payload: firstNew })
-    void applyRules(account, [firstNew]).catch((error) => console.error(`[rules ${account.email}]`, error))
+    void applyRules(account, arrivals).catch((error) => console.error(`[rules ${account.email}]`, error))
     emit({ type: 'accounts', payload: getAccounts() })
     persistNow()
   } catch (error) {

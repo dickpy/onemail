@@ -14,16 +14,7 @@ export type ProviderId =
 
 export type AuthKind = 'password' | 'oauth'
 export type SyncKind = 'imap' | 'gmail' | 'graph'
-export type FolderKind =
-  | 'inbox'
-  | 'sent'
-  | 'drafts'
-  | 'trash'
-  | 'spam'
-  | 'archive'
-  | 'all'
-  | 'flagged'
-  | 'custom'
+export type FolderKind = 'inbox' | 'sent' | 'drafts' | 'trash' | 'spam' | 'archive' | 'all' | 'flagged' | 'custom'
 
 export interface ServerSettings {
   host: string
@@ -71,6 +62,7 @@ export interface Account {
   createdAt: number
   lastSyncAt?: number
   lastError?: string
+  syncSince?: number
 }
 
 export interface AccountSecret {
@@ -147,9 +139,18 @@ export interface MessageSummary {
   accountColor?: string
   accountEmail?: string
   deadline?: string
+  dueAt?: number
+  completed?: boolean
+  cardHint?: Pick<CoreInfoData, 'kind' | 'value' | 'details'> & {
+    start?: number
+    allDay?: boolean
+    cancelled?: boolean
+  }
+  cardPreference?: CoreInfoKind | 'none'
   task?: 'reply' | 'action' | 'other'
   important?: boolean
   localDraftId?: string
+  attachments?: Attachment[]
 }
 
 export interface MessageDetail extends MessageSummary {
@@ -169,21 +170,18 @@ export interface MessageDetail extends MessageSummary {
   remoteImagesBlocked: boolean
 }
 
-export type CoreInfoKind =
-  | 'otp'
-  | 'invoice'
-  | 'meeting'
-  | 'parcel'
-  | 'request'
-  | 'contract'
-  | 'digest'
-  | 'foreign'
+export type CoreInfoKind = 'otp' | 'invoice' | 'meeting' | 'parcel' | 'request' | 'contract' | 'digest' | 'foreign'
 
 export interface CoreInfoData {
   kind: CoreInfoKind
   value: string
   details: string[]
   copyValue?: string
+  codes?: string[]
+  expiresAt?: number
+  quote?: string
+  invoiceNumber?: string
+  invoiceDate?: string
   attachmentIds: string[]
   links: string[]
   event?: {
@@ -193,6 +191,12 @@ export interface CoreInfoData {
     location?: string
     organizer?: Address
     invitationId?: string
+    recurrenceId?: string
+    sequence: number
+    allDay: boolean
+    invitees: string[]
+    method?: string
+    uncertain?: boolean
     timeZone?: string
     cancelled?: boolean
   }
@@ -208,11 +212,18 @@ export interface MailAttachmentItem {
   date: number
   attachment: Attachment
   contentIndexed?: boolean
+  match?: { excerpt: string; page?: number }
   invoice?: {
     amount?: string
     invoiceNumber?: string
     date?: string
+    issuer?: string
+    settled?: boolean
+    key: string
+    legacyKey?: string
+    review?: boolean
   }
+  digest?: string
 }
 
 export type FlowItemKind = 'reply' | 'action' | 'waiting' | 'promise' | 'manual'
@@ -231,6 +242,12 @@ export interface FlowItem {
   dueAt?: number
   snoozedUntil?: number
   counterpart?: string
+  pendingRecipients?: string[]
+  recipients?: Address[]
+  sentId?: string
+  incomingId?: string
+  sentSubject?: string
+  notified?: boolean
   source: 'mail' | 'manual'
 }
 
@@ -241,6 +258,12 @@ export interface FlowList {
 
 export interface AttachmentQuery extends MailRange {
   text?: string
+  sender?: string
+  reviewOnly?: boolean
+  searchId?: string
+  person?: string
+  after?: number
+  before?: number
   accountId?: string
   kind?: 'all' | 'invoice' | 'document' | 'image' | 'archive' | 'other'
   limit?: number
@@ -283,6 +306,14 @@ export interface Draft {
   remoteDraftFolder?: string
   remoteDraftId?: string
   sourceId?: string
+  followUpDays?: number
+  calendarReply?: CalendarReply
+  keepTask?: boolean
+}
+
+export interface CalendarReply {
+  messageId: string
+  response: 'ACCEPTED' | 'TENTATIVE' | 'DECLINED'
 }
 
 export interface SendRequest {
@@ -300,6 +331,12 @@ export interface SendRequest {
   trackOpens?: boolean
   wrapLinks?: boolean
   sendAt?: number
+  sourceId?: string
+  followUpDays?: number
+  calendarReply?: CalendarReply
+  keepTask?: boolean
+  draftId?: string
+  mode?: Draft['mode']
 }
 
 export interface ScheduledSend {
@@ -310,17 +347,24 @@ export interface ScheduledSend {
   request: SendRequest
   attempts?: number
   lastError?: string
+  status?: 'queued' | 'sending' | 'failed' | 'uncertain'
 }
 
 export interface RuleCondition {
   field: 'from' | 'to' | 'subject' | 'body' | 'account' | 'hasAttachment' | 'label' | 'unread' | 'starred' | 'date'
-  operator: 'contains' | 'is' | 'notContains' | 'before' | 'after' | 'isTrue'
+  operator: 'contains' | 'is' | 'notContains' | 'before' | 'after' | 'isTrue' | 'oneOf'
   value: string
 }
 
 export interface RuleAction {
-  type: 'move' | 'label' | 'markRead' | 'star' | 'notify' | 'delete' | 'spam' | 'archive' | 'pin'
+  type: 'move' | 'label' | 'markRead' | 'star' | 'notify' | 'delete' | 'spam' | 'archive' | 'pin' | 'saveInvoice'
   value?: string
+  groupByMonth?: boolean
+}
+
+export interface RuleMatch extends MessageSummary {
+  destinations?: string[]
+  skip?: 'done' | 'missingDate' | 'missingFile' | 'duplicateInvoice'
 }
 
 export interface Rule {
@@ -330,6 +374,25 @@ export interface Rule {
   match: 'all' | 'any'
   conditions: RuleCondition[]
   actions: RuleAction[]
+  enabledAt?: number
+  accountIds?: string[]
+}
+
+export interface RuleResult {
+  id: string
+  ruleId: string
+  messageId: string
+  subject: string
+  time: number
+  status: 'done' | 'failed' | 'undone'
+  error?: string
+  canUndo?: boolean
+  files: string[]
+  destinations?: string[]
+  completed: number
+  actions: RuleAction[]
+  internetId: string
+  previous?: { unread: boolean; starred: boolean; pinned: boolean; labels: string[] }
 }
 
 export interface Contact {
@@ -341,6 +404,9 @@ export interface Contact {
   blocked: boolean
   lastSeenAt?: number
   messageCount: number
+  notes?: string
+  company?: string
+  accountIds?: string[]
 }
 
 export interface CalendarEvent {
@@ -357,6 +423,9 @@ export interface CalendarEvent {
   attendees: Address[]
   organizer?: Address
   invitationMessageId?: string
+  invitationKey?: string
+  sequence?: number
+  invitationDate?: number
   status?: 'confirmed' | 'tentative' | 'declined' | 'cancelled'
   recurrence?: string
 }
@@ -381,6 +450,17 @@ export interface Workspace {
   description?: string
   keywords?: string[]
   labelNames?: string[]
+  members?: string[]
+  messageIds?: string[]
+}
+
+export interface ProjectQuote {
+  messageId: string
+  sender: string
+  subject: string
+  amount?: string
+  delivery?: string
+  terms?: string
 }
 
 export type AIProvider = 'openai' | 'anthropic' | 'groq' | 'openrouter' | 'local' | 'apple'
@@ -446,6 +526,8 @@ export interface AppearanceSettings {
 }
 
 export interface ReadingSettings {
+  hiddenCards?: CoreInfoKind[]
+  cardDisabledAccounts?: string[]
   markReadOnOpen: boolean
   markReadDelay: number
   loadRemoteImages: 'never' | 'ask' | 'always'
@@ -467,6 +549,7 @@ export interface SyncSettings {
   idle: boolean
   syncOnLaunch: boolean
   syncWindowDays: number
+  searchCachedAttachments?: boolean
   downloadAttachments: boolean
   syncLabels: boolean
   syncSignatures: boolean
@@ -590,6 +673,7 @@ export interface MailRange {
 
 export interface SearchQuery extends MailRange {
   text: string
+  person?: string
   accountId?: string
   folderPath?: string
   label?: string
@@ -770,7 +854,17 @@ export type AgentEvent =
   | { type: 'text-delta'; sessionId: string; text: string }
   | { type: 'tool-call'; sessionId: string; id: string; name: string; args: Record<string, unknown>; summary: string }
   | { type: 'tool-result'; sessionId: string; id: string; name: string; ok: boolean; summary: string }
-  | { type: 'done'; sessionId: string; model: string; provider: string; promptTokens: number; completionTokens: number; totalTokens: number; estimated: boolean; durationMs: number }
+  | {
+      type: 'done'
+      sessionId: string
+      model: string
+      provider: string
+      promptTokens: number
+      completionTokens: number
+      totalTokens: number
+      estimated: boolean
+      durationMs: number
+    }
   | { type: 'error'; sessionId: string; message: string }
   | { type: 'sources'; sessionId: string; sources: { id: string; subject: string }[] }
 
@@ -841,7 +935,10 @@ export interface OnemailAPI {
   forgetMessage(messageId: string): Promise<void>
   syncAccount(accountId?: string): Promise<void>
   syncFolder(accountId: string, folderPath: string): Promise<void>
-  setFlags(messageIds: string[], flags: { seen?: boolean; flagged?: boolean; deleted?: boolean; answered?: boolean }): Promise<void>
+  setFlags(
+    messageIds: string[],
+    flags: { seen?: boolean; flagged?: boolean; deleted?: boolean; answered?: boolean }
+  ): Promise<void>
   moveMessages(messageIds: string[], targetFolder: string): Promise<void>
   archiveMessages(messageIds: string[]): Promise<void>
   deleteMessages(messageIds: string[]): Promise<void>
@@ -857,11 +954,20 @@ export interface OnemailAPI {
   sendMail(request: SendRequest): Promise<{ ok: boolean; messageId?: string }>
   scheduleMail(request: SendRequest): Promise<ScheduledSend>
   listScheduled(): Promise<ScheduledSend[]>
-  cancelScheduled(id: string): Promise<void>
+  cancelScheduled(id: string): Promise<Draft>
+  rescheduleMail(id: string, sendAt: number, checked?: boolean): Promise<void>
   listAttachmentItems(query: AttachmentQuery): Promise<MailAttachmentItem[]>
+  clearAttachmentIndex(): Promise<void>
+  cancelAttachmentSearch(id: string): void
   exportAttachmentCsv(query: AttachmentQuery): Promise<string | null>
+  saveAttachmentBatch(
+    items: { messageId: string; part: string }[]
+  ): Promise<{ count: number; failed: string[]; cancelled: boolean }>
+  markInvoice(messageId: string, part: string, settled: boolean): Promise<void>
+  chooseCard(id: string, internetId: string, kind: MessageSummary['cardPreference']): Promise<MessageSummary>
   listFlow(range: MailRange): Promise<FlowList>
   setFlowStatus(id: string, status: FlowItemStatus, until?: number): Promise<void>
+  createFlowTask(accountId: string, title: string, dueAt?: number): Promise<FlowItem>
   listSavedSearches(): Promise<SavedSearch[]>
   saveSavedSearch(search: SavedSearch): Promise<SavedSearch>
   deleteSavedSearch(id: string): Promise<void>
@@ -884,17 +990,28 @@ export interface OnemailAPI {
   listRules(): Promise<Rule[]>
   saveRule(rule: Rule): Promise<Rule>
   deleteRule(ruleId: string): Promise<void>
-  applyRules(): Promise<void>
+  previewRule(rule: Rule): Promise<RuleMatch[]>
+  applyRules(rule: Rule, ids: string[]): Promise<RuleResult[]>
+  listRuleResults(ruleId: string): Promise<RuleResult[]>
+  undoRule(id: string): Promise<void>
+  retryRule(id: string): Promise<RuleResult>
+  chooseRuleFolder(): Promise<string | undefined>
   listContacts(): Promise<Contact[]>
   saveContact(contact: Contact): Promise<Contact>
   deleteContact(contactId: string): Promise<void>
   listCalendar(): Promise<CalendarEvent[]>
   saveEvent(event: CalendarEvent): Promise<CalendarEvent>
+  inviteStatus(
+    id: string
+  ): Promise<{ added: boolean; stale: boolean; response?: CalendarReply['response']; conflict?: string }>
+  addInvitation(id: string): Promise<void>
   deleteEvent(eventId: string): Promise<void>
   listNotes(): Promise<Note[]>
   saveNote(note: Note): Promise<Note>
   deleteNote(noteId: string): Promise<void>
   listWorkspaces(): Promise<Workspace[]>
+  projectQuotes(scope: MailRange, ids: string[]): Promise<ProjectQuote[]>
+  linkProjectMail(workspaceId: string, ids: string[], linked: boolean): Promise<Workspace[]>
   saveWorkspace(workspace: Workspace): Promise<Workspace>
   deleteWorkspace(workspaceId: string): Promise<void>
   setActiveWorkspace(workspaceId: string): void
@@ -928,6 +1045,9 @@ export interface OnemailAPI {
   close(): void
   onEvent(callback: (event: AppEvent) => void): () => void
   onOpenMessage(callback: (messageId: string) => void): () => void
+  onMailAction(
+    callback: (id: string, accountId: string, action: 'open' | 'reply' | 'archive' | 'later') => void
+  ): () => void
   onSyncAll(callback: () => void): () => void
   onPalette(callback: () => void): () => void
   onAttachFiles(callback: (attachments: DraftAttachment[]) => void): () => void

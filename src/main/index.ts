@@ -1,9 +1,9 @@
-import { app, BrowserWindow, Menu, Tray, globalShortcut, nativeImage, shell } from 'electron'
+import { app, BrowserWindow, Menu, Tray, globalShortcut, nativeImage, shell, clipboard } from 'electron'
 import path from 'node:path'
 import fs from 'node:fs'
 import crypto from 'node:crypto'
 import { initDatabase, persistNow } from './db'
-import { initializeIpc } from './ipc'
+import { initializeIpc, isUnlocked } from './ipc'
 import { clearImapClients } from './imap'
 import { getSettings } from './store'
 import { seedDemo } from './demo'
@@ -11,6 +11,7 @@ import { startScheduler } from './scheduled'
 import { startLanSync } from './lanSync'
 import { registerNotchIpc, setNotchMainWindow } from './notch'
 import { mainT, setMainLanguage } from './i18n'
+import { emit, onEvent } from './events'
 
 let mainWindow: BrowserWindow | null = null
 let tray: Tray | null = null
@@ -136,17 +137,45 @@ function sendArgAttachments(argv: string[]): void {
   if (files.length) mainWindow?.webContents.send('app:attach-files', files)
 }
 
-function createTray(): void {
+async function composeFromTray(withImage=false) {
+  if (mainWindow?.isMinimized()) mainWindow.restore()
+  mainWindow?.show()
+  mainWindow?.focus()
+  if (!isUnlocked()) return
+  if (!withImage) return mainWindow?.webContents.send('app:attach-files',[])
   try {
-    tray = new Tray(nativeImage.createFromPath(iconPath()).resize({ width: 32, height: 32 }))
-    tray.setToolTip('onemail')
-    tray.setContextMenu(Menu.buildFromTemplate([
+    const item=(await clipboard.read()).find(entry=>entry.types.includes('image/png'))
+    if (!item) return emit({type:'toast',payload:{kind:'info',text:mainT('tray.emptyImage')}})
+    const image=await item.getType('image/png')
+    if (!isUnlocked()) return
+    const folder=path.join(app.getPath('userData'),'attachments','clipboard')
+    fs.mkdirSync(folder,{recursive:true})
+    const file=path.join(folder,`Screenshot-${crypto.randomUUID().slice(0,8)}.png`)
+    await fs.promises.writeFile(file,Buffer.from(await image.arrayBuffer()),{flag:'wx'})
+    mainWindow?.webContents.send('app:attach-files',attachmentsFromPaths([file]))
+  } catch(error) {
+    emit({type:'toast',payload:{kind:'error',text:String(error)}})
+  }
+}
+
+function updateTrayMenu() {
+    tray?.setContextMenu(Menu.buildFromTemplate([
       { label: mainT('tray.open'), click: () => mainWindow?.show() },
+      { label: mainT('tray.compose'),click:()=>composeFromTray() },
+      { label: mainT('tray.image'),click:()=>composeFromTray(true) },
       { type: 'separator' },
       { label: mainT('tray.syncAll'), click: () => mainWindow?.webContents.send('app:sync-all') },
       { type: 'separator' },
       { label: mainT('tray.quit'), click: () => { quitting = true; app.quit() } }
     ]))
+}
+
+function createTray(): void {
+  try {
+    tray = new Tray(nativeImage.createFromPath(iconPath()).resize({ width: 32, height: 32 }))
+    tray.setToolTip('onemail')
+    updateTrayMenu()
+    onEvent(event=>{if (event.type==='settings') updateTrayMenu()})
     tray.on('click', () => mainWindow?.show())
   } catch (error) {
     console.error('[tray]', error)
@@ -185,7 +214,7 @@ app.whenReady().then(async () => {
     }
   }
   setNotchMainWindow(() => mainWindow)
-  registerNotchIpc()
+  registerNotchIpc(isUnlocked)
   startScheduler()
   startLanSync()
   if (app.isPackaged && !process.env.ONEMAIL_USER_DATA) {

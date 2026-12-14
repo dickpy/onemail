@@ -242,7 +242,6 @@ export default {
   },
   attachments: {
     count: '{{count}} 个附件',
-    exportCsv: '导出清单',
     downloadAll: '全部下载',
     previewOrDrag: '预览或拖出保存 · {{filename}}',
     download: '下载',
@@ -252,6 +251,7 @@ export default {
     unsupported: '请下载或用系统应用打开此文件。'
   },
   attachmentCenter: {
+    exportCsv: '导出清单',
     title: '附件中心',
     subtitle: '跨邮箱查找、预览和保存文件',
     search: '搜索文件名、邮件或正文',

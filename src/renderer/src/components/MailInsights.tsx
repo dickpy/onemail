@@ -44,7 +44,8 @@ export function highlightQuote(frame: HTMLIFrameElement, quote: string) {
   doc.querySelector('mark[data-source]')?.scrollIntoView({block:'center'})
 }
 
-export function MailInsights({message,onResult,onLocate}:{
+export function MailInsights({message,onResult,onLocate,compact}:{
+  compact?:boolean
   message:MessageDetail
   onResult:(data:MailInsight) => void
   onLocate:(quote:string) => void
@@ -86,7 +87,7 @@ export function MailInsights({message,onResult,onLocate}:{
     }
   },[message.id,ai?.allowMailContent,ai?.activeChannelId,ai?.autoInsights,ai?.localOnly])
   const ready = !!ai?.allowMailContent && !!ai.channels.length
-  if (!ready && !data?.points.length) return null
+  if (compact || !ready && !data?.points.length) return null
   return <div className="mail-insights">
     <div className="insight-head">
       <Sparkles size={16}/>

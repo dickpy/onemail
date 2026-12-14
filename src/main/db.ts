@@ -17,14 +17,15 @@ import type {
   ListQuery,
   MessageDetail,
   MessageSummary,
+  RuleResult,
   SearchQuery
 } from '../shared/types'
 import { getFolders } from './folders'
 import { getAccounts } from './accounts'
-import { readJson } from './store'
-import { mailTasks, mailText } from '../shared/mailTasks'
-import { coreInfo } from '../shared/mailInfo'
-import { attachmentTextAvailable, attachmentTextSearch } from './attachmentText'
+import { getSettings, readJson } from './store'
+import { expectsResponse, isAutomatic, mailTasks, mailText, promiseText } from '../shared/mailTasks'
+import { coreInfo, cardCandidates, invoiceFor, displayAmount } from '../shared/mailInfo'
+import { attachmentTextAvailable, attachmentTextSearch,cachedAttachment, cachedDigest } from './attachmentText'
 
 let db: Database
 let dbFile: string
@@ -93,6 +94,8 @@ export async function initDatabase(): Promise<void> {
       json TEXT NOT NULL
     );
     CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
+    CREATE TABLE IF NOT EXISTS rule_runs (id TEXT PRIMARY KEY, rule_id TEXT, time INTEGER, json TEXT);
+    CREATE INDEX IF NOT EXISTS idx_rule_runs ON rule_runs(rule_id, time DESC);
     CREATE TABLE IF NOT EXISTS agent_sessions (
       id TEXT PRIMARY KEY,
       title TEXT NOT NULL,
@@ -122,7 +125,9 @@ export async function initDatabase(): Promise<void> {
   const columns = new Set(rows('PRAGMA table_info(messages)').map(column => column.name))
   const fields: Record<string, string> = {
     internet_id: 'TEXT', thread_id: 'TEXT', answered: 'INTEGER DEFAULT 0', needs_reply: 'INTEGER DEFAULT 0',
-    needs_action: 'INTEGER DEFAULT 0', deadline: 'TEXT', priority: 'INTEGER DEFAULT 0', task_version: 'INTEGER DEFAULT 0'
+    needs_action: 'INTEGER DEFAULT 0', deadline: 'TEXT', priority: 'INTEGER DEFAULT 0', task_version: 'INTEGER DEFAULT 0',
+    due_at:'INTEGER', completed:'INTEGER DEFAULT 0', recipients:'TEXT', awaits_reply:'INTEGER DEFAULT 0',
+    automatic:'INTEGER DEFAULT 0', card_hint:'TEXT', has_promise:'INTEGER DEFAULT 0', card_preference:'TEXT'
   }
   for (const [name, type] of Object.entries(fields)) {
     if (!columns.has(name)) db.run(`ALTER TABLE messages ADD COLUMN ${name} ${type}`)
@@ -139,14 +144,16 @@ export async function initDatabase(): Promise<void> {
   db.run('BEGIN')
   try {
     for (;;) {
-      const batch = rows('SELECT id,json FROM messages WHERE task_version IS NULL OR task_version < 2 LIMIT 300')
+      const batch = rows('SELECT id,json,card_preference FROM messages WHERE task_version IS NULL OR task_version < 6 LIMIT 300')
       if (!batch.length) break
       for (const row of batch) {
         const mail = JSON.parse(String(row.json)) as MessageDetail
+        mail.cardPreference = row.card_preference as MessageSummary['cardPreference']
         const task = mailTasks(mail, mailText(mail))
-        db.run(`UPDATE messages SET internet_id=?, thread_id=?, answered=?, needs_reply=?, needs_action=?, deadline=?, task_version=2 WHERE id=?`,
+        db.run(`UPDATE messages SET internet_id=?, thread_id=?, answered=MAX(answered,?), needs_reply=?, needs_action=?, deadline=?,
+          due_at=?,recipients=?,awaits_reply=?,automatic=?,card_hint=?,has_promise=?,task_version=6 WHERE id=?`,
           [mail.messageId || String(row.id), mail.threadId || '', Number(!!mail.answered), Number(task.reply),
-            Number(task.requiresAction), task.due || null, String(row.id)])
+            Number(task.requiresAction),task.due || null,task.dueAt ?? null,...indexedFields(mail),String(row.id)])
       }
     }
     db.run('COMMIT')
@@ -182,15 +189,48 @@ function rows(sql: string, params: SqlValue[] = []): Record<string, SqlValue>[] 
   return out
 }
 
+function cardHint(message:MessageSummary) {
+  const info = coreInfo(message)
+  if (!info || info.kind==='otp' || info.kind==='parcel') return null
+  const event=info.event
+  return JSON.stringify({kind:info.kind,value:info.value,details:info.details,
+    start:event && !event.uncertain ? event.start : undefined, allDay:event?.allDay, cancelled:event?.cancelled})
+}
+
+export function chooseCard(id:string,internetId:string,kind:MessageSummary['cardPreference']) {
+  const mail = getMessage(id)
+  if (!mail || !activeAccountIds().includes(mail.accountId) || mail.messageId!==internetId) throw new Error(mainT('err.mailChanged'))
+  if (kind && kind!=='none' && !Array.from(cardCandidates(mail)).some(item=>item.kind===kind)) throw new Error(mainT('err.mailChanged'))
+  db.run('UPDATE messages SET card_preference=?,card_hint=? WHERE id=?',[kind ?? null,cardHint({...mail,cardPreference:kind}),id])
+  persistSoon()
+  return getMessageSummary(id)!
+}
+
+function indexedFields(message:MessageSummary):SqlValue[] {
+  return [
+    JSON.stringify({to:message.to || [],cc:message.cc || []}),
+    Number(expectsResponse(message.subject,mailText(message))),Number(isAutomatic(message)),cardHint(message),Number(!!promiseText(message.snippet))
+  ]
+}
+
 export function upsertMessage(message: MessageDetail | MessageSummary, detail?: MessageDetail): boolean {
-  const existing = rows('SELECT id FROM messages WHERE id = ?', [message.id])[0]
-  const payload = JSON.stringify(detail ?? message)
-  const task = mailTasks(message, detail ? mailText(detail) : undefined)
+  const existing = rows('SELECT internet_id,json,card_preference FROM messages WHERE id = ?', [message.id])[0]
+  const cardPreference = existing?.internet_id === (message.messageId || message.id)
+    ? existing.card_preference as MessageSummary['cardPreference'] : message.cardPreference
+  const previous = existing && !detail && existing.internet_id === (message.messageId || message.id)
+    ? JSON.parse(String(existing.json)) as MessageDetail : undefined
+  const content = detail || (previous?.html != null ? previous : {
+    ...message, snippet:message.snippet || previous?.snippet || '',
+    attachments:message.attachments ?? (message.hasAttachments ? previous?.attachments : undefined)
+  })
+  const task = mailTasks(message,mailText(content))
+  const payload = JSON.stringify(content)
   db.run(
     `INSERT INTO messages (id, account_id, folder_path, uid, remote_id, date, subject, from_name, from_email, snippet,
       unread, starred, draft, has_attachments, labels, category, category_source, pinned, snoozed_until, size, json,
-      internet_id, thread_id, answered, needs_reply, needs_action, deadline, task_version)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      internet_id, thread_id, answered, needs_reply, needs_action, deadline, task_version,
+      due_at,recipients,awaits_reply,automatic,card_hint,has_promise,card_preference)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 6, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET
       folder_path = excluded.folder_path,
       uid = excluded.uid,
@@ -212,12 +252,12 @@ export function upsertMessage(message: MessageDetail | MessageSummary, detail?: 
       internet_id = excluded.internet_id,
       thread_id = COALESCE(NULLIF(excluded.thread_id,''),messages.thread_id),
       answered = MAX(messages.answered,excluded.answered),
-      needs_reply = MAX(messages.needs_reply,excluded.needs_reply),
-      needs_action = MAX(messages.needs_action,excluded.needs_action),
-      deadline = COALESCE(excluded.deadline,messages.deadline),
-      task_version = 2,
+      needs_reply = excluded.needs_reply, needs_action = excluded.needs_action, deadline = excluded.deadline,
+      due_at=excluded.due_at, recipients=excluded.recipients, awaits_reply=excluded.awaits_reply,
+      automatic=excluded.automatic,card_hint=excluded.card_hint,has_promise=excluded.has_promise,task_version=excluded.task_version,
+      card_preference=excluded.card_preference,
       size = excluded.size,
-      json = CASE WHEN ? THEN excluded.json ELSE messages.json END`,
+      json = excluded.json`,
     [
       message.id,
       message.accountId,
@@ -232,7 +272,7 @@ export function upsertMessage(message: MessageDetail | MessageSummary, detail?: 
       message.unread ? 1 : 0,
       message.starred ? 1 : 0,
       message.draft ? 1 : 0,
-      message.hasAttachments ? 1 : 0,
+      content.hasAttachments || (content as MessageDetail).attachments?.length ? 1 : 0,
       JSON.stringify(message.labels ?? []),
       message.category ?? null,
       message.categorySource ?? 'rule',
@@ -241,7 +281,7 @@ export function upsertMessage(message: MessageDetail | MessageSummary, detail?: 
       message.size ?? null,
       payload, message.messageId || message.id, message.threadId || '', Number(!!message.answered),
       Number(task.reply), Number(task.requiresAction), task.due ?? null,
-      2, message.pinned == null ? null : Number(message.pinned), Number(!!detail)
+      task.dueAt ?? null,...indexedFields({...content,cardPreference}),cardPreference ?? null,message.pinned == null ? null : Number(message.pinned)
     ]
   )
   persistSoon()
@@ -259,15 +299,18 @@ function rowToSummary(row: Record<string, SqlValue>): MessageSummary {
     threadId: row.thread_id ? String(row.thread_id) : undefined,
     subject: String(row.subject ?? ''),
     from: { name: String(row.from_name ?? ''), email: String(row.from_email ?? '') },
-    to: [],
-    cc: [],
+    ...(row.recipients ? JSON.parse(String(row.recipients)) : {to:[],cc:[]}),
     date: Number(row.date),
     snippet: String(row.snippet ?? ''),
     unread: Boolean(row.unread),
     starred: Boolean(row.starred),
     answered: Boolean(row.answered),
     deadline: row.deadline ? String(row.deadline) : undefined,
-    task: row.needs_reply && !row.answered ? 'reply' : row.needs_action ? 'action' : 'other',
+    dueAt:row.due_at ? Number(row.due_at) : undefined,
+    completed:Boolean(row.completed),
+    cardHint:row.card_hint ? JSON.parse(String(row.card_hint)) : undefined,
+    cardPreference: row.card_preference ? row.card_preference as MessageSummary['cardPreference'] : undefined,
+    task: row.completed || row.answered ? 'other' : row.needs_reply ? 'reply' : row.needs_action ? 'action' : 'other',
     important: Boolean(row.priority),
     draft: Boolean(row.draft),
     hasAttachments: Boolean(row.has_attachments),
@@ -282,7 +325,7 @@ function rowToSummary(row: Record<string, SqlValue>): MessageSummary {
 
 const summaryColumns = `id, account_id, folder_path, uid, remote_id, date, subject, from_name, from_email, snippet,
   unread, starred, draft, has_attachments, labels, category, category_source, pinned, snoozed_until, size,
-  internet_id, thread_id, answered, needs_reply, needs_action, deadline, priority`
+  internet_id, thread_id, answered, needs_reply, needs_action, deadline, priority,due_at,recipients,completed,card_hint,card_preference`
 
 function folderFilter(kinds: string[], params: SqlValue[]) {
   const folders = getFolders().filter(folder => kinds.includes(folder.kind))
@@ -305,11 +348,12 @@ function taskFilter(task: TaskView, params: SqlValue[]) {
   switch (task) {
     case 'snoozed': return 'snoozed_until > ?'
     case 'waiting':
-      return `${folderFilter(['sent'], params)} AND NOT EXISTS (SELECT 1 FROM messages newer
-        WHERE newer.account_id = messages.account_id AND newer.date > messages.date AND newer.draft = 0
+      return `${folderFilter(['sent'], params)} AND awaits_reply=1 AND completed=0 AND NOT EXISTS (SELECT 1 FROM messages newer
+        WHERE newer.account_id = messages.account_id AND newer.date > messages.date AND newer.draft = 0 AND newer.automatic=0
+        AND LOWER(newer.from_email)<>LOWER(messages.from_email)
         AND (newer.thread_id = messages.internet_id OR (messages.thread_id <> '' AND newer.thread_id = messages.thread_id)))`
-    case 'needsReply': return `${folderFilter(['inbox'], params)} AND needs_reply=1 AND answered=0`
-    case 'action': return `${folderFilter(['inbox'], params)} AND needs_action=1 AND answered=0`
+    case 'needsReply': return `${folderFilter(['inbox'], params)} AND needs_reply=1 AND answered=0 AND completed=0`
+    case 'action': return `${folderFilter(['inbox'], params)} AND needs_action=1 AND needs_reply=0 AND answered=0 AND completed=0`
     case 'vip': return vipFilter(params)
     case 'important': return `${folderFilter(['inbox'], params)} AND (priority=1 OR pinned=1 OR starred=1 OR ${vipFilter(params)})`
   }
@@ -345,7 +389,7 @@ export function mailCounts(range: MailRange) {
   }
   const grouped = rows(`SELECT ${filters.inbox} AS in_inbox, ${filters.vip} AS vip, ${filters.sent} AS sent,
     ${filters.drafts} AS in_drafts, category, COUNT(*) AS total, SUM(unread) AS unread, SUM(starred) AS starred,
-    SUM(needs_reply AND NOT answered) AS reply, SUM(needs_action AND NOT answered) AS actions,
+    SUM(needs_reply AND NOT answered AND NOT completed) AS reply, SUM(needs_action AND NOT needs_reply AND NOT answered AND NOT completed) AS actions,
     SUM(priority OR pinned OR starred) AS important
     FROM messages WHERE account_id IN (${ids.map(() => '?')}) AND (snoozed_until IS NULL OR snoozed_until<=?)
     GROUP BY in_inbox,vip,sent,in_drafts,category`, [...params,...ids,Date.now()])
@@ -374,8 +418,8 @@ export function mailUnreadByAccount(): Record<string, number> {
   const params: SqlValue[] = []
   const folders = folderFilter(['inbox'], params)
   const result = rows(`SELECT account_id, COUNT(*) AS unread FROM messages
-    WHERE ${folders} AND unread=1 AND account_id IN (${ids.map(() => '?').join(',')})
-    GROUP BY account_id`, [...params, ...ids])
+    WHERE ${folders} AND unread=1 AND (snoozed_until IS NULL OR snoozed_until<=?) AND account_id IN (${ids.map(() => '?').join(',')})
+    GROUP BY account_id`, [...params,Date.now(), ...ids])
   for (const accountId of ids) counts[accountId] = 0
   for (const row of result) counts[String(row.account_id)] = Number(row.unread)
   return counts
@@ -415,6 +459,56 @@ export function getMessageSummary(id: string): MessageSummary | undefined {
   return row ? rowToSummary(row) : undefined
 }
 
+export function ruleResult(id: string): RuleResult | undefined {
+  const row = rows('SELECT json FROM rule_runs WHERE id=?', [id])[0]
+  return row && JSON.parse(String(row.json))
+}
+
+export function ruleHistory(ruleId: string): RuleResult[] {
+  return rows('SELECT json FROM rule_runs WHERE rule_id=? ORDER BY time DESC LIMIT 100', [ruleId])
+    .map(row => JSON.parse(String(row.json)))
+}
+
+export function saveRuleResult(result: RuleResult) {
+  db.run('INSERT OR REPLACE INTO rule_runs VALUES(?,?,?,?)', [result.id, result.ruleId, result.time, JSON.stringify(result)])
+  persistSoon()
+}
+
+export function taskMessages(range:MailRange, trackedIds:string[], earliestUnlinked?:number) {
+  const ids = activeAccountIds(range)
+  if (!ids.length) return []
+  const params:SqlValue[] = [...ids]
+  const incoming = folderFilter(['inbox'],params)
+  const outgoing = folderFilter(['sent'],params)
+  const tracked = trackedIds.length ? ` OR internet_id IN (${trackedIds.map(()=>'?')})` : ''
+  params.push(...trackedIds)
+  if (earliestUnlinked) params.push(earliestUnlinked)
+  return rows(`SELECT ${summaryColumns} FROM messages WHERE account_id IN (${ids.map(()=>'?')}) AND draft=0 AND
+    ((${incoming} AND ((needs_reply OR needs_action) AND NOT answered OR completed OR snoozed_until>0))
+    OR (${outgoing} AND (awaits_reply OR has_promise OR completed ${tracked} ${earliestUnlinked?' OR date>=?':''}))) ORDER BY date DESC`,params).map(rowToSummary)
+}
+
+export function threadReplies(accountId:string, keys:string[]) {
+  const result = new Map<string,Map<string,number>>()
+  for (let offset=0; offset<keys.length; offset+=500) {
+    const batch = keys.slice(offset,offset+500)
+    for (const row of rows(`SELECT thread_id, LOWER(from_email) AS sender, MAX(date) AS latest FROM messages
+      WHERE account_id=? AND draft=0 AND automatic=0 AND thread_id IN (${batch.map(()=>'?')})
+      GROUP BY thread_id,LOWER(from_email)`,[accountId,...batch])) {
+      const thread = String(row.thread_id)
+      const senders = result.get(thread) || new Map<string,number>()
+      senders.set(String(row.sender),Number(row.latest))
+      result.set(thread,senders)
+    }
+  }
+  return result
+}
+
+export function setTaskState(id:string, completed:boolean, until?:number) {
+  db.run('UPDATE messages SET completed=?,snoozed_until=? WHERE id=?',[Number(completed),until ?? null,id])
+  persistSoon()
+}
+
 export function searchMessages(query: SearchQuery): MessageSummary[] {
   const { where, params } = baseFilters(query)
   let text = query.text.trim()
@@ -433,8 +527,12 @@ export function searchMessages(query: SearchQuery): MessageSummary[] {
     params.push(`%${operators.from}%`, `%${operators.from}%`)
   }
   if (operators.to) {
-    where.push('json LIKE ?')
-    params.push(`%${operators.to}%`)
+    where.push("EXISTS (SELECT 1 FROM json_each(messages.recipients, '$.to') WHERE json_extract(value,'$.email') LIKE ? OR json_extract(value,'$.name') LIKE ?)")
+    params.push(`%${operators.to}%`,`%${operators.to}%`)
+  }
+  if (query.person) {
+    where.push(`(LOWER(from_email)=? OR EXISTS (SELECT 1 FROM json_tree(messages.recipients) WHERE key='email' AND LOWER(value)=?))`)
+    params.push(query.person.toLowerCase(),query.person.toLowerCase())
   }
   if (operators.subject) {
     where.push('subject LIKE ?')
@@ -450,11 +548,11 @@ export function searchMessages(query: SearchQuery): MessageSummary[] {
   if (operators.is === 'unread') where.push('unread = 1')
   if (operators.is === 'read') where.push('unread = 0')
   if (operators.is === 'starred') where.push('starred = 1')
-  if (operators.after) {
+  if (operators.after && Number.isFinite(Date.parse(`${operators.after}T00:00:00`))) {
     where.push('date >= ?')
     params.push(Date.parse(`${operators.after}T00:00:00`))
   }
-  if (operators.before) {
+  if (operators.before && Number.isFinite(Date.parse(`${operators.before}T00:00:00`))) {
     where.push('date < ?')
     params.push(Date.parse(`${operators.before}T00:00:00`))
   }
@@ -495,17 +593,27 @@ export function searchMessages(query: SearchQuery): MessageSummary[] {
   return rows(sql, params).map(rowToSummary)
 }
 
-export async function listAttachmentItems(query: AttachmentQuery): Promise<MailAttachmentItem[]> {
+export async function listAttachmentItems(query: AttachmentQuery, signal?:AbortSignal): Promise<MailAttachmentItem[]> {
   const ids = activeAccountIds(query)
   if (!ids.length) return []
   const where = [`account_id IN (${ids.map(() => '?').join(',')})`, 'draft = 0', 'has_attachments = 1']
   const params: SqlValue[] = [...ids]
-  const limit = Math.max(1, Math.min(2_000, query.limit ?? 500))
+  const limit = Math.max(1,query.limit ?? 500)
   const offset = Math.max(0, query.offset ?? 0)
-  params.push(limit, offset)
+  if (query.after) {where.push('date>=?');params.push(query.after)}
+  if (query.before) {where.push('date<?');params.push(query.before)}
+  if (query.sender?.trim()) {
+    const sender=query.sender.trim().toLowerCase()
+    where.push('(instr(lower(from_name),?)>0 OR instr(lower(from_email),?)>0)')
+    params.push(sender,sender)
+  }
+  const paid=readJson<string[]>('reimbursements',[])
+  const searchContent = getSettings().sync.searchCachedAttachments !== false
+  const bodyMatches=new Set<string>()
+  const needle=query.text?.trim().toLowerCase()
   const accounts = new Map(getAccounts().map((account) => [account.id, account]))
   const items = rows(`SELECT id, account_id, date, subject, snippet, from_name, from_email, json
-    FROM messages WHERE ${where.join(' AND ')} ORDER BY date DESC, id LIMIT ? OFFSET ?`, params)
+    FROM messages WHERE ${where.join(' AND ')} ORDER BY date DESC, id`, params)
     .flatMap((row) => {
       let mail: MessageDetail
       try {
@@ -515,10 +623,15 @@ export async function listAttachmentItems(query: AttachmentQuery): Promise<MailA
       }
       const account = accounts.get(String(row.account_id))
       if (!account) return []
-      const info = coreInfo(mail)
+      if (query.person && ![mail.from,...mail.to || [],...mail.cc || []].some(person=>person?.email?.toLowerCase()===query.person?.toLowerCase())) return []
+      const info = invoiceFor(mail)
+      if (needle && mailText(mail).toLowerCase().includes(needle)) bodyMatches.add(mail.id)
       return (mail.attachments ?? []).filter((attachment) => !attachment.inline).flatMap((attachment) => {
         const filename = attachment.filename.toLowerCase()
-        const kind = filename.match(/\.(pdf|ofd|xml)$/) && info?.kind === 'invoice'
+        const cached=cachedAttachment(mail.id,attachment.id,attachment.filename)
+        if (fs.existsSync(cached)) attachment.path=cached
+        else if (attachment.path && !fs.existsSync(attachment.path)) delete attachment.path
+        const kind = info?.kind==='invoice' && info.attachmentIds.includes(attachment.id)
           ? 'invoice'
           : filename.match(/\.(pdf|docx?|xlsx?|pptx?|odt|ods|txt|csv|rtf)$/)
             ? 'document'
@@ -526,10 +639,17 @@ export async function listAttachmentItems(query: AttachmentQuery): Promise<MailA
               ? 'image'
               : filename.match(/\.(zip|7z|rar|tar|gz)$/)
                 ? 'archive'
-                : info?.kind === 'invoice'
-                  ? 'invoice'
-                  : 'other'
+                : 'other'
         if (query.kind && query.kind !== 'all' && query.kind !== kind) return []
+        const singleInvoice=info?.kind==='invoice' && new Set(mail.attachments.filter(file=>info.attachmentIds.includes(file.id))
+          .map(file=>path.parse(file.filename).name)).size===1
+        const invoiceNumber=singleInvoice ? info?.invoiceNumber:filename.match(/\d{8,24}/)?.[0]
+        const identity=invoiceNumber || [mail.id,path.parse(filename).name]
+        const legacyKey=JSON.stringify([mail.accountId,identity])
+        const amount=singleInvoice ? info?.value || undefined : undefined
+        const issued=singleInvoice ? info?.invoiceDate : undefined
+        const key=JSON.stringify([mail.accountId,mail.from.email.toLowerCase(),identity,
+          displayAmount(amount || '').replace(/[,\s]/g,''),issued])
         return [{
           messageId: String(row.id),
           accountId: String(row.account_id),
@@ -538,23 +658,65 @@ export async function listAttachmentItems(query: AttachmentQuery): Promise<MailA
           sender: { name: String(row.from_name ?? ''), email: String(row.from_email ?? '') },
           date: Number(row.date),
           attachment,
-          contentIndexed: attachmentTextAvailable(attachment),
+          contentIndexed: searchContent && attachmentTextAvailable(attachment),
           invoice: kind === 'invoice' ? {
-            amount: info?.value || undefined,
-            invoiceNumber: info?.details.find((detail) => /^[A-Z0-9-]{6,24}$/i.test(detail)),
-            date: info?.details.find((detail) => /\d{4}[-/.年]\d{1,2}/.test(detail))
+            amount,
+            invoiceNumber,issuer:info?.details[0],key,legacyKey,settled:paid.includes(key) || paid.includes(legacyKey),
+            date:issued
           } : undefined
         } satisfies MailAttachmentItem]
       })
     }) as MailAttachmentItem[]
-  if (!query.text?.trim()) return items
-  const needle = query.text.trim().toLowerCase()
-  const matches: MailAttachmentItem[] = []
-  for (const item of items.slice(0, 500)) {
-    const metadata = `${item.subject} ${item.sender.name} ${item.sender.email} ${item.attachment.filename}`.toLowerCase()
-    if (metadata.includes(needle) || (needle.length >= 2 && await attachmentTextSearch(item.attachment, query.text))) matches.push(item)
+  const invoices=new Map<string,MailAttachmentItem[]>()
+  for (const item of items) {
+    if (!item.invoice) continue
+    const identity=JSON.stringify([item.invoice.legacyKey,item.sender.email.toLowerCase()])
+    const group=invoices.get(identity) || []
+    group.push(item)
+    invoices.set(identity,group)
   }
-  return matches
+  for (const group of invoices.values()) {
+    const amounts=new Set(group.map(item=>item.invoice?.amount).filter(Boolean))
+    const dates=new Set(group.map(item=>item.invoice?.date).filter(Boolean))
+    const conflict=amounts.size>1 || dates.size>1
+    const repeats=new Set(group.map(item=>item.messageId)).size>1
+    for (const item of group) {
+      const invoice=item.invoice!
+      if (conflict) invoice.settled=paid.includes(invoice.key)
+      invoice.review=conflict || repeats || !invoice.amount || !invoice.date || !invoice.invoiceNumber
+    }
+  }
+  const candidates=query.reviewOnly? items.filter(item=>item.invoice?.review) : items
+  if (!needle) return identifyDuplicates(candidates.slice(offset,offset+limit),signal)
+  const matches: MailAttachmentItem[] = []
+  for (const item of candidates) {
+    if (signal?.aborted) return []
+    const metadata = `${item.subject} ${item.sender.name} ${item.sender.email} ${item.attachment.filename}`.toLowerCase()
+    const visibleMatch=bodyMatches.has(item.messageId) || metadata.includes(needle)
+    if (!visibleMatch && searchContent && needle.length>=2) item.match=await attachmentTextSearch(item.attachment,needle)
+    if (visibleMatch || item.match) matches.push(item)
+    if (matches.length>=offset+limit) break
+  }
+  return identifyDuplicates(matches.slice(offset),signal)
+}
+
+async function identifyDuplicates(items:MailAttachmentItem[],signal?:AbortSignal) {
+  const files = new Map<string,MailAttachmentItem[]>()
+  for (const item of items) {
+    if (!item.attachment.path) continue
+    const key = `${item.accountId}|${item.attachment.size}`
+    const group = files.get(key) || []
+    group.push(item)
+    files.set(key,group)
+  }
+  for (const group of files.values()) {
+    if (group.length < 2) continue
+    for (const item of group) {
+      if (signal?.aborted) return []
+      item.digest = await cachedDigest(item.attachment.path!)
+    }
+  }
+  return items
 }
 
 export function getMessage(id: string): MessageDetail | null {
@@ -713,6 +875,18 @@ export function folderMessageCount(accountId: string, folderPath: string): numbe
     folderPath
   ])[0]
   return row ? Number(row.n) : 0
+}
+
+export function knownUids(accountId:string,folderPath:string) {
+  return new Set(rows('SELECT uid FROM messages WHERE account_id=? AND folder_path=?',[accountId,folderPath]).map(row=>Number(row.uid)))
+}
+
+export function resetMailbox(accountId:string, folderPath:string, validity:string) {
+  db.run('DELETE FROM messages WHERE account_id=? AND folder_path=?', [accountId,folderPath])
+  setMeta(`imap-generation-${accountId}-${folderPath}`,validity)
+  setMeta(`imap-uidvalidity-${accountId}-${folderPath}`,validity)
+  setMeta(`imap-uid-${accountId}-${folderPath}`,'0')
+  persistSoon()
 }
 
 export function saveDraftRow(id: string, accountId: string, updatedAt: number, json: string): void {

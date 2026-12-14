@@ -57,6 +57,7 @@ interface State {
   contactsFilter: 'all' | 'vip' | 'blocked'
   view: AppView
   scope: MailScope
+  todayTab: 'open'|'waiting'|'done'|'snoozed'
   loadingMessages: boolean
   loadingMore: boolean
   hasMore: boolean
@@ -146,8 +147,11 @@ async function queryMail(state: State, scope:MailScope, offset = 0) {
     ...mailRange(state), limit:pageSize, offset,
     unread:state.onlyUnread || undefined, category:state.category || undefined
   }
-  if (scope.kind === 'search') return window.onemail.searchMessages({text:scope.text,...scope.query,...mailRange(state),limit:pageSize,offset,
-    unread:state.onlyUnread || scope.query?.unread})
+  if (scope.kind === 'search') {
+    const allowed = visibleAccounts(state).filter(account=>!scope.query?.accountIds || scope.query.accountIds.includes(account.id))
+    return window.onemail.searchMessages({text:scope.text,...scope.query,limit:pageSize,offset,
+      accountIds:allowed.map(account=>account.id),unread:state.onlyUnread || scope.query?.unread})
+  }
   if (scope.kind === 'unified') return window.onemail.listMessages({...query,unified:scope.unified})
   if (scope.kind === 'folder') return window.onemail.listMessages({...query,accountId:scope.accountId,folderPath:scope.folderPath})
   if (scope.kind === 'account') return window.onemail.listMessages({...query,accountId:scope.accountId})
@@ -184,6 +188,7 @@ export const useApp = create<State>((set, get) => ({
   contactsFilter: 'all',
   view: 'mail',
   scope: { kind: 'unified', unified: 'inbox' },
+  todayTab:'open',
   loadingMessages: false,
   loadingMore: false,
   hasMore: false,
@@ -395,7 +400,13 @@ export const useApp = create<State>((set, get) => ({
         return
       }
       if (get().scope.kind !== 'search') localStorage.setItem(positionKey(get()),id)
-      set({ selectedMessage:message, loadingMessage:false, view:'mail' })
+      set(state => ({
+        selectedMessage:message, loadingMessage:false, view:'mail',
+        messages:state.messages.map(item => item.id === id ? {
+          ...item, snippet:message.snippet, cardHint:message.cardHint, task:message.task,
+          dueAt:message.dueAt, deadline:message.deadline, hasAttachments:message.hasAttachments
+        } : item)
+      }))
       if (!silent && get().settings?.reading.markReadOnOpen && message.unread) {
         readDelay = window.setTimeout(async () => {
           if (get().selectedMessage?.id !== id || version !== readerVersion || get().briefOpen || get().view !== 'mail') return
@@ -439,7 +450,8 @@ export const useApp = create<State>((set, get) => ({
     try {
       await window.onemail.syncAccount(accountId)
       await get().refreshSnapshot()
-      get().toast('success', i18n.t('common.store.syncDone'))
+      const failed=get().accounts.some(item=>item.enabled && (!accountId || accountId===item.id) && item.lastError)
+      if (!failed) get().toast('success', i18n.t('common.store.syncDone'))
     } catch (error) {
       get().toast('error', error instanceof Error ? error.message : String(error))
     }
@@ -527,8 +539,9 @@ export const useApp = create<State>((set, get) => ({
   toast(kind, text, undo, duration) {
     if (!undo && get().toasts.some((item) => item.kind === kind && item.text === text)) return
     const id = Math.random().toString(36).slice(2)
-    set({ toasts: [...get().toasts, { id, kind, text, undo, duration }] })
-    setTimeout(() => get().dismissToast(id), duration ?? (undo ? 7000 : 5200))
+    const retained = get().toasts.filter(item => item.undo || item.kind==='error')
+    set({ toasts: [...retained, { id, kind, text, undo, duration }] })
+    setTimeout(() => get().dismissToast(id), duration ?? (undo ? 7000 : kind==='error' ? 5200 : 2600))
   },
 
   dismissToast(id) {

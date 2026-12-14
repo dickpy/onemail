@@ -104,9 +104,10 @@ async function seed() {
   function add(i,account,folder,name,subject,text,category,time,threadId) {
     const id = `${account}|${folder}|${i}`
     const file = i === 0 || i === 8
-    const sender = `user${i}@example.test`
+    const sender = folder==='Sent' ? `${account}@example.test` : `user${i}@example.test`
+    const recipient = folder==='Sent' ? `user${i+1}@example.test` : `${account}@example.test`
     const mail = {id,accountId:account,folderPath:folder,uid:i,messageId:`<${account}-${i}@example.test>`,threadId,subject,
-      from:{name,email:sender},to:[{name:'陈安',email:`${account}@example.test`}],cc:[],bcc:[],replyTo:[],date:time,
+      from:{name,email:sender},to:[{name:folder==='Sent'?'客户':'陈安',email:recipient}],cc:[],bcc:[],replyTo:[],date:time,
       snippet:text.slice(0,100),text,html:text.split('\n\n').map(line => `<p>${line}</p>`).join(''),rawHeaders:{},references:[],
       unread:i%3 === 1,starred:i===3,answered:false,draft:false,hasAttachments:file,labels:[],category,
       attachments:file?[{id:'part',path:fixture,filename:'合同说明.txt',contentType:'text/plain',size:36}]:[]}
@@ -345,8 +346,11 @@ async function main() {
     await hit('.brief-source')
     await waitTitle('发布会')
     await nav('等待对方')
+    await page.locator('.today-item').filter({hasText:'报价确认'}).waitFor()
+    assert.equal(await page.locator('.today-item').count(),1)
+    assert.equal(await page.locator('[data-view="waiting"] small').innerText(),'1')
+    await page.locator('.today-quote .link-button').click()
     await waitTitle('报价确认')
-    assert.equal(await page.locator('.message-row').count(),1)
     await nav('待回复')
     await waitTitle('发布会')
     await nav('待处理')
@@ -368,9 +372,33 @@ async function main() {
     await waitTitle('报价确认')
     await search('找到王经理上次发来的合同附件')
     await waitTitle('合同附件')
+    const detailed=await page.evaluate(()=>window.onemail.interpretSearch('上个月北岸发来的合同附件',{},'scope-regression'))
+    check('Sender, date window and attachment intent coexist',detailed.from==='北岸' && detailed.text==='合同' && detailed.hasAttachment && detailed.before>detailed.after)
+    await page.locator('.result-filters button').filter({hasText:'王经理'}).click()
+    await page.locator('.mini-modal input').fill('user0@example.test')
+    await hit('.mini-modal button.primary')
+    await page.locator('.result-filters button').filter({hasText:'user0@example.test'}).waitFor()
     await search('帮我查一下主视觉的决定')
     await waitTitle('发布会')
     check('Natural language search',requests.some(item => item.model === 'long' && item.prompt.includes('Convert this email search')))
+    await select('a:home')
+    await page.keyboard.press('Control+k')
+    await page.locator('.palette-input input').fill('from:example.test')
+    await page.locator('.search-chips span button').first().click()
+    await page.locator('.mini-modal input').fill('example.test')
+    await hit('.mini-modal button.primary')
+    await clickText('.palette-item','保存为智能视图')
+    await page.locator('.mini-modal input').fill('仅个人往来')
+    await hit('.mini-modal button.primary')
+    await page.locator('.palette').waitFor({state:'hidden'})
+    await select('a:studio')
+    check('Saved view hidden from unrelated account',await page.getByText('仅个人往来',{exact:true}).count()===0)
+    await select('')
+    await page.getByText('仅个人往来',{exact:true}).click()
+    await page.locator('.message-row[data-mail^="home|"]').first().waitFor()
+    check('Saved view keeps account filter in unified inbox',await page.locator('.message-row[data-mail^="studio|"]').count()===0)
+    const contact = await page.evaluate(()=>window.onemail.searchMessages({text:'',person:'user22@example.test'}))
+    check('Contact finds both directions',contact.length===2 && new Set(contact.map(mail=>mail.folderPath)).size===2)
     await nav('收件箱')
     await waitTitle('发布会')
     await page.locator('.list-scroll').evaluate(node => node.scrollTop=node.scrollHeight)

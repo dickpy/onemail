@@ -1,18 +1,18 @@
-import { Archive, ArrowLeft, ArrowRight, Check, Folder, Languages, MailOpen, MoreHorizontal, Plus, Reply, ReplyAll, ShieldAlert, Star, Tag, Trash2, X, ChevronDown } from 'lucide-react'
+import { Archive, ArrowLeft, ArrowRight, Check, Clock3, Forward, Languages, MoreHorizontal, Plus, Reply, ShieldAlert, Star, Tag, Trash2, X, ChevronDown } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { MessageDetail, MessageSummary, Draft, MailInsight } from '../../../shared/types'
-import { oneTimeCode } from '../../../shared/mailTasks'
+import type { MessageDetail, MessageSummary, Draft, MailInsight, Attachment } from '../../../shared/types'
+import { oneTimeCode, mailText } from '../../../shared/mailTasks'
 import { useApp } from '../store'
-import { changeFlags, replyDraft as buildReply, report } from '../mailActions'
-import { addressLine, cn, colorFor, displayLabel, escapeHtml, formatFullDate, formatMessageDate, htmlDocument, parseIcs } from '../utils'
+import { changeFlags, moveOut, replyDraft as buildReply, report } from '../mailActions'
+import { addressLine, cn, colorFor, displayLabel, escapeHtml, formatFullDate, formatMessageDate, htmlDocument } from '../utils'
 import { Avatar } from './Avatar'
 import { PromptDialog } from './PromptDialog'
 import { Attachments } from './Attachments'
 import { InlineReply } from './InlineReply'
 import { MailInsights, highlightQuote } from './MailInsights'
 import { CoreInfoCard } from './CoreInfoCard'
-import { coreInfo } from '../../../shared/mailInfo'
+import { cardCandidates } from '../../../shared/mailInfo'
 
 export function Reader({
   message,
@@ -41,7 +41,7 @@ export function Reader({
   onOpenThread?: (id: string) => void
   onNext?: () => void
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const settings = useApp((state) => state.settings)
   const [remoteImages,setRemoteImages] = useState(false)
   const [insight,setInsight] = useState<MailInsight | null>(null)
@@ -75,8 +75,34 @@ export function Reader({
     [allLabels, message.accountId]
   )
   const blockImages = settings?.reading.loadRemoteImages !== 'always' && !remoteImages
-  const loginCode = oneTimeCode(message,message.text || '')
-  const infoCard = useMemo(() => coreInfo(message), [message])
+  const loginCode = oneTimeCode(message,mailText(message))
+  const [part,setPart]=useState<Attachment>()
+  const [fixedWidth,setFixedWidth]=useState(0)
+  const [bodyWidth,setBodyWidth]=useState(0)
+  const bodyRef=useRef<HTMLDivElement>(null)
+  const fixedBody=fixedWidth>0 && bodyWidth<fixedWidth+236
+  const [hidden,setHidden]=useState(()=>sessionStorage.getItem(`card:${message.id}`)==='hidden')
+  const candidates=useMemo(()=>Array.from(cardCandidates(message)),[message])
+  const detected=candidates.find(item=>item.kind===message.cardPreference) || candidates[0]
+  const permitted=detected && !(detected.kind==='foreign' && i18n.language.startsWith('en')) && !settings?.reading.hiddenCards?.includes(detected.kind) &&
+    !settings?.reading.cardDisabledAccounts?.includes(message.accountId)
+  const dismissed=message.cardPreference==='none'
+  const infoCard=permitted && !hidden && !dismissed && !(translation && detected.kind==='foreign') ? detected : undefined
+  const chooseCard = async (kind: MessageSummary['cardPreference'])=>{
+    try {
+      const updated=await window.onemail.chooseCard(message.id,message.messageId,kind)
+      useApp.setState(state=>({
+        messages:state.messages.map(item=>item.id===updated.id?{...item,...updated}:item),
+        selectedMessage:state.selectedMessage?.id===updated.id?{...state.selectedMessage,...updated}:state.selectedMessage
+      }))
+    } catch (error) {report(error)}
+  }
+  const showInsights=!loginCode && (!infoCard || infoCard.kind==='request' && settings?.ai.autoInsights || infoCard.kind==='foreign')
+  const toggleCard=()=>{
+    if (!hidden) sessionStorage.setItem(`card:${message.id}`,'hidden')
+    else sessionStorage.removeItem(`card:${message.id}`)
+    setHidden(!hidden)
+  }
   const trackerCount = useMemo(() => {
     const tracker = /(\/open\.(gif|png|php|aspx|jsp)|pixel\.|mailtrack\.io|gmass\.co|lemlist\.com|mixmax\.com|sidekickopen|\/track\/open|\/tracking\/pixel|\/trk\/open)/i
     return [...message.html.matchAll(/<img\b[^>]*\bsrc\s*=\s*(["'])(.*?)\1[^>]*>/gi)]
@@ -200,6 +226,7 @@ export function Reader({
     const frame = frameRef.current
     const doc = frame?.contentDocument
     if (!frame || !doc?.body) return
+    if (doc.documentElement.scrollWidth>frame.clientWidth+5 && frame.clientWidth>0) setFixedWidth(doc.documentElement.scrollWidth)
     doc.onclick = event => {
       const element = event.target as HTMLElement
       const anchor = element.closest('a')
@@ -217,6 +244,13 @@ export function Reader({
     frame.style.height = `${Math.max(84,doc.documentElement.scrollHeight+6)}px`
     if (source || quote) highlightQuote(frame,source || quote)
   }
+  useEffect(()=>{
+    const row=bodyRef.current
+    if (!row) return
+    const observer=new ResizeObserver(([item])=>setBodyWidth(item.contentRect.width))
+    observer.observe(row)
+    return ()=>observer.disconnect()
+  },[])
   useEffect(() => {
     const frame = frameRef.current
     if (!frame) return
@@ -252,12 +286,10 @@ export function Reader({
           <button className="icon-button" onClick={() => replyDraft('reply')} title={t('mail.reader.reply')}>
             <Reply size={17} />
           </button>
-          <button className="icon-button" onClick={() => replyDraft('replyAll')} title={t('mail.reader.replyAll')}>
-            <ReplyAll size={17} />
-          </button>
           <button className="icon-button" onClick={() => replyDraft('forward')} title={t('mail.reader.forward')}>
-            <ArrowRight size={17} />
+            <Forward size={17} />
           </button>
+          <button className="icon-button" onClick={()=>moveOut([message.id],'snooze',Date.now()+3600000)} title={t('mail.core.remindHour')}><Clock3 size={16}/></button>
           <span className="toolbar-sep" />
           <div className="reader-label-tools" ref={labelMenuRef}>
             <Tag size={14} className="reader-label-tools-icon" />
@@ -332,15 +364,7 @@ export function Reader({
           </div>
           <span className="spacer" />
           <button className={cn('icon-button',message.starred && 'starred')} title={message.starred?t('mail.reader.unstar'):t('mail.reader.star')} onClick={() => void changeFlags([message.id],{flagged:!message.starred}).catch(report)}><Star size={16} fill={message.starred?'currentColor':'none'}/></button>
-          <button className="icon-button" title={t('mail.reader.moveToFolder')} onClick={(event) => onMore?.(event.clientX, event.clientY)}>
-            <Folder size={16} />
-          </button>
-          <button className="icon-button" title={t('mail.reader.markUnread')} onClick={async () => {
-            await changeFlags([message.id],{seen:false})
-            toast('success', t('mail.toast.markedUnread'))
-          }}>
-            <MailOpen size={16} />
-          </button>
+          {(hidden || dismissed) && permitted && <button className="pill-button" onClick={()=>dismissed ? void chooseCard(undefined) : toggleCard()}>{t('mail.core.show')}</button>}
           <button className="icon-button" title={t('mail.reader.more')} onClick={(event) => onMore?.(event.clientX, event.clientY)}><MoreHorizontal size={17} /></button>
         </div>
         <h1 className="reader-subject">{message.subject || t('mail.common.noSubject')}</h1>
@@ -355,7 +379,7 @@ export function Reader({
               </button>
             </div>
             <div className="sender-recipient">
-              {t('mail.reader.toLabel')}{message.to.length <= 1 ? account?.email || t('mail.common.me') : message.to.map((item) => item.name || item.email).join(', ')}
+              {t('mail.reader.toLabel')}{message.to.map(addressLine).join(', ') || account?.email || t('mail.common.me')}
             </div>
           </div>
           <div className="reader-date">{formatFullDate(message.date)}</div>
@@ -371,33 +395,9 @@ export function Reader({
       </div>
       <div className="reader-scroll">
         {loading ? <div className="loading-bar" style={{ marginBottom: 12 }} /> : null}
-        {message.calendarText && infoCard?.kind !== 'meeting' ? (
-          <div className="reader-ai-strip">
-            <button className="pill-button" onClick={async () => {
-              const parsed = parseIcs(message.calendarText ?? '')
-              if (!parsed) {
-                toast('error', t('mail.reader.calendarReadError'))
-                return
-              }
-              await window.onemail.saveEvent({
-                id: crypto.randomUUID(),
-                accountId: message.accountId,
-                calendarName: t('mail.reader.calendarInvitation'),
-                color: '#10b981',
-                title: parsed.title,
-                start: parsed.start,
-                end: parsed.end,
-                allDay: false,
-                attendees: [message.from],
-                location: parsed.location,
-                notes: parsed.notes,
-                invitationMessageId: message.id,
-                status: 'confirmed'
-              })
-              toast('success', t('mail.toast.addedToCalendar'))
-            }}>{t('mail.reader.addToCalendar')}</button>
-          </div>
-        ) : null}
+        {!infoCard && detected?.event && !detected.event.cancelled && !detected.event.uncertain &&
+          <button className="pill-button" onClick={()=>void window.onemail.addInvitation(message.id)
+            .then(()=>toast('success',t('mail.core.calendarAdded'))).catch(report)}>{t('mail.reader.addToCalendar')}</button>}
         {threadMessages && threadMessages.length > 1 ? (
           <div className="thread-strip">
             <span className="faint">{t('mail.reader.conversationCount', { count: threadMessages.length })}</span>
@@ -413,7 +413,7 @@ export function Reader({
             ))}
           </div>
         ) : null}
-        {!loginCode && infoCard?.kind !== 'otp' && <MailInsights message={message} onResult={setInsight} onLocate={locate} />}
+        {showInsights && <MailInsights message={message} onResult={setInsight} onLocate={locate} compact={!!infoCard}/>}
         {(blockImages && /<img/i.test(message.html)) || message.listUnsubscribe ? (
           <div className="banner reader-status">
             <ShieldAlert size={15} />
@@ -428,14 +428,8 @@ export function Reader({
             ) : null}
           </div>
         ) : null}
-        {loginCode && infoCard?.kind !== 'otp' ? (
-          <div className="banner" style={{ borderColor: 'color-mix(in srgb, var(--green) 40%, var(--border))' }}>
-            <span className="mono" style={{ fontSize: 18, fontWeight: 700, letterSpacing: '0.12em', color: 'var(--green)' }}>{loginCode}</span>
-            <span>{t('mail.reader.loginCode')}</span>
-            <button onClick={() => void navigator.clipboard.writeText(loginCode)}>{t('mail.common.copy')}</button>
-          </div>
-        ) : null}
-        {!translation && settings?.ai.allowMailContent && settings.ai.channels.length > 0 && !loginCode ? (
+        {!translation && settings?.ai.allowMailContent && settings.ai.channels.length > 0 && !loginCode &&
+          (!infoCard || infoCard.kind==='request' || /[a-z]{4,}\s+[a-z]{3,}/i.test(message.text)) && infoCard?.kind!=='foreign' ? (
           <div className="reader-ai-strip">
             <button className="pill-button" onClick={() => {
               if (!translationBusy) return void translateMail()
@@ -462,7 +456,7 @@ export function Reader({
             <button className="translation-link" onClick={() => { setTranslation(null); setTranslationMode('compare') }}>{t('mail.reader.restore')}</button>
           </div> : null
         )}
-        <div className={cn('reader-body-with-core', infoCard && 'has-core-info')}>
+        <div ref={bodyRef} className={cn('reader-body-with-core', infoCard && 'has-core-info',(fixedBody || translation && translationMode==='compare') && 'full-width-body')}>
           <div className={cn('translation-body-wrap', translation && translationMode === 'compare' && 'dual')}>
             {translationMode !== 'translated' ? (
               <div className="translation-pane">
@@ -484,9 +478,12 @@ export function Reader({
               </div>
             ) : null}
           </div>
-          <CoreInfoCard message={message} onCompose={onCompose} />
+          {infoCard && <CoreInfoCard key={infoCard.kind} message={message} info={infoCard} hide={toggleCard} preview={setPart}
+            alternatives={candidates.map(item=>item.kind).filter(kind=>!settings?.reading.hiddenCards?.includes(kind) &&
+              !(kind==='foreign' && i18n.language.startsWith('en')))} choose={chooseCard}
+            locate={locate} translate={()=>void translateMail()} translating={translationBusy} insight={insight}/>}
         </div>
-        <Attachments message={message}/>
+        <Attachments message={message} part={part} setPart={setPart} covered={infoCard?.attachmentIds.length===1 ? infoCard.attachmentIds:[]}/>
       </div>
       <InlineReply message={message} insight={insight} />
       {labelPromptOpen ? (

@@ -47,6 +47,8 @@ export default {
   templates: {
     title: '快捷短语',
     received: '确认收到',
+    quote:'索取报价',
+    quoteText:'{name}，您好！烦请提供含税报价、预计交付日期及付款条件，方便我们确认后续安排。谢谢！',
     receivedText: '您好，邮件已收到，感谢您的来信。',
     review: '稍后处理',
     reviewText: '您好，我已经收到邮件，会在尽快确认后回复您。',
@@ -69,6 +71,12 @@ export default {
     prompt: '发送前检查有提醒，确认后再点一次发送'
   },
   send: {
+    chooseRecipient: '请选择要跟进的收件人',
+    follow: '对方未回复时',
+    noReminder: '不提醒',
+    followDays: '{{count}} 天后提醒',
+    keepTask: '发出后保留一项待办',
+    promised: '加入今日待办「{{promise}}」',
     label: '发送',
     sending: '发送中…',
     anyway: '仍然发送',
@@ -83,6 +91,7 @@ export default {
     undo: '撤销发送'
   },
   schedule: {
+    nextEvening: '明天 18:00',
     inOneHour: '1 小时后',
     todayAt: '今天 18:00',
     tomorrowAt: '明天 09:00',

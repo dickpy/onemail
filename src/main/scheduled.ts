@@ -1,85 +1,137 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs'
-import type { Account, ScheduledSend, SendRequest } from '../shared/types'
+import type { Draft, ScheduledSend, SendRequest } from '../shared/types'
 import { getAccount } from './accounts'
 import { getSettings, readJson, writeJson } from './store'
-import { sendMail } from './smtp'
+import { buildRaw, sendMail } from './smtp'
+import { calendarResponse } from './invitations'
 import { emit } from './events'
 import { getFolders } from './folders'
 import { getDailyBrief, localDateKey } from './intelligence'
-import { dueReminders, markAnswered } from './db'
+import { activeAccountIds, dueReminders, markAnswered, persistNow, saveDraftRow } from './db'
 import { mainT } from './i18n'
-import { graphSend } from './graph'
+import { graphSend, graphSendMime } from './graph'
+import { recordDelivery, remindFollowUps } from './flow'
 
 let timer: NodeJS.Timeout | null = null
 let lastBriefRun = ''
 let lastBriefAttempt = 0
+let delivering = false
 
 function load(): ScheduledSend[] {
   return readJson<ScheduledSend[]>('scheduled', [])
 }
 
-function save(items: ScheduledSend[]): void {
-  writeJson('scheduled', items)
+function senderFor(request: SendRequest) {
+  const account = getAccount(request.accountId)
+  if (!account?.enabled || account.hidden) throw new Error(mainT('err.accountUnavailable'))
+  const sender = request.from?.match(/<([^>]+)>$/)?.[1] || request.from || account.email
+  const allowed = [account.email, ...account.aliases].some((email) => email.toLowerCase() === sender.toLowerCase())
+  const addresses = [...request.to, ...request.cc, ...request.bcc]
+  if (!allowed || !request.to.length || addresses.some((item) => !/^[^@\s<>,;]+@[^@\s<>,;]+$/.test(item.email))) {
+    throw new Error(mainT('outbox.invalid'))
+  }
+  return { account, sender }
 }
 
-async function trySend(item: ScheduledSend): Promise<boolean> {
-  const account = getAccount(item.request.accountId)
-  if (!account) {
-    item.attempts = (item.attempts ?? 0) + 1
-    item.lastError = 'Account is unavailable'
-    return false
-  }
+export async function deliverMail(request: SendRequest) {
+  const { account, sender } = senderFor(request)
+  const calendar = calendarResponse(request, sender)
   try {
-    const sent = getFolders(account.id).find((folder) => folder.kind === 'sent')
-    if (account.sync === 'graph' && account.oauth) {
-      const sender = item.request.from?.match(/<([^>]+)>/)?.[1] || item.request.from || account.email
-      await graphSend(account, {
-        from: { emailAddress: { address: sender, name: account.fullName || account.displayName } },
-        subject: item.request.subject,
-        body: { contentType: 'HTML', content: item.request.html || item.request.text },
-        toRecipients: item.request.to.map((address) => ({ emailAddress: { address: address.email, name: address.name } })),
-        ccRecipients: item.request.cc.map((address) => ({ emailAddress: { address: address.email, name: address.name } })),
-        bccRecipients: item.request.bcc.map((address) => ({ emailAddress: { address: address.email, name: address.name } })),
-        attachments: item.request.attachments.map((attachment) => ({
-          '@odata.type': '#microsoft.graph.fileAttachment',
-          name: attachment.filename,
-          contentType: attachment.contentType,
-          contentBytes: fs.readFileSync(attachment.path).toString('base64')
-        }))
-      })
-    } else {
-      await sendMail(account, item.request, sent?.path)
-    }
-    markAnswered(account.id,item.request.inReplyTo)
-    emit({ type: 'toast', payload: { kind: 'success', text: mainT('notify.scheduledSent', { subject: item.subject || item.to[0]?.email || '' }) } })
-    return true
-  } catch (error) {
-    item.attempts = (item.attempts ?? 0) + 1
-    item.lastError = error instanceof Error ? error.message : String(error)
-    emit({ type: 'toast', payload: { kind: 'error', text: mainT('notify.scheduledFailed', { error: error instanceof Error ? error.message : String(error) }) } })
-    return false
+    const messageId = await sendToProvider(request, account, sender, calendar?.content)
+    calendar?.confirm()
+    markAnswered(account.id, request.inReplyTo)
+    recordDelivery(request, messageId)
+    emit({ type: 'mail-changed' })
+    return { ok: true, messageId }
+  } finally {
+    calendar?.release()
   }
+}
+
+async function sendToProvider(
+  request: SendRequest,
+  account: ReturnType<typeof senderFor>['account'],
+  sender: string,
+  calendar?: string
+) {
+  const name = account.fullName || account.displayName
+  const sent = getFolders(account.id).find((folder) => folder.kind === 'sent')
+  let messageId: string | undefined
+  if (account.sync === 'graph' && account.oauth && calendar) {
+    const raw = await buildRaw({
+      from: { name, address: sender },
+      to: request.to[0].email,
+      subject: request.subject,
+      text: request.text,
+      html: request.html,
+      inReplyTo: request.inReplyTo,
+      references: request.references,
+      attachments: request.attachments,
+      icalEvent: { method: 'REPLY', content: calendar }
+    })
+    await graphSendMime(account, raw)
+  } else if (account.sync === 'graph' && account.oauth) {
+    await graphSend(account, {
+      from: { emailAddress: { address: sender, name } },
+      subject: request.subject,
+      body: { contentType: 'HTML', content: request.html || request.text },
+      toRecipients: request.to.map((address) => ({ emailAddress: { address: address.email, name: address.name } })),
+      ccRecipients: request.cc.map((address) => ({ emailAddress: { address: address.email, name: address.name } })),
+      bccRecipients: request.bcc.map((address) => ({ emailAddress: { address: address.email, name: address.name } })),
+      attachments: request.attachments.map((file) => ({
+        '@odata.type': '#microsoft.graph.fileAttachment',
+        name: file.filename,
+        contentType: file.contentType,
+        contentBytes: fs.readFileSync(file.path).toString('base64')
+      }))
+    })
+  } else {
+    const result = await sendMail(account, { ...request, from: `${name} <${sender}>` }, sent?.path, calendar)
+    messageId = result.messageId
+  }
+  return messageId
 }
 
 async function tick(): Promise<void> {
-  const now = Date.now()
-  for (const mail of dueReminders(now)) emit({type:'new-mail',payload:mail})
+  if (delivering) return
   const items = load()
-  const remaining: ScheduledSend[] = []
-  for (const item of items) {
-    if (item.sendAt <= now) {
-      const sent = await trySend(item)
-      if (!sent) {
-        item.sendAt = now + 5 * 60 * 1000
-        remaining.push(item)
+  const item = items.find((row) => (!row.status || row.status === 'queued') && row.sendAt <= Date.now())
+  if (!item) return
+  item.status = 'sending'
+  item.attempts = (item.attempts ?? 0) + 1
+  writeJson('scheduled', items)
+  delivering = true
+  try {
+    await deliverMail(item.request)
+    writeJson(
+      'scheduled',
+      load().filter((row) => row.id !== item.id)
+    )
+    emit({
+      type: 'toast',
+      payload: {
+        kind: 'success',
+        text: mainT('notify.scheduledSent', { subject: item.subject || item.to[0]?.email || '' })
       }
-    } else {
-      remaining.push(item)
-    }
+    })
+  } catch (error) {
+    const failure = error as { code?: string; responseCode?: number; message?: string }
+    const message = failure.message || String(error)
+    const definite =
+      failure.responseCode ||
+      ['EAUTH', 'EENVELOPE', 'EDNS', 'ECONNECTION', 'ENOENT'].includes(failure.code || '') ||
+      [mainT('err.accountUnavailable'), mainT('outbox.invalid'), mainT('outbox.invite')].includes(message)
+    item.status = definite ? 'failed' : 'uncertain'
+    item.lastError = message
+    writeJson(
+      'scheduled',
+      load().map((row) => (row.id === item.id ? item : row))
+    )
+    emit({ type: 'toast', payload: { kind: 'error', text: mainT('notify.scheduledFailed', { error: message }) } })
+  } finally {
+    delivering = false
   }
-  save(remaining)
-  void tickBrief()
 }
 
 function briefDue(time: string, now: Date): boolean {
@@ -109,8 +161,24 @@ async function tickBrief(): Promise<void> {
 
 export function startScheduler(): void {
   if (timer) return
-  timer = setInterval(() => void tick(), 1_000)
-  setTimeout(() => void tick(), 1500)
+  const items = load()
+  if (items.some((item) => item.status === 'sending')) {
+    for (const item of items) {
+      if (item.status !== 'sending') continue
+      item.status = 'uncertain'
+      item.lastError = mainT('outbox.uncertain')
+    }
+    writeJson('scheduled', items)
+  }
+  let nextCheck = 0
+  timer = setInterval(() => {
+    void tick().catch((error) => console.error('[outbox]', error))
+    if (Date.now() < nextCheck) return
+    nextCheck = Date.now() + 15000
+    remindFollowUps(Date.now())
+    for (const mail of dueReminders(Date.now())) emit({ type: 'new-mail', payload: mail })
+    void tickBrief()
+  }, 1000)
 }
 
 export function stopScheduler(): void {
@@ -119,27 +187,65 @@ export function stopScheduler(): void {
 }
 
 export function scheduleSend(request: SendRequest): ScheduledSend {
+  senderFor(request)
+  if (!Number.isFinite(request.sendAt)) throw new Error(mainT('outbox.invalid'))
+  const items = load()
+  const existing = request.draftId && items.find((row) => row.request.draftId === request.draftId)
+  if (existing) throw new Error(mainT('outbox.claimed'))
   const item: ScheduledSend = {
     id: crypto.randomUUID(),
+    status: 'queued',
     sendAt: request.sendAt ?? Date.now(),
     subject: request.subject,
     to: request.to,
     request
   }
-  const items = load()
   items.push(item)
-  save(items)
+  writeJson('scheduled', items)
   return item
 }
 
 export function listScheduled(): ScheduledSend[] {
-  return load().sort((a, b) => a.sendAt - b.sendAt)
+  const ids = new Set(activeAccountIds())
+  return load()
+    .filter((item) => ids.has(item.request.accountId))
+    .sort((left, right) => left.sendAt - right.sendAt)
 }
 
-export function cancelScheduled(id: string): void {
-  save(load().filter((item) => item.id !== id))
+function editable(id: string) {
+  const items = load()
+  const item = items.find((row) => row.id === id)
+  if (!item || item.status === 'sending') throw new Error(mainT('outbox.claimed'))
+  return { item, items }
 }
 
-export function accountForScheduled(item: ScheduledSend): Account | undefined {
-  return getAccount(item.request.accountId)
+export function rescheduleMail(id: string, sendAt: number, checked = false) {
+  const { item, items } = editable(id)
+  if (!Number.isFinite(sendAt)) throw new Error(mainT('outbox.invalid'))
+  if (item.status === 'uncertain' && !checked) throw new Error(mainT('outbox.uncertain'))
+  senderFor(item.request)
+  item.request.sendAt = item.sendAt = sendAt
+  item.status = 'queued'
+  delete item.lastError
+  writeJson('scheduled', items)
+}
+
+export function cancelScheduled(id: string): Draft {
+  const { item, items } = editable(id)
+  const { draftId, sendAt, ...request } = item.request
+  const draft: Draft = {
+    ...request,
+    id: draftId || item.id,
+    mode: request.mode || (request.inReplyTo ? 'reply' : 'new'),
+    from: request.from?.match(/<([^>]+)>$/)?.[1] || request.from,
+    updatedAt: Date.now()
+  }
+  saveDraftRow(draft.id, draft.accountId, draft.updatedAt, JSON.stringify(draft))
+  persistNow()
+  writeJson(
+    'scheduled',
+    items.filter((row) => row.id !== id)
+  )
+  emit({ type: 'mail-changed' })
+  return draft
 }

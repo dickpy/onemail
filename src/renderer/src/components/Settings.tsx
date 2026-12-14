@@ -1,3 +1,4 @@
+import { RuleSettings } from './RuleSettings'
 import {
   Bell,
   Bot,
@@ -30,7 +31,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
-import type { Account, Contact, LanSyncInfo, LicenseStatus, Rule, ScheduledSend, Settings as SettingsType, Workspace } from '../../../shared/types'
+import type { Account, Contact, LanSyncInfo, LicenseStatus, ScheduledSend, Settings as SettingsType, Workspace } from '../../../shared/types'
 import { useApp } from '../store'
 import { Avatar } from './Avatar'
 import { BrandMark } from './Brand'
@@ -108,13 +109,9 @@ export function SettingsModal() {
   const [mcp, setMcp] = useState<{ running: boolean; port: number; url: string }>({ running: false, port: 8765, url: 'http://127.0.0.1:8765/mcp' })
   const [mcpBusy, setMcpBusy] = useState(false)
   const [codexConfiguredPath, setCodexConfiguredPath] = useState('')
-  const [rules, setRules] = useState<Rule[]>([])
-  const [editingRule, setEditingRule] = useState<Rule | null>(null)
-  const [rulePromptOpen, setRulePromptOpen] = useState(false)
-  const [ruleGenerating, setRuleGenerating] = useState(false)
   const [contacts, setContacts] = useState<Contact[]>([])
   const [workspaces, setWorkspaces] = useState<Workspace[]>([])
-  const [workspaceDraft, setWorkspaceDraft] = useState<{ id?: string; name: string; color: string; accountIds: string[]; icon?: string; image?: string; description?: string; keywords?: string[]; labelNames?: string[] }>({
+  const [workspaceDraft, setWorkspaceDraft] = useState<Omit<Workspace,'id'> & {id?:string}>({
     name: '',
     color: '#4b6bfb',
     accountIds: [],
@@ -159,7 +156,6 @@ export function SettingsModal() {
   }, [tab])
 
   useEffect(() => {
-    void window.onemail.listRules().then(setRules)
     void window.onemail.listContacts().then(setContacts)
     void window.onemail.listWorkspaces().then(setWorkspaces)
     void window.onemail.listScheduled().then(setScheduled)
@@ -209,7 +205,8 @@ export function SettingsModal() {
       image: workspaceDraft.image,
       description: workspaceDraft.description?.trim(),
       keywords: workspaceDraft.keywords?.map((item) => item.trim()).filter(Boolean),
-      labelNames: workspaceDraft.labelNames?.map((item) => item.trim()).filter(Boolean)
+      labelNames: workspaceDraft.labelNames?.map((item) => item.trim()).filter(Boolean),
+      members:workspaceDraft.members?.map(item=>item.trim().toLowerCase()).filter(Boolean)
     }
     await window.onemail.saveWorkspace(workspace)
     const next = await window.onemail.listWorkspaces()
@@ -217,47 +214,6 @@ export function SettingsModal() {
     useApp.setState({ workspaces: next })
     resetWorkspaceDraft()
     toast('success', t(workspaceDraft.id ? 'settings.toast.workspaceUpdated' : 'settings.toast.workspaceCreated'))
-  }
-
-  const generateRule = async (description: string) => {
-    setRuleGenerating(true)
-    const fallbackActions: Rule['actions'] = []
-    const label = description.match(/(?:标签|label)[：:\s]*([^\s，。,.]+)/i)?.[1]
-      || (/财务/.test(description) ? '财务' : undefined)
-    if (label) fallbackActions.push({ type: 'label', value: label })
-    if (/归档|archive/i.test(description)) fallbackActions.push({ type: 'archive' })
-    if (/已读|mark.*read/i.test(description)) fallbackActions.push({ type: 'markRead' })
-    if (!fallbackActions.length) fallbackActions.push({ type: 'label', value: 'Work' })
-    const fallback: Rule = {
-      id: crypto.randomUUID(),
-      name: description.slice(0, 40),
-      enabled: true,
-      match: 'all',
-      conditions: [{
-        field: /发件人|from/i.test(description) && !/发票|invoice|收据|receipt/i.test(description) ? 'from' : 'subject',
-        operator: 'contains',
-        value: /发票|invoice/i.test(description) ? '发票'
-          : /收据|receipt/i.test(description) ? '收据'
-            : description.match(/(?:发件人|from)[：:\s]+([^\s，。,.]+)/i)?.[1] || ''
-      }],
-      actions: fallbackActions
-    }
-    try {
-      const response = await window.onemail.ai({
-        kind: 'ask',
-        requestId: crypto.randomUUID(),
-        instruction: `Convert the user's automation request into one onemail rule. Return only JSON with no id: {"name":"...","enabled":true,"match":"all|any","conditions":[{"field":"from|to|subject|body|account|hasAttachment|label|unread|starred|date","operator":"contains|is|notContains|before|after|isTrue","value":"..."}],"actions":[{"type":"move|label|markRead|star|notify|delete|spam|archive|pin","value":"..."}]}. Use only supported actions. If the request asks to save a file, use a label plus archive. Request: ${description}`
-      })
-      const data = JSON.parse(response.text.slice(response.text.indexOf('{'), response.text.lastIndexOf('}') + 1)) as Omit<Rule, 'id'>
-      setEditingRule({ ...data, id: crypto.randomUUID() })
-      toast('success', t('settings.rules.generated'))
-    } catch {
-      setEditingRule(fallback)
-      toast('info', t('settings.rules.generateFallback'))
-    } finally {
-      setRuleGenerating(false)
-      setRulePromptOpen(false)
-    }
   }
 
   const startMcp = async (ensureEnabled: boolean) => {
@@ -408,6 +364,17 @@ export function SettingsModal() {
                 onChange={event => applyNested('reading',{textSize:Number(event.target.value)})}/></label>
               <label className="field">{t('settings.reading.translationTarget')}<input className="input" value={local.reading.translationTarget}
                 onChange={event => applyNested('reading',{translationTarget:event.target.value})}/></label>
+              <h3>{t('work.showCards')}</h3>
+              {(['otp','invoice','meeting','parcel','request','contract','digest','foreign'] as const).map(kind=>{
+                const hidden=local.reading.hiddenCards || []
+                return <SwitchRow key={kind} title={t(`mail.core.values.${kind}`)} value={!hidden.includes(kind)}
+                  onChange={show=>applyNested('reading',{hiddenCards:show?hidden.filter(item=>item!==kind):[...hidden,kind]})}/>
+              })}
+              {accounts.filter(account=>account.enabled && !account.hidden).map(account=>{
+                const disabled=local.reading.cardDisabledAccounts || []
+                return <SwitchRow key={account.id} title={t('work.disabledFor',{name:account.email})} value={!disabled.includes(account.id)}
+                  onChange={show=>applyNested('reading',{cardDisabledAccounts:show?disabled.filter(id=>id!==account.id):[...disabled,account.id]})}/>
+              })}
             </>}
             {tab === 'general' ? (
               <>
@@ -554,11 +521,15 @@ export function SettingsModal() {
                       <b>{item.subject || t('settings.scheduled.noSubject')}</b>
                       <span>{item.to.map((address) => address.email).join(', ')} · {new Date(item.sendAt).toLocaleString(i18n.language === 'en' ? 'en-US' : 'zh-CN')}</span>
                     </div>
-                    <button className="icon-button" onClick={async () => {
-                      await window.onemail.cancelScheduled(item.id)
+                    <button className="btn" disabled={item.status==='sending'} onClick={async () => {
+                      try {
+                        await window.onemail.cancelScheduled(item.id)
+                        toast('success', t('work.recovered'))
+                      } catch (error) {
+                        toast('error',error instanceof Error ? error.message : String(error))
+                      }
                       setScheduled(await window.onemail.listScheduled())
-                      toast('success', t('settings.toast.canceled'))
-                    }}><Trash2 size={14} /></button>
+                    }}>{t(item.status==='sending'?'mail.outbox.sending':'mail.outbox.cancel')}</button>
                   </div>
                 ))}
               </>
@@ -592,7 +563,8 @@ export function SettingsModal() {
                           image: workspace.image,
                           description: workspace.description,
                           keywords: workspace.keywords ?? [],
-                          labelNames: workspace.labelNames ?? []
+                          labelNames: workspace.labelNames ?? [],
+                          members: workspace.members ?? []
                         })}
                       >
                         <Pencil size={14} />
@@ -693,10 +665,20 @@ export function SettingsModal() {
                   </label>
                   <label className="field" style={{ marginTop: 8 }}>
                     {t('settings.workspaces.keywords')}
-                    <input className="input" value={(workspaceDraft.keywords ?? []).join(', ')}
+                    <input className="input" value={(workspaceDraft.keywords ?? []).join(',')}
                       placeholder={t('settings.workspaces.keywordsPlaceholder')}
                       onChange={(event) => setWorkspaceDraft((draft) => ({ ...draft, keywords: event.target.value.split(/[,，]/), labelNames: draft.labelNames }))} />
                     <span className="faint">{t('settings.workspaces.keywordsHint')}</span>
+                  </label>
+                  <label className="field">
+                    {t('work.participants')}
+                    <input className="input" value={workspaceDraft.members?.join(',') || ''} placeholder="name@example.com"
+                      onChange={event=>setWorkspaceDraft({...workspaceDraft,members:event.target.value.split(/[,，;]/)})}/>
+                  </label>
+                  <label className="field">
+                    {t('work.projectLabels')}
+                    <input className="input" value={workspaceDraft.labelNames?.join(',') || ''}
+                      onChange={event=>setWorkspaceDraft({...workspaceDraft,labelNames:event.target.value.split(/[,，]/)})}/>
                   </label>
                   <div style={{ marginTop: 10 }}>
                     {accounts.length ? accounts.map((account) => (
@@ -1035,6 +1017,13 @@ export function SettingsModal() {
                 <div className="field">
                   <label>{t('settings.sync.windowDays')}</label>
                   <input className="input" type="number" min={7} value={local.sync.syncWindowDays} onChange={(event) => applyNested('sync', { syncWindowDays: Number(event.target.value) })} />
+                  <div className="rule-buttons">
+                    <label><input type="checkbox" checked={local.sync.searchCachedAttachments!==false} onChange={event=>{
+                      applyNested('sync',{searchCachedAttachments:event.target.checked})
+                      if (!event.target.checked) void window.onemail.clearAttachmentIndex()
+                    }}/>{t('work.indexing')}</label>
+                    <button className="btn" onClick={()=>void window.onemail.clearAttachmentIndex().then(()=>toast('success',t('work.indexCleared')))}>{t('work.clearIndex')}</button>
+                  </div>
                 </div>
                 <button className="btn" onClick={async () => {
                   await window.onemail.syncAccount()
@@ -1167,121 +1156,7 @@ export function SettingsModal() {
               </>
             ) : null}
 
-            {tab === 'rules' ? (
-              <>
-                <h3>{t('settings.rules.title')}</h3>
-                <p className="settings-sub">{t('settings.rules.subtitle')}</p>
-                {rules.map((rule) => (
-                  <div className="account-card" key={rule.id}>
-                    <div className="meta">
-                      <b>{rule.name || t('settings.rules.unnamed')}</b>
-                      <span>{t('settings.rules.summary', {
-                        conditions: t('settings.rules.conditionCount', { count: rule.conditions.length }),
-                        actions: t('settings.rules.actionCount', { count: rule.actions.length }),
-                        status: rule.enabled ? t('settings.rules.enabled') : t('settings.rules.disabled')
-                      })}</span>
-                    </div>
-                    <button className="icon-button" onClick={() => setEditingRule(rule)}><ChevronRight size={16} /></button>
-                    <button className="icon-button" onClick={async () => {
-                      await window.onemail.deleteRule(rule.id)
-                      setRules(await window.onemail.listRules())
-                    }}><Trash2 size={15} /></button>
-                  </div>
-                ))}
-                <button className="btn primary" onClick={() => setEditingRule({
-                  id: crypto.randomUUID(),
-                  name: t('settings.rules.newRuleName'),
-                  enabled: true,
-                  match: 'all',
-                  conditions: [{ field: 'from', operator: 'contains', value: '' }],
-                  actions: [{ type: 'label', value: 'Work' }]
-                })}><Plus size={14} /> {t('settings.rules.create')}</button>
-                <button className="btn" style={{ marginLeft: 8 }} onClick={() => setRulePromptOpen(true)}>
-                  <Sparkles size={14} /> {t('settings.rules.generate')}
-                </button>
-                {rules.length ? (
-                  <button className="btn" style={{ marginLeft: 8 }} onClick={async () => {
-                    await window.onemail.applyRules()
-                    toast('success', t('settings.toast.rulesApplied'))
-                  }}>{t('settings.rules.applyExisting')}</button>
-                ) : null}
-                {editingRule ? (
-                  <div className="banner" style={{ display: 'block', marginTop: 16 }}>
-                    <div className="row">
-                      <div className="field">
-                        <label>{t('settings.rules.name')}</label>
-                        <input className="input" value={editingRule.name} onChange={(event) => setEditingRule({ ...editingRule, name: event.target.value })} />
-                      </div>
-                      <div className="field" style={{ maxWidth: 150 }}>
-                        <label>{t('settings.rules.match')}</label>
-                        <select className="select" value={editingRule.match} onChange={(event) => setEditingRule({ ...editingRule, match: event.target.value as 'all' | 'any' })}>
-                          <option value="all">{t('settings.rules.matchAll')}</option>
-                          <option value="any">{t('settings.rules.matchAny')}</option>
-                        </select>
-                      </div>
-                    </div>
-                    {editingRule.conditions.map((condition, index) => (
-                      <div className="row" key={index} style={{ marginBottom: 8 }}>
-                        <select className="select" value={condition.field} onChange={(event) => {
-                          const conditions = [...editingRule.conditions]
-                          conditions[index] = { ...condition, field: event.target.value as Rule['conditions'][number]['field'] }
-                          setEditingRule({ ...editingRule, conditions })
-                        }}>
-                          <option value="from">{t('settings.rules.field.from')}</option>
-                          <option value="to">{t('settings.rules.field.to')}</option>
-                          <option value="subject">{t('settings.rules.field.subject')}</option>
-                          <option value="body">{t('settings.rules.field.body')}</option>
-                          <option value="account">{t('settings.rules.field.account')}</option>
-                          <option value="hasAttachment">{t('settings.rules.field.hasAttachment')}</option>
-                          <option value="label">{t('settings.rules.field.label')}</option>
-                        </select>
-                        <input className="input" value={condition.value} placeholder={t('settings.rules.valuePlaceholder')} onChange={(event) => {
-                          const conditions = [...editingRule.conditions]
-                          conditions[index] = { ...condition, value: event.target.value }
-                          setEditingRule({ ...editingRule, conditions })
-                        }} />
-                        <button className="icon-button" onClick={() => setEditingRule({ ...editingRule, conditions: editingRule.conditions.filter((_, i) => i !== index) })}><X size={14} /></button>
-                      </div>
-                    ))}
-                    <button className="btn" onClick={() => setEditingRule({ ...editingRule, conditions: [...editingRule.conditions, { field: 'subject', operator: 'contains', value: '' }] })}><Plus size={13} /> {t('settings.rules.addCondition')}</button>
-                    <div className="row" style={{ marginTop: 10 }}>
-                      <select className="select" value={editingRule.actions[0]?.type ?? 'label'} onChange={(event) => setEditingRule({ ...editingRule, actions: [{ ...editingRule.actions[0], type: event.target.value as Rule['actions'][number]['type'] }] })}>
-                        <option value="label">{t('settings.rules.action.label')}</option>
-                        <option value="move">{t('settings.rules.action.move')}</option>
-                        <option value="archive">{t('settings.rules.action.archive')}</option>
-                        <option value="spam">{t('settings.rules.action.spam')}</option>
-                        <option value="delete">{t('settings.rules.action.delete')}</option>
-                        <option value="markRead">{t('settings.rules.action.markRead')}</option>
-                        <option value="star">{t('settings.rules.action.star')}</option>
-                        <option value="pin">{t('settings.rules.action.pin')}</option>
-                        <option value="notify">{t('settings.rules.action.notify')}</option>
-                      </select>
-                      <input className="input" value={editingRule.actions[0]?.value ?? ''} placeholder={t('settings.rules.actionValuePlaceholder')} onChange={(event) => setEditingRule({ ...editingRule, actions: [{ ...editingRule.actions[0], value: event.target.value }] })} />
-                    </div>
-                    <div className="row" style={{ marginTop: 12 }}>
-                      <button className="btn" onClick={() => setEditingRule(null)}>{t('settings.common.cancel')}</button>
-                      <button className="btn primary" onClick={async () => {
-                        await window.onemail.saveRule(editingRule)
-                        setRules(await window.onemail.listRules())
-                        setEditingRule(null)
-                        toast('success', t('settings.toast.ruleSaved'))
-                      }}>{t('settings.rules.save')}</button>
-                    </div>
-                  </div>
-                ) : null}
-                {rulePromptOpen ? (
-                  <PromptDialog
-                    title={t('settings.rules.generateTitle')}
-                    description={t('settings.rules.generateDescription')}
-                    placeholder={t('settings.rules.generatePlaceholder')}
-                    multiline
-                    submitLabel={ruleGenerating ? t('settings.rules.generating') : t('settings.rules.generate')}
-                    onCancel={() => setRulePromptOpen(false)}
-                    onSubmit={(value) => void generateRule(value)}
-                  />
-                ) : null}
-              </>
-            ) : null}
+            {tab === 'rules' && <RuleSettings/>}
 
             {tab === 'folders' ? (
               <>
@@ -1526,7 +1401,7 @@ export function SettingsModal() {
           </div>
         </div>
         <div className="modal-foot">
-          <span className="faint" style={{ fontSize: 11 }}>{t('settings.common.autoSaved')}</span>
+          {!['rules','workspaces','scheduled'].includes(tab) && <span className="faint" style={{ fontSize: 11 }}>{t('settings.common.autoSaved')}</span>}
           <span className="spacer" />
           <button className="btn primary" onClick={() => setView('mail')}>{t('settings.common.done')}</button>
         </div>

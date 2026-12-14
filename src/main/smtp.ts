@@ -31,7 +31,8 @@ function addTracking(html: string, messageKey: string): string {
 export async function sendMail(
   account: Account,
   request: SendRequest,
-  sentFolder?: string
+  sentFolder?: string,
+  calendar?: string
 ): Promise<{ ok: boolean; messageId: string }> {
   const settings = getSettings()
   const secret = accountSecret(account)
@@ -62,6 +63,7 @@ export async function sendMail(
   }))
 
   const mail = {
+    messageId: `<${messageKey}@${account.email.split('@').pop()}>`,
     from: request.from ?? `${account.fullName || account.displayName} <${account.email}>`,
     to: request.to.map((item) => (item.name ? `${item.name} <${item.email}>` : item.email)).join(', '),
     cc: request.cc.map((item) => (item.name ? `${item.name} <${item.email}>` : item.email)).join(', ') || undefined,
@@ -72,10 +74,11 @@ export async function sendMail(
     inReplyTo: request.inReplyTo,
     references: request.references.length ? request.references : undefined,
     attachments,
+    icalEvent:calendar ? {method:'REPLY',content:calendar}:undefined,
     headers: settings.privacy.sendReadReceipts ? { 'Disposition-Notification-To': account.email } : undefined
   }
 
-  const info = await transport.sendMail(mail)
+  const info = await transport.sendMail(mail).finally(() => transport.close())
   if (sentFolder) {
     try {
       const raw = await buildRaw(mail)
@@ -84,11 +87,10 @@ export async function sendMail(
       console.error('[append sent]', error)
     }
   }
-  transport.close()
   return { ok: true, messageId: info.messageId }
 }
 
-async function buildRaw(mail: Record<string, unknown>): Promise<Buffer> {
+export async function buildRaw(mail: Record<string, unknown>): Promise<Buffer> {
   const composer = new MailComposer(mail)
   return await composer.compile().build()
 }

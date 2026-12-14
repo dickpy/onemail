@@ -1,7 +1,30 @@
-import type { Draft, MessageDetail } from '../../shared/types'
-import { cancelMarkRead, positionKey, useApp } from './store'
-import { escapeHtml } from './utils'
+import type { Draft, MessageDetail, SendRequest } from '../../shared/types'
+import { cancelMarkRead, positionKey, useApp, visibleAccounts } from './store'
+import { escapeHtml, playNotificationSound } from './utils'
 import i18n from './i18n'
+import { currentText } from '../../shared/mailTasks'
+
+export function deliveryWarnings(accountId:string,from:string,recipients:Draft['to'],subject:string,text:string,sourceId?:string) {
+  const warnings:string[]=[]
+  const state=useApp.getState()
+  const account=state.accounts.find(item=>item.id===accountId)
+  const source=state.selectedMessage?.id===sourceId ? state.selectedMessage : undefined
+  const allowed=[account?.email,...account?.aliases || []].some(address=>address?.toLowerCase()===from.toLowerCase())
+  if (!allowed || source && source.accountId!==accountId) warnings.push(i18n.t('work.checkSender'))
+  const people=recipients.map(person=>person.email.trim().toLowerCase())
+  if (new Set(people).size!==people.length) warnings.push(i18n.t('work.duplicatePeople'))
+  if (people.length>=10) warnings.push(i18n.t('work.visiblePeople',{count:people.length}))
+  const message=currentText(text)
+  const totals=[...`${subject}\n${message}`.matchAll(/(?:含税总价|含税报价|价税合计|应付总额|报价总计|total due|grand total)\s*[:：为]?\s*(人民币|¥|￥|CNY|USD|\$|€|EUR)?\s*(\d[\d,]*(?:\.\d{1,2})?)\s*(元|美元|USD|EUR|CNY)?/gi)]
+  const amounts=new Set(totals.map(match=>{
+    const unit=(match[1] || match[3] || '').toUpperCase().replace(/^(?:人民币|￥|元|CNY)$/,'¥').replace(/^(?:美元|USD)$/,'$').replace('EUR','€')
+    return `${unit}${Number(match[2].replaceAll(',',''))}`
+  }))
+  if (amounts.size>1) warnings.push(i18n.t('work.differentTotals',{values:[...amounts].join(' / ')}))
+  const schedule=message.match(/(?:会议时间|时间|meeting time)\s*[:：]?\s*(\d{1,2})[:：](\d{2})\s*(?:-|至|–|到)\s*(\d{1,2})[:：](\d{2})/i)
+  if (schedule && Number(schedule[1])*60+Number(schedule[2]) >= Number(schedule[3])*60+Number(schedule[4])) warnings.push(i18n.t('work.checkTimes'))
+  return warnings
+}
 
 export function replyDraft(message: MessageDetail, mode: Draft['mode'], text?: string): Partial<Draft> {
   const own = new Set(useApp.getState().accounts.flatMap(account => [account.email,...account.aliases]).map(email => email.toLowerCase()))
@@ -9,28 +32,60 @@ export function replyDraft(message: MessageDetail, mode: Draft['mode'], text?: s
   const external = (items: Array<{ name: string; email: string }>) =>
     items.filter(item => item.email && !own.has(item.email.toLowerCase()))
   const sentLike = own.has(message.from.email.toLowerCase())
-  const to = forward ? [] :
-    external(message.replyTo ?? []).length ? external(message.replyTo ?? []).slice(0, 1) :
-    sentLike ? external([...message.to, ...message.cc]).slice(0, 1) :
-    [message.from]
+  const replyTargets = external(message.replyTo ?? [])
+  const candidates = sentLike ? external([...message.to, ...message.cc]) :
+    replyTargets.length ? replyTargets : [message.from]
+  const unique = [...new Map(candidates.map(target => [target.email.toLowerCase(),target])).values()]
+  const to = forward || (mode === 'reply' && unique.length > 1) ? [] : unique
   const cc = mode === 'replyAll' ? [...message.to,...message.cc].filter(item => {
     if (own.has(item.email.toLowerCase())) return false
     if (to.some(target => target.email.toLowerCase() === item.email.toLowerCase())) return false
     own.add(item.email.toLowerCase())
     return true
   }) : []
-  const quoted = message.text || message.html.replace(/<[^>]+>/g,' ').slice(0,8000)
+  const account = useApp.getState().accounts.find(item => item.id === message.accountId)
+  const identities = new Set(account && [account.email,...account.aliases].map(email => email.toLowerCase()))
+  const original = [message.from,...message.to,...message.cc].find(item => identities.has(item.email.toLowerCase()))
+  const quoted = message.text || message.html?.replace(/<[^>]+>/g,' ').slice(0,8000) || message.snippet
   const quote = `<blockquote type="cite">${escapeHtml(quoted).replace(/\n/g,'<br>')}</blockquote>`
   return {
     mode, accountId:message.accountId, sourceId:message.id, to, cc,
-    from: sentLike ? message.from.email : undefined,
+    from: original?.email || account?.email,
     subject: forward ? `Fwd: ${message.subject}` : /^re:/i.test(message.subject) ? message.subject : `Re: ${message.subject}`,
     text:text ?? `\n\n${quoted}`,
     html:text == null ? `<div><br></div>${quote}` : `<div>${escapeHtml(text).replace(/\n/g,'<br>')}</div>`,
     inReplyTo:forward ? undefined : message.messageId,
     references:forward ? [] : [...(message.references ?? []),message.messageId].filter(Boolean),
-    attachments:forward ? message.attachments.filter(item => item.path).map(item => ({...item,path:item.path!})) : []
+    attachments:forward ? (message.attachments || []).filter(item => item.path).map(item => ({...item,path:item.path!})) : []
   }
+}
+
+export async function submitMessage(request: SendRequest, draftId: string) {
+  const state = useApp.getState()
+  const seconds = Math.min(30, Math.max(0, state.settings?.general.sendUndoSeconds ?? 0))
+  if (request.sendAt || seconds) {
+    const queued = await window.onemail.scheduleMail({
+      ...request, draftId, sendAt: request.sendAt || Date.now() + seconds * 1000
+    })
+    const cancel = async () => {
+      const draft = await window.onemail.cancelScheduled(queued.id)
+      const current = useApp.getState()
+      if (current.composer || current.replyId || !visibleAccounts(current).some(account => account.id === draft.accountId)) {
+        current.toast('success',i18n.t('compose.draft.savedToast'))
+      } else current.openComposer(draft)
+    }
+    const text = request.sendAt
+      ? i18n.t('compose.send.scheduled',{date:new Date(queued.sendAt).toLocaleString(i18n.language)})
+      : i18n.t('compose.send.undoWindow',{seconds})
+    state.toast('info',text,() => void cancel().catch(report),Math.min(30000,Math.max(0,queued.sendAt-Date.now())))
+  } else {
+    const result = await window.onemail.sendMail(request)
+    if (!result.ok) throw new Error(i18n.t('mail.reply.sendFailed'))
+    await window.onemail.deleteDraft(draftId).catch(report)
+    state.toast('success',i18n.t('mail.toast.sent'))
+    if (state.settings?.sounds.sent) playNotificationSound('sent',state.settings.sounds.volume)
+  }
+  void state.loadMail()
 }
 
 export function visibleRows() {
@@ -82,7 +137,7 @@ export function moveOut(ids: string[], action:'archive'|'delete'|'move'|'spam'|'
   useApp.setState({hiddenIds:[...state.hiddenIds,...targets],selectedIds:[]})
   if (moveReader) {
     state.closeMessage()
-    if (next) void state.openMessage(next.id)
+    if (next) void state.openMessage(next.id,true)
   }
   const unhide = () => useApp.setState(now => ({hiddenIds:now.hiddenIds.filter(id => !targets.includes(id))}))
   const perform = async () => {
@@ -104,7 +159,7 @@ export function moveOut(ids: string[], action:'archive'|'delete'|'move'|'spam'|'
     state.toast('info', i18n.t(action === 'archive' ? 'common.action.archiveLater' : 'common.action.trashLater', { count: targets.length }),() => {
       window.clearTimeout(timer)
       unhide()
-      if (moveReader && positionKey(useApp.getState()) === before) void state.openMessage(current.id)
+      if (moveReader && positionKey(useApp.getState()) === before) void state.openMessage(current.id,true)
     })
   } else void perform()
 }

@@ -6,18 +6,28 @@ import { formatBytes } from '../utils'
 import { report } from '../mailActions'
 import { useApp } from '../store'
 
-export function Attachments({message}:{message:MessageDetail}) {
+export function Attachments({message,part,setPart,covered=[]}:{
+  message:MessageDetail
+  part?:Attachment
+  setPart:(part?:Attachment)=>void
+  covered?:string[]
+}) {
   const { t } = useTranslation()
-  const files = message.attachments ?? []
-  const [part,setPart] = useState<Attachment>()
+  const allFiles = (message.attachments ?? []).filter(file=>!file.inline)
+  const files = allFiles.filter(file=>!covered.includes(file.id))
   const [preview,setPreview] = useState<AttachmentPreview>()
   const toast = useApp(state => state.toast)
   useEffect(() => {
     if (!part) return
     let active = true
     let objectUrl = ''
-    const close = (event:KeyboardEvent) => { if (event.key === 'Escape') setPart(undefined) }
-    window.addEventListener('keydown',close)
+    const close = (event:KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      setPart(undefined)
+    }
+    window.addEventListener('keydown',close,true)
     setPreview(undefined)
     void window.onemail.previewAttachment(message.id,part.id).then(data => {
       if (!active) return
@@ -30,7 +40,7 @@ export function Attachments({message}:{message:MessageDetail}) {
     }).catch(error => { if (active) { setPart(undefined); report(error) } })
     return () => {
       active = false
-      window.removeEventListener('keydown',close)
+      window.removeEventListener('keydown',close,true)
       if (objectUrl) URL.revokeObjectURL(objectUrl)
     }
   },[part,message.id])
@@ -38,11 +48,11 @@ export function Attachments({message}:{message:MessageDetail}) {
     const count = await window.onemail.downloadAttachments(message.id,ids)
     if (count) toast('success',t('mail.toast.attachmentsSaved', { count }))
   }
-  if (!files.length) return null
+  if (!files.length && !part) return null
   return <div className="reader-attachments">
-    <div className="file-head">{t('mail.attachments.count', { count: files.length })}<span className="spacer"/>
-      <button className="btn" onClick={() => void save(files.map(item => item.id)).catch(report)}><Download size={14}/>{t('mail.attachments.downloadAll')}</button>
-    </div>
+    {!!files.length && <div className="file-head">{t('mail.attachments.count', { count: allFiles.length })}<span className="spacer"/>
+      <button className="btn" onClick={() => void save(allFiles.map(item => item.id)).catch(report)}><Download size={14}/>{t('mail.attachments.downloadAll')}</button>
+    </div>}
     <div className="attachment-grid">{files.map(file =>
       <button className="attachment-chip" key={file.id} draggable onDragStart={event => {
         event.preventDefault()

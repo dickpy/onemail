@@ -17,7 +17,7 @@ import type {
 } from '../shared/types'
 import { activeChannel, isAnthropic, modelFor, writingProfile } from './ai'
 import { aiFetch, aiJob, cachedAI, currentJob, localUrl, mustStayLocal } from './aiRuntime'
-import { oneTimeCode } from '../shared/mailTasks'
+import { oneTimeCode, redactCodes } from '../shared/mailTasks'
 import { recordAIUsage } from './aiUsage'
 import {
   appendAgentMessage,
@@ -148,8 +148,7 @@ function stripHtml(html: string): string {
 }
 
 function bodyText(message: MessageDetail): string {
-  return (message.text || stripHtml(message.html || '') || message.snippet || '')
-    .replace(/(?:code|验证码|verification|passcode|otp)[^\d]{0,20}\d{4,8}/gi, '[one-time code hidden]')
+  return redactCodes(message.text || stripHtml(message.html || '') || message.snippet || '')
     .slice(0, MAX_CONTEXT_CHARS)
 }
 
@@ -172,7 +171,7 @@ function contextBlock(context?: AgentContext): string {
     `From: ${addressLine(message.from)}`,
     `To: ${message.to.map(addressLine).join(', ')}`,
     `Date: ${new Date(message.date).toISOString()}`,
-    `Subject: ${message.subject}`,
+    `Subject: ${redactCodes(message.subject)}`,
     '',
     bodyText(message),
     '</mail>'
@@ -692,7 +691,7 @@ async function generateCandidates(messageId: string): Promise<ReplyCandidate[]> 
     `From: ${addressLine(message.from)}`,
     `To: ${message.to.map(addressLine).join(', ')}`,
     `Date: ${new Date(message.date).toISOString()}`,
-    `Subject: ${message.subject}`,
+    `Subject: ${redactCodes(message.subject)}`,
     '',
     bodyText(message)
   ].join('\n')
@@ -782,8 +781,8 @@ async function classifyAccount(accountId: string, limit: number, force: boolean)
       const lines = batch.map((message) => JSON.stringify({
         id: message.id,
         from: `${message.from.name} <${message.from.email}>`,
-        subject: message.subject,
-        snippet: (message.snippet ?? '').slice(0, 180),
+        subject: redactCodes(message.subject),
+        snippet: redactCodes(message.snippet ?? '').slice(0, 180),
         unsubscribe: Boolean(message.listUnsubscribe)
       }))
       const corrections = listCategoryCorrections(8,[accountId])
@@ -793,7 +792,7 @@ async function classifyAccount(accountId: string, limit: number, force: boolean)
           ? [
               '',
               'Recent manual corrections from this user. Follow their judgment when similar mail appears:',
-              ...corrections.map((item) => `- ${item.fromEmail} | ${item.subject} -> ${item.category}`)
+              ...corrections.map((item) => `- ${item.fromEmail} | ${redactCodes(item.subject)} -> ${item.category}`)
             ]
           : []),
         '',

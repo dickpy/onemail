@@ -1,3 +1,4 @@
+import { syncInvitation } from './invitations'
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
@@ -15,7 +16,8 @@ import type {
   MessageSummary
 } from '../shared/types'
 import { accountSecret, getAccount } from './accounts'
-import { getMessageSummary, getMeta, setMessageFlags, setMeta, upsertMessage } from './db'
+import { getMessageSummary, getMeta, setMessageFlags, setMeta, upsertMessage, knownUids, resetMailbox } from './db'
+import { currentText } from '../shared/mailTasks'
 import { applyCategory } from './category'
 import { getLabels } from './folders'
 import { mainT } from './i18n'
@@ -28,6 +30,11 @@ export function messageKey(accountId: string, folderPath: string, uid: number): 
   return `${accountId}|${folderPath}|${uid}`
 }
 
+function imapMessageKey(accountId:string, folderPath:string, uid:number) {
+  const generation = getMeta(`imap-generation-${accountId}-${folderPath}`)
+  return messageKey(accountId,folderPath,uid) + (generation ? `#${generation}` : '')
+}
+
 export function parseMessageKey(id: string): { accountId: string; folderPath: string; uid: number } | null {
   const last = id.lastIndexOf('|')
   const first = id.indexOf('|')
@@ -35,7 +42,7 @@ export function parseMessageKey(id: string): { accountId: string; folderPath: st
   return {
     accountId: id.slice(0, first),
     folderPath: id.slice(first + 1, last),
-    uid: Number(id.slice(last + 1))
+    uid: Number(id.slice(last + 1).split('#')[0])
   }
 }
 
@@ -193,7 +200,7 @@ function summaryFromFetch(
 ): MessageSummary {
   const envelope = message.envelope
   const flags = message.flags ?? new Set<string>()
-  const id = messageKey(account.id, folderPath, message.uid)
+  const id = imapMessageKey(account.id, folderPath, message.uid)
   const existing = getMessageSummary(id)
   const envelopeDate = envelope?.date ? new Date(envelope.date).getTime() : Number.NaN
   const internalDate = message.internalDate ? new Date(message.internalDate).getTime() : Number.NaN
@@ -202,7 +209,7 @@ function summaryFromFetch(
     : Number.isFinite(internalDate)
       ? internalDate
       : Date.now()
-  const hasAttachments = Boolean(message.bodyStructure && bodyHasAttachments(message.bodyStructure))
+  const attachments = attachmentParts(message.bodyStructure)
   return applyCategory({
     id,
     accountId: account.id,
@@ -215,12 +222,13 @@ function summaryFromFetch(
     to: messageAddressList(envelope?.to),
     cc: messageAddressList(envelope?.cc),
     date,
-    snippet: '',
+    snippet: existing?.snippet || '',
     unread: !flags.has('\\Seen'),
     starred: flags.has('\\Flagged'),
     answered: flags.has('\\Answered'),
     draft: flags.has('\\Draft'),
-    hasAttachments,
+    hasAttachments: attachments.length>0 || !!existing?.hasAttachments,
+    attachments,
     labels: mergeLabels(existing?.labels, labelsFromFlags(account, flags)),
     category,
     size: message.size,
@@ -252,12 +260,24 @@ function mergeLabels(existing: string[] | undefined, incoming: string[]): string
   return [...new Set([...(existing ?? []), ...incoming])]
 }
 
-function bodyHasAttachments(node: { childNodes?: unknown[]; disposition?: string; type?: string; subtype?: string }): boolean {
-  if (node.disposition === 'attachment') return true
-  if (node.childNodes?.length) {
-    return node.childNodes.some((child) => bodyHasAttachments(child as typeof node))
-  }
-  return false
+function attachmentParts(node:FetchMessageObject['bodyStructure']):Attachment[] {
+  if (!node) return []
+  if (node.childNodes?.length) return node.childNodes.flatMap(attachmentParts)
+  const filename=node.dispositionParameters?.filename || node.parameters?.name
+  if (node.disposition==='inline' || !filename && node.disposition!=='attachment') return []
+  return [{id:`part:${node.part || '1'}`,filename:filename || 'attachment',contentType:node.type,size:node.size || 0}]
+}
+
+export async function downloadPart(account:Account,mail:MessageDetail,part:string) {
+  const client=await connect(account)
+  const lock=await client.getMailboxLock(mail.folderPath)
+  try {
+    const result=await client.download(String(mail.uid),part.slice(5),{uid:true})
+    if (!result.content) throw new Error(mainT('err.attachmentUnreadable'))
+    const chunks:Buffer[]=[]
+    for await (const chunk of result.content) chunks.push(Buffer.from(chunk))
+    return Buffer.concat(chunks)
+  } finally { lock.release() }
 }
 
 async function fetchByUid(client: ImapFlow, uids: number[]): Promise<FetchMessageObject[]> {
@@ -280,11 +300,28 @@ async function fetchByUid(client: ImapFlow, uids: number[]): Promise<FetchMessag
   return messages
 }
 
+async function fillPreviews(client: ImapFlow, summaries: MessageSummary[]) {
+  const pending = summaries.filter(mail => !mail.snippet && !mail.draft).slice(0,60)
+  if (!pending.length) return
+  const byUid = new Map(pending.map(item => [item.uid, item]))
+  try {
+    const range = pending.map(item => item.uid).join(',')
+    for await (const part of client.fetch(range,{uid:true, source:{start:0,maxLength:24576}},{uid:true})) {
+      const item = byUid.get(part.uid)
+      if (!item || !part.source) continue
+      const parsed = await simpleParser(part.source, {skipImageLinks:true, skipTextToHtml:true}).catch(()=>undefined)
+      if (parsed?.text) item.snippet = currentText(parsed.text).replace(/\s+/g,' ').slice(0,500)
+    }
+  } catch (error) {
+    console.warn('[imap preview]',error instanceof Error ? error.message : String(error))
+  }
+}
+
 async function recentUids(client: ImapFlow, limit: number, windowDays = 60): Promise<number[]> {
   const since = new Date(Date.now() - Math.max(7, windowDays) * 24 * 3600 * 1000)
   const result = await client.search({ since }, { uid: true })
   const matched = Array.isArray(result) ? result : []
-  return matched.slice(-limit)
+  return limit ? matched.slice(-limit) : matched
 }
 
 function uidMetaKey(accountId: string, folderPath: string): string {
@@ -301,7 +338,8 @@ export async function syncFolder(
   limit = 250,
   onNew?: (message: MessageSummary) => void,
   refreshRecent = true,
-  windowDays = 60
+  windowDays = 60,
+  previews = true
 ): Promise<MessageSummary[]> {
   const client = await connect(account)
   const lock = await client.getMailboxLock(folderPath)
@@ -309,8 +347,11 @@ export async function syncFolder(
   try {
     if (!client.mailbox) return summaries
     const exists = Number(client.mailbox.exists ?? 0)
+    const uidValidity = String(client.mailbox.uidValidity ?? '')
+    const storedValidity = getMeta(uidValidityMetaKey(account.id, folderPath))
+    const validityChanged = Boolean(storedValidity && uidValidity && storedValidity !== uidValidity)
+    if (validityChanged) resetMailbox(account.id, folderPath, uidValidity)
     if (!exists) {
-      const uidValidity = String(client.mailbox.uidValidity ?? '')
       const lastUid = String(Math.max(0, Number(client.mailbox.uidNext ?? 1) - 1))
       if (uidValidity && getMeta(uidValidityMetaKey(account.id, folderPath)) !== uidValidity) {
         setMeta(uidValidityMetaKey(account.id, folderPath), uidValidity)
@@ -320,27 +361,21 @@ export async function syncFolder(
       }
       return summaries
     }
-    const uidValidity = String(client.mailbox.uidValidity ?? '')
     const uidNext = Number(client.mailbox.uidNext ?? exists + 1)
-    const storedValidity = getMeta(uidValidityMetaKey(account.id, folderPath))
     const storedLast = Number(getMeta(uidMetaKey(account.id, folderPath)) ?? 0)
-    const validityChanged = Boolean(storedValidity && uidValidity && storedValidity !== uidValidity)
     const reset = !storedValidity || !storedLast || validityChanged || storedLast >= uidNext
     let messages: FetchMessageObject[] = []
-    if (reset) {
-      const uids = await recentUids(client, limit, windowDays)
-      messages = uids.length ? await fetchByUid(client, uids) : []
-      if (!messages.length) {
-        const start = Math.max(1, exists - limit + 1)
-        for await (const message of client.fetch(`${start}:*`, {
-          uid: true,
-          envelope: true,
-          internalDate: true,
-          flags: true,
-          bodyStructure: true,
-          size: true
-        }, { uid: true })) {
-          messages.push(message)
+    if (refreshRecent || reset) {
+      const uids = await recentUids(client, 0, windowDays)
+      const known = reset ? new Set<number>() : knownUids(account.id,folderPath)
+      const pending=uids.filter((uid,index)=>!known.has(uid) || index>=uids.length-80).reverse()
+      for (let index=0;index<pending.length;index+=200) {
+        const descriptors=await fetchByUid(client,pending.slice(index,index+200))
+        const batch = descriptors.map(item => summaryFromFetch(account,folderPath,item)).sort((a,b)=>b.uid-a.uid)
+        if (!index && previews) await fillPreviews(client,batch)
+        for (const summary of batch) {
+          if (upsertMessage(summary) && !reset && summary.uid>storedLast) onNew?.(summary)
+          if (summaries.length<limit) summaries.push(summary)
         }
       }
     } else {
@@ -356,15 +391,12 @@ export async function syncFolder(
           messages.push(message)
         }
       }
-      if (!messages.length && refreshRecent) {
-        const recent = await recentUids(client, Math.min(80, limit), windowDays)
-        messages = await fetchByUid(client, recent)
-      }
     }
     const collected = messages
       .map((message) => summaryFromFetch(account, folderPath, message))
       .sort((left, right) => right.date - left.date)
     const seen = new Set<number>()
+    await fillPreviews(client,collected)
     for (const summary of collected) {
       if (seen.has(summary.uid)) continue
       seen.add(summary.uid)
@@ -374,30 +406,31 @@ export async function syncFolder(
     if (uidValidity && storedValidity !== uidValidity) {
       setMeta(uidValidityMetaKey(account.id, folderPath), uidValidity)
     }
-    const highestFetched = collected.reduce((highest, item) => Math.max(highest, item.uid), storedLast)
-    const nextLastUid = String(Math.max(storedLast, highestFetched, Math.max(0, uidNext - 1)))
+    const highestFetched = collected.reduce((highest,item)=>Math.max(highest,item.uid),reset?0:storedLast)
+    const nextLastUid = String(Math.max(highestFetched,uidNext-1))
     if (getMeta(uidMetaKey(account.id, folderPath)) !== nextLastUid) {
       setMeta(uidMetaKey(account.id, folderPath), nextLastUid)
     }
   } finally {
     lock.release()
   }
-  return summaries.slice(0, limit)
+  return summaries.sort((left,right)=>right.date-left.date).slice(0,limit)
 }
 
-export async function syncAllFolders(account: Account, onNew?: (message: MessageSummary) => void, windowDays = 60): Promise<Folder[]> {
+export async function syncAllFolders(account: Account, onNew?: (message: MessageSummary) => void, windowDays = 60) {
   const folders = await listFolders(account)
   const preferred = folders
-    .filter((folder) => ['inbox', 'sent', 'drafts', 'spam', 'trash', 'archive'].includes(folder.kind))
+    .filter((folder) => ['inbox', 'sent', 'drafts', 'spam', 'trash', 'archive', 'custom'].includes(folder.kind))
     .sort((left, right) => (left.kind === 'inbox' ? -1 : right.kind === 'inbox' ? 1 : 0))
+  const errors:string[]=[]
   for (const folder of preferred) {
     try {
-      await syncFolder(account, folder.path, folder.kind === 'inbox' ? 500 : 250, folder.kind === 'inbox' ? onNew : undefined, true, windowDays)
+      await syncFolder(account, folder.path, folder.kind === 'inbox' ? 500 : 250, folder.kind === 'inbox' ? onNew : undefined, true, windowDays, ['sent','inbox'].includes(folder.kind))
     } catch (error) {
-      console.error(`[sync ${account.email} ${folder.path}]`, error)
+      errors.push(`${folder.name} · ${error instanceof Error?error.message:String(error)}`)
     }
   }
-  return folders
+  return {folders,errors}
 }
 
 export async function searchImap(account: Account, text: string, limit = 50): Promise<MessageSummary[]> {
@@ -408,7 +441,7 @@ export async function searchImap(account: Account, text: string, limit = 50): Pr
   const preferred = folders
     .filter((folder) => ['inbox', 'sent', 'archive', 'custom'].includes(folder.kind))
     .sort((left, right) => (left.kind === 'inbox' ? -1 : right.kind === 'inbox' ? 1 : 0))
-    .slice(0, 12)
+  const errors:string[]=[]
   const results: MessageSummary[] = []
   const seen = new Set<string>()
   for (const folder of preferred) {
@@ -432,11 +465,12 @@ export async function searchImap(account: Account, text: string, limit = 50): Pr
         results.push(summary)
       }
     } catch (error) {
-      console.error(`[imap search ${account.email} ${folder.path}]`, error)
+      errors.push(`${folder.name} · ${error instanceof Error?error.message:String(error)}`)
     } finally {
       lock.release()
     }
   }
+  if (errors.length && !results.length) throw new Error(errors.join('\n'))
   return results.sort((left, right) => right.date - left.date).slice(0, limit)
 }
 
@@ -485,7 +519,7 @@ export async function fetchMessage(account: Account, folderPath: string, uid: nu
     if (!message || !message.source) throw new Error(mainT('err.mailGone'))
     const parsed = await simpleParser(message.source)
     const flags = message.flags ?? new Set<string>()
-    const id = messageKey(account.id, folderPath, uid)
+    const id = imapMessageKey(account.id, folderPath, uid)
     const attachments: Attachment[] = []
     for (const attachment of parsed.attachments ?? []) {
       const file = await saveAttachment(attachment.content, attachment.filename ?? 'attachment', id)
@@ -519,9 +553,10 @@ export async function fetchMessage(account: Account, folderPath: string, uid: nu
       bcc: addressList(parsed.bcc),
       replyTo: addressList(parsed.replyTo),
       text: parsed.text ?? '',
-      snippet: (parsed.text || String(parsed.html || '').replace(/<[^>]+>/g,' ')).replace(/\s+/g,' ').trim().slice(0,300),
+      snippet: currentText(parsed.text || String(parsed.html || '').replace(/<[^>]+>/g,' ')).replace(/\s+/g,' ').trim().slice(0,500),
       html: sanitizeMessageHtml(parsed.html || escapeHtml(parsed.text ?? '')),
       rawHeaders: headers,
+      hasAttachments:attachments.some(item=>!item.inline),
       attachments,
       inReplyTo: parsed.inReplyTo ?? undefined,
       references: Array.isArray(parsed.references) ? parsed.references : parsed.references ? [parsed.references] : [],
@@ -531,6 +566,7 @@ export async function fetchMessage(account: Account, folderPath: string, uid: nu
       remoteImagesBlocked: true
     }
     upsertMessage(detail, detail)
+    syncInvitation(detail)
     return detail
   } finally {
     lock.release()

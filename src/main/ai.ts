@@ -1,7 +1,7 @@
 import type { AIChannel, AIModelList, AIModelRequest, AIRequest, AIResult, Address, MessageDetail } from '../shared/types'
 import { getMessage, listMessages } from './db'
 import { aiFetch, aiJob, cachedAI, localUrl, mustStayLocal, validateEndpoint } from './aiRuntime'
-import { mailText } from '../shared/mailTasks'
+import { mailText, redactCodes } from '../shared/mailTasks'
 import { getSettings, readSecret } from './store'
 import { recordAIUsage } from './aiUsage'
 import { mainT } from './i18n'
@@ -23,15 +23,14 @@ function messageContext(message: MessageDetail): string {
     `From: ${addressLine(message.from)}`,
     `To: ${message.to.map(addressLine).join(', ')}`,
     `Date: ${new Date(message.date).toISOString()}`,
-    `Subject: ${message.subject}`,
+    `Subject: ${redactCodes(message.subject)}`,
     '',
     messageBody(message)
   ].join('\n')
 }
 
 function messageBody(message: MessageDetail): string {
-  return (message.text || stripHtml(message.html || '') || message.snippet || '')
-    .replace(/(?:code|验证码|verification|passcode|otp)[^\d]{0,20}\d{4,8}/gi, '[one-time code hidden]')
+  return redactCodes(message.text || stripHtml(message.html || '') || message.snippet || '')
     .replace(/https?:\/\/\S+/gi, '[link hidden]')
 }
 
@@ -215,7 +214,7 @@ async function generate(request: AIRequest): Promise<AIResult> {
     throw new Error(mainT('err.mailContentDenied'))
   }
   const style = ['reply', 'rewrite', 'draft'].includes(request.kind) ? writingProfile(request.accountId) : ''
-  const prompt = [style,buildPrompt(request)].filter(Boolean).join('\n\n')
+  const prompt = redactCodes([style,buildPrompt(request)].filter(Boolean).join('\n\n'))
   const model = modelFor(request.kind === 'ask' ? 'analysis' : request.kind === 'summary' || request.kind === 'translate' ? 'summary' : 'draft', channel)
   if (!model) throw new Error(mainT('err.noModel'))
   const reply = isAnthropic(baseUrl, model)

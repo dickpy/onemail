@@ -4,7 +4,8 @@ import { useTranslation } from 'react-i18next'
 import type { Draft, MailInsight, MessageDetail, ReplyCandidate } from '../../../shared/types'
 import { oneTimeCode } from '../../../shared/mailTasks'
 import { useApp } from '../store'
-import { replyDraft, report } from '../mailActions'
+import { deliveryWarnings, replyDraft, report, submitMessage } from '../mailActions'
+import { FollowUpOptions } from './FollowUpOptions'
 import { escapeHtml } from '../utils'
 import { RevisionPreview, styles, useWriting, WritingBar, type Revision } from './WritingTools'
 
@@ -19,6 +20,8 @@ export function InlineReply({message,insight}:{message:MessageDetail;insight:Mai
   const [text,setText] = useState('')
   const [review,setReview] = useState(false)
   const [sending,setSending] = useState(false)
+  const [followUpDays,setFollowUpDays] = useState(0)
+  const [keepTask,setKeepTask] = useState(false)
   const [custom,setCustom] = useState(false)
   const [instruction,setInstruction] = useState('')
   const [revision,setRevision] = useState<Revision>()
@@ -32,7 +35,8 @@ export function InlineReply({message,insight}:{message:MessageDetail;insight:Mai
   const {request,busy,cancel} = useWriting(message.accountId)
   const ready = !!settings?.ai.allowMailContent && !!settings.ai.channels.length && !oneTimeCode(message,message.text)
   const signature = settings?.signatures[message.accountId] || account?.signature || ''
-  const recipient = replyDraft(message, 'reply').to?.[0] || message.from
+  const reply = replyDraft(message, 'reply', '')
+  const recipient = reply.to?.[0]
   const makeDraft = (body:string):Draft => ({
     to:[],cc:[],bcc:[],subject:'',attachments:[],references:[],text:body,html:'',
     ...replyDraft(message,'reply',body),id:draft?.id || crypto.randomUUID(),
@@ -82,7 +86,11 @@ export function InlineReply({message,insight}:{message:MessageDetail;insight:Mai
     return () => clearTimeout(timer)
   },[text,editing])
   useEffect(() => {
-    if (editing) editor.current?.focus()
+    if (editing && !recipient) {
+      openComposer(draft || replyDraft(message,'reply'))
+      toast('info',t('compose.send.chooseRecipient'))
+      finish()
+    } else if (editing) editor.current?.focus()
     else void save()
   },[editing])
   useEffect(() => () => {
@@ -91,7 +99,7 @@ export function InlineReply({message,insight}:{message:MessageDetail;insight:Mai
   },[])
   const start = (body?:string) => {
     if (draft && (draft.attachments.length || draft.cc.length || draft.bcc.length || draft.remoteDraftId || draft.remoteDraftUid ||
-      draft.to[0]?.email !== recipient.email || draft.to.length !== 1 || draft.html.includes('<blockquote'))) {
+      draft.calendarReply || draft.to[0]?.email !== recipient?.email || draft.to.length !== 1 || draft.html.includes('<blockquote'))) {
       openComposer(draft)
       return
     }
@@ -137,19 +145,15 @@ export function InlineReply({message,insight}:{message:MessageDetail;insight:Mai
     try {
       dirty.current = false
       await window.onemail.saveDraft(payload)
-      const result = await window.onemail.sendMail(payload)
-      if (!result.ok) throw new Error(t('mail.reply.sendFailed'))
+      await submitMessage({...payload,followUpDays,keepTask},payload.id)
       latest.current = undefined
       setText('')
       setDraft(undefined)
       finish()
-      await window.onemail.deleteDraft(payload.id)
-      toast('success',t('mail.toast.sent'))
-      await useApp.getState().loadMail()
     } catch (error) { report(error) } finally { setSending(false) }
   }
   if (editing) return <div className="inline-compose">
-    <header><Reply size={15}/><b>{t('mail.reply.replyTo', { recipient: recipient.name || recipient.email })}</b><small>{account?.email}</small><span className="spacer"/>
+    <header><Reply size={15}/><b>{t('mail.reply.replyTo', { recipient: recipient?.name || recipient?.email })}</b><small>{latest.current?.from || reply.from || account?.email}</small><span className="spacer"/>
       <button className="icon-button" title={t('mail.reply.openFullComposer')} disabled={sending} onClick={() => {
         const payload = latest.current || makeDraft(text)
         void save()
@@ -177,9 +181,12 @@ export function InlineReply({message,insight}:{message:MessageDetail;insight:Mai
       <button className="icon-button" title={t('mail.reply.collapseAndSave')} disabled={sending} onClick={() => {void save();finish()}}><X size={16}/></button>
     </header>
     {review ? <div className="inline-review"><b>{t('mail.reply.sendPreview')}</b>
-      <p>{t('mail.reply.senderLabel')}　{account?.email}<br/>{t('mail.reply.recipientLabel')}　{latest.current?.to.map(item => item.email).join(t('mail.common.listSeparator'))}<br/>{t('mail.reply.subjectLabel')}　{latest.current?.subject}</p>
+      <p>{t('mail.reply.senderLabel')}　{latest.current?.from || account?.email}<br/>{t('mail.reply.recipientLabel')}　{latest.current?.to.map(item => item.email).join(t('mail.common.listSeparator'))}<br/>{t('mail.reply.subjectLabel')}　{latest.current?.subject}</p>
       <p>{text}</p>
+      <FollowUpOptions days={followUpDays} setDays={setFollowUpDays} keep={keepTask} setKeep={setKeepTask} body={text}/>
       {/附件|attach/i.test(text) && <span className="deadline">{t('mail.reply.attachmentHint')}</span>}
+      {deliveryWarnings(message.accountId,latest.current?.from || account?.email || '',latest.current?.to || [],latest.current?.subject || '',text,message.id)
+        .map(warning=><p className="deadline" key={warning}>{warning}</p>)}
       <footer><button className="btn" disabled={sending} onClick={() => setReview(false)}>{t('mail.reply.backToEdit')}</button>
         <button className="btn primary" disabled={sending} onClick={() => void send()}><Send size={14}/>{sending?t('mail.reply.sending'):t('mail.reply.confirmSend')}</button></footer>
     </div> : <>

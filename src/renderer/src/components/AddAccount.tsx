@@ -90,11 +90,14 @@ export function AddAccount() {
   const [aliases, setAliases] = useState((editing?.aliases ?? []).join('\n'))
   const [signature, setSignature] = useState(editing?.signature ?? '')
   const [syncMode, setSyncMode] = useState(editing?.sync ?? 'imap')
-  const domain = email.split('@')[1]?.toLowerCase() ?? ''
+  const domain = email.trim().split('@')[1]?.toLowerCase() ?? ''
+  const detection = useRef(0)
   const resolvedProvider = providerForDomain(domain) ?? provider
   const isGmailAccount = resolvedProvider === 'gmail'
   const isMicrosoftAccount = resolvedProvider === 'outlook'
-  const oauthCapable = isGmailAccount || isMicrosoftAccount || syncMode === 'gmail' || syncMode === 'graph'
+  const isCodeAccount=resolvedProvider==='netease'||resolvedProvider==='qq'
+  const oauthCapable = !isCodeAccount && (isGmailAccount || isMicrosoftAccount) && (!!domain || accounts.length>0)
+  const [testResult,setTestResult]=useState<{ok:boolean;message:string}>()
   const providerLabel = (item: (typeof providers)[number]) => item.nameKey ? t(item.nameKey) : item.name ?? item.id
   const providerName = (id: ProviderId) => {
     const item = providers.find((entry) => entry.id === id)
@@ -115,10 +118,12 @@ export function AddAccount() {
   }, [])
 
   const detect = async () => {
-    if (!email.includes('@')) return
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) return
+    const version=++detection.current
     setBusy(true)
     try {
-      const detected = await window.onemail.detectAccount(email)
+      const detected = await window.onemail.detectAccount(email.trim())
+      if (detection.current!==version) return
       setConfig(detected)
       setProvider(detected.provider)
       setImapHost(detected.imap.host)
@@ -132,7 +137,7 @@ export function AddAccount() {
     } catch (error) {
       toast('error', error instanceof Error ? error.message : String(error))
     } finally {
-      setBusy(false)
+      if (detection.current===version) setBusy(false)
     }
   }
 
@@ -192,6 +197,7 @@ export function AddAccount() {
   )
 
   const test = async () => {
+    if (isCodeAccount && !password) return toast('error',t('work.required'))
     setBusy(true)
     try {
       const effectiveSync = effectiveSyncMode()
@@ -200,13 +206,15 @@ export function AddAccount() {
         displayName,
         fullName,
         password,
-        provider,
+        provider:resolvedProvider,
         oauth: effectiveSync === 'imap' ? undefined : oauthTokens ?? undefined,
         sync: effectiveSync,
         imap: { host: imapHost, port: imapPort, secure: imapSecure, username: email },
         smtp: { host: smtpHost, port: smtpPort, secure: smtpSecure, username: email }
       })
-      toast(result.ok ? 'success' : 'error', result.message)
+      setTestResult(result)
+    } catch(error) {
+      setTestResult({ok:false,message:String(error)})
     } finally {
       setBusy(false)
     }
@@ -214,12 +222,12 @@ export function AddAccount() {
 
   const save = async () => {
     const cleanEmail = email.trim()
-    if (!cleanEmail.includes('@')) {
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(cleanEmail)) {
       toast('error', t('account.errors.invalidEmail'))
       return
     }
     if (!editing && !password && !oauthTokens) {
-      toast('error', t('account.errors.needCredential'))
+      toast('error', t(isCodeAccount?'work.required':oauthCapable?'account.errors.needCredential':'account.errors.imapNeedsPassword'))
       return
     }
     setBusy(true)
@@ -301,14 +309,18 @@ export function AddAccount() {
   }
 
   return (
-    <div className="onboarding" style={{ placeItems: 'start center', overflowY: 'auto', padding: '40px 20px' }}>
-      <div style={{ width: 'min(680px, 94vw)', paddingBottom: 40 }}>
-        <button className="btn" style={{ marginBottom: 18 }} onClick={() => setView(accounts.length ? (form?.mode === 'edit' ? 'settings' : 'mail') : 'mail')}>
+    <div className="onboarding account-onboarding">
+      <div className="account-sheet">
+        <button className="btn" style={{ marginBottom: 18 }} onClick={() => {
+          if (!editing && step==='details') setStep('provider')
+          else setView(editing?'settings':'mail')
+        }}>
           <ArrowLeft size={14} /> {t('account.back')}
         </button>
-        <h1 style={{ fontSize: 30, letterSpacing: '-0.03em', margin: '0 0 8px' }}>{editing ? t('account.titleEdit') : t('account.titleAdd')}</h1>
+        <h1>{isCodeAccount && <ProviderLogo email={email || sampleEmail(resolvedProvider)} provider={resolvedProvider} size={31}/>}
+          {editing ? t('account.titleEdit') : isCodeAccount ? providerName(resolvedProvider):t('account.titleAdd')}</h1>
         <p className="muted" style={{ margin: '0 0 24px', lineHeight: 1.6 }}>
-          {editing ? t('account.subtitleEdit') : t('account.subtitleAdd')}
+          {editing ? t('account.subtitleEdit') : isCodeAccount ? t('work.accountHelp'):t('account.subtitleAdd')}
         </p>
         {step === 'provider' && !editing ? (
           <div className="provider-grid" style={{ marginBottom: 18 }}>
@@ -332,11 +344,22 @@ export function AddAccount() {
             <div className="field">
               <label>{t('account.email')}</label>
               <div className="row">
-                <input className="input" value={email} onChange={(event) => setEmail(event.target.value)} onBlur={() => void detect()} placeholder={t('account.emailPlaceholder')} autoFocus />
+                <input className="input" type="email" value={email} disabled={busy} onChange={(event) => {
+                  detection.current++
+                  setTestResult(undefined)
+                  setConfig(null)
+                  if (!editing) {
+                    setImapHost('')
+                    setSmtpHost('')
+                    setOauthTokens(null)
+                    setSyncMode('imap')
+                  }
+                  setEmail(event.target.value)
+                }} onBlur={() => {if (!customServers && !config) void detect()}} placeholder={t('account.emailPlaceholder')} autoFocus />
                 <button className="btn" onClick={() => void detect()} disabled={!email.includes('@') || busy}>{t('account.autoDetect')}</button>
               </div>
             </div>
-            {config ? (
+            {config && !isCodeAccount ? (
               <div className="banner" style={{ marginBottom: 14 }}>
                 <Check size={15} />
                 <div>
@@ -378,23 +401,21 @@ export function AddAccount() {
               </div>
             ) : null}
             <div className="field">
-              <label>{t('account.password')}</label>
+              <label>{t(isCodeAccount?'work.credential':'account.password')}</label>
               <div style={{ position: 'relative' }}>
-                <input className="input" type={showPassword ? 'text' : 'password'} value={password} onChange={(event) => setPassword(event.target.value)} placeholder={editing ? t('account.passwordPlaceholderEdit') : t('account.passwordPlaceholderNew')} style={{ paddingRight: 40 }} />
+                <input className="input" type={showPassword ? 'text' : 'password'} value={password}
+                  onChange={(event) => {setTestResult(undefined);setPassword(event.target.value)}}
+                  placeholder={editing ? t('account.passwordPlaceholderEdit') : t(isCodeAccount?'work.required':'account.passwordPlaceholderNew')}
+                  onKeyDown={event=>{if (event.key==='Enter' && !busy) void save()}} style={{ paddingRight: 40 }} />
                 <button className="icon-button" style={{ position: 'absolute', right: 3, top: 3 }} onClick={() => setShowPassword((value) => !value)}>
                   {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
                 </button>
               </div>
-              <span className="faint" style={{ fontSize: 11 }}>
-                {resolvedProvider === 'netease'
-                  ? t('account.hints.netease')
-                  : resolvedProvider === 'qq'
-                    ? t('account.hints.qq')
-                    : t('account.hints.other')}
-              </span>
+              {!isCodeAccount && <span className="faint">{t('account.hints.other')}</span>}
               {resolvedProvider === 'netease' || resolvedProvider === 'qq' ? (
                 <button type="button" className="link-button" onClick={() => void window.onemail.openExternal(
-                  resolvedProvider === 'qq' ? 'https://mail.qq.com/' : 'https://mail.163.com/'
+                  resolvedProvider === 'qq' ? 'https://mail.qq.com/' : domain.endsWith('126.com')?'https://mail.126.com/':
+                    domain.endsWith('yeah.net')?'https://www.yeah.net/':'https://mail.163.com/'
                 )}>{t('account.getAuthorizationCode')}</button>
               ) : null}
             </div>
@@ -411,14 +432,9 @@ export function AddAccount() {
                   </button>
                 ) : null}
               </div>
-            ) : (
-              <p className="faint" style={{ fontSize: 11, margin: '2px 0 0' }}>
-                {t('account.oauth.imapNote')}
-              </p>
-            )}
+            ) : null}
             {oauthTokens && oauthCapable ? <p className="muted" style={{ fontSize: 12 }}><Check size={12} /> {t('account.oauth.ready')}</p> : null}
-            <div className="divider" />
-            <button className="btn" onClick={() => setCustomServers((value) => !value)}>
+            <button className="link-button" onClick={() => setCustomServers((value) => !value)}>
               <Server size={14} /> {customServers ? t('account.servers.hide') : t('account.servers.show')}
             </button>
             {customServers ? (
@@ -459,12 +475,13 @@ export function AddAccount() {
                 </div>
               </div>
             ) : null}
+            {testResult && <div role="status" className={testResult.ok?'banner':'banner deadline'}>{testResult.message}</div>}
             <div className="modal-foot" style={{ padding: '18px 0 0', border: 0 }}>
               <button className="btn" onClick={() => void test()} disabled={busy}>{t('account.test')}</button>
               <span className="spacer" />
               <button className="btn primary" onClick={() => void save()} disabled={busy}>
                 {busy ? <span className="spinner" /> : <Sparkles size={14} />}
-                {editing ? t('account.saveEdit') : t('account.saveAdd')}
+                {editing ? t('account.saveEdit') : t(isCodeAccount?'work.credentials':'account.saveAdd')}
               </button>
             </div>
           </>

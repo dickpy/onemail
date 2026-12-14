@@ -21,7 +21,7 @@ import { getSettings, readJson, saveSettings } from './store'
 import { mainT } from './i18n'
 import { bindJob, currentJob, mustStayLocal } from './aiRuntime'
 import { emit } from './events'
-import { mailText } from '../shared/mailTasks'
+import { mailText,redactCodes } from '../shared/mailTasks'
 import { getFolders, getLabels } from './folders'
 import { parseMessageKey, moveMessages as imapMove, deleteMessages as imapDelete, setFlags as imapSetFlags } from './imap'
 import { gmailModify, gmailSetFlags } from './gmail'
@@ -398,7 +398,7 @@ export async function callMcpTool(name: string, args: Record<string, unknown>): 
       labels:mail.labels, unread:mail.unread, starred:mail.starred, category:mail.category, task:mail.task,
       ...(detail ? {to:mail.to,cc:mail.cc,text:mailText(mail).slice(0,10000)} : {snippet:mail.snippet.slice(0,240)})
     }))
-    const text = JSON.stringify(detail ? data[0] : data).replace(/(?:code|验证码|verification|passcode|otp)[^\d]{0,16}\d{4,8}/gi, mainT('mcp.hiddenCode'))
+    const text = redactCodes(JSON.stringify(detail ? data[0] : data))
     return {content:[{type:'text' as const,text}]}
   }
   if (name === 'list_calendar') {

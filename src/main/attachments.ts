@@ -1,39 +1,38 @@
-import { app, dialog, ipcMain, nativeImage } from 'electron'
+import { dialog, ipcMain, nativeImage } from 'electron'
 import path from 'node:path'
 import fs from 'node:fs'
-import { createHash } from 'node:crypto'
 import type { AttachmentPreview } from '../shared/types'
 import { getAccount } from './accounts'
 import { getMessage } from './db'
 import { gmailDownloadAttachment } from './gmail'
 import { graphDownloadAttachment } from './graph'
-import { fetchMessage } from './imap'
+import { downloadPart, fetchMessage } from './imap'
+import { cachedAttachment, extract } from './attachmentText'
 import { emit } from './events'
 import { mainT } from './i18n'
 
-function fileName(name: string) {
+export function fileName(name: string) {
   const safe = path.basename(name).replace(/[<>:"/\\|?*\u0000-\u001f]/g,'_').replace(/[. ]+$/,'').slice(0,150)
   return safe && !/^(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$)/i.test(safe) ? safe : 'attachment'
 }
 
-async function prepare(id: string, part: string) {
+export async function prepare(id: string, part: string) {
   let mail = getMessage(id)
   const account = mail && getAccount(mail.accountId)
   if (!mail || !account?.enabled || account.hidden) throw new Error(mainT('err.mailUnavailable'))
   let attachment = mail.attachments?.find(item => item.id === part)
   if (!attachment) throw new Error(mainT('err.attachmentNotFound'))
-  const name = fileName(attachment.filename)
-  const key = createHash('sha256').update(JSON.stringify([id,part])).digest('hex')
-  const dir = path.join(app.getPath('userData'),'attachments',key)
-  const file = path.join(dir,name)
+  const file = cachedAttachment(id,part,fileName(attachment.filename))
+  const dir = path.dirname(file)
   if (fs.existsSync(file)) return file
   fs.mkdirSync(dir,{recursive:true})
-  if (account.sync === 'imap' && (!attachment.path || !fs.existsSync(attachment.path))) {
+  if (account.sync === 'imap' && !part.startsWith('part:') && (!attachment.path || !fs.existsSync(attachment.path))) {
     mail = await fetchMessage(account,mail.folderPath,mail.uid)
     attachment = mail.attachments.find(item => item.id === part)
   }
   let data: Buffer | undefined
   if (attachment?.path && fs.existsSync(attachment.path)) data = await fs.promises.readFile(attachment.path)
+  else if (account.sync==='imap' && part.startsWith('part:')) data=await downloadPart(account,mail,part)
   else if (account.sync === 'gmail' && mail.remoteId) data = await gmailDownloadAttachment(account,mail.remoteId,part)
   else if (account.sync === 'graph' && mail.remoteId) data = await graphDownloadAttachment(account,mail.remoteId,part)
   if (!data) throw new Error(mainT('err.attachmentUnreadable'))
@@ -56,6 +55,7 @@ async function preview(id:string, part:string): Promise<AttachmentPreview> {
       const data = await fs.promises.readFile(file)
       return { kind:'pdf', content:data.toString('base64') }
     }
+    if (ext==='.docx') return {kind:'text',content:await extract(file,ext)}
     if (size < 1_000_000 && /\.(txt|csv|log|md|json|ics|xml)$/.test(ext)) {
       return {kind:'text',content:await fs.promises.readFile(file,'utf8')}
     }
@@ -63,20 +63,45 @@ async function preview(id:string, part:string): Promise<AttachmentPreview> {
   return {kind:'other',content:''}
 }
 
-async function copyUnique(file: string, directory: string) {
-  const {name,ext} = path.parse(file)
-  for (let i = 0; ; i++) {
-    const target = path.join(directory,`${name}${i ? ` (${i})` : ''}${ext}`)
+export function availableDestination(directory:string, filename:string, reserved = new Set<string>()) {
+  const {name,ext}=path.parse(fileName(filename))
+  for (let index=0; ;index++) {
+    const target=path.join(directory,`${name}${index?` (${index})`:''}${ext}`)
+    if (!reserved.has(target.toLowerCase()) && !fs.existsSync(target)) return target
+  }
+}
+
+export async function copyUnique(file: string, directory: string) {
+  const occupied = new Set<string>()
+  for (;;) {
+    const target = availableDestination(directory,path.basename(file),occupied)
     try {
       await fs.promises.copyFile(file,target,fs.constants.COPYFILE_EXCL)
-      return
+      return target
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+      occupied.add(target.toLowerCase())
     }
   }
 }
 
 export function registerAttachments() {
+  ipcMain.handle('attachment:batch',async (_event,items:{messageId:string;part:string}[])=>{
+    const result=await dialog.showOpenDialog({title:mainT('dialog.attachmentDir'),properties:['openDirectory','createDirectory']})
+    const failed:string[]=[]
+    let count=0
+    if (result.canceled || !result.filePaths[0]) return {cancelled:true,count,failed}
+    const unique = new Map(items.map(item => [JSON.stringify([item.messageId, item.part]), item]))
+    for (const {messageId,part} of unique.values()) {
+      try {
+        await copyUnique(await prepare(messageId,part),result.filePaths[0])
+        count++
+      } catch {
+        failed.push(JSON.stringify([messageId,part]))
+      }
+    }
+    return {cancelled:false,count,failed}
+  })
   ipcMain.handle('mail:attachment',(_event,id:string,part:string) => prepare(id,part))
   ipcMain.handle('attachment:preview',(_event,id:string,part:string) => preview(id,part))
   ipcMain.handle('attachment:download',async (_event,id:string,parts:string[]) => {

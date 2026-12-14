@@ -23,9 +23,11 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Address, Contact, Draft, DraftAttachment, MessageSummary } from '../../../shared/types'
 import { useApp } from '../store'
-import { addressLine, cn, escapeHtml, formatBytes, parseAddresses, playNotificationSound } from '../utils'
+import { addressLine, cn, escapeHtml, formatBytes, parseAddresses } from '../utils'
 import { RevisionPreview, styles, useWriting, WritingBar, type Revision } from './WritingTools'
-import { report } from '../mailActions'
+import { deliveryWarnings, report, submitMessage } from '../mailActions'
+import { FollowUpOptions } from './FollowUpOptions'
+import { QuickPhrases } from './QuickPhrases'
 import { Avatar } from './Avatar'
 import { PromptDialog } from './PromptDialog'
 
@@ -162,16 +164,21 @@ export function Composer() {
   const [sending, setSending] = useState(false)
   const [sendMenu, setSendMenu] = useState(false)
   const [templateMenu, setTemplateMenu] = useState(false)
+  const [phraseFilter,setPhraseFilter]=useState('')
+  const phraseRange = useRef<Range | undefined>(undefined)
   const [savedAt, setSavedAt] = useState<number | null>(null)
   const {request,busy:aiBusy,cancel} = useWriting(accountId)
   const [revision,setRevision] = useState<(Revision & {range?:Range; html:string})>()
   const [beforeAI,setBeforeAI] = useState<string>()
-  const [preview,setPreview] = useState(false)
+  const [intent, setIntent] = useState<{ at?: number; preview: boolean }>({ preview: false, at: draft?.sendAt })
+  const { preview, at: scheduledAt } = intent
+  const backToEditor = () => setIntent(current => ({ ...current, preview: false }))
+  const [followUpDays,setFollowUpDays] = useState(draft?.followUpDays || 0)
+  const [keepTask,setKeepTask] = useState(draft?.keepTask ?? false)
   const sendingNow = useRef(false)
   const publishing = useRef(false)
   const [draftId] = useState(() => draft?.id || crypto.randomUUID())
   const [checkItems, setCheckItems] = useState<{ ok: boolean; text: string }[]>([])
-  const [pendingSend, setPendingSend] = useState(false)
   const [remoteDraft, setRemoteDraft] = useState({
     remoteDraftId: draft?.remoteDraftId,
     remoteDraftUid: draft?.remoteDraftUid,
@@ -274,7 +281,9 @@ export function Composer() {
   const text = () => editorRef.current?.innerText ?? ''
 
   const runChecks = () => {
-    const body = text()
+    const editor=editorRef.current?.cloneNode(true) as HTMLDivElement | undefined
+    editor?.querySelectorAll('blockquote').forEach(quote=>quote.remove())
+    const body=editor?.textContent || ''
     const items: { ok: boolean; text: string }[] = [
       { ok: Boolean(to.trim()), text: t('compose.checks.recipient') },
       { ok: Boolean(subject.trim()), text: t('compose.checks.subject') },
@@ -291,7 +300,8 @@ export function Composer() {
       ok: !mentionsDeadline || hasDate,
       text: mentionsDeadline && !hasDate ? t('compose.checks.dateMissing') : t('compose.checks.dateOk')
     })
-    return items
+    const warnings=deliveryWarnings(accountId,from,[...parseAddresses(to),...parseAddresses(cc)],subject,body,draft?.sourceId)
+    return [...items,...warnings.map(text=>({ok:false,text}))]
   }
 
   const aiTransform = async (mode:keyof typeof styles) => {
@@ -320,7 +330,6 @@ export function Composer() {
       document.execCommand('insertText',false,revision.next)
     } else editor.innerHTML = escapeHtml(revision.next).replace(/\n/g,'<br>')
     setBeforeAI(revision.html)
-    setPendingSend(false)
   }
 
   const openPicker = (field: 'to' | 'cc' | 'bcc') => {
@@ -355,7 +364,9 @@ export function Composer() {
     if (!accountId || sendingNow.current || publishing.current) return
     const payload: Draft = {
       id: draftId,
+      sendAt: scheduledAt,
       sourceId:draft?.sourceId,
+      calendarReply:draft?.calendarReply, followUpDays, keepTask,
       accountId,
       mode: draft?.mode ?? 'new',
       to: parseAddresses(to),
@@ -396,22 +407,29 @@ export function Composer() {
 
   useEffect(() => {
     const timer = setInterval(() => {
-      const snapshot = JSON.stringify([accountId,from,to,cc,bcc,subject,html(),attachments])
+      const snapshot = JSON.stringify([accountId,from,to,cc,bcc,subject,html(),attachments,followUpDays,keepTask,scheduledAt])
       if (snapshot !== lastSaved.current && accountId && !sendingNow.current && !publishing.current) {
         lastSaved.current = snapshot
         void save().catch(report)
       }
     }, 1400)
     return () => clearInterval(timer)
-  }, [to, cc, bcc, subject, attachments, accountId, from, remoteDraft])
+  }, [to, cc, bcc, subject, attachments, accountId, from, remoteDraft,followUpDays,keepTask,scheduledAt])
 
-  const send = async () => {
+  const send = async (at?: number) => {
     if (sendingNow.current || publishing.current) return
+    setSendMenu(false)
+    const targetTime = at ?? scheduledAt
+    if (targetTime != null && targetTime <= Date.now()) {
+      backToEditor()
+      toast('error',t('compose.schedule.invalid'))
+      return
+    }
     if (!accountId) {
       toast('error', t('compose.send.pickAccount'))
       return
     }
-    if (!to.trim()) {
+    if (!parseAddresses(to).length) {
       toast('error', t('compose.send.needRecipient'))
       return
     }
@@ -421,21 +439,17 @@ export function Composer() {
     }
     const items = runChecks()
     setCheckItems(items)
-    if (items.some((item) => !item.ok) && !pendingSend) {
-      setPendingSend(true)
-      toast('info', t('compose.checks.prompt'))
-      return
-    }
     if (!preview) {
-      setPreview(true)
+      setIntent({ at: targetTime, preview: true })
       return
     }
     sendingNow.current = true
     setSending(true)
     try {
-      const request = {
+      await submitMessage({
         accountId,
-        from: account ? `${account.fullName || account.displayName} <${from || account.email}>` : undefined,
+        from, mode:draft?.mode, sourceId:draft?.sourceId, calendarReply:draft?.calendarReply,
+        followUpDays, keepTask, sendAt:targetTime,
         to: parseAddresses(to),
         cc: parseAddresses(cc),
         bcc: parseAddresses(bcc),
@@ -446,78 +460,13 @@ export function Composer() {
         references: draft?.references ?? [],
         attachments,
         trackOpens: true
-      }
-      const undoSeconds = Math.max(0, settings?.general.sendUndoSeconds ?? 0)
-      if (undoSeconds > 0) {
-        const undoDraft: Draft = {
-          id: draftId,
-          accountId,
-          mode: draft?.mode ?? 'new',
-          to: parseAddresses(to),
-          cc: parseAddresses(cc),
-          bcc: parseAddresses(bcc),
-          from,
-          subject,
-          text: text(),
-          html: html(),
-          inReplyTo: draft?.inReplyTo,
-          references: draft?.references ?? [],
-          attachments,
-          updatedAt: Date.now(),
-          sourceId: draft?.sourceId
-        }
-        const scheduled = await window.onemail.scheduleMail({ ...request, sendAt: Date.now() + undoSeconds * 1000 })
-        await window.onemail.deleteDraft(draftId)
-        toast('info', t('compose.send.undoWindow', { seconds: undoSeconds }), () => {
-          void window.onemail.cancelScheduled(scheduled.id).then(() => {
-            useApp.getState().openComposer(undoDraft)
-          })
-        }, undoSeconds * 1000 + 1000)
-        close()
-        void useApp.getState().loadMail()
-      } else {
-        const result = await window.onemail.sendMail(request)
-        if (result.ok) {
-          await window.onemail.deleteDraft(draftId)
-          toast('success', t('compose.send.success'))
-          if (useApp.getState().settings?.sounds.sent) playNotificationSound('sent', useApp.getState().settings?.sounds.volume)
-          close()
-          void useApp.getState().loadMail()
-        }
-      }
+      },draftId)
+      close()
     } catch (error) {
       toast('error', t('compose.send.failed', { error: error instanceof Error ? error.message : String(error) }))
     } finally {
       sendingNow.current = false
       setSending(false)
-    }
-  }
-
-  const schedule = async (sendAt: number) => {
-    if (!accountId) {
-      toast('error', t('compose.send.pickAccount'))
-      return
-    }
-    try {
-      await window.onemail.scheduleMail({
-        accountId,
-        from: account ? `${account.fullName || account.displayName} <${from || account.email}>` : undefined,
-        to: parseAddresses(to),
-        cc: parseAddresses(cc),
-        bcc: parseAddresses(bcc),
-        subject,
-        text: text(),
-        html: html(),
-        inReplyTo: draft?.inReplyTo,
-        references: draft?.references ?? [],
-        attachments,
-        sendAt
-      })
-      await window.onemail.deleteDraft(draftId)
-      toast('success', t('compose.send.scheduled', { date: new Date(sendAt).toLocaleString(i18n.language) }))
-      close()
-    } catch (error) {
-      toast('error', error instanceof Error ? error.message : String(error))
     }
   }
 
@@ -527,10 +476,26 @@ export function Composer() {
   }
 
   const insertTemplate = (value: string) => {
+    const recipients = parseAddresses(to)
+    const recipient = recipients.length===1 ? recipients[0] : undefined
+    const contact = savedContacts.find(item=>item.email.toLowerCase()===recipient?.email.toLowerCase() &&
+      (!item.accountIds?.length || item.accountIds.includes(accountId)))
+    const vars:Record<string,string|undefined> = {
+      name:recipient?.name || contact?.name || recipient?.email.split('@')[0], email:recipient?.email,company:contact?.company,
+      date:new Date().toLocaleDateString(i18n.language), sender:account?.fullName || account?.displayName || from
+    }
+    const missing = [...value.matchAll(/\{([^{}]+)\}/g)].find(match=>!Object.hasOwn(vars,match[1]) || !vars[match[1]])
+    if (missing) {toast('info',t('work.missingValue',{value:missing[0]}));return}
     editorRef.current?.focus()
-    document.execCommand('insertText', false, value)
+    const range = phraseRange.current
+    if (range && editorRef.current?.contains(range.startContainer)) {
+      const selection = window.getSelection()
+      selection?.removeAllRanges()
+      selection?.addRange(range)
+    }
+    document.execCommand('insertText', false, value.replace(/\{([^{}]+)\}/g,(_,key)=>vars[key] || ''))
+    phraseRange.current=undefined
     setTemplateMenu(false)
-    setPendingSend(false)
   }
 
   const pickAttachments = async () => {
@@ -554,10 +519,11 @@ export function Composer() {
       if (event.defaultPrevented || event.isComposing || pickerField || dialog) return
       if (event.key === 'Escape') {
         event.preventDefault()
-        if (preview) setPreview(false)
+        if (templateMenu) setTemplateMenu(false)
+        else if (preview) backToEditor()
         else if (revision) setRevision(undefined)
         else closeSaved()
-      } else if (event.ctrlKey && event.key === 'Enter' && !revision && !preview) {
+      } else if (event.ctrlKey && event.key === 'Enter' && !revision && !preview && !templateMenu) {
         event.preventDefault()
         void send()
       }
@@ -565,7 +531,6 @@ export function Composer() {
     document.addEventListener('keydown',handle)
     return () => document.removeEventListener('keydown',handle)
   })
-  useEffect(() => {setPendingSend(false)},[to,cc,bcc,accountId,attachments,subject])
 
   const dictate = () => {
     if (dictating) {
@@ -657,11 +622,11 @@ export function Composer() {
               setFrom(next?.email || '')
             }}
           >
-            {accounts.map((item) => (
-              <option key={item.id} value={item.id}>{item.fullName ? `${item.fullName} <${item.email}>` : item.email}</option>
+            {accounts.filter(item => item.enabled && !item.hidden).map((item) => (
+              <option key={item.id} value={item.id}>{item.aliases.length ? item.displayName || item.email : `${item.fullName || item.displayName} <${item.email}>`}</option>
             ))}
           </select>
-          {account ? (
+          {account?.aliases.length ? (
             <select className="select" value={from || account.email} onChange={(event) => setFrom(event.target.value)}
               style={{ border: 0, background: 'transparent', padding: 0, width: 'auto' }} aria-label={t('compose.preview.from')}>
               <option value={account.email}>{account.email}</option>
@@ -699,8 +664,23 @@ export function Composer() {
             contentEditable
             data-placeholder={t('compose.bodyPlaceholder')}
             suppressContentEditableWarning
+            onKeyDown={event=>{
+              if (!templateMenu || event.nativeEvent.isComposing || event.key!=='Enter' || event.ctrlKey) return
+              const selected=event.currentTarget.parentElement?.querySelector<HTMLButtonElement>('.phrase-item button')
+              if (selected) {event.preventDefault();selected.click()}
+            }}
             onInput={() => {
-              setPendingSend(false)
+              const selection=window.getSelection()
+              const range=selection?.rangeCount ? selection.getRangeAt(0).cloneRange() : undefined
+              const node=range?.startContainer
+              const typed=range && node?.nodeType===Node.TEXT_NODE ? node.textContent?.slice(0,range.startOffset) : ''
+              const slash=typed?.match(/(?:^|\s)\/([^/\s]{0,32})$/u)
+              if (range?.collapsed && slash) {
+                range.setStart(range.startContainer,range.startOffset-1-slash[1].length)
+                phraseRange.current=range
+                setPhraseFilter(slash[1])
+                setTemplateMenu(true)
+              } else if (templateMenu) setTemplateMenu(false)
               setBeforeAI(undefined)
               if (checkItems.length) setCheckItems(runChecks())
             }}
@@ -726,10 +706,9 @@ export function Composer() {
             <WritingBar busy={aiBusy} cancel={cancel} run={mode => void aiTransform(mode)} undo={beforeAI !== undefined ? () => {
               if (editorRef.current) editorRef.current.innerHTML = beforeAI
               setBeforeAI(undefined)
-              setPendingSend(false)
             } : undefined}/>
             <span className="spacer"/>
-            <button className="composer-check-btn" onClick={() => { setCheckItems(runChecks()); setPendingSend(false) }}>{t('compose.checks.title')}</button>
+            <button className="composer-check-btn" onClick={() => { setCheckItems(runChecks()) }}>{t('compose.checks.title')}</button>
           </div>
           <div className="format-bar">
             <button className="icon-button" onClick={() => exec('bold')} title={t('compose.formatting.bold')}><Bold size={15} /></button>
@@ -743,7 +722,12 @@ export function Composer() {
             <span className="separator" />
             <button className="icon-button" onClick={() => void pickAttachments()} title={t('compose.attach.add')}><Paperclip size={15} /></button>
             <button className="icon-button" onClick={() => setDialog('ai')} title={t('compose.ai.draft')}><Sparkles size={15} /></button>
-            <button className="icon-button" onClick={() => setTemplateMenu((value) => !value)} title={t('compose.templates.title')}><FileText size={15} /></button>
+            <button className="icon-button" onMouseDown={event=>event.preventDefault()} onClick={() => {
+              const selection=window.getSelection()
+              phraseRange.current=selection?.rangeCount ? selection.getRangeAt(0).cloneRange() : undefined
+              setPhraseFilter('')
+              setTemplateMenu(value=>!value)
+            }} title={`${t('compose.templates.title')} (/)`}><FileText size={15} /></button>
             <button className="icon-button" onClick={dictate} title={t('compose.voice.dictate')}><Mic size={15} /></button>
             <span style={{ flex: 1 }} />
             {signature ? (
@@ -752,21 +736,14 @@ export function Composer() {
               }}>{t('compose.signature.insert')}</button>
             ) : null}
           </div>
-          {templateMenu ? <div className="composer-template-menu">
-            {(['received', 'review', 'meeting', 'invoice'] as const).map((key) => (
-              <button key={key} onClick={() => insertTemplate(t(`compose.templates.${key}Text`))}>
-                <b>{t(`compose.templates.${key}`)}</b>
-                <span>{t(`compose.templates.${key}Text`)}</span>
-              </button>
-            ))}
-          </div> : null}
+          {templateMenu && <QuickPhrases key={`${accountId}.${i18n.language}`} accountId={accountId} filter={phraseFilter} insert={insertTemplate}/>}
         </div>
         {checkItems.length ? (
           <div className="send-checks">
             <div className="send-checks-head">
               <span>{t('compose.checks.title')}</span>
               <em>{t('compose.checks.pending', { count: checkItems.filter((item) => !item.ok).length })}</em>
-              <button onClick={() => { setCheckItems([]); setPendingSend(false) }}>{t('compose.checks.hide')}</button>
+              <button onClick={() => { setCheckItems([]) }}>{t('compose.checks.hide')}</button>
             </div>
             {checkItems.map((item, index) => (
               <div key={index} className={cn('send-check', item.ok ? 'ok' : 'warn')}>
@@ -780,25 +757,26 @@ export function Composer() {
           <div className="send-wrap">
             <button className="btn primary" disabled={sending} onClick={() => void send()}>
               {sending ? <span className="spinner" /> : <Send size={15} />}
-              {sending ? t('compose.send.sending') : pendingSend ? t('compose.send.anyway') : t('compose.send.label')}
+              {sending ? t('compose.send.sending') : scheduledAt ? new Date(scheduledAt).toLocaleString(i18n.language,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}) : t('compose.send.label')}
             </button>
             <button className="btn primary send-caret" onClick={() => setSendMenu((value) => !value)} title={t('compose.send.later')}>
               <ChevronDown size={14} />
             </button>
             {sendMenu ? (
               <div className="send-menu">
-                <button onClick={() => void schedule(Date.now() + 60 * 60 * 1000)}>{t('compose.schedule.inOneHour')}</button>
+                {scheduledAt && <button onClick={() => {setIntent({preview:false}); setSendMenu(false)}}>{t('work.clearSchedule')}</button>}
+                <button onClick={() => void send(Date.now() + 60 * 60 * 1000)}>{t('compose.schedule.inOneHour')}</button>
                 <button onClick={() => {
                   const date = new Date()
                   date.setHours(18, 0, 0, 0)
-                  if (date.getTime() < Date.now()) date.setDate(date.getDate() + 1)
-                  void schedule(date.getTime())
-                }}>{t('compose.schedule.todayAt')}</button>
+                  if (date.getTime() <= Date.now()) date.setDate(date.getDate() + 1)
+                  void send(date.getTime())
+                }}>{t(new Date().getHours() >= 18 ? 'compose.schedule.nextEvening':'compose.schedule.todayAt')}</button>
                 <button onClick={() => {
                   const date = new Date()
                   date.setDate(date.getDate() + 1)
                   date.setHours(9, 0, 0, 0)
-                  void schedule(date.getTime())
+                  void send(date.getTime())
                 }}>{t('compose.schedule.tomorrowAt')}</button>
                 <button onClick={() => {
                   setDialog('schedule')
@@ -818,10 +796,15 @@ export function Composer() {
           <div className="modal-head"><b>{t('compose.preview.title')}</b></div>
           <div className="modal-body">
             <p>{t('compose.preview.from')}　{from || account?.email}</p><p>{t('compose.preview.to')}　{to}</p>
+            {draft.calendarReply && <div className="banner">{t('work.inviteReview',{address:from,organizer:to,
+              choice:t(`work.${draft.calendarReply.response==='ACCEPTED'?'accept':draft.calendarReply.response==='DECLINED'?'decline':'maybe'}`)})}</div>}
             {cc && <p>{t('compose.preview.cc')}　{cc}</p>}{bcc && <p>{t('compose.preview.bcc')}　{bcc}</p>}
             <h3>{subject || t('compose.preview.noSubject')}</h3><p style={{whiteSpace:'pre-wrap'}}>{text()}</p>
             {attachments.map(file => <div key={file.id}>{file.filename} · {formatBytes(file.size)}</div>)}
-          </div><div className="modal-foot"><button className="btn" disabled={sending} onClick={() => setPreview(false)}>{t('compose.preview.back')}</button>
+            {checkItems.filter(item => !item.ok).map(item => <p key={item.text} className="deadline">{item.text}</p>)}
+            {scheduledAt && <p className="deadline">{t('compose.send.scheduled',{date:new Date(scheduledAt).toLocaleString(i18n.language)})}</p>}
+            {!draft.calendarReply && <FollowUpOptions days={followUpDays} setDays={setFollowUpDays} keep={keepTask} setKeep={setKeepTask} body={text()}/>}
+          </div><div className="modal-foot"><button className="btn" disabled={sending} onClick={() => backToEditor()}>{t('compose.preview.back')}</button>
           <button className="btn primary" disabled={sending} onClick={() => void send()}>{t('compose.preview.confirm')}</button></div>
         </div></div>}
         {dialog === 'ai' ? (
@@ -858,12 +841,12 @@ export function Composer() {
             description={t('compose.schedule.description')}
             placeholder="2026-12-13T09:00"
             submitLabel={t('compose.schedule.submit')}
-            validate={(value) => Number.isFinite(Date.parse(value)) ? undefined : t('compose.schedule.invalid')}
+            validate={(value) => Date.parse(value)>Date.now() ? undefined : t('compose.schedule.invalid')}
             onCancel={() => setDialog(null)}
             onSubmit={(value) => {
               const at = Date.parse(value)
               setDialog(null)
-              void schedule(at)
+              void send(at)
             }}
           />
         ) : null}

@@ -1,3 +1,4 @@
+import { syncInvitation } from './invitations'
 import type { Account, Address, Attachment, Folder, MessageDetail, MessageSummary } from '../shared/types'
 import { validAccessToken } from './oauth'
 import { messageKey } from './imap'
@@ -66,6 +67,7 @@ function summaryFromGraph(account: Account, folderPath: string, item: Record<str
     answered: false,
     draft: item.isDraft === true,
     hasAttachments: item.hasAttachments === true,
+    attachments: Array.isArray(item.attachments) ? graphAttachments(item.attachments) : undefined,
     labels: Array.isArray(item.categories) ? item.categories.map(String) : [],
     accountColor: account.color,
     accountEmail: account.email
@@ -126,6 +128,7 @@ export async function syncGraphFolder(account: Account, folderId: string, limit 
   const params = new URLSearchParams({
     '$top': String(limit),
     '$select': SUMMARY_SELECT,
+    '$expand': 'attachments($select=id,name,contentType,size,isInline)',
     '$orderby': 'receivedDateTime desc'
   })
   const json = await api(account, `/me/mailFolders/${encodeURIComponent(folderId)}/messages?${params}`)
@@ -189,6 +192,17 @@ export async function syncGraphDelta(
   return { deltaLink, messages, deleted }
 }
 
+function graphAttachments(items:Record<string,unknown>[]): Attachment[] {
+  return items.map(attachment=>({
+    id:String(attachment.id ?? ''),
+    filename:String(attachment.name ?? 'attachment'),
+    contentType:String(attachment.contentType ?? 'application/octet-stream'),
+    size:Number(attachment.size ?? 0),
+    contentId:attachment.contentId ? String(attachment.contentId) : undefined,
+    inline:attachment.isInline===true
+  }))
+}
+
 export async function fetchGraphMessage(account: Account, folderPath: string, id: string): Promise<MessageDetail> {
   const params = new URLSearchParams({
     '$select': `${SUMMARY_SELECT},body,internetMessageHeaders`,
@@ -197,14 +211,7 @@ export async function fetchGraphMessage(account: Account, folderPath: string, id
   const item = await api(account, `/me/messages/${encodeURIComponent(id)}?${params}`)
   const summary = summaryFromGraph(account, folderPath, item)
   const body = (item.body ?? {}) as { contentType?: string; content?: string }
-  const attachments = ((item.attachments ?? []) as Record<string, unknown>[]).map((attachment) => ({
-    id: String(attachment.id ?? ''),
-    filename: String(attachment.name ?? 'attachment'),
-    contentType: String(attachment.contentType ?? 'application/octet-stream'),
-    size: Number(attachment.size ?? 0),
-    contentId: attachment.contentId ? String(attachment.contentId) : undefined,
-    inline: attachment.isInline === true
-  })) as Attachment[]
+  const attachments = summary.attachments || []
   const headerMap: Record<string, string> = {}
   for (const header of (item.internetMessageHeaders ?? []) as { name?: string; value?: string }[]) {
     if (header.name) headerMap[header.name.toLowerCase()] = header.value ?? ''
@@ -223,7 +230,12 @@ export async function fetchGraphMessage(account: Account, folderPath: string, id
     listUnsubscribePost: headerMap['list-unsubscribe-post'],
     remoteImagesBlocked: true
   }
+  const invite=attachments.find(file=>/\.ics$/i.test(file.filename) || file.contentType==='text/calendar')
+  if (invite && invite.size<=1000000) {
+    detail.calendarText=(await graphDownloadAttachment(account,id,invite.id).catch(()=>undefined))?.toString('utf8')
+  }
   upsertMessage(detail, detail)
+  syncInvitation(detail)
   return detail
 }
 
@@ -271,6 +283,10 @@ export async function graphSend(account: Account, message: Record<string, unknow
     method: 'POST',
     body: JSON.stringify({ message, saveToSentItems: true })
   })
+}
+
+export async function graphSendMime(account:Account,raw:Buffer) {
+  await api(account,'/me/sendMail',{method:'POST',headers:{'content-type':'text/plain'},body:raw.toString('base64')})
 }
 
 export async function graphCreateDraft(account: Account, message: Record<string, unknown>): Promise<string> {

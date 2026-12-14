@@ -1,3 +1,4 @@
+import { syncInvitation } from './invitations'
 import crypto from 'node:crypto'
 import type { Account, Address, Attachment, Folder, MessageDetail, MessageSummary } from '../shared/types'
 import { validAccessToken } from './oauth'
@@ -56,8 +57,26 @@ function collectBodies(part: GmailPart | undefined, out: { html?: string; text?:
   if (!part) return
   if (part.mimeType === 'text/html' && part.body?.data) out.html = decodeBase64Url(part.body.data).toString('utf8')
   if (part.mimeType === 'text/plain' && part.body?.data) out.text = decodeBase64Url(part.body.data).toString('utf8')
-  if (part.filename || part.body?.attachmentId) out.attachments.push(part)
+  if (part.filename || part.body?.attachmentId || part.mimeType==='text/calendar') out.attachments.push(part)
   for (const child of part.parts ?? []) collectBodies(child, out)
+}
+
+// Include MIME part descriptors without downloading encoded bodies during list sync.
+const partFields = 'partId,mimeType,filename,headers,body(attachmentId,size)'
+const partTree = Array.from({length:4}).reduce<string>(tree=>`${partFields},parts(${tree})`,partFields)
+const summaryFields = new URLSearchParams({
+  format:'full',
+  fields:`id,threadId,labelIds,snippet,internalDate,sizeEstimate,payload(${partTree})`
+})
+
+function gmailAttachments(parts:GmailPart[]): Attachment[] {
+  return parts.flatMap(part=>part.body?.attachmentId ? [{
+    id:part.body.attachmentId, filename:part.filename || 'attachment', size:part.body.size ?? 0,
+    contentType:part.mimeType || 'application/octet-stream',
+    contentId:header(part.headers,'Content-ID').replace(/^<|>$/g,'') || undefined,
+    inline:/^inline/i.test(header(part.headers,'Content-Disposition')) ||
+      !!header(part.headers,'Content-ID') && !!part.mimeType?.startsWith('image/')
+  }] : [])
 }
 
 function summaryFromGmail(account: Account, folderPath: string, item: Record<string, unknown>): MessageSummary {
@@ -70,6 +89,7 @@ function summaryFromGmail(account: Account, folderPath: string, item: Record<str
   const bodies: { html?: string; text?: string; attachments: GmailPart[] } = { attachments: [] }
   collectBodies(payload, bodies)
   const remoteId = String(item.id ?? '')
+  const attachments = gmailAttachments(bodies.attachments)
   const summary: MessageSummary = {
     id: messageKey(account.id, folderPath, hashId(remoteId)),
     accountId: account.id,
@@ -88,7 +108,8 @@ function summaryFromGmail(account: Account, folderPath: string, item: Record<str
     starred: labels.includes('STARRED'),
     answered: false,
     draft: labels.includes('DRAFT'),
-    hasAttachments: Boolean(bodies.attachments.length),
+    hasAttachments: attachments.some(file=>!file.inline),
+    attachments,
     labels: labels.filter((label) => label.startsWith('Label_') || !['INBOX', 'UNREAD', 'STARRED', 'SENT', 'DRAFT', 'TRASH', 'SPAM', 'IMPORTANT'].includes(label)),
     listUnsubscribe: header(headers, 'List-Unsubscribe') || undefined,
     size: Number(item.sizeEstimate ?? 0),
@@ -144,7 +165,7 @@ export async function syncGmailFolder(account: Account, labelId: string, limit =
   const summaries: MessageSummary[] = []
   for (const id of ids) {
     try {
-      const item = await api(account, `messages/${id}?format=metadata`)
+      const item = await api(account, `messages/${id}?${summaryFields}`)
       const summary = summaryFromGmail(account, labelId, item)
       summaries.push(summary)
       upsertMessage(summary)
@@ -161,7 +182,7 @@ export async function searchGmail(account: Account, query: string, limit = 50): 
   const ids = ((list.messages ?? []) as { id?: string }[]).map((item) => item.id).filter(Boolean) as string[]
   const summaries: MessageSummary[] = []
   for (const id of ids) {
-    const item = await api(account, `messages/${id}?format=metadata`)
+    const item = await api(account, `messages/${id}?${summaryFields}`)
     const summary = summaryFromGmail(account, 'INBOX', item)
     summaries.push(summary)
     upsertMessage(summary)
@@ -198,7 +219,7 @@ export async function syncGmailIncremental(
   const added: MessageSummary[] = []
   for (const id of addedIds) {
     try {
-      const item = await api(account, `messages/${id}?format=metadata`)
+      const item = await api(account, `messages/${id}?${summaryFields}`)
       const summary = summaryFromGmail(account, folderPath, item)
       upsertMessage(summary)
       added.push(summary)
@@ -218,17 +239,15 @@ export async function fetchGmailMessage(account: Account, folderPath: string, id
   const payload = (item.payload ?? {}) as GmailPart
   const bodies: { html?: string; text?: string; attachments: GmailPart[] } = { attachments: [] }
   collectBodies(payload, bodies)
-  const attachments: Attachment[] = []
+  const attachments = summary.attachments || []
+  let calendarText:string|undefined
   for (const part of bodies.attachments) {
-    if (!part.body?.attachmentId) continue
-    attachments.push({
-      id: part.body.attachmentId,
-      filename: part.filename ?? 'attachment',
-      contentType: part.mimeType ?? 'application/octet-stream',
-      size: part.body.size ?? 0,
-      contentId: header(part.headers, 'Content-ID').replace(/^<|>$/g, '') || undefined,
-      inline: Boolean(header(part.headers, 'Content-ID'))
-    })
+    if (part.mimeType==='text/calendar' || /\.ics$/i.test(part.filename || '')) {
+      if (part.body?.data) calendarText=decodeBase64Url(part.body.data).toString('utf8')
+      else if (part.body?.attachmentId && (part.body.size ?? 0)<=1000000) {
+        calendarText=(await gmailDownloadAttachment(account,id,part.body.attachmentId).catch(()=>undefined))?.toString('utf8')
+      }
+    }
   }
   const headers: Record<string, string> = {}
   for (const headerItem of payload.headers ?? []) {
@@ -241,6 +260,7 @@ export async function fetchGmailMessage(account: Account, folderPath: string, id
     text: bodies.text ?? '',
     html: bodies.html ?? `<div style="white-space:pre-wrap">${escapeHtml(bodies.text ?? '')}</div>`,
     rawHeaders: headers,
+    calendarText,
     attachments,
     inReplyTo: header(payload.headers, 'In-Reply-To') || undefined,
     references: header(payload.headers, 'References') ? header(payload.headers, 'References').split(/\s+/) : [],
@@ -249,6 +269,7 @@ export async function fetchGmailMessage(account: Account, folderPath: string, id
     remoteImagesBlocked: true
   }
   upsertMessage(detail, detail)
+  syncInvitation(detail)
   return detail
 }
 

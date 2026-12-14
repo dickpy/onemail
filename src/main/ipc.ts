@@ -1,3 +1,4 @@
+import { registerRules } from './rules'
 import { moveMail, updateFlags } from './mailActions'
 import { mainT, setMainLanguage } from './i18n'
 import crypto from 'node:crypto'
@@ -44,8 +45,9 @@ import {
   setFlags as imapSetFlags,
   testImap
 } from './imap'
-import { sendMail, testSmtp } from './smtp'
-import { listGraphFolders, graphDelete, graphMove, graphSetFlags, fetchGraphMessage, graphSend, testGraphConnection } from './graph'
+import { testSmtp } from './smtp'
+import { cancelScheduled, deliverMail, listScheduled, rescheduleMail, scheduleSend } from './scheduled'
+import { listGraphFolders, graphDelete, graphMove, graphSetFlags, fetchGraphMessage, testGraphConnection } from './graph'
 import {
   fetchGmailMessage,
   gmailDelete,
@@ -60,10 +62,11 @@ import {
   deleteMessages as dbDelete,
   getMessage,
   getMessageSummary,
+  chooseCard,
+  activeAccountIds,
   listMessages,
   mailCounts,
   mailUnreadByAccount,
-  markAnswered,
   messageCount,
   listAttachmentItems,
   searchMessages,
@@ -82,7 +85,7 @@ import {
   persistNow
 } from './db'
 import { getFolders, getLabels, removeFolders, removeLabel, saveFolders, saveLabel } from './folders'
-import { getSettings, loadRules, readJson, readSecret, saveRules, saveSettings, writeJson, writeSecret } from './store'
+import { getSettings, loadRules, readJson, readSecret, saveSettings, writeJson, writeSecret } from './store'
 import { syncAccount, syncAll, getSyncStatuses, startSyncLoop } from './sync'
 import { emit, onEvent } from './events'
 import { listAIModels, runAI, testAI } from './ai'
@@ -90,22 +93,28 @@ import { cancelAgent, classifyMail, listAgentModels, startAgent, suggestReplies 
 import { getDailyBrief, insights, interpretSearch } from './intelligence'
 import { cancelAI, resetAI } from './aiRuntime'
 import { registerAttachments } from './attachments'
+import { clearAttachmentIndex } from './attachmentText'
+import { attachmentExport } from './attachmentExport'
 import { listAIUsage } from './aiUsage'
 import { cancelMicrosoftDeviceCode, pollMicrosoftDeviceCode, startMicrosoftDeviceCode, startOAuth } from './oauth'
 import { resolveApproval } from './approvals'
 import { lanSyncInfo, lanSyncJoin, lanSyncRegenerate, startLanSync } from './lanSync'
 import { activateLicense, deactivateLicense, getLicenseStatus, validateLicense } from './license'
 import { showFloatingMail } from './notch'
-import { listFlow, setFlowStatus } from './flow'
+import { createFlowTask, listFlow, setFlowStatus } from './flow'
+import { inviteStatus } from './invitations'
+import { projectQuotes } from './projectQuotes'
+import { flowTab, redactCodes } from '../shared/mailTasks'
 import { execFile } from 'node:child_process'
 
 let locked = false
 let lockInitialized = false
+
+export function isUnlocked() {
+  return lockInitialized && !locked
+}
 let activeWorkspaceId = ''
 
-function senderAddress(value: string): string {
-  return value.match(/<([^>]+)>/)?.[1]?.trim() || value.trim()
-}
 
 const DEFAULT_LABELS = [
   { name: 'Work', color: '#4b6bfb' },
@@ -162,9 +171,6 @@ function foldersForAccount(accountId: string): Folder[] {
   return getFolders(accountId)
 }
 
-function sentFolder(accountId: string): Folder | undefined {
-  return foldersForAccount(accountId).find((folder) => folder.kind === 'sent')
-}
 
 function archiveFolder(accountId: string): Folder | undefined {
   return foldersForAccount(accountId).find((folder) => folder.kind === 'archive')
@@ -263,14 +269,17 @@ function groupMessageIds(ids: string[]): Map<string, { account: Account; folderP
 }
 
 function registerHandlers(getWindow: () => BrowserWindow | null): void {
-  const send = (channel: string, payload: unknown) => {
-    getWindow()?.webContents.send(channel, payload)
+  const send = (channel: string, ...args: unknown[]) => {
+    getWindow()?.webContents.send(channel, ...args)
   }
 
   onEvent((event) => {
     send('app:event', event)
     if (event.type === 'new-mail') {
       const settings = getSettings()
+      const visible = settings.notifications.showPreview && isUnlocked()
+      const title=visible ? redactCodes(event.payload.subject) || event.payload.from.name || event.payload.from.email : mainT('notify.newMail')
+      const body=visible ? redactCodes(event.payload.snippet) : mainT('notify.newMail')
       const accountAllowed = settings.notifications.perAccount[event.payload.accountId] !== false
       const workspaces = readJson<Workspace[]>('workspaces', [])
       const workspace = workspaces.find((item) => item.id === activeWorkspaceId)
@@ -288,18 +297,17 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
       const isVip = contacts.some((contact) => contact.vip && contact.email.toLowerCase() === event.payload.from.email.toLowerCase())
       if (settings.notifications.enabled && accountAllowed && workspaceAllowed && !inQuiet && (!vipOnly || isVip) && Notification.isSupported()) {
         const notification = new Notification({
-          title: event.payload.subject || event.payload.from.name || event.payload.from.email,
-          body: settings.notifications.showPreview ? event.payload.snippet : mainT('notify.newMail'),
+          title,body,
           silent: !settings.notifications.sound
         })
         notification.on('click', () => {
           getWindow()?.show()
-          send('app:open-message', event.payload.id)
+          if (isUnlocked()) send('app:mail-action', event.payload.id,event.payload.accountId,'open')
         })
         notification.show()
       }
-      if (settings.notifications.floatingPanel && accountAllowed && workspaceAllowed && !inQuiet && (!vipOnly || isVip)) {
-        showFloatingMail(event.payload)
+      if (isUnlocked() && settings.notifications.enabled && settings.notifications.floatingPanel && accountAllowed && workspaceAllowed && !inQuiet && (!vipOnly || isVip)) {
+        showFloatingMail({...event.payload,subject:title,snippet:body})
       }
     }
   })
@@ -347,12 +355,14 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
     }
     const temporarySecret = input.password
     if (temporarySecret) writeSecret(`account-${account.id}`, temporarySecret)
+    let received=false
     try {
       await testImap(account)
+      received=true
       await testSmtp(account)
       return { ok: true, message: mainT('imap.ok') }
     } catch (error) {
-      return { ok: false, message: error instanceof Error ? error.message : String(error) }
+      return { ok: false, message: `${received ? 'IMAP ✓   SMTP' : 'IMAP'} · ${error instanceof Error ? error.message : String(error)}` }
     } finally {
       if (temporarySecret && !getAccount(account.id)) writeSecret(`account-${account.id}`, undefined)
     }
@@ -363,6 +373,7 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
     return account
   })
   ipcMain.handle('account:remove', async (_event, accountId: string) => {
+    clearAttachmentIndex()
     removeAccount(accountId)
     removeFolders(accountId)
     emit({ type: 'accounts', payload: getAccounts() })
@@ -380,7 +391,14 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
     throw new Error(mainT('oauth.useBrowser'))
   })
   ipcMain.handle('mail:list', (_event, query: ListQuery) => listMessages(query))
-  ipcMain.handle('mail:counts', (_event, range: MailRange) => mailCounts(range))
+  ipcMain.handle('mail:counts', (_event, range: MailRange) => {
+    const counts = mailCounts(range)
+    const now = Date.now()
+    const flow = listFlow(range)
+    counts.waiting = flow.items.filter(item => flowTab(item,now)==='waiting').length
+    counts.today = flow.counts.open - counts.waiting
+    return counts
+  })
   ipcMain.handle('mail:unread-by-account', () => mailUnreadByAccount())
   ipcMain.handle('mail:interpret', (_event,text:string,range:MailRange,id:string) => interpretSearch(text,range,id))
   ipcMain.handle('mail:search', (_event, query: SearchQuery) => searchMessages(query))
@@ -398,7 +416,11 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
     if (account.imap.host === 'demo.invalid') return []
     return await searchImap(account, text)
   })
-  ipcMain.handle('mail:get', (_event, id: string) => getDetail(id))
+  ipcMain.handle('mail:get', async (_event, id: string) => {
+    const detail = await getDetail(id)
+    return { ...detail, ...getMessageSummary(id) }
+  })
+  ipcMain.handle('mail:choose-card', (_event,id:string,internetId:string,kind)=>chooseCard(id,internetId,kind))
   ipcMain.handle('mail:forget', (_event, id: string) => {
     dbDelete([id])
   })
@@ -471,91 +493,75 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
     const { publishDraft } = await import('./drafts')
     if (account.imap.host === 'demo.invalid') return draft
     const published = await publishDraft(account, draft)
-    saveDraftRow(published.id, published.accountId, published.updatedAt, JSON.stringify(published))
+    const current = listDraftRows().find(row => row.id === draft.id)
+    if (current && current.updatedAt === draft.updatedAt) {
+      saveDraftRow(published.id, published.accountId, published.updatedAt, JSON.stringify(published))
+    }
     return published
   })
-  ipcMain.handle('draft:delete', async (_event, id: string) => {
+  function retireDraft(id: string) {
     const row = listDraftRows().find((item) => item.id === id)
-    if (row) {
-      const draft = JSON.parse(row.json) as Draft
-      const account = getAccount(draft.accountId)
-      if (account) {
-        try {
-          const { removeRemoteDraft } = await import('./drafts')
-          await removeRemoteDraft(account, draft)
-        } catch (error) {
-          console.error('[delete remote draft]', error)
-        }
-      }
-    }
+    if (!row) return
+    const draft = JSON.parse(row.json) as Draft
+    const account = getAccount(draft.accountId)
     deleteDraftRow(id)
-  })
-  ipcMain.handle('mail:send', async (_event, request: SendRequest) => {
-    const account = getAccount(request.accountId)
-    if (!account) throw new Error(mainT('account.missing'))
-    if (account.sync === 'graph' && account.oauth) {
-      await graphSend(account, {
-        from: request.from ? { emailAddress: { address: senderAddress(request.from), name: account.fullName || account.displayName } } : undefined,
-        subject: request.subject,
-        body: { contentType: 'HTML', content: request.html || request.text },
-        toRecipients: request.to.map((item) => ({ emailAddress: { address: item.email, name: item.name } })),
-        ccRecipients: request.cc.map((item) => ({ emailAddress: { address: item.email, name: item.name } })),
-        bccRecipients: request.bcc.map((item) => ({ emailAddress: { address: item.email, name: item.name } })),
-        attachments: request.attachments.map((attachment) => ({
-          '@odata.type': '#microsoft.graph.fileAttachment',
-          name: attachment.filename,
-          contentType: attachment.contentType,
-          contentBytes: fs.readFileSync(attachment.path).toString('base64')
-        }))
-      })
-      markAnswered(account.id, request.inReplyTo)
-      return { ok: true }
+    persistNow()
+    if (account && (draft.remoteDraftId || draft.remoteDraftUid)) {
+      void import('./drafts').then(({removeRemoteDraft}) => removeRemoteDraft(account, draft))
+        .catch(error => console.error('[delete remote draft]', error))
     }
-    const folder = sentFolder(account.id)
-    const result = await sendMail(account, request, folder?.path)
-    if (result.ok) markAnswered(account.id,request.inReplyTo)
-    return result
+  }
+  ipcMain.handle('draft:delete', (_event, id: string) => retireDraft(id))
+  ipcMain.handle('mail:send', (_event, request: SendRequest) => deliverMail(request))
+  ipcMain.handle('mail:schedule', (_event, request: SendRequest) => {
+    const queued = scheduleSend({ ...request, sendAt: request.sendAt ?? Date.now() + 3600000 })
+    if (request.draftId) retireDraft(request.draftId)
+    return queued
   })
-  ipcMain.handle('mail:schedule', async (_event, request: SendRequest) => {
-    const { scheduleSend } = await import('./scheduled')
-    return scheduleSend({ ...request, sendAt: request.sendAt ?? Date.now() + 60 * 60 * 1000 })
+  ipcMain.handle('mail:scheduled', () => listScheduled())
+  ipcMain.handle('mail:cancel-scheduled', (_event,id:string) => cancelScheduled(id))
+  ipcMain.handle('mail:reschedule', (_event,id:string,sendAt:number,checked:boolean) => rescheduleMail(id,sendAt,checked))
+  const attachmentSearches=new Map<string,AbortController>()
+  ipcMain.handle('attachment:list', async (_event, query:AttachmentQuery) => {
+    const id=query.searchId
+    if (!id) return listAttachmentItems(query)
+    const controller=new AbortController()
+    attachmentSearches.set(id,controller)
+    try {return await listAttachmentItems(query,controller.signal)}
+    finally {attachmentSearches.delete(id)}
   })
-  ipcMain.handle('mail:scheduled', async () => {
-    const { listScheduled } = await import('./scheduled')
-    return listScheduled()
+  ipcMain.on('attachment:cancel',(_event,id:string)=>attachmentSearches.get(id)?.abort())
+  ipcMain.handle('attachment:clear-index', () => {
+    for(const controller of attachmentSearches.values()) controller.abort()
+    clearAttachmentIndex()
   })
-  ipcMain.handle('mail:cancel-scheduled', async (_event, id: string) => {
-    const { cancelScheduled } = await import('./scheduled')
-    cancelScheduled(id)
+  ipcMain.handle('attachment:invoice',async (_event,id:string,part:string,settled:boolean)=>{
+    const source=getMessageSummary(id)
+    if (!source) throw new Error(mainT('err.mailUnavailable'))
+    const rows=await listAttachmentItems({accountId:source.accountId,kind:'invoice',limit:Number.MAX_SAFE_INTEGER})
+    const invoice=rows.find(item=>item.messageId===id && item.attachment.id===part)?.invoice
+    const key=invoice?.key
+    if (!key) throw new Error(mainT('err.attachmentNotFound'))
+    const paid=new Set(readJson<string[]>('reimbursements',[]))
+    if (invoice?.legacyKey) paid.delete(invoice.legacyKey)
+    if (settled) paid.add(key)
+    else paid.delete(key)
+    writeJson('reimbursements',[...paid])
   })
-  ipcMain.handle('attachment:list', (_event, query) => listAttachmentItems(query))
   ipcMain.handle('attachment:export-csv', async (_event, query: AttachmentQuery) => {
-    const items = await listAttachmentItems({ ...query, limit: 2_000 })
+    const items = await listAttachmentItems({ ...query, limit: Number.MAX_SAFE_INTEGER, offset:0 })
     const result = await dialog.showSaveDialog({
       title: mainT('dialog.attachmentDir'),
-      defaultPath: `onemail-attachments-${new Date().toISOString().slice(0, 10)}.csv`,
-      filters: [{ name: 'CSV', extensions: ['csv'] }]
+      defaultPath: `onemail-${new Date().toISOString().slice(0, 10)}.xlsx`,
+      filters: [{ name:'Excel',extensions:['xlsx'] },{ name: 'CSV', extensions: ['csv'] }]
     })
     if (result.canceled || !result.filePath) return null
-    const quote = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`
-    const rows = [
-      ['filename', 'amount', 'invoiceNumber', 'invoiceDate', 'account', 'sender', 'date', 'subject'].map(quote).join(','),
-      ...items.map((item) => [
-        item.attachment.filename,
-        item.invoice?.amount,
-        item.invoice?.invoiceNumber,
-        item.invoice?.date,
-        item.accountEmail,
-        item.sender.email,
-        new Date(item.date).toISOString(),
-        item.subject
-      ].map(quote).join(','))
-    ]
-    fs.writeFileSync(result.filePath, `\ufeff${rows.join('\r\n')}`, 'utf8')
+    await fs.promises.writeFile(result.filePath,await attachmentExport(items,/\.xlsx$/i.test(result.filePath)))
     return result.filePath
   })
   ipcMain.handle('flow:list', (_event, range) => listFlow(range))
   ipcMain.handle('flow:status', (_event, id: string, status, until?: number) => setFlowStatus(id, status, until))
+  ipcMain.handle('flow:create', (_event,accountId:string,title:string,dueAt?:number)=>createFlowTask(accountId,title,dueAt))
   ipcMain.handle('search:saved-list', () => readJson<SavedSearch[]>('saved-searches', []))
   ipcMain.handle('search:saved-save', (_event, search: SavedSearch) => {
     const items = readJson<SavedSearch[]>('saved-searches', [])
@@ -733,25 +739,7 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
     removeLabel(id)
     emit({ type: 'labels', payload: getLabels() })
   })
-  ipcMain.handle('rules:list', () => loadRules())
-  ipcMain.handle('rules:save', (_event, rule: Rule) => {
-    const rules = loadRules()
-    const index = rules.findIndex((item) => item.id === rule.id)
-    if (index >= 0) rules[index] = rule
-    else rules.push(rule)
-    saveRules(rules)
-    return rule
-  })
-  ipcMain.handle('rules:delete', (_event, id: string) => {
-    saveRules(loadRules().filter((rule) => rule.id !== id))
-  })
-  ipcMain.handle('rules:apply', async () => {
-    const { applyRules } = await import('./rules')
-    for (const account of getAccounts()) {
-      const inbox = getFolders(account.id).find((folder) => folder.kind === 'inbox')
-      if (inbox) await applyRules(account, listMessages({ accountId: account.id, folderPath: inbox.path, limit: 500 }))
-    }
-  })
+  registerRules()
   ipcMain.handle('contacts:list', () => readJson<Contact[]>('contacts', []))
   ipcMain.handle('contacts:save', (_event, contact: Contact) => {
     const contacts = readJson<Contact[]>('contacts', [])
@@ -765,6 +753,8 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
     writeJson('contacts', readJson<Contact[]>('contacts', []).filter((contact) => contact.id !== contactId))
   })
   ipcMain.handle('calendar:list', () => readJson<CalendarEvent[]>('calendar', []))
+  ipcMain.handle('calendar:status',(_event,id:string)=>inviteStatus(id))
+  ipcMain.handle('calendar:add-invitation',(_event,id:string)=>inviteStatus(id,true))
   ipcMain.handle('calendar:save', (_event, event: CalendarEvent) => {
     const events = readJson<CalendarEvent[]>('calendar', [])
     const index = events.findIndex((item) => item.id === event.id)
@@ -802,10 +792,27 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
     writeJson('workspaces', seeded)
     return seeded
   })
+  ipcMain.handle('workspaces:quotes', (_event,scope:MailRange,ids:string[])=>projectQuotes(scope,ids))
+  ipcMain.handle('workspaces:link', (_event,workspaceId:string,ids:string[],linked:boolean)=>{
+    const workspaces=readJson<Workspace[]>('workspaces',[])
+    const workspace=workspaces.find(item=>item.id===workspaceId)
+    if (!workspace) throw new Error(mainT('err.mailChanged'))
+    const allowed=new Set(activeAccountIds({workspaceId}))
+    const saved=new Set(workspace.messageIds || [])
+    for (const id of ids) {
+      const mail=getMessageSummary(id)
+      if (!mail || !allowed.has(mail.accountId)) throw new Error(mainT('err.mailUnavailable'))
+      if (linked) saved.add(id)
+      else saved.delete(id)
+    }
+    workspace.messageIds=[...saved]
+    writeJson('workspaces',workspaces)
+    return workspaces
+  })
   ipcMain.handle('workspaces:save', (_event, workspace: Workspace) => {
     const workspaces = readJson<Workspace[]>('workspaces', [])
     const index = workspaces.findIndex((item) => item.id === workspace.id)
-    if (index >= 0) workspaces[index] = workspace
+    if (index >= 0) workspaces[index] = {...workspace,messageIds:workspaces[index].messageIds}
     else workspaces.push(workspace)
     writeJson('workspaces', workspaces)
     return workspace
@@ -841,7 +848,11 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
     writeSecret('app-pin', crypto.createHash('sha256').update(pin).digest('hex'))
   })
   ipcMain.handle('security:hello-status', async () => await runHelloHelper('check'))
-  ipcMain.handle('security:hello-verify', async () => await runHelloHelper('verify'))
+  ipcMain.handle('security:hello-verify', async () => {
+    const result=await runHelloHelper('verify')
+    if (result.ok && result.result==='Verified') locked=false
+    return result
+  })
   ipcMain.handle('settings:save', (_event, settings: Settings) => {
     if (JSON.stringify(getSettings().ai) !== JSON.stringify(settings.ai)) resetAI()
     let storedKeys: Record<string, string> = {}

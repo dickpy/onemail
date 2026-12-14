@@ -78,6 +78,7 @@ export function DailyBriefCard() {
     {busy && <div className="loading-bar"/>}
     {brief && <>
       <div className="brief-meta">{t('mail.brief.range', { start: dateTime(brief.start), end: dateTime(brief.end) })} · {brief.truncated?t('mail.brief.latest'):''}{t('mail.brief.messageCount', { count: brief.total })} · {t('mail.brief.unreadCount', { count: brief.unread })} · {brief.provider} · {t('mail.brief.updated', { time: formatMessageDate(brief.generatedAt) })}</div>
+      <button className="link-button" onClick={()=>state.setView('today')}>{t('work.openAll')}</button>
       {!brief.total && <p>{t('mail.brief.empty')}</p>}
       {(Object.keys(sectionKeys) as (keyof typeof sectionKeys)[]).map(section => {
         const items = brief.items.filter(item => item.section === section)

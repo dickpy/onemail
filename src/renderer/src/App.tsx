@@ -67,14 +67,33 @@ export default function App() {
     const offMessage = window.onemail.onOpenMessage((id) => void useApp.getState().openMessage(id))
     const offSync = window.onemail.onSyncAll(() => void useApp.getState().syncAll())
     const offPalette = window.onemail.onPalette(() => openPalette(true))
-    const offAttach = window.onemail.onAttachFiles((attachments) => openComposer({ mode: 'new', attachments }))
+    const offAttach = window.onemail.onAttachFiles((attachments) => {
+      const current=useApp.getState()
+      if (current.composer) {
+        if (attachments.length) window.dispatchEvent(new CustomEvent('onemail:append-files',{detail:attachments}))
+      } else if (!visibleAccounts(current).length) current.openAccountForm('add')
+      else openComposer({mode:'new',attachments})
+    })
+    const offAction=window.onemail.onMailAction(async (id,accountId,action)=>{
+      const current=useApp.getState()
+      if (current.composer || current.replyId && current.replyId!==id) {
+        current.toast('info',t('work.draftOpen'))
+        return
+      }
+      if (!visibleAccounts(current).some(account=>account.id===accountId)) current.setAccountFilter(accountId)
+      if (action==='archive') return moveOut([id],'archive')
+      if (action==='later') return moveOut([id],'snooze',Date.now()+3600000)
+      await current.openMessage(id)
+      if (action==='reply' && useApp.getState().selectedMessage?.id===id) useApp.setState({replyId:id})
+    })
     return () => {
       offMessage()
       offSync()
       offPalette()
       offAttach()
+      offAction()
     }
-  }, [openPalette])
+  }, [openPalette,openComposer,t])
 
   useEffect(() => {
     const drag = (event: DragEvent) => {
@@ -133,7 +152,7 @@ export default function App() {
       const target = event.target as HTMLElement | null
       const state = useApp.getState()
       const shortcuts = settings?.shortcuts
-      if (state.mcpApproval || state.composer || document.querySelector('.context-menu,.prompt-dialog,.file-preview')) return
+      if (state.mcpApproval || state.composer || document.querySelector('.context-menu,.prompt-dialog,.file-preview,dialog[open]')) return
       if (state.paletteOpen) return
       if (state.view === 'settings') {
         if (event.key === 'Escape') setView('mail')

@@ -20,7 +20,7 @@ function localInsight(mail: MessageDetail): MailInsight {
   const task = mailTasks(mail, text)
   const points: MailInsight['points'] = []
   const money = text.match(/(?:[¥￥$€£]\s*[\d,.]+|\d[\d,.]*\s*(?:元|美元|人民币|USD|EUR|CNY))/i)?.[0]
-  if (task.due && text.includes(task.due)) points.push({ label: mainT('insight.time'), value: task.due, quote: task.due })
+  if (task.due && task.quote && text.includes(task.quote)) points.push({ label: mainT('insight.time'), value: task.due, quote: task.quote })
   if (money) points.push({ label: mainT('insight.amount'), value: money, quote: money })
   const ask = text.split(/(?<=[。？！?!])|\n+/).find(part => /请|麻烦|能否|could you|would you|please|[?？]/i.test(part))?.trim()
   if (ask) points.push({ label: mainT('insight.ask'), value: ask.slice(0, 100), quote: ask.slice(0, 100) })
@@ -81,7 +81,7 @@ export async function getDailyBrief(force = false, range: MailRange = {}, reques
   const canUseAI = settings.allowMailContent && settings.channels.length > 0
   const fingerprint = createHash('sha256').update(JSON.stringify([
     rangeKey(range), date, '24h', canUseAI, settings.localOnly, settings.localAccountIds,
-    settings.activeChannelId, settings.summaryModel, messages.map(m => [m.id,m.answered,m.snippet])
+    settings.activeChannelId, settings.summaryModel, messages.map(m => [m.id,m.answered,m.snippet,m.task,m.completed])
   ])).digest('hex')
   const key = `daily-brief:${date}:${createHash('sha256').update(rangeKey(range)).digest('hex')}:24h`
   if (!force) {
@@ -131,8 +131,8 @@ export async function getDailyBrief(force = false, range: MailRange = {}, reques
         const item = byIndex.get(index)
         const code = oneTimeCode(mail, input[index].text)
         items.push({
-          messageId: mail.id, accountId: mail.accountId, subject: mail.subject, date: mail.date,
-          sender: mail.from.name || mail.from.email, section: mail.answered ? 'other' : item?.section || mail.task || 'other',
+          messageId: mail.id, accountId: mail.accountId, subject: code ? mainT('brief.code'):mail.subject, date: mail.date,
+          sender: mail.from.name || mail.from.email, section: code || mail.answered || mail.completed ? 'other' : mail.task || 'other',
           text: code ? mainT('brief.code') : item?.text || mail.subject || mail.snippet, quote: item?.quote
         })
       }
@@ -162,8 +162,9 @@ export async function interpretSearch(text: string, range: MailRange, requestId:
   if (/发票|收据/.test(text)) query.text = text.includes('发票') ? '发票' : '收据'
   if (/附件/.test(text)) query.hasAttachment = true
   if (/合同|合约/.test(text)) query.text = '合同'
-  const sender = text.match(/([\p{Script=Han}]{1,3}(?:经理|总监|老师|总))(?:上次|发来|发的)/u)?.[1]
-  if (sender) query.from = sender.replace(/^.*(?:找到|来自|查找)/, '')
+  const source = text.replace(/^(?:请|帮我|找出|找到|查找|搜索|上个?月|这周|最近|来自|上次|所有|的|\s)+/,'')
+  const sender=source.match(/^([\p{Script=Han}a-zA-Z0-9@._-]{1,64}?)(?:上次)?(?:发来|发给我|发的)/u)?.[1]
+  if (sender && !/^(?:收到|对方|客户|所有人|谁)$/.test(sender)) query.from=sender
   if (/没(?:有)?回|未回|等待对方/.test(text)) {
     query.task = 'waiting'
     const days = text.match(/(?:超过|已)?(\d+|[一二三四五六七八九十])天/)?.[1]

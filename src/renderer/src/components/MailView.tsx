@@ -9,8 +9,10 @@ import { Avatar } from './Avatar'
 import { MailContextMenu, type MailContextAction } from './MailContextMenu'
 import { DailyBriefCard } from './DailyBrief'
 import { Reader } from './Reader'
+import { SearchFilters } from './SearchFilters'
 import { addressLine, cn, displayCategory, displayLabel, formatFullDate, formatMessageDate } from '../utils'
-import { coreInfo } from '../../../shared/mailInfo'
+import { coreInfo, displayAmount } from '../../../shared/mailInfo'
+import { redactCodes } from '../../../shared/mailTasks'
 
 function Highlight({ text, query }: { text: string; query?: string }) {
   const needle = query?.replace(/\b(?:from|to|subject|label|has|is|after|before):("[^"]+"|\S+)/gi, '').trim()
@@ -75,14 +77,14 @@ export function MailView() {
   useEffect(() => {
     let active = true
     const after = Date.now() - 24 * 60 * 60_000
-    void window.onemail.listMessages({ ...mailRange(state), unified: 'inbox', after, limit: 200, newestFirst: true })
+    void window.onemail.listMessages({ ...mailRange(state), unified: 'inbox', after,before:Date.now()+1, limit: 80, newestFirst: true })
       .then((items) => {
         if (active) setBriefReplyCount(items.filter((mail) => mail.task === 'reply' && !mail.answered).length)
       }).catch(() => {
         if (active) setBriefReplyCount(counts.needsReply || 0)
       })
     return () => { active = false }
-  }, [key, counts.needsReply, state.accountFilter, state.activeWorkspaceId])
+  }, [key, counts.needsReply, messages])
   useEffect(() => {
     if (!toolbarMenu) return
     const close = () => setToolbarMenu(false)
@@ -293,6 +295,7 @@ export function MailView() {
           <Sparkles size={15}/><b>{t('mail.list.brief.title')}</b><span className="spacer"/><span>{briefReplyCount ? t('mail.list.brief.pending', { count: briefReplyCount }) : t('mail.list.brief.viewHighlights')}</span>
           <ChevronDown size={14}/>
         </button>}
+        {scope.kind==='search' && scope.query && !selectedIds.length && <SearchFilters query={scope.query} original={scope.text}/>}
         {loadingMessages && <div className="loading-bar"/>}
         <div className="list-scroll" ref={scrollRef} onScroll={event => {
           const node = event.currentTarget
@@ -302,6 +305,9 @@ export function MailView() {
           {!rows.length && !loadingMessages && <div className="empty-state"><div className="inner">
             {failingAccount ? <TriangleAlert size={26}/> : <Inbox size={26}/>}
             <h3>{!visible.length ? t('mail.list.empty.noAccount') : failingAccount ? t('mail.list.empty.syncFailed') : onlyUnread ? t('mail.list.empty.noUnread') : scope.kind === 'search' ? t('mail.list.empty.noMatches') : t('mail.list.empty.empty')}</h3>
+            {scope.kind==='search' && visible.filter(account=>!scope.query?.accountIds || scope.query.accountIds.includes(account.id))
+              .filter(account=>!scope.query?.accountId || account.id===scope.query.accountId)
+              .map(account=><p key={account.id}>{account.email} · {account.syncSince?t('work.historyFrom',{date:new Date(account.syncSince).toLocaleDateString()}):t('work.noRemote')}</p>)}
             {!visible.length && <button className="btn primary" onClick={() => openAccountForm('add')}>{t('mail.list.empty.addAccount')}</button>}
             {failingAccount && <><p>{failingAccount.lastError}</p><button className="btn" onClick={() => openAccountForm('edit',failingAccount.id)}>{t('mail.list.empty.editAccount')}</button>
               <button className="btn" onClick={() => void syncAll(failingAccount.id)}>{t('mail.list.empty.retrySync')}</button></>}
@@ -312,8 +318,18 @@ export function MailView() {
             const checked = selected.has(item.id)
             const active = !briefOpen && (selectedIds.length ? checked : selectedMessage?.id === item.id)
             const later = item.snoozedUntil && item.snoozedUntil > Date.now()
-            const due = item.deadline && item.task !== 'other' && !item.answered
-            const core = coreInfo(item)
+            const due = item.deadline && item.task !== 'other' && !item.answered && (!item.cardPreference || item.cardPreference==='request')
+            const detected = item.cardHint || coreInfo(item)
+            const copyable = !item.cardHint && detected ? detected as ReturnType<typeof coreInfo> : undefined
+            const core = detected && !settings?.reading.hiddenCards?.includes(detected.kind) &&
+              !settings?.reading.cardDisabledAccounts?.includes(item.accountId) ? detected:undefined
+            const meetingHint=item.cardHint?.kind==='meeting' ? item.cardHint : undefined
+            const meetingTime=meetingHint?.cancelled?t('work.cancelled'):meetingHint?.start ?
+              new Date(meetingHint.start).toLocaleString(i18n.language,{weekday:'short',month:'numeric',day:'numeric',
+                ...(!meetingHint.allDay?{hour:'2-digit',minute:'2-digit',hourCycle:'h23' as const}:{})}) : undefined
+            const target = scope.kind==='waiting' || scope.kind==='unified' && scope.unified==='sent' ? item.to[0] : item.from
+            const subject = redactCodes(item.subject)
+            const dueText = item.dueAt ? `${item.dueAt<Date.now()?t('work.overdue')+' ':''}${new Date(item.dueAt).toLocaleString(i18n.language,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})}`:item.deadline
             return <div key={item.id} className={cn('message-row',active && 'selected',item.unread && 'unread',!settings?.appearance.showAvatars && 'no-avatar')}
               role="option" aria-selected={active} tabIndex={0} draggable={!item.localDraftId} data-mail={item.id}
               onClick={event => selectRow(event,item,start+offset)}
@@ -331,27 +347,26 @@ export function MailView() {
               </div>
               <div className="message-main">
                 <div className="message-line1">
-                  <span className="message-from" title={`${item.from.email} · ${account?.email}`}>{item.from.name || item.from.email}</span>
+                  <span className="message-from" title={`${target?.email || item.from.email} · ${account?.email}`}>{target?.name || target?.email || item.from.email}</span>
                   {item.starred && <Star className="starred" size={13} fill="currentColor"/>}
                   <span className="message-time">{formatMessageDate(item.date)}</span>
                 </div>
-                <div className="message-subject" title={item.subject}>
-                  {item.pinned && <Pin size={12}/>}<span><Highlight text={item.subject || t('mail.common.noSubject')} query={scope.kind === 'search' ? scope.text : ''} /></span>
+                <div className="message-subject" title={subject}>
+                  {item.pinned && <Pin size={12}/>}<span><Highlight text={subject || t('mail.common.noSubject')} query={scope.kind === 'search' ? scope.query?.text || scope.text : ''} /></span>
                   {item.hasAttachments && <Paperclip size={13}/>}
                   {!!item.threadCount && item.threadCount > 1 && <small>{item.threadCount}</small>}
                 </div>
                 <div className={cn('message-snippet',(due || !!later) && 'deadline')}>
-                  {later ? t('mail.list.row.reminder', { date: formatFullDate(item.snoozedUntil!) }) : due ? (item.task === 'reply' ? t('mail.list.row.deadlineReply', { date: item.deadline }) : t('mail.list.row.deadlineAction', { date: item.deadline })) :
-                    core ? <span className="message-core-preview">
+                  {later ? t('mail.list.row.reminder', { date: formatFullDate(item.snoozedUntil!) }) : due ? (item.task === 'reply' ? t('mail.list.row.deadlineReply', { date: dueText }) : t('mail.list.row.deadlineAction', { date: dueText })) :
+                    core && core.kind!=='request' && core.kind!=='foreign' && core.kind!=='digest' ? <span className="message-core-preview">
                       <b>{t(`mail.core.values.${core.kind}`)}</b>
-                      <span>{core.kind === 'otp' ? '••• •••' : core.value || (core.attachmentIds.length ? t('mail.core.fileCount', { count: core.attachmentIds.length }) : item.snippet)}</span>
-                    </span> : <Highlight text={item.snippet || account?.email || ''} query={scope.kind === 'search' ? scope.text : ''} />}
+                      <span>{core.kind === 'otp' ? '••• •••' : meetingTime || (core.value && core.value!==item.subject ? (core.kind==='invoice'?displayAmount(core.value):core.value) : redactCodes(item.snippet))}</span>
+                    </span> : <Highlight text={redactCodes(item.snippet) || account?.email || ''} query={scope.kind === 'search' ? scope.query?.text || scope.text : ''} />}
                 </div>
               </div>
               {!item.localDraftId && <div className="hover-actions" onClick={event => event.stopPropagation()}>
-                {core?.kind === 'otp' && core.copyValue ? <button className="icon-button" title={t('mail.core.copyCode')} onClick={() => {
-                  void navigator.clipboard.writeText(core.copyValue || '')
-                  toast('success', t('mail.core.copied'))
+                {core?.kind === 'otp' && copyable?.copyValue && (!copyable.expiresAt || copyable.expiresAt>Date.now()) ? <button className="icon-button" title={t('mail.core.copyCode')} onClick={() => {
+                  void navigator.clipboard.writeText(copyable.copyValue || '').then(()=>toast('success', t('mail.core.copied'))).catch(report)
                 }}><Copy size={14}/></button> : null}
                 <button className="icon-button" title={item.starred ? t('mail.list.row.unstar'):t('mail.list.row.star')} onClick={() => void changeFlags([item.id],{flagged:!item.starred}).catch(report)}><Star size={15}/></button>
                 <button className="icon-button" title={t('mail.list.row.archive')} onClick={() => moveOut([item.id],'archive')}><Archive size={15}/></button>

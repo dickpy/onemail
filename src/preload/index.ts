@@ -77,10 +77,17 @@ const api: OnemailAPI = {
   scheduleMail: (request: SendRequest) => ipcRenderer.invoke('mail:schedule', request),
   listScheduled: () => ipcRenderer.invoke('mail:scheduled'),
   cancelScheduled: (id: string) => ipcRenderer.invoke('mail:cancel-scheduled', id),
+  rescheduleMail: (id, sendAt, checked) => ipcRenderer.invoke('mail:reschedule', id, sendAt, checked),
   listAttachmentItems: (query: AttachmentQuery) => ipcRenderer.invoke('attachment:list', query),
+  clearAttachmentIndex: () => ipcRenderer.invoke('attachment:clear-index'),
+  cancelAttachmentSearch: id=>ipcRenderer.send('attachment:cancel',id),
   exportAttachmentCsv: (query: AttachmentQuery) => ipcRenderer.invoke('attachment:export-csv', query),
+  saveAttachmentBatch: items=>ipcRenderer.invoke('attachment:batch',items),
+  markInvoice: (id,part,settled)=>ipcRenderer.invoke('attachment:invoice',id,part,settled),
+  chooseCard: (id,internetId,kind)=>ipcRenderer.invoke('mail:choose-card',id,internetId,kind),
   listFlow: (range) => ipcRenderer.invoke('flow:list', range),
   setFlowStatus: (id: string, status: FlowItemStatus, until?: number) => ipcRenderer.invoke('flow:status', id, status, until),
+  createFlowTask: (accountId:string,title:string,dueAt?:number) => ipcRenderer.invoke('flow:create',accountId,title,dueAt),
   listSavedSearches: () => ipcRenderer.invoke('search:saved-list'),
   saveSavedSearch: (search: SavedSearch) => ipcRenderer.invoke('search:saved-save', search),
   deleteSavedSearch: (id: string) => ipcRenderer.invoke('search:saved-delete', id),
@@ -103,17 +110,26 @@ const api: OnemailAPI = {
   listRules: () => ipcRenderer.invoke('rules:list'),
   saveRule: (rule: Rule) => ipcRenderer.invoke('rules:save', rule),
   deleteRule: (ruleId: string) => ipcRenderer.invoke('rules:delete', ruleId),
-  applyRules: () => ipcRenderer.invoke('rules:apply'),
+  previewRule: (rule: Rule) => ipcRenderer.invoke('rules:preview', rule),
+  applyRules: (rule: Rule, ids: string[]) => ipcRenderer.invoke('rules:apply', rule, ids),
+  listRuleResults: (id: string) => ipcRenderer.invoke('rules:history', id),
+  undoRule: (id: string) => ipcRenderer.invoke('rules:undo', id),
+  retryRule: (id: string) => ipcRenderer.invoke('rules:retry', id),
+  chooseRuleFolder: () => ipcRenderer.invoke('rules:folder'),
   listContacts: () => ipcRenderer.invoke('contacts:list'),
   saveContact: (contact: Contact) => ipcRenderer.invoke('contacts:save', contact),
   deleteContact: (contactId: string) => ipcRenderer.invoke('contacts:delete', contactId),
   listCalendar: () => ipcRenderer.invoke('calendar:list'),
   saveEvent: (event: CalendarEvent) => ipcRenderer.invoke('calendar:save', event),
+  inviteStatus: id => ipcRenderer.invoke('calendar:status', id),
+  addInvitation: id => ipcRenderer.invoke('calendar:add-invitation',id),
   deleteEvent: (eventId: string) => ipcRenderer.invoke('calendar:delete', eventId),
   listNotes: () => ipcRenderer.invoke('notes:list'),
   saveNote: (note: Note) => ipcRenderer.invoke('notes:save', note),
   deleteNote: (noteId: string) => ipcRenderer.invoke('notes:delete', noteId),
   listWorkspaces: () => ipcRenderer.invoke('workspaces:list'),
+  projectQuotes:(scope,ids)=>ipcRenderer.invoke('workspaces:quotes',scope,ids),
+  linkProjectMail:(workspaceId,ids,linked)=>ipcRenderer.invoke('workspaces:link',workspaceId,ids,linked),
   saveWorkspace: (workspace: Workspace) => ipcRenderer.invoke('workspaces:save', workspace),
   deleteWorkspace: (workspaceId: string) => ipcRenderer.invoke('workspaces:delete', workspaceId),
   setActiveWorkspace: (workspaceId: string) => ipcRenderer.send('workspaces:active', workspaceId),
@@ -154,6 +170,11 @@ const api: OnemailAPI = {
     const listener = (_event: Electron.IpcRendererEvent, messageId: string) => callback(messageId)
     ipcRenderer.on('app:open-message', listener)
     return () => ipcRenderer.removeListener('app:open-message', listener)
+  },
+  onMailAction: callback=>{
+    const listener=(_event:Electron.IpcRendererEvent,id:string,accountId:string,action:'open'|'reply'|'archive'|'later')=>callback(id,accountId,action)
+    ipcRenderer.on('app:mail-action',listener)
+    return ()=>ipcRenderer.removeListener('app:mail-action',listener)
   },
   onSyncAll: (callback: () => void) => {
     const listener = () => callback()

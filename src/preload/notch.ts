@@ -1,8 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 
 contextBridge.exposeInMainWorld('notch', {
-  open: (id: string) => ipcRenderer.invoke('notch:open', id),
-  markRead: (id: string) => ipcRenderer.invoke('notch:read', id),
+  act: (id: string, action:string) => ipcRenderer.invoke('notch:act',id,action),
   dismiss: () => ipcRenderer.invoke('notch:dismiss'),
   onData: (callback: (data: unknown) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: unknown) => callback(data)

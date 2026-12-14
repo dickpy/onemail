@@ -45,6 +45,8 @@ export default {
     insert: 'Insert signature'
   },
   templates: {
+    quote:'Request a quote',
+    quoteText:'Hi {name}, could you send the tax-inclusive price, expected delivery date and payment terms? Thank you.',
     title: 'Quick phrases',
     received: 'Confirm receipt',
     receivedText: 'Hello, I have received your message. Thank you.',
@@ -69,6 +71,13 @@ export default {
     prompt: 'The pre-send check has warnings. Click Send again to confirm.'
   },
   send: {
+    chooseRecipient: 'Select a recipient for this follow-up',
+    follow: 'If no one replies',
+    noReminder: 'No reminder',
+    followDays_one: 'Remind in one day',
+    followDays_other: 'Remind in {{count}} days',
+    keepTask: 'Keep a task after sending',
+    promised: 'Add to Today “{{promise}}”',
     label: 'Send',
     sending: 'Sending…',
     anyway: 'Send anyway',
@@ -83,6 +92,7 @@ export default {
     undo: 'Undo send'
   },
   schedule: {
+    nextEvening: 'Tomorrow at 18:00',
     inOneHour: 'In 1 hour',
     todayAt: 'Today at 18:00',
     tomorrowAt: 'Tomorrow at 09:00',
