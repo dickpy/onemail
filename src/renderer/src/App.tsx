@@ -24,7 +24,6 @@ import { TodayView } from './components/TodayView'
 import { AttachmentCenterView } from './components/AttachmentCenterView'
 import { OutboxView } from './components/OutboxView'
 import { CleanupView } from './components/CleanupView'
-import { ProjectsView } from './components/ProjectsView'
 import { cn, matchesShortcut } from './utils'
 import type { DraftAttachment } from '../../shared/types'
 
@@ -46,7 +45,7 @@ export default function App() {
   const closeMessage = useApp((state) => state.closeMessage)
   const [locked, setLocked] = useState(false)
   const [systemDark, setSystemDark] = useState(window.matchMedia('(prefers-color-scheme: dark)').matches)
-  const contextKey = useApp(state => JSON.stringify([state.activeWorkspaceId,state.accountFilter,visibleAccounts(state).map(item => item.id)]))
+  const contextKey = useApp(state => JSON.stringify([state.accountFilter,visibleAccounts(state).map(item => item.id)]))
   useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)')
     const update = () => setSystemDark(media.matches)
@@ -212,6 +211,7 @@ export default function App() {
   }
 
   const underlying = view === 'settings' ? 'mail' : view
+  const railApp = ['contacts', 'calendar', 'notes', 'ai-monitor'].includes(underlying)
 
   return (
     <div className="app-shell">
@@ -224,16 +224,16 @@ export default function App() {
         <div className={cn(
           'workspace',
           sidebarCollapsed && 'sidebar-collapsed',
-          underlying === 'mail' && agentOpen && 'agent-open'
+          underlying === 'mail' && agentOpen && 'agent-open',
+          railApp && 'app-content-mode'
         )}>
           <AccountRail />
-          <Sidebar />
+          {!railApp ? <Sidebar /> : null}
           {underlying === 'mail' ? <MailView /> : null}
           {underlying === 'today' ? <TodayView /> : null}
           {underlying === 'attachments' ? <AttachmentCenterView /> : null}
           {underlying === 'outbox' ? <OutboxView /> : null}
           {underlying === 'cleanup' ? <CleanupView /> : null}
-          {underlying === 'projects' ? <ProjectsView /> : null}
           {underlying === 'mail' && agentOpen ? <AgentPanel key={contextKey} /> : null}
           {underlying === 'contacts' ? <ContactsView /> : null}
           {underlying === 'calendar' ? <CalendarView /> : null}

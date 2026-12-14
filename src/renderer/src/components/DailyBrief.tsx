@@ -23,8 +23,7 @@ export function DailyBriefCard() {
   const [calendar,setCalendar] = useState<BriefItem>()
   const request = useRef('')
   const state = useApp()
-  const scope = state.workspaces.find(item => item.id === state.activeWorkspaceId)?.name ||
-    (state.accountFilter ? visibleAccounts(state)[0]?.email : t('mail.brief.allAccounts'))
+  const scope = state.accountFilter ? visibleAccounts(state)[0]?.email : t('mail.brief.allAccounts')
   const cancel = () => {
     if (request.current) window.onemail.cancelAI(request.current)
     request.current = ''

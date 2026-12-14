@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowDownLeft, RefreshCw, Sparkles, X } from 'lucide-react'
+import { ArrowDownLeft, ChevronDown, RefreshCw, Sparkles, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { MailInsight, MessageDetail } from '../../../shared/types'
 import { useApp } from '../store'
+import { cn } from '../utils'
 
 export function highlightQuote(frame: HTMLIFrameElement, quote: string) {
   const doc = frame.contentDocument
@@ -55,7 +56,17 @@ export function MailInsights({message,onResult,onLocate,compact}:{
   const [data,setData] = useState<MailInsight>()
   const [error,setError] = useState('')
   const [busy,setBusy] = useState(false)
+  const [open,setOpen] = useState(true)
+  const [narrow,setNarrow] = useState(false)
+  const root = useRef<HTMLDivElement>(null)
   const request = useRef('')
+  useEffect(() => {
+    const pane = root.current?.closest('.reader-pane')
+    if (!pane) return
+    const observer = new ResizeObserver(([entry]) => setNarrow(entry.contentRect.width < 600))
+    observer.observe(pane)
+    return () => observer.disconnect()
+  }, [])
   function cancel() {
     if (request.current) window.onemail.cancelAI(request.current)
     request.current = ''
@@ -88,20 +99,25 @@ export function MailInsights({message,onResult,onLocate,compact}:{
   },[message.id,ai?.allowMailContent,ai?.activeChannelId,ai?.autoInsights,ai?.localOnly])
   const ready = !!ai?.allowMailContent && !!ai.channels.length
   if (compact || !ready && !data?.points.length) return null
-  return <div className="mail-insights">
+  const expanded = open && !narrow
+  return <div ref={root} className={cn('mail-insights',!expanded && 'collapsed')}>
     <div className="insight-head">
+      <button className="insight-toggle" onClick={() => setOpen(!open)} aria-expanded={expanded}
+        title={expanded ? t('mail.insights.collapse') : t('mail.insights.expand')}>
+        <ChevronDown size={14} className={expanded ? '' : 'closed'}/>
+      </button>
       <Sparkles size={16}/>
       <b>{data && !data.local ? t('mail.insights.aiPoints') : t('mail.insights.mailPoints')}</b>
       <span className="spacer"/>
       {busy ? <button onClick={cancel}>{t('mail.insights.stop')} <X size={12}/></button> : ready &&
         <button onClick={() => void load(true)}><RefreshCw size={12}/>{error ? t('mail.insights.retry') : data?.local ? t('mail.insights.aiSummary') : t('mail.insights.regenerate')}</button>}
     </div>
-    {error ? <span role="alert">{error}</span> : busy ? <span>{t('mail.insights.organizing')}</span> : data && <>
+    {expanded ? error ? <span role="alert">{error}</span> : busy ? <span>{t('mail.insights.organizing')}</span> : data && <>
       {(!data.local || !data.points.some(item => item.value === data.summary)) && <p>{data.summary}</p>}
       <div className="insight-points">{data.points.map((item,index) =>
         <button key={index} title={t('mail.insights.viewSource', { quote: item.quote })} onClick={() => onLocate(item.quote)}>
           <b>{item.label}</b> {item.value} <ArrowDownLeft size={13}/>
         </button>)}</div>
-    </>}
+    </> : null}
   </div>
 }

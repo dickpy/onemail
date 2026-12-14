@@ -56,7 +56,7 @@ export function OutboxView() {
     },1200)
     const off=window.onemail.onEvent(event=>{if (event.type==='mail-changed') void load()})
     return ()=>{active=false;generation.current++;window.clearInterval(timer);off()}
-  }, [state.activeWorkspaceId, state.accountFilter])
+  }, [state.accountFilter])
 
   const openSent = async (message: MessageSummary) => {
     useApp.getState().setScope({kind:'unified',unified:'sent'})

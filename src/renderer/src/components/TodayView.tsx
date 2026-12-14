@@ -22,9 +22,7 @@ export function TodayView() {
   const [editing, setEditing] = useState(false)
   const [now, setNow] = useState(Date.now)
   const [adding, setAdding] = useState(false)
-  const scope =
-    state.workspaces.find((workspace) => workspace.id === state.activeWorkspaceId)?.name ||
-    (state.accountFilter ? visibleAccounts(state)[0]?.displayName : t('work.scope'))
+  const scope = state.accountFilter ? visibleAccounts(state)[0]?.displayName : t('work.scope')
 
   const load = async () => {
     const version = ++request.current
@@ -58,7 +56,7 @@ export function TodayView() {
       off()
       window.clearInterval(timer)
     }
-  }, [state.activeWorkspaceId, state.accountFilter])
+  }, [state.accountFilter])
 
   const groups = useMemo(() => {
     const result: Record<typeof tab, FlowItem[]> = { open: [], waiting: [], snoozed: [], done: [] }

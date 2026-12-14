@@ -440,29 +440,6 @@ export interface Note {
   updatedAt: number
 }
 
-export interface Workspace {
-  id: string
-  name: string
-  color: string
-  accountIds: string[]
-  icon?: string
-  image?: string
-  description?: string
-  keywords?: string[]
-  labelNames?: string[]
-  members?: string[]
-  messageIds?: string[]
-}
-
-export interface ProjectQuote {
-  messageId: string
-  sender: string
-  subject: string
-  amount?: string
-  delivery?: string
-  terms?: string
-}
-
 export type AIProvider = 'openai' | 'anthropic' | 'groq' | 'openrouter' | 'local' | 'apple'
 
 export type MailCategory = 'Primary' | 'Updates' | 'Promotions' | 'Social' | 'Newsletters' | 'Receipts' | 'Forums'
@@ -668,7 +645,6 @@ export type TaskView = 'needsReply' | 'action' | 'waiting' | 'snoozed' | 'import
 
 export interface MailRange {
   accountIds?: string[]
-  workspaceId?: string
 }
 
 export interface SearchQuery extends MailRange {
@@ -762,7 +738,6 @@ export interface AgentContext {
   accountId?: string
   scopeLabel?: string
   accountIds?: string[]
-  workspaceId?: string
 }
 
 export interface AgentStartRequest {
@@ -1009,12 +984,6 @@ export interface OnemailAPI {
   listNotes(): Promise<Note[]>
   saveNote(note: Note): Promise<Note>
   deleteNote(noteId: string): Promise<void>
-  listWorkspaces(): Promise<Workspace[]>
-  projectQuotes(scope: MailRange, ids: string[]): Promise<ProjectQuote[]>
-  linkProjectMail(workspaceId: string, ids: string[], linked: boolean): Promise<Workspace[]>
-  saveWorkspace(workspace: Workspace): Promise<Workspace>
-  deleteWorkspace(workspaceId: string): Promise<void>
-  setActiveWorkspace(workspaceId: string): void
   getSettings(): Promise<Settings>
   saveSettings(settings: Settings): Promise<Settings>
   ai(request: AIRequest): Promise<AIResult>

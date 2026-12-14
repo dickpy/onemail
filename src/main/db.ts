@@ -13,7 +13,6 @@ import type {
   MailAttachmentItem,
   MailRange,
   TaskView,
-  Workspace,
   ListQuery,
   MessageDetail,
   MessageSummary,
@@ -32,12 +31,8 @@ let dbFile: string
 let saveTimer: NodeJS.Timeout | null = null
 
 export function activeAccountIds(range: MailRange & { accountId?: string } = {}): string[] {
-  const workspace = range.workspaceId
-    ? readJson<Workspace[]>('workspaces', []).find(item => item.id === range.workspaceId)
-    : undefined
   return getAccounts()
     .filter(account => account.enabled && !account.hidden &&
-      (!range.workspaceId || workspace?.accountIds.includes(account.id)) &&
       (!range.accountId || range.accountId === account.id) &&
       (!range.accountIds || range.accountIds.includes(account.id)))
     .map((account) => account.id)
@@ -45,7 +40,7 @@ export function activeAccountIds(range: MailRange & { accountId?: string } = {})
 }
 
 export function rangeKey(range: MailRange = {}) {
-  return JSON.stringify([range.workspaceId || '', activeAccountIds(range)])
+  return JSON.stringify(activeAccountIds(range))
 }
 
 export async function initDatabase(): Promise<void> {
@@ -950,7 +945,7 @@ export function upsertAgentSession(id: string, title: string, engine: AgentEngin
 }
 
 export function listAgentSessions(limit = 30, range: MailRange = {}): AgentSession[] {
-  return rows('SELECT * FROM agent_sessions WHERE scope=? OR (scope=\'\' AND ?=1) ORDER BY updated_at DESC LIMIT ?', [rangeKey(range), Number(!range.workspaceId && !range.accountIds),limit]).map((row) => ({
+    return rows('SELECT * FROM agent_sessions WHERE scope=? OR (scope=\'\' AND ?=1) ORDER BY updated_at DESC LIMIT ?', [rangeKey(range), Number(!range.accountIds),limit]).map((row) => ({
     id: String(row.id),
     title: String(row.title),
     engine: String(row.engine) as AgentEngine,
@@ -987,7 +982,7 @@ export function appendAgentMessage(
 export function listAgentMessages(sessionId: string, limit = 200, range?: MailRange): AgentMessage[] {
   if (range) {
     const stored = rows('SELECT scope FROM agent_sessions WHERE id=?',[sessionId])[0]
-    if (stored && stored.scope !== rangeKey(range) && (stored.scope || range.workspaceId || range.accountIds)) return []
+    if (stored && stored.scope !== rangeKey(range) && (stored.scope || range.accountIds)) return []
   }
   const query = `SELECT * FROM (
     SELECT rowid AS rid, * FROM agent_messages WHERE session_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?

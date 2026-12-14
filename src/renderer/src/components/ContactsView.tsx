@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Contact, MailAttachmentItem, MessageSummary } from '../../../shared/types'
 import i18n from '../i18n'
-import { mailRange, useApp, visibleAccounts } from '../store'
+import { useApp, visibleAccounts } from '../store'
 import { cn, formatMessageDate } from '../utils'
 import { redactCodes } from '../../../shared/mailTasks'
 import { report } from '../mailActions'
@@ -26,11 +26,9 @@ export function ContactsView() {
     state.setView('contacts')
   }
   const filter = useApp((state) => state.contactsFilter)
-  const activeWorkspaceId = useApp(state=>state.activeWorkspaceId)
-  const workspaces = useApp(state=>state.workspaces)
-  const scope = mailRange({accountFilter,activeWorkspaceId})
-  const ids = visibleAccounts({accounts,workspaces,accountFilter,activeWorkspaceId}).map(account=>account.id)
-  const key = JSON.stringify([scope,ids])
+  const allIds = visibleAccounts({accounts,accountFilter:''}).map(account=>account.id)
+  const scope = {accountIds: accountFilter ? [accountFilter] : allIds}
+  const key = JSON.stringify([accountFilter,allIds])
   const generation = useRef(0)
   const [note,setNote] = useState('')
   const [company,setCompany]=useState('')
@@ -104,10 +102,10 @@ export function ContactsView() {
         existing.company = contact.company
         if (!existing.lastSeenAt) existing.lastSeenAt = contact.lastSeenAt
       } else {
-        if ((activeWorkspaceId || accountFilter) && !contact.accountIds?.some(id=>ids.includes(id))) continue
+    if (accountFilter && !contact.accountIds?.some(id=>id===accountFilter)) continue
         map.set(key, {
           ...contact,
-          accountIds: (contact.accountIds || []).filter(id=>ids.includes(id)),
+          accountIds: (contact.accountIds || []).filter(id=>allIds.includes(id)),
           derived: false
         })
       }
@@ -179,7 +177,7 @@ export function ContactsView() {
   }
 
   const write = (entry: ContactEntry) => {
-    const accountId = accountFilter || entry.accountIds[0] || ids[0]
+    const accountId = accountFilter || entry.accountIds[0] || allIds[0]
     openComposer({ mode: 'new', accountId, to: [{ name: entry.name, email: entry.email }] })
   }
 
@@ -197,7 +195,7 @@ export function ContactsView() {
       email,
       vip: false,
       blocked: false,
-      accountIds: ids,
+      accountIds: allIds,
       messageCount: 0
     })
     await load()
@@ -228,7 +226,7 @@ export function ContactsView() {
           <Users size={15} />
           <span>{t('workspace.common.allAccounts')}</span>
         </button>
-        {accounts.filter(account => !account.hidden && account.enabled && (!activeWorkspaceId || ids.includes(account.id))).map((account) => (
+              {accounts.filter(account => !account.hidden && account.enabled && allIds.includes(account.id)).map((account) => (
           <button
             key={account.id}
             className={cn('account-chip', accountFilter === account.id && 'active')}

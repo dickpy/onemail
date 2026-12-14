@@ -28,7 +28,6 @@ import type {
   SearchQuery,
   SendRequest,
   Settings
-  , Workspace
 } from '../shared/types'
 import { buildAccount, getAccount, getAccounts, getPassword, persistAccount, removeAccount, updateAccount } from './accounts'
 import { detectAccount } from './autoconfig'
@@ -103,7 +102,6 @@ import { activateLicense, deactivateLicense, getLicenseStatus, validateLicense }
 import { showFloatingMail } from './notch'
 import { createFlowTask, listFlow, setFlowStatus } from './flow'
 import { inviteStatus } from './invitations'
-import { projectQuotes } from './projectQuotes'
 import { flowTab, redactCodes } from '../shared/mailTasks'
 import { execFile } from 'node:child_process'
 
@@ -113,7 +111,6 @@ let lockInitialized = false
 export function isUnlocked() {
   return lockInitialized && !locked
 }
-let activeWorkspaceId = ''
 
 
 const DEFAULT_LABELS = [
@@ -281,9 +278,6 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
       const title=visible ? redactCodes(event.payload.subject) || event.payload.from.name || event.payload.from.email : mainT('notify.newMail')
       const body=visible ? redactCodes(event.payload.snippet) : mainT('notify.newMail')
       const accountAllowed = settings.notifications.perAccount[event.payload.accountId] !== false
-      const workspaces = readJson<Workspace[]>('workspaces', [])
-      const workspace = workspaces.find((item) => item.id === activeWorkspaceId)
-      const workspaceAllowed = !workspace || workspace.accountIds.includes(event.payload.accountId)
       const quiet = settings.notifications.quietHours
       const now = new Date()
       const minutes = now.getHours() * 60 + now.getMinutes()
@@ -295,7 +289,7 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
       const vipOnly = settings.notifications.onlyVip || settings.smartInbox.vipOnlyNotifications
       const contacts = readJson<Contact[]>('contacts', [])
       const isVip = contacts.some((contact) => contact.vip && contact.email.toLowerCase() === event.payload.from.email.toLowerCase())
-      if (settings.notifications.enabled && accountAllowed && workspaceAllowed && !inQuiet && (!vipOnly || isVip) && Notification.isSupported()) {
+      if (settings.notifications.enabled && accountAllowed && !inQuiet && (!vipOnly || isVip) && Notification.isSupported()) {
         const notification = new Notification({
           title,body,
           silent: !settings.notifications.sound
@@ -306,7 +300,7 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
         })
         notification.show()
       }
-      if (isUnlocked() && settings.notifications.enabled && settings.notifications.floatingPanel && accountAllowed && workspaceAllowed && !inQuiet && (!vipOnly || isVip)) {
+      if (isUnlocked() && settings.notifications.enabled && settings.notifications.floatingPanel && accountAllowed && !inQuiet && (!vipOnly || isVip)) {
         showFloatingMail({...event.payload,subject:title,snippet:body})
       }
     }
@@ -777,51 +771,6 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
   })
   ipcMain.handle('notes:delete', (_event, id: string) => {
     writeJson('notes', readJson<Note[]>('notes', []).filter((note) => note.id !== id))
-  })
-  ipcMain.handle('workspaces:list', () => {
-    const existing = readJson<Workspace[]>('workspaces', [])
-    if (existing.length) return existing
-    const accountIds = getAccounts()
-      .filter((account) => account.enabled && !account.hidden)
-      .map((account) => account.id)
-    const seeded: Workspace[] = [
-      { id: 'workspace-studio', name: '工作室', color: '#2f6fed', accountIds, icon: 'briefcase' },
-      { id: 'workspace-personal', name: '个人', color: '#10b981', accountIds, icon: 'user' },
-      { id: 'workspace-freelance', name: '自由职业', color: '#f59f00', accountIds, icon: 'rocket' }
-    ]
-    writeJson('workspaces', seeded)
-    return seeded
-  })
-  ipcMain.handle('workspaces:quotes', (_event,scope:MailRange,ids:string[])=>projectQuotes(scope,ids))
-  ipcMain.handle('workspaces:link', (_event,workspaceId:string,ids:string[],linked:boolean)=>{
-    const workspaces=readJson<Workspace[]>('workspaces',[])
-    const workspace=workspaces.find(item=>item.id===workspaceId)
-    if (!workspace) throw new Error(mainT('err.mailChanged'))
-    const allowed=new Set(activeAccountIds({workspaceId}))
-    const saved=new Set(workspace.messageIds || [])
-    for (const id of ids) {
-      const mail=getMessageSummary(id)
-      if (!mail || !allowed.has(mail.accountId)) throw new Error(mainT('err.mailUnavailable'))
-      if (linked) saved.add(id)
-      else saved.delete(id)
-    }
-    workspace.messageIds=[...saved]
-    writeJson('workspaces',workspaces)
-    return workspaces
-  })
-  ipcMain.handle('workspaces:save', (_event, workspace: Workspace) => {
-    const workspaces = readJson<Workspace[]>('workspaces', [])
-    const index = workspaces.findIndex((item) => item.id === workspace.id)
-    if (index >= 0) workspaces[index] = {...workspace,messageIds:workspaces[index].messageIds}
-    else workspaces.push(workspace)
-    writeJson('workspaces', workspaces)
-    return workspace
-  })
-  ipcMain.handle('workspaces:delete', (_event, workspaceId: string) => {
-    writeJson('workspaces', readJson<Workspace[]>('workspaces', []).filter((workspace) => workspace.id !== workspaceId))
-  })
-  ipcMain.on('workspaces:active', (_event, workspaceId: string) => {
-    activeWorkspaceId = workspaceId
   })
   ipcMain.handle('settings:get', () => getSettings())
   ipcMain.handle('security:status', () => {

@@ -15,7 +15,6 @@ export default {
     license: '授权',
     about: '关于',
     accounts: '账户',
-    workspaces: '工作区',
     sync: '同步',
     folders: '文件夹',
     transfer: '迁移',
@@ -33,6 +32,50 @@ export default {
     shortcuts: '快捷键',
     privacy: '隐私',
     oauth: 'OAuth'
+  },
+  center: {
+    title: '设置中心',
+    subtitle: '账户、邮件与智能功能',
+    general: { title: '通用', subtitle: '启动、语言、通知与系统行为' },
+    appearance: { title: '外观', subtitle: '主题、密度与界面尺寸' },
+    accounts: { title: '账户与同步', subtitle: '账户、同步与迁移' },
+    mail: { title: '邮件', subtitle: '阅读、签名、文件夹与联系人' },
+    intelligence: { title: '智能', subtitle: 'AI 渠道、分类、规则与 MCP' },
+    security: { title: '安全与关于', subtitle: '隐私、登录、授权与版本' },
+    perAccount: '按账户通知',
+    aiOptions: 'AI 选项',
+    startup: '启动与窗口',
+    data: '本地数据',
+    dataHint: '导出或导入账户、设置与本地缓存。',
+    layout: '布局',
+    aiChannel: '当前渠道',
+    categories: '分类',
+    purchase: '购买 onemail',
+    manualSave: '规则修改需单独保存'
+  },
+  search: {
+    general: '启动 开机 托盘 语言 应用锁 导入 导出',
+    notifications: '通知 免打扰 浮窗 提醒 位置',
+    sounds: '声音 音量 提示音',
+    shortcuts: '快捷键 键盘 按键',
+    appearance: '主题 深色 浅色 强调色 密度 侧栏 宽度',
+    accounts: '账户 邮箱 登录 密码 授权码',
+    sync: '同步 设备 局域网 间隔 IMAP',
+    transfer: '迁移 导入 导出 打包',
+    reading: '阅读 已读 对话 字号 翻译 卡片',
+    signatures: '签名 写信',
+    scheduled: '定时发送 稍后发送',
+    folders: '文件夹 收件箱',
+    labels: '标签 颜色',
+    vip: '重要联系人 VIP',
+    ai: 'AI 渠道 模型 API Key 预算',
+    'smart-inbox': '智能收件箱 分类',
+    rules: '规则 过滤 自动处理',
+    mcp: 'MCP Codex Claude 端口 审批',
+    privacy: '隐私 跟踪 图片 链接 回执',
+    oauth: 'OAuth Google Microsoft 登录',
+    license: '授权 激活 Polar',
+    about: '关于 版本 更新'
   },
   common: {
     processing: '处理中…',
@@ -52,10 +95,6 @@ export default {
     mcpStarted: 'MCP 已启动：{{url}}',
     mcpStopped: 'MCP 已停止',
     mcpConfigured: '已写入 {{path}}，重启 Codex 后生效',
-    workspaceNameRequired: '请输入工作区名称',
-    workspaceUpdated: '工作区已更新',
-    workspaceCreated: '工作区已创建',
-    workspaceDeleted: '工作区已删除',
     modelsLoaded_one: '已读取 {{count}} 个模型',
     modelsLoaded_other: '已读取 {{count}} 个模型',
     accountUpdated: '账户已更新',
@@ -68,6 +107,7 @@ export default {
     rulesApplied: '规则已应用到收件箱',
     ruleSaved: '规则已保存',
     folderCreated: '文件夹已创建',
+    labelCreated: '标签已创建',
     classified: '已分类 {{updated}} / {{total}} 封'
   },
   confirm: {
@@ -112,7 +152,9 @@ export default {
     densityStandard: '标准',
     densityCompact: '紧凑',
     showAvatars: '显示头像',
-    accountColorInList: '在列表中显示账户颜色'
+    accountColorInList: '在列表中显示账户颜色',
+    sidebarWidth: '侧边栏宽度',
+    sidebarWidthHint: '拖动滑块调整邮件侧边栏宽度，立即生效。'
   },
   reading: {
     title: '阅读',
@@ -145,49 +187,6 @@ export default {
     edit: '编辑',
     remove: '移除',
     add: '添加账户'
-  },
-  workspaces: {
-    title: '工作区',
-    subtitle: '工作区只显示其账户的邮件；其他账户仍会在后台静默收取。',
-    accountCount_one: '{{count}} 个账户',
-    accountCount_other: '{{count}} 个账户',
-    editTitle: '编辑工作区',
-    deleteTitle: '删除工作区',
-    editHeading: '编辑工作区',
-    newHeading: '新建工作区',
-    editHint: '修改名称、颜色或账户后保存',
-    newHint: '为新工作区选择要显示的账户',
-    namePlaceholder: '工作区名称',
-    colorTitle: '工作区颜色',
-    defaultName: '工作区',
-    logoTitle: '工作区 Logo',
-    logoDescription: '选择内置图标，或上传自己的方形图片。图片会自动裁切到 128×128。',
-    chooseIcon: '选择工作区图标',
-    uploadLogo: '上传 Logo',
-    useBuiltInIcon: '使用内置图标',
-    description: '项目说明',
-    descriptionPlaceholder: '例如：网站改版项目的往来邮件',
-    keywords: '项目关键词',
-    keywordsPlaceholder: '网站改版, 设计评审, 上线',
-    keywordsHint: '用逗号分隔。项目页会优先聚合标题或摘要中包含这些词的邮件。',
-    noAccounts: '还没有可用账户。',
-    saveChanges: '保存修改',
-    createWorkspace: '创建工作区',
-    imageTooLarge: '工作区图片不能超过 8 MB',
-    imageInvalid: '无法处理图片'
-  },
-  workspace: {
-    icon: {
-      briefcase: '公文包',
-      user: '个人',
-      users: '团队',
-      building: '公司',
-      folder: '项目',
-      rocket: '启动',
-      layers: '组合',
-      star: '重点',
-      sparkles: '灵感'
-    }
   },
   sync: {
     title: '同步',
@@ -250,7 +249,8 @@ export default {
     title: '标签',
     subtitle: '标签会在支持 IMAP 关键字的服务器上同步；Gmail 使用 onemail/ 前缀。',
     newName: '新标签名',
-    add: '添加'
+    add: '添加',
+    color: '标签颜色'
   },
   vip: {
     title: '重要联系人',

@@ -4,6 +4,25 @@ export default {
   titleEdit: '编辑账户',
   subtitleAdd: '选择一个提供商，onemail 会自动找到服务器设置。',
   subtitleEdit: '修改账户设置，密码留空则保持不变。',
+  chooseProvider: '选择你的邮箱',
+  connectLead: '确认邮箱地址与登录凭据，服务器参数会自动配置。',
+  welcomeLead: '选择邮箱服务商，几十秒完成配置。服务器参数由 onemail 自动识别。',
+  getStarted: '开始设置',
+  status: {
+    pending: '待连接',
+    connected: '连接正常'
+  },
+  privacyShort: '凭据仅保存在本机，由 Windows 凭据保护加密。',
+  calloutCodeTitle: '需要客户端授权码',
+  oauthDescribe: '在浏览器中完成授权，无需填写密码。',
+  brief: {
+    inboxTitle: '统一收件箱',
+    inboxText: 'Gmail、Outlook、iCloud、网易与 QQ 邮件，一处处理。',
+    syncTitle: '实时同步',
+    syncText: '新邮件到达即推送，不必手动刷新。',
+    privacyTitle: '本地优先',
+    privacyText: '登录凭据只保存在这台电脑上。'
+  },
   onboarding: {
     headline: '所有账户，一处收件。',
     lead: 'Gmail、iCloud、Outlook、网易邮箱、QQ 邮箱和任何 IMAP 账户，同一个窗口。新邮件即时通知，AI 按需起草和摘要。',
@@ -38,8 +57,8 @@ export default {
   passwordPlaceholderNew: '粘贴 App 专用密码或授权码',
   passwordPlaceholderEdit: '留空则不修改',
   hints: {
-    netease: '网易邮箱请填写客户端授权码，并先在网页版开启 IMAP/SMTP 服务。',
-    qq: 'QQ 邮箱请填写客户端授权码，并先在网页版开启 IMAP/SMTP 服务。',
+    netease: '网易邮箱请填写客户端授权码，并先在网页版开启 IMAP / SMTP 服务。',
+    qq: 'QQ 邮箱请填写客户端授权码，并先在网页版开启 IMAP / SMTP 服务。',
     other: 'Gmail、iCloud、Yahoo、Fastmail 需要 App 专用密码，而不是账户密码。'
   },
   oauth: {

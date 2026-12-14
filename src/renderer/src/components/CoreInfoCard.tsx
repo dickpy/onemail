@@ -269,7 +269,7 @@ export function CoreInfoCard({
         <span className="core-info-icon">
           <Icon size={16} />
         </span>
-        <details
+        {kind==='otp' ? <b>{heading}</b> : <details
           className="card-choice"
           onBlur={(event) => {
             if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false
@@ -301,7 +301,7 @@ export function CoreInfoCard({
             ))}
             {message.cardPreference && <button onClick={() => void choose()}>{t('work.detectAutomatically')}</button>}
           </div>
-        </details>
+        </details>}
         <button className="icon-button core-info-hide" title={t('mail.core.hide')} onClick={hide}>
           <X size={14} />
         </button>

@@ -337,6 +337,8 @@ export default {
     aiSummary: 'AI summary',
     regenerate: 'Regenerate',
     organizing: 'Summarizing key points…',
+    collapse: 'Collapse summary',
+    expand: 'Expand summary',
     viewSource: 'View source · {{quote}}'
   },
   brief: {

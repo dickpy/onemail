@@ -1,16 +1,20 @@
 import {
   ArrowLeft,
   ArrowRight,
-  Check,
-  Cloud,
+  ArrowUpRight,
+  CheckCircle2,
+  ChevronDown,
   Eye,
   EyeOff,
-  KeyRound,
+  Inbox,
+  Info,
+  PlugZap,
   Server,
   ShieldCheck,
-  Sparkles
+  SlidersHorizontal,
+  Zap
 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DetectedConfig, OAuthDeviceCode, ProviderId } from '../../../shared/types'
 import { useApp } from '../store'
@@ -75,6 +79,7 @@ export function AddAccount() {
   const [showPassword, setShowPassword] = useState(false)
   const [config, setConfig] = useState<DetectedConfig | null>(null)
   const [customServers, setCustomServers] = useState(Boolean(editing))
+  const [advancedOpen, setAdvancedOpen] = useState(Boolean(editing))
   const [imapHost, setImapHost] = useState(editing?.imap.host ?? '')
   const [imapPort, setImapPort] = useState(editing?.imap.port ?? 993)
   const [imapSecure, setImapSecure] = useState(editing?.imap.secure ?? true)
@@ -82,7 +87,8 @@ export function AddAccount() {
   const [smtpPort, setSmtpPort] = useState(editing?.smtp.port ?? 465)
   const [smtpSecure, setSmtpSecure] = useState(editing?.smtp.secure ?? true)
   const [busy, setBusy] = useState(false)
-  const [step, setStep] = useState<'provider' | 'details'>('provider')
+  const [step, setStep] = useState<'provider' | 'details'>(editing ? 'details' : 'provider')
+  const [started, setStarted] = useState(accounts.length > 0)
   const [oauthTokens, setOauthTokens] = useState<{ accessToken: string; refreshToken?: string; expiresAt?: number } | null>(editing?.oauth ?? null)
   const [deviceCode, setDeviceCode] = useState<OAuthDeviceCode | null>(null)
   const oauthSessionRef = useRef<string | null>(null)
@@ -282,216 +288,357 @@ export function AddAccount() {
     }
   }
 
-  if (accounts.length === 0 && step === 'provider') {
-    return (
-      <div className="onboarding">
-        <div className="onboarding-card">
-          <div className="onboarding-logo"><BrandMark size={68} /></div>
-          <h1>{t('account.onboarding.headline')}</h1>
-          <p className="lead">{t('account.onboarding.lead')}</p>
-          <div className="onboarding-actions">
-            <button className="btn primary" style={{ height: 44, padding: '0 22px', borderRadius: 22 }} onClick={() => setStep('details')}>
-              {t('account.onboarding.firstAccount')} <ArrowRight size={16} />
-            </button>
-          </div>
-          <div className="provider-strip">
-            {providers.slice(0, 5).map((item) => (
-              <span key={item.id}><ProviderLogo email={sampleEmail(item.id)} provider={item.id} size={15} />{providerLabel(item)}</span>
-            ))}
-          </div>
-          <p className="faint" style={{ fontSize: 11, marginTop: 30 }}>
-            <ShieldCheck size={12} style={{ verticalAlign: -2, marginRight: 4 }} />
-            {t('account.onboarding.privacy')}
-          </p>
+  const providerTint = providers.find((item) => item.id === resolvedProvider)?.color ?? '#0f81fe'
+  const protocolLabel = syncMode === 'gmail' ? 'Gmail API' : syncMode === 'graph' ? 'Microsoft Graph' : 'IMAP · SMTP'
+  const connected = Boolean(testResult?.ok) || Boolean(oauthTokens && syncMode !== 'imap')
+  const back = () => {
+    if (!editing && step === 'details') setStep('provider')
+    else if (!editing && accounts.length === 0) setStarted(false)
+    else setView(editing ? 'settings' : 'mail')
+  }
+  const openWebmail = () => void window.onemail.openExternal(
+    resolvedProvider === 'qq'
+      ? 'https://mail.qq.com/'
+      : domain.endsWith('126.com')
+        ? 'https://mail.126.com/'
+        : domain.endsWith('yeah.net')
+          ? 'https://www.yeah.net/'
+          : 'https://mail.163.com/'
+  )
+
+  const brandPanel = (
+    <aside className="acct-brief">
+      <div className="acct-brief-brand">
+        <span><BrandMark size={30} /><b>onemail</b></span>
+        <button type="button" className="acct-brief-back" onClick={back}>
+          <ArrowLeft size={14} />
+          {t('account.back')}
+        </button>
+      </div>
+      <div className="acct-brief-copy">
+        <h2>{t('account.onboarding.headline')}</h2>
+        <p>{t('account.onboarding.lead')}</p>
+      </div>
+      <div className="acct-brief-highlights">
+        <span><Inbox size={14}/>{t('account.brief.inboxTitle')}</span>
+        <span><Zap size={14}/>{t('account.brief.syncTitle')}</span>
+        <span><ShieldCheck size={14}/>{t('account.brief.privacyTitle')}</span>
+      </div>
+      <div className="acct-brief-foot">
+        <div className="provider-strip">
+          {providers.slice(0, 5).map((item) => (
+            <span key={item.id}><ProviderLogo email={sampleEmail(item.id)} provider={item.id} size={15} />{providerLabel(item)}</span>
+          ))}
         </div>
+        <p className="acct-fineprint"><ShieldCheck size={12} />{t('account.onboarding.privacy')}</p>
+      </div>
+      <span className="acct-brief-ghost" aria-hidden="true">onemail</span>
+    </aside>
+  )
+
+  if (accounts.length === 0 && !started) {
+    return (
+      <div className="account-onboarding">
+        {brandPanel}
+        <main className="account-work">
+          <div className="account-sheet acct-welcome">
+            <BrandMark size={54} />
+            <h1>{t('account.onboarding.firstAccount')}</h1>
+            <p className="acct-sub">{t('account.welcomeLead')}</p>
+            <button className="btn primary acct-primary acct-block" onClick={() => { setStarted(true); setStep('provider') }}>
+              {t('account.getStarted')}<ArrowRight size={15} />
+            </button>
+            <div className="provider-strip">
+              {providers.slice(0, 5).map((item) => (
+                <span key={item.id}><ProviderLogo email={sampleEmail(item.id)} provider={item.id} size={15} />{providerLabel(item)}</span>
+              ))}
+            </div>
+            <p className="acct-fineprint"><ShieldCheck size={12} />{t('account.onboarding.privacy')}</p>
+          </div>
+        </main>
       </div>
     )
   }
 
   return (
-    <div className="onboarding account-onboarding">
-      <div className="account-sheet">
-        <button className="btn" style={{ marginBottom: 18 }} onClick={() => {
-          if (!editing && step==='details') setStep('provider')
-          else setView(editing?'settings':'mail')
-        }}>
-          <ArrowLeft size={14} /> {t('account.back')}
-        </button>
-        <h1>{isCodeAccount && <ProviderLogo email={email || sampleEmail(resolvedProvider)} provider={resolvedProvider} size={31}/>}
-          {editing ? t('account.titleEdit') : isCodeAccount ? providerName(resolvedProvider):t('account.titleAdd')}</h1>
-        <p className="muted" style={{ margin: '0 0 24px', lineHeight: 1.6 }}>
-          {editing ? t('account.subtitleEdit') : isCodeAccount ? t('work.accountHelp'):t('account.subtitleAdd')}
-        </p>
-        {step === 'provider' && !editing ? (
-          <div className="provider-grid" style={{ marginBottom: 18 }}>
-            {providers.map((item) => (
-              <button
-                key={item.id}
-                className="provider-button"
-                style={{ borderColor: provider === item.id ? item.color : undefined }}
-                onClick={() => {
-                  setProvider(item.id)
-                  setStep('details')
-                }}
-              >
-                <ProviderLogo email={sampleEmail(item.id)} provider={item.id} size={24} />
-                {providerLabel(item)}
-              </button>
-            ))}
-          </div>
-        ) : (
-          <>
-            <div className="field">
-              <label>{t('account.email')}</label>
-              <div className="row">
-                <input className="input" type="email" value={email} disabled={busy} onChange={(event) => {
-                  detection.current++
-                  setTestResult(undefined)
-                  setConfig(null)
-                  if (!editing) {
-                    setImapHost('')
-                    setSmtpHost('')
-                    setOauthTokens(null)
-                    setSyncMode('imap')
-                  }
-                  setEmail(event.target.value)
-                }} onBlur={() => {if (!customServers && !config) void detect()}} placeholder={t('account.emailPlaceholder')} autoFocus />
-                <button className="btn" onClick={() => void detect()} disabled={!email.includes('@') || busy}>{t('account.autoDetect')}</button>
-              </div>
-            </div>
-            {config && !isCodeAccount ? (
-              <div className="banner" style={{ marginBottom: 14 }}>
-                <Check size={15} />
-                <div>
-                  <b>{config.provider.toUpperCase()}</b>
-                  <span className="muted"> · {config.source === 'known' ? t('account.detected.known') : config.source === 'dns' ? t('account.detected.dns') : t('account.detected.auto')}</span>
-                  {config.note ? <div className="faint" style={{ fontSize: 11, marginTop: 3 }}>{config.note}</div> : null}
-                </div>
-              </div>
-            ) : null}
-            <details className="account-advanced-settings" {...(editing ? { open: true } : {})}>
-              <summary>{t('account.advancedSettings')}</summary>
-              <div className="row">
-                <div className="field">
-                  <label>{t('account.displayName')}</label>
-                  <input className="input" value={displayName} onChange={(event) => setDisplayName(event.target.value)} placeholder={t('account.displayNamePlaceholder')} />
-                </div>
-                <div className="field">
-                  <label>{t('account.fullName')}</label>
-                  <input className="input" value={fullName} onChange={(event) => setFullName(event.target.value)} placeholder={t('account.fullNamePlaceholder')} />
-                </div>
-              </div>
-              <div className="field">
-                <label>{t('account.aliases')}</label>
-                <textarea className="textarea" value={aliases} onChange={(event) => setAliases(event.target.value)} placeholder={t('account.aliasesPlaceholder')} style={{ minHeight: 64 }} />
-              </div>
-              <div className="field">
-                <label>{t('account.signature')}</label>
-                <textarea className="textarea" value={signature} onChange={(event) => setSignature(event.target.value)} placeholder={t('account.signaturePlaceholder')} style={{ minHeight: 70 }} />
-              </div>
-            </details>
-            {oauthCapable ? (
-              <div className="field">
-                <label>{t('account.sync')}</label>
-                <select className="select" value={syncMode} onChange={(event) => setSyncMode(event.target.value as 'imap' | 'gmail' | 'graph')}>
-                  <option value="imap">IMAP / SMTP</option>
-                  {isMicrosoftAccount || syncMode === 'graph' ? <option value="graph">Microsoft Graph</option> : null}
-                  {isGmailAccount || syncMode === 'gmail' ? <option value="gmail">Gmail API</option> : null}
-                </select>
-              </div>
-            ) : null}
-            <div className="field">
-              <label>{t(isCodeAccount?'work.credential':'account.password')}</label>
-              <div style={{ position: 'relative' }}>
-                <input className="input" type={showPassword ? 'text' : 'password'} value={password}
-                  onChange={(event) => {setTestResult(undefined);setPassword(event.target.value)}}
-                  placeholder={editing ? t('account.passwordPlaceholderEdit') : t(isCodeAccount?'work.required':'account.passwordPlaceholderNew')}
-                  onKeyDown={event=>{if (event.key==='Enter' && !busy) void save()}} style={{ paddingRight: 40 }} />
-                <button className="icon-button" style={{ position: 'absolute', right: 3, top: 3 }} onClick={() => setShowPassword((value) => !value)}>
-                  {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
-                </button>
-              </div>
-              {!isCodeAccount && <span className="faint">{t('account.hints.other')}</span>}
-              {resolvedProvider === 'netease' || resolvedProvider === 'qq' ? (
-                <button type="button" className="link-button" onClick={() => void window.onemail.openExternal(
-                  resolvedProvider === 'qq' ? 'https://mail.qq.com/' : domain.endsWith('126.com')?'https://mail.126.com/':
-                    domain.endsWith('yeah.net')?'https://www.yeah.net/':'https://mail.163.com/'
-                )}>{t('account.getAuthorizationCode')}</button>
+    <div className="account-onboarding">
+      {brandPanel}
+      <main className="account-work">
+        <div className="account-sheet">
+          <div className="acct-top">
+            <button className="acct-back" onClick={back}>
+              <ArrowLeft size={14} />{t('account.back')}
+            </button>
+            <div className="acct-top-right">
+              <span className="acct-steps" aria-hidden="true">
+                <i className={step === 'provider' ? 'on' : 'done'} />
+                <i className={step === 'details' ? 'on' : ''} />
+              </span>
+              {step === 'details' ? (
+                <span className={cn('acct-state', connected && 'ok')}>
+                  {connected ? t('account.status.connected') : t('account.status.pending')}
+                </span>
               ) : null}
             </div>
-            {oauthCapable ? (
-              <div className="row">
-                {isMicrosoftAccount || syncMode === 'graph' ? (
-                  <button className="btn" onClick={() => void oauth('microsoft')} disabled={busy}>
-                    <Cloud size={14} /> {t('account.oauth.microsoft')}
+          </div>
+
+          {step === 'provider' ? (
+            <>
+              <header className="acct-head acct-head-plain">
+                <div className="acct-head-copy">
+                  <p className="acct-eyebrow">{t('account.titleAdd')}</p>
+                  <h1>{t('account.chooseProvider')}</h1>
+                </div>
+              </header>
+              <p className="acct-sub">{t('account.subtitleAdd')}</p>
+              <div className="acct-provider-list">
+                {providers.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className="acct-provider-option"
+                    onClick={() => {
+                      setProvider(item.id)
+                      setStep('details')
+                    }}
+                  >
+                    <span className="acct-provider-option-logo">
+                      <ProviderLogo email={sampleEmail(item.id)} provider={item.id} size={26} />
+                    </span>
+                    <span className="acct-provider-option-copy">
+                      <b>{providerLabel(item)}</b>
+                      <small>{sampleEmail(item.id).split('@')[1]}</small>
+                    </span>
+                    <ArrowRight size={15} className="acct-provider-option-arrow" />
                   </button>
+                ))}
+              </div>
+              <p className="acct-fineprint acct-fineprint-center"><ShieldCheck size={12} />{t('account.onboarding.privacy')}</p>
+            </>
+          ) : (
+            <>
+              <header className="acct-head">
+                <span className="acct-head-logo" style={{ '--acct-tint': providerTint } as CSSProperties}>
+                  <ProviderLogo email={email || sampleEmail(resolvedProvider)} provider={resolvedProvider} size={40} />
+                </span>
+                <div className="acct-head-copy">
+                  <p className="acct-eyebrow">
+                    {editing ? t('account.titleEdit') : t('account.titleAdd')}
+                    <span className="acct-eyebrow-dot" />
+                    {protocolLabel}
+                  </p>
+                  <h1>{providerName(resolvedProvider)}</h1>
+                </div>
+              </header>
+              <p className="acct-sub">
+                {editing ? t('account.subtitleEdit') : t('account.connectLead')}
+              </p>
+
+              <div className="acct-form">
+                <div className="field acct-field">
+                  <label htmlFor="acct-email">{t('account.email')}</label>
+                  <div className="acct-inputwrap">
+                    <input
+                      id="acct-email"
+                      className="input"
+                      type="email"
+                      value={email}
+                      disabled={busy}
+                      onChange={(event) => {
+                        detection.current++
+                        setTestResult(undefined)
+                        setConfig(null)
+                        if (!editing) {
+                          setImapHost('')
+                          setSmtpHost('')
+                          setOauthTokens(null)
+                          setSyncMode('imap')
+                        }
+                        setEmail(event.target.value)
+                      }}
+                      onBlur={() => { if (!customServers && !config) void detect() }}
+                      placeholder={t('account.emailPlaceholder')}
+                      autoFocus
+                    />
+                    <button type="button" className="acct-inline" onClick={() => void detect()} disabled={!email.includes('@') || busy}>
+                      {t('account.autoDetect')}
+                    </button>
+                  </div>
+                  {config && !isCodeAccount ? (
+                    <div className="acct-detect">
+                      <CheckCircle2 size={13} />
+                      <b>{providerName(config.provider)}</b>
+                      <span>{config.source === 'known' ? t('account.detected.known') : config.source === 'dns' ? t('account.detected.dns') : t('account.detected.auto')}</span>
+                      <span className="acct-detect-host">{config.imap.host}</span>
+                    </div>
+                  ) : null}
+                </div>
+
+                {oauthCapable ? (
+                  <div className="field acct-field">
+                    <label>{t('account.sync')}</label>
+                    <div className="acct-seg" role="group" aria-label={t('account.sync')}>
+                      <button type="button" aria-pressed={syncMode === 'imap'} onClick={() => setSyncMode('imap')}>
+                        IMAP · SMTP
+                      </button>
+                      {isMicrosoftAccount || syncMode === 'graph' ? (
+                        <button type="button" aria-pressed={syncMode === 'graph'} onClick={() => setSyncMode('graph')}>
+                          Microsoft Graph
+                        </button>
+                      ) : null}
+                      {isGmailAccount || syncMode === 'gmail' ? (
+                        <button type="button" aria-pressed={syncMode === 'gmail'} onClick={() => setSyncMode('gmail')}>
+                          Gmail API
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
                 ) : null}
-                {isGmailAccount || syncMode === 'gmail' ? (
-                  <button className="btn" onClick={() => void oauth('google')} disabled={busy}>
-                    <KeyRound size={14} /> {t('account.oauth.google')}
+
+                {syncMode === 'imap' ? (
+                  <div className="field acct-field">
+                    <label htmlFor="acct-secret">{t(isCodeAccount ? 'work.credential' : 'account.password')}</label>
+                    <div className="acct-inputwrap">
+                      <input
+                        id="acct-secret"
+                        className="input"
+                        type={showPassword ? 'text' : 'password'}
+                        value={password}
+                        onChange={(event) => { setTestResult(undefined); setPassword(event.target.value) }}
+                        placeholder={editing ? t('account.passwordPlaceholderEdit') : t(isCodeAccount ? 'work.required' : 'account.passwordPlaceholderNew')}
+                        onKeyDown={(event) => { if (event.key === 'Enter' && !busy) void save() }}
+                        style={{ paddingRight: 46 }}
+                      />
+                      <button type="button" className="acct-reveal" onClick={() => setShowPassword((value) => !value)} aria-label={t('account.password')}>
+                        {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                      </button>
+                    </div>
+                    {isCodeAccount ? (
+                      <div className="acct-callout">
+                        <span className="acct-callout-icon"><Info size={14} /></span>
+                        <span className="acct-callout-copy">
+                          <b>{t('account.calloutCodeTitle')}</b>
+                          <small>{t(resolvedProvider === 'qq' ? 'account.hints.qq' : 'account.hints.netease')}</small>
+                        </span>
+                        <button type="button" className="acct-callout-link" onClick={openWebmail}>
+                          {t('account.getAuthorizationCode')}<ArrowUpRight size={12} />
+                        </button>
+                      </div>
+                    ) : (
+                      <p className="acct-hint">{t('account.hints.other')}</p>
+                    )}
+                  </div>
+                ) : (
+                  <button type="button" className="acct-oauth" onClick={() => void oauth(isGmailAccount ? 'google' : 'microsoft')} disabled={busy}>
+                    <span className="acct-oauth-logo">
+                      <ProviderLogo email={email || sampleEmail(resolvedProvider)} provider={resolvedProvider} size={28} />
+                    </span>
+                    <span className="acct-oauth-copy">
+                      <b>{isGmailAccount ? t('account.oauth.google') : t('account.oauth.microsoft')}</b>
+                      <small>{oauthTokens ? t('account.oauth.ready') : t('account.oauthDescribe')}</small>
+                    </span>
+                    {oauthTokens ? <CheckCircle2 size={18} className="acct-oauth-check" /> : <ArrowUpRight size={16} className="acct-oauth-arrow" />}
                   </button>
+                )}
+
+                <div className="acct-advanced-row">
+                  <button type="button" aria-expanded={advancedOpen} onClick={() => setAdvancedOpen((value) => !value)}>
+                    <SlidersHorizontal size={14} />
+                    <span>{t('account.advancedSettings')}</span>
+                    <ChevronDown size={13} className={cn('acct-chev', advancedOpen && 'open')} />
+                  </button>
+                  <i />
+                  <button type="button" aria-expanded={customServers} onClick={() => setCustomServers((value) => !value)}>
+                    <Server size={14} />
+                    <span>{customServers ? t('account.servers.hide') : t('account.servers.show')}</span>
+                    <ChevronDown size={13} className={cn('acct-chev', customServers && 'open')} />
+                  </button>
+                </div>
+                {advancedOpen ? (
+                  <div className="acct-details-body">
+                    <div className="acct-grid2">
+                      <div className="field acct-field">
+                        <label>{t('account.displayName')}</label>
+                        <input className="input" value={displayName} onChange={(event) => setDisplayName(event.target.value)} placeholder={t('account.displayNamePlaceholder')} />
+                      </div>
+                      <div className="field acct-field">
+                        <label>{t('account.fullName')}</label>
+                        <input className="input" value={fullName} onChange={(event) => setFullName(event.target.value)} placeholder={t('account.fullNamePlaceholder')} />
+                      </div>
+                    </div>
+                    <div className="field acct-field">
+                      <label>{t('account.aliases')}</label>
+                      <textarea className="textarea" value={aliases} onChange={(event) => setAliases(event.target.value)} placeholder={t('account.aliasesPlaceholder')} rows={2} />
+                    </div>
+                    <div className="field acct-field">
+                      <label>{t('account.signature')}</label>
+                      <textarea className="textarea" value={signature} onChange={(event) => setSignature(event.target.value)} placeholder={t('account.signaturePlaceholder')} rows={2} />
+                    </div>
+                  </div>
+                ) : null}
+                {customServers ? (
+                  <div className="acct-details-body">
+                    <div className="acct-server-row">
+                      <div className="field acct-field">
+                        <label>{t('account.servers.imap')}</label>
+                        <input className="input" value={imapHost} onChange={(event) => setImapHost(event.target.value)} placeholder="imap.example.com" />
+                      </div>
+                      <div className="field acct-field acct-port">
+                        <label>{t('account.servers.port')}</label>
+                        <input className="input" type="number" value={imapPort} onChange={(event) => setImapPort(Number(event.target.value))} />
+                      </div>
+                      <div className="field acct-field acct-tls">
+                        <label>TLS</label>
+                        <select className="select" value={imapSecure ? '1' : '0'} onChange={(event) => setImapSecure(event.target.value === '1')}>
+                          <option value="1">SSL</option>
+                          <option value="0">STARTTLS</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div className="acct-server-row">
+                      <div className="field acct-field">
+                        <label>{t('account.servers.smtp')}</label>
+                        <input className="input" value={smtpHost} onChange={(event) => setSmtpHost(event.target.value)} placeholder="smtp.example.com" />
+                      </div>
+                      <div className="field acct-field acct-port">
+                        <label>{t('account.servers.port')}</label>
+                        <input className="input" type="number" value={smtpPort} onChange={(event) => setSmtpPort(Number(event.target.value))} />
+                      </div>
+                      <div className="field acct-field acct-tls">
+                        <label>TLS</label>
+                        <select className="select" value={smtpSecure ? '1' : '0'} onChange={(event) => setSmtpSecure(event.target.value === '1')}>
+                          <option value="1">SSL</option>
+                          <option value="0">STARTTLS</option>
+                        </select>
+                      </div>
+                    </div>
+                  </div>
                 ) : null}
               </div>
-            ) : null}
-            {oauthTokens && oauthCapable ? <p className="muted" style={{ fontSize: 12 }}><Check size={12} /> {t('account.oauth.ready')}</p> : null}
-            <button className="link-button" onClick={() => setCustomServers((value) => !value)}>
-              <Server size={14} /> {customServers ? t('account.servers.hide') : t('account.servers.show')}
-            </button>
-            {customServers ? (
-              <div style={{ marginTop: 14 }}>
-                <div className="row">
-                  <div className="field">
-                    <label>{t('account.servers.imap')}</label>
-                    <input className="input" value={imapHost} onChange={(event) => setImapHost(event.target.value)} placeholder="imap.example.com" />
-                  </div>
-                  <div className="field" style={{ maxWidth: 100 }}>
-                    <label>{t('account.servers.port')}</label>
-                    <input className="input" type="number" value={imapPort} onChange={(event) => setImapPort(Number(event.target.value))} />
-                  </div>
-                  <div className="field" style={{ maxWidth: 90 }}>
-                    <label>TLS</label>
-                    <select className="select" value={imapSecure ? '1' : '0'} onChange={(event) => setImapSecure(event.target.value === '1')}>
-                      <option value="1">SSL</option>
-                      <option value="0">STARTTLS</option>
-                    </select>
-                  </div>
+
+              {testResult ? (
+                <div role="status" className={cn('acct-result', testResult.ok ? 'ok' : 'fail')}>
+                  {testResult.ok ? <CheckCircle2 size={15} /> : <Info size={15} />}
+                  <span>{testResult.message}</span>
                 </div>
-                <div className="row">
-                  <div className="field">
-                    <label>{t('account.servers.smtp')}</label>
-                    <input className="input" value={smtpHost} onChange={(event) => setSmtpHost(event.target.value)} placeholder="smtp.example.com" />
-                  </div>
-                  <div className="field" style={{ maxWidth: 100 }}>
-                    <label>{t('account.servers.port')}</label>
-                    <input className="input" type="number" value={smtpPort} onChange={(event) => setSmtpPort(Number(event.target.value))} />
-                  </div>
-                  <div className="field" style={{ maxWidth: 90 }}>
-                    <label>TLS</label>
-                    <select className="select" value={smtpSecure ? '1' : '0'} onChange={(event) => setSmtpSecure(event.target.value === '1')}>
-                      <option value="1">SSL</option>
-                      <option value="0">STARTTLS</option>
-                    </select>
-                  </div>
-                </div>
+              ) : null}
+
+              <div className="acct-foot">
+                <button className="btn acct-ghost" onClick={() => void test()} disabled={busy}>
+                  <PlugZap size={14} />{t('account.test')}
+                </button>
+                <span className="spacer" />
+                <button className="btn primary acct-primary" onClick={() => void save()} disabled={busy}>
+                  {busy ? <span className="spinner" /> : null}
+                  {editing ? t('account.saveEdit') : t(isCodeAccount ? 'work.credentials' : 'account.saveAdd')}
+                  {!busy ? <ArrowRight size={15} /> : null}
+                </button>
               </div>
-            ) : null}
-            {testResult && <div role="status" className={testResult.ok?'banner':'banner deadline'}>{testResult.message}</div>}
-            <div className="modal-foot" style={{ padding: '18px 0 0', border: 0 }}>
-              <button className="btn" onClick={() => void test()} disabled={busy}>{t('account.test')}</button>
-              <span className="spacer" />
-              <button className="btn primary" onClick={() => void save()} disabled={busy}>
-                {busy ? <span className="spinner" /> : <Sparkles size={14} />}
-                {editing ? t('account.saveEdit') : t(isCodeAccount?'work.credentials':'account.saveAdd')}
-              </button>
-            </div>
-          </>
-        )}
-        {accounts.length > 0 && step === 'provider' ? (
-          <button className="btn" onClick={() => setStep('details')} style={{ marginTop: 16 }}>
-            {t('account.continueWith', { provider: providerName(provider) })}
-          </button>
-        ) : null}
-      </div>
+              <p className="acct-fineprint acct-fineprint-center"><ShieldCheck size={12} />{t('account.privacyShort')}</p>
+            </>
+          )}
+        </div>
+      </main>
       {deviceCode ? (
         <div className="mini-modal-backdrop">
           <div className="mini-modal oauth-device-modal">

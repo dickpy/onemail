@@ -4,6 +4,25 @@ export default {
   titleEdit: 'Edit account',
   subtitleAdd: 'Choose a provider and onemail will find the server settings automatically.',
   subtitleEdit: 'Update the account settings. Leave the password blank to keep it unchanged.',
+  chooseProvider: 'Choose your email',
+  connectLead: 'Confirm the address and credentials — server settings are configured for you.',
+  welcomeLead: 'Pick your mail provider — it takes seconds. onemail detects the server settings for you.',
+  getStarted: 'Get started',
+  status: {
+    pending: 'Not connected',
+    connected: 'Connected'
+  },
+  privacyShort: 'Credentials stay on this computer, protected by Windows credential encryption.',
+  calloutCodeTitle: 'Client authorization code required',
+  oauthDescribe: 'Authorize in your browser. No password to type.',
+  brief: {
+    inboxTitle: 'One inbox',
+    inboxText: 'Gmail, Outlook, iCloud, NetEase and QQ mail in a single place.',
+    syncTitle: 'Live sync',
+    syncText: 'New mail is pushed the moment it lands.',
+    privacyTitle: 'Local first',
+    privacyText: 'Sign-in credentials stay on this computer.'
+  },
   onboarding: {
     headline: 'All your accounts, one inbox.',
     lead: 'Gmail, iCloud, Outlook, NetEase Mail, QQ Mail, and any IMAP account in one window. Instant new-mail alerts, with AI drafting and summaries on demand.',
@@ -38,8 +57,8 @@ export default {
   passwordPlaceholderNew: 'Paste an app password or authorization code',
   passwordPlaceholderEdit: 'Leave blank to keep unchanged',
   hints: {
-    netease: 'For NetEase Mail, enter the client authorization code and enable IMAP/SMTP in the web settings first.',
-    qq: 'For QQ Mail, enter the client authorization code and enable IMAP/SMTP in the web settings first.',
+    netease: 'For NetEase Mail, enter the client authorization code and enable IMAP / SMTP in the web settings first.',
+    qq: 'For QQ Mail, enter the client authorization code and enable IMAP / SMTP in the web settings first.',
     other: 'Gmail, iCloud, Yahoo, and Fastmail require an app password, not your account password.'
   },
   oauth: {

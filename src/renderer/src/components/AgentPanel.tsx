@@ -3,18 +3,12 @@ import { useTranslation } from 'react-i18next'
 import {
   Aperture,
   ArrowUp,
-  ArrowUpRight,
-  Archive,
   Check,
   ChevronDown,
-  GripVertical,
   History,
-  ListChecks,
   Loader2,
   Mail,
-  PenLine,
   Plus,
-  Receipt,
   Settings2,
   Square,
   Terminal,
@@ -40,8 +34,62 @@ type FeedItem =
   | { id: string; kind: 'error'; text: string }
   | { id: string; kind: 'note'; text: string }
 
-type Menu = 'agents' | 'models' | 'efforts' | 'more' | null
-type AgentStatus = '' | 'searching' | 'reading' | 'working' | 'analyzing' | 'done' | 'failed' | 'stopped'
+type ToolItem = Extract<FeedItem, { kind: 'tool' }>
+
+function renderInline(text: string) {
+  return text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).filter(Boolean).map((part, index) => {
+    if (part.startsWith('**') && part.endsWith('**')) {
+      return <strong key={index}>{part.slice(2, -2)}</strong>
+    }
+    if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
+      return <code key={index}>{part.slice(1, -1)}</code>
+    }
+    return <span key={index}>{part}</span>
+  })
+}
+
+function AgentText({ text }: { text: string }) {
+  const blocks: React.ReactNode[] = []
+  let items: string[] = []
+  let ordered = false
+  const flush = () => {
+    if (!items.length) return
+    const List = ordered ? 'ol' : 'ul'
+    blocks.push(
+      <List key={`list-${blocks.length}`}>
+        {items.map((item, index) => <li key={index}>{renderInline(item)}</li>)}
+      </List>
+    )
+    items = []
+  }
+  text.split(/\r?\n/).forEach((line, index) => {
+    const trimmed = line.trim()
+    const bullet = /^[-*·]\s+(.*)$/.exec(trimmed)
+    const numbered = /^\d+[.)]\s+(.*)$/.exec(trimmed)
+    const heading = /^#{1,6}\s+(.*)$/.exec(trimmed)
+    if (bullet) {
+      if (ordered) flush()
+      ordered = false
+      items.push(bullet[1])
+      return
+    }
+    if (numbered) {
+      if (!ordered) flush()
+      ordered = true
+      items.push(numbered[1])
+      return
+    }
+    flush()
+    if (/^---+$/.test(trimmed)) return
+    if (heading) {
+      blocks.push(<p key={index} className="agent-heading">{renderInline(heading[1])}</p>)
+      return
+    }
+    if (trimmed) blocks.push(<p key={index}>{renderInline(trimmed)}</p>)
+  })
+  flush()
+  return <div className="agent-msg assistant">{blocks}</div>
+}
 
 const SESSION_KEY = 'onemail-agent-session'
 const ENGINE_KEY = 'onemail-agent-engine'
@@ -125,6 +173,12 @@ function effortList(models: AgentModelCatalog['models'] | undefined, catalog: Ag
   return ['low', 'medium', 'high']
 }
 
+function compactTokens(value: number): string {
+  if (value < 1000) return String(value)
+  const thousands = value / 1000
+  return `${thousands >= 100 ? Math.round(thousands) : thousands.toFixed(1)}k`
+}
+
 export function AgentPanel() {
   const { t } = useTranslation()
   const open = useApp((state) => state.aiOpen)
@@ -136,8 +190,8 @@ export function AgentPanel() {
   const state = useApp.getState()
   const accounts = visibleAccounts(state)
   const range = mailRange(state)
-  const sessionKey = `${SESSION_KEY}.${JSON.stringify([state.activeWorkspaceId, accounts.map((item) => item.id)])}`
-  const scope = state.workspaces.find((item) => item.id === state.activeWorkspaceId)?.name || (state.accountFilter ? accounts[0]?.email : t('workspace.common.allAccounts'))
+  const sessionKey = `${SESSION_KEY}.${JSON.stringify(accounts.map((item) => item.id))}`
+  const scope = state.accountFilter ? accounts[0]?.email : t('workspace.common.allAccounts')
   const localOnly = settings?.ai.localOnly || accounts.some((account) => settings?.ai.localAccountIds.includes(account.id))
   const toast = useApp((state) => state.toast)
   const openSettings = useApp((state) => state.openSettings)
@@ -150,16 +204,15 @@ export function AgentPanel() {
   const [catalog, setCatalog] = useState<AgentModelCatalog | null>(null)
   const [model, setModel] = useState('')
   const [effort, setEffort] = useState<AgentEffort>('medium')
-  const [menu, setMenu] = useState<Menu>(null)
+  const [menuOpen, setMenuOpen] = useState(false)
   const [feed, setFeed] = useState<FeedItem[]>([{ id: 'greeting', kind: 'note', text: '' }])
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [usage, setUsage] = useState<string | null>(null)
-  const [mcpRunning, setMcpRunning] = useState(false)
   const [sessions, setSessions] = useState<AgentSession[]>([])
   const [historyOpen, setHistoryOpen] = useState(false)
   const [sources, setSources] = useState<{ id: string; subject: string }[]>([])
-  const [status, setStatus] = useState<AgentStatus>('')
+  const [status, setStatus] = useState('')
   const [agentWidth, setAgentWidth] = useState(storedAgentWidth)
   const [resizing, setResizing] = useState(false)
   const lastPrompt = useRef('')
@@ -186,10 +239,6 @@ export function AgentPanel() {
     setSources([])
     return () => { void window.onemail.agentCancel(sessionId) }
   }, [sessionId])
-
-  useEffect(() => {
-    void window.onemail.mcpStatus().then((value) => setMcpRunning(value.running)).catch(() => {})
-  }, [])
 
   const loadSessions = () => {
     void window.onemail.agentSessions(20, range).then(setSessions).catch(() => {})
@@ -222,7 +271,7 @@ export function AgentPanel() {
       setEffort(nextEffort)
     }).catch(() => {
       if (cancelled) return
-      setCatalog({ engine, models: [], defaultModel: '', efforts: ['low', 'medium', 'high'], hint: i18n.t('workspace.agent.modelsLoadFailed') })
+      setCatalog({ engine, models: [], defaultModel: '', efforts: ['low', 'medium', 'high'], hint: t('workspace.agent.modelsLoadFailed') })
     })
     return () => {
       cancelled = true
@@ -230,15 +279,15 @@ export function AgentPanel() {
   }, [engine])
 
   useEffect(() => {
-    if (!historyOpen && !menu) return
+    if (!historyOpen && !menuOpen) return
     const handler = (event: MouseEvent) => {
       const target = event.target as Node
       if (historyOpen && historyRef.current && !historyRef.current.contains(target)) setHistoryOpen(false)
-      if (menu && dockRef.current && !dockRef.current.contains(target)) setMenu(null)
+      if (menuOpen && dockRef.current && !dockRef.current.contains(target)) setMenuOpen(false)
     }
     setTimeout(() => document.addEventListener('mousedown', handler), 0)
     return () => document.removeEventListener('mousedown', handler)
-  }, [historyOpen, menu])
+  }, [historyOpen, menuOpen])
 
   useEffect(() => {
     let cancelled = false
@@ -300,7 +349,7 @@ export function AgentPanel() {
       if (payload.type === 'done') {
         setStatus('done')
         setBusy(false)
-        setUsage(`${payload.estimated ? '≈' : ''}${payload.totalTokens} tokens · ${(payload.durationMs / 1000).toFixed(1)}s`)
+        setUsage(`${payload.estimated ? '≈' : ''}${compactTokens(payload.totalTokens)} tokens · ${(payload.durationMs / 1000).toFixed(1)}s`)
         loadSessions()
         return
       }
@@ -318,6 +367,19 @@ export function AgentPanel() {
     if (node) node.scrollTop = node.scrollHeight
   }, [feed, busy])
 
+  useEffect(() => {
+    const node = inputRef.current
+    if (!node) return
+    node.style.height = 'auto'
+    node.style.height = `${Math.min(node.scrollHeight, 132)}px`
+  }, [input])
+
+  useEffect(() => {
+    if (!open) return
+    const timer = setTimeout(() => inputRef.current?.focus(), 80)
+    return () => clearTimeout(timer)
+  }, [open])
+
   const send = async (text: string) => {
     const prompt = text.trim()
     if (!prompt || busy) return
@@ -325,7 +387,7 @@ export function AgentPanel() {
     setSources([])
     setStatus('analyzing')
     setInput('')
-    setMenu(null)
+    setMenuOpen(false)
     setBusy(true)
     setUsage(null)
     setFeed((prev) => [...prev.filter((item) => item.kind !== 'note'), {
@@ -370,26 +432,19 @@ export function AgentPanel() {
     setUsage(null)
     setBusy(false)
     setHistoryOpen(false)
-    setMenu(null)
+    setMenuOpen(false)
     setStatus('')
     setTimeout(() => inputRef.current?.focus(), 30)
   }
 
-  const quick = (kind: 'summary' | 'invoice' | 'reply') => {
-    if (kind === 'summary' && !selected) {
-      toast('info', t('workspace.agent.toasts.selectMail'))
+  const chooseEngine = (value: AgentEngine) => {
+    if (value !== 'builtin' && localOnly) {
+      toast('info', t('workspace.agent.localOnlyEngine'))
       return
     }
-    if (kind === 'reply' && !selected) {
-      toast('info', t('workspace.agent.toasts.selectReply'))
-      return
-    }
-    const prompt = kind === 'summary'
-      ? t('workspace.agent.quickPrompts.summary')
-      : kind === 'invoice'
-        ? t('workspace.agent.quickPrompts.invoice')
-        : t('workspace.agent.quickPrompts.reply')
-    void send(prompt)
+    if (value === engine) return
+    setEngine(value)
+    setModel('')
   }
 
   const chooseModel = (id: string) => {
@@ -407,13 +462,11 @@ export function AgentPanel() {
           : efforts[efforts.length - 1] ?? 'medium'
     setEffort(next)
     writeStore(`${EFFORT_KEY}.${engine}`, next)
-    setMenu(null)
   }
 
   const chooseEffort = (value: AgentEffort) => {
     setEffort(value)
     writeStore(`${EFFORT_KEY}.${engine}`, value)
-    setMenu(null)
   }
 
   const saveAgentWidth = (value: number) => {
@@ -460,11 +513,20 @@ export function AgentPanel() {
   const agent = AGENTS.find((item) => item.id === engine) ?? AGENTS[0]
   const AgentIcon = agent.Icon
   const effortOptions = effortList(catalog?.models, catalog, model)
-  const modelLabel = catalog?.models.find((item) => item.id === model)?.label || model || (engine === 'builtin' ? t('workspace.agent.model.unconfigured') : t('workspace.agent.model.default'))
-  const effortLabel = EFFORT_META[effort] ? t(EFFORT_META[effort].labelKey) : effort
-  const statusLabel = approval?.sessionId === sessionId
+  const modelLabel = catalog?.models.find((item) => item.id === model)?.label
+    || model
+    || (catalog ? t('workspace.agent.model.default') : t('workspace.agent.model.unconfigured'))
+  const waiting = approval?.sessionId === sessionId
+  const statusLabel = waiting
     ? t('workspace.agent.status.waiting')
-    : status ? t(`workspace.agent.status.${status}`) : t('workspace.agent.status.ready')
+    : busy
+      ? t(`workspace.agent.status.${status || 'working'}`)
+      : ''
+  const contextLabel = selectedIds.length
+    ? t('workspace.agent.contextCount', { count: selectedIds.length })
+    : selected?.subject || ''
+  const tools = feed.filter((item): item is ToolItem => item.kind === 'tool')
+  const firstTool = feed.findIndex((item) => item.kind === 'tool')
 
   if (!open) return null
 
@@ -498,16 +560,19 @@ export function AgentPanel() {
           }
         }}
       >
-        <GripVertical size={12} />
+        <Wrench size={11} />
       </div>
+
       <div className="agent-head">
-        <span className="agent-logo"><BrandMark size={22} /></span>
+        <span className="agent-logo"><BrandMark size={20} /></span>
         <div className="agent-title">
           <b>{t('workspace.agent.title')}</b>
-          <span className={cn('agent-status', busy && 'working')}>
-            <i />
-            {statusLabel}
-          </span>
+          {statusLabel ? (
+            <span className={cn('agent-status', busy && 'working')}>
+              <i />
+              {statusLabel}
+            </span>
+          ) : null}
         </div>
         <button className="agent-icon" title={t('workspace.agent.history')} onClick={() => setHistoryOpen((value) => !value)}>
           <History size={15} />
@@ -546,123 +611,93 @@ export function AgentPanel() {
         ) : null}
       </div>
 
-      <div className="agent-scope">
-        <span>{scope}</span>
-        <i />
-        <span>{t('workspace.agent.accounts', { count: accounts.length })}</span>
-        {selectedIds.length ? <><i /><span>{t('workspace.agent.selectedCount', { count: selectedIds.length })}</span></> : selected ? <><i /><span className="scope-strong">{selected.subject.slice(0, 22) || t('workspace.common.currentMail')}</span></> : null}
-        {engine !== 'builtin' ? (
-          <>
-            <i />
-            <button
-              className={cn('agent-mcp', mcpRunning && 'on')}
-              title={mcpRunning ? t('workspace.agent.mcpConnectedHint') : t('workspace.agent.mcpDisabledHint')}
-              onClick={() => { if (!mcpRunning) openSettings('mcp') }}
-            >
-              {mcpRunning ? t('workspace.agent.mcpConnected') : t('workspace.agent.mcpDisabled')}
-            </button>
-          </>
-        ) : null}
-      </div>
-
       <div className="agent-feed" ref={feedRef}>
         {welcome ? (
-          <div className="agent-welcome">
-            <span className="agent-welcome-logo"><BrandMark size={46} /></span>
-            <h2>{t('workspace.agent.welcomeTitle')}</h2>
-            <p>{t('workspace.agent.welcomeText')}</p>
-            <div className="agent-starters">
-              <button onClick={() => void send(t('workspace.agent.quickPrompts.today'))}>
-                <ListChecks size={15} />
-                <span><b>{t('workspace.agent.starters.today.title')}</b><small>{t('workspace.agent.starters.today.hint')}</small></span>
-                <ArrowUpRight size={13} />
-              </button>
-              <button onClick={() => quick('invoice')}>
-                <Receipt size={15} />
-                <span><b>{t('workspace.agent.starters.invoice.title')}</b><small>{t('workspace.agent.starters.invoice.hint')}</small></span>
-                <ArrowUpRight size={13} />
-              </button>
-              <button onClick={() => void send(t('workspace.agent.quickPrompts.promotions'))}>
-                <Archive size={15} />
-                <span><b>{t('workspace.agent.starters.promotions.title')}</b><small>{t('workspace.agent.starters.promotions.hint')}</small></span>
-                <ArrowUpRight size={13} />
-              </button>
-              {selected ? (
-                <button onClick={() => quick('summary')}>
-                  <Mail size={15} />
-                  <span><b>{t('workspace.agent.starters.summary.title')}</b><small>{selected.subject.slice(0, 18) || t('workspace.common.currentMail')}</small></span>
-                  <ArrowUpRight size={13} />
-                </button>
-              ) : (
-                <button onClick={() => void send(t('workspace.agent.quickPrompts.review'))}>
-                  <PenLine size={15} />
-                  <span><b>{t('workspace.agent.starters.review.title')}</b><small>{t('workspace.agent.starters.review.hint')}</small></span>
-                  <ArrowUpRight size={13} />
-                </button>
-              )}
-            </div>
+          <div className="agent-blank">
+            <p>{t('workspace.agent.blank')}</p>
           </div>
         ) : (
           <>
-            {feed.map((item) => {
+            {feed.map((item, index) => {
+              if (item.kind === 'note') return null
               if (item.kind === 'user') {
                 return <div key={item.id} className="agent-msg user">{item.text}</div>
               }
               if (item.kind === 'assistant') {
-                return <div key={item.id} className="agent-msg assistant">{item.text}</div>
-              }
-              if (item.kind === 'note') {
-                return null
+                return <AgentText key={item.id} text={item.text} />
               }
               if (item.kind === 'error') {
-                return <div key={item.id} className="agent-error">{item.text}
-                  <button disabled={busy} onClick={() => void send(lastPrompt.current)}>{t('workspace.agent.retry')}</button>
-                </div>
+                return (
+                  <div key={item.id} className="agent-error">
+                    <span>{item.text}</span>
+                    <button disabled={busy} onClick={() => void send(lastPrompt.current)}>{t('workspace.agent.retry')}</button>
+                  </div>
+                )
               }
+              if (index !== firstTool) return null
               return (
-                <div key={item.id} className={cn('agent-tool', item.ok === true && 'ok', item.ok === false && 'fail')}>
-                  <span className="agent-tool-icon">
-                    {item.ok === undefined ? <Loader2 size={11} className="spin" /> : item.ok ? <Check size={11} /> : <X size={11} />}
-                  </span>
-                  <span className="agent-tool-name" title={item.name}>
-                    <Wrench size={10} />
-                    {TOOL_LABELS[item.name] ? t(TOOL_LABELS[item.name]) : item.name}
-                  </span>
-                  <span className="agent-tool-detail">{item.result || item.detail || t('workspace.agent.toolRunning')}</span>
-                </div>
+                <details key="steps" className="agent-steps">
+                  <summary>
+                    <Wrench size={12} />
+                    <span>{t('workspace.agent.steps', { count: tools.length })}</span>
+                    <ChevronDown size={12} className="chev" />
+                  </summary>
+                  {tools.map((tool) => (
+                    <div key={tool.id} className={cn('agent-step', tool.ok === true && 'ok', tool.ok === false && 'fail')}>
+                      <span className="agent-step-icon">
+                        {tool.ok === undefined ? <Loader2 size={11} className="spin" /> : tool.ok ? <Check size={11} /> : <X size={11} />}
+                      </span>
+                      <span className="agent-step-name">
+                        {TOOL_LABELS[tool.name] ? t(TOOL_LABELS[tool.name]) : tool.name}
+                      </span>
+                      <span className="agent-step-detail">{tool.result || tool.detail}</span>
+                    </div>
+                  ))}
+                </details>
               )
             })}
-            {!!sources.length && <details className="agent-sources" open>
-              <summary>{t('workspace.agent.sources', { count: sources.length })}</summary>
-              {sources.map((item) => <button key={item.id} onClick={() => void state.openMessage(item.id)}>{item.subject}</button>)}
-            </details>}
+            {sources.length ? (
+              <details className="agent-sources">
+                <summary>
+                  <Mail size={12} />
+                  <span>{t('workspace.agent.sourcesLabel')} · {sources.length}</span>
+                  <ChevronDown size={12} className="chev" />
+                </summary>
+                <div className="agent-source-list">
+                  {sources.map((item, index) => (
+                    <button key={item.id} title={item.subject} onClick={() => void state.openMessage(item.id)}>
+                      <b>{index + 1}</b>
+                      <span>{item.subject}</span>
+                    </button>
+                  ))}
+                </div>
+              </details>
+            ) : null}
             {busy ? <div className="agent-typing"><span /><span /><span /></div> : null}
           </>
         )}
       </div>
 
       <div className="agent-dock" ref={dockRef}>
-        {!welcome && !busy ? (
-          <div className="agent-suggest">
-            <button onClick={() => quick('summary')}>{t('workspace.agent.suggestions.summary')}</button>
-            <button onClick={() => quick('invoice')}>{t('workspace.agent.suggestions.invoice')}</button>
-            <button onClick={() => quick('reply')}>{t('workspace.agent.suggestions.reply')}</button>
-          </div>
-        ) : null}
-        <div className="agent-composer agent-input">
-          {(selectedIds.length > 0 || selected) ? (
-            <div className="agent-context-chip">
-              <Mail size={11} />
-              <span>{selectedIds.length ? t('workspace.agent.contextCount', { count: selectedIds.length }) : (selected?.subject.slice(0, 26) || t('workspace.common.currentMail'))}</span>
+        <div className="agent-composer">
+          {contextLabel ? (
+            <div className="agent-context-chip" title={contextLabel}>
+              <Mail size={12} />
+              <span>{contextLabel}</span>
             </div>
           ) : null}
           <textarea
             ref={inputRef}
             rows={1}
             value={input}
-            placeholder={t('workspace.agent.inputPlaceholder')}
+            placeholder={t('workspace.agent.placeholder')}
             onChange={(event) => setInput(event.target.value)}
             onKeyDown={(event) => {
+              if (event.key === 'Escape' && menuOpen) {
+                event.preventDefault()
+                setMenuOpen(false)
+                return
+              }
               if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
                 event.preventDefault()
                 void send(input)
@@ -670,114 +705,83 @@ export function AgentPanel() {
             }}
           />
           <div className="agent-composer-bar">
-            <button className="agent-round" title={t('workspace.agent.more')} onClick={() => setMenu(menu === 'more' ? null : 'more')}>
-              <Plus size={15} />
-            </button>
-            <button className="agent-pill" onClick={() => setMenu(menu === 'agents' ? null : 'agents')}>
+            <button className={cn('agent-model', menuOpen && 'open')} title={modelLabel} onClick={() => setMenuOpen((value) => !value)}>
               <AgentIcon size={12} />
-              <span>{agent.name}</span>
+              <span>{modelLabel}</span>
               <ChevronDown size={11} />
             </button>
-            <button className="agent-pill model" title={modelLabel} onClick={() => setMenu(menu === 'models' ? null : 'models')}>
-              <span className="agent-pill-text">{modelLabel}</span>
-              <ChevronDown size={11} />
-            </button>
-            <button className="agent-pill effort" title={t('workspace.agent.effortTitle')} onClick={() => setMenu(menu === 'efforts' ? null : 'efforts')}>
-              <span>{effortLabel}</span>
-              <ChevronDown size={11} />
-            </button>
+            {usage && !busy ? <span className="agent-usage" title={t('workspace.agent.usageHint')}>{usage}</span> : null}
             <span className="agent-bar-spacer" />
             {busy
-              ? <button className="agent-send stop" title={t('workspace.agent.stop')} onClick={stop}><Square size={13} /></button>
-              : <button className={cn('agent-send', !input.trim() && 'idle')} title={t('workspace.agent.send')} onClick={() => void send(input)}><ArrowUp size={16} /></button>}
+              ? <button className="agent-send stop" title={t('workspace.agent.stop')} onClick={stop}><Square size={12} /></button>
+              : <button className={cn('agent-send', !input.trim() && 'idle')} title={t('workspace.agent.send')} onClick={() => void send(input)}><ArrowUp size={15} /></button>}
           </div>
         </div>
 
-        {menu === 'more' ? (
-          <div className="agent-pop pop-left pop-more">
-            <button onClick={startNew}><Plus size={14} /><span>{t('workspace.agent.menu.newSession')}</span></button>
-            <button onClick={() => { setHistoryOpen(true); setMenu(null) }}><History size={14} /><span>{t('workspace.agent.menu.history')}</span></button>
-            <button onClick={() => { openSettings('ai'); setMenu(null) }}><Settings2 size={14} /><span>{t('workspace.agent.menu.aiSettings')}</span></button>
-          </div>
-        ) : null}
-
-        {menu === 'agents' ? (
-          <div className="agent-pop pop-left pop-agents">
-            {AGENTS.map((item) => {
-              const ItemIcon = item.Icon
-              return (
+        {menuOpen ? (
+          <div className="agent-pop">
+            <div className="agent-pop-head">{t('workspace.agent.modelMenu')}</div>
+            <div className="agent-pop-label">{t('workspace.agent.engineLabel')}</div>
+            <div className="agent-chips">
+              {AGENTS.map((item) => (
                 <button
                   key={item.id}
-                  className={cn('agent-option', engine === item.id && 'active')}
+                  className={cn('agent-chip', engine === item.id && 'on')}
+                  title={item.id !== 'builtin' && localOnly ? t('workspace.agent.localOnlyEngine') : t(item.descKey)}
                   disabled={item.id !== 'builtin' && !!localOnly}
-                  onClick={() => { setEngine(item.id); setMenu(null) }}
+                  onClick={() => chooseEngine(item.id)}
                 >
-                  <span className="agent-option-icon"><ItemIcon size={14} /></span>
-                  <span className="agent-option-body">
-                    <b>{item.name}</b>
-                    <small>{item.id !== 'builtin' && localOnly ? t('workspace.agent.localOnlyEngine') : t(item.descKey)}</small>
-                  </span>
-                  {engine === item.id ? <Check size={13} /> : null}
-                </button>
-              )
-            })}
-          </div>
-        ) : null}
-
-        {menu === 'models' ? (
-          <div className="agent-pop pop-right pop-models">
-            <div className="agent-pop-head">
-              <span>{t('workspace.agent.modelsTitle', { name: agent.name })}</span>
-              {catalog?.hint ? <small>{catalog.hint}</small> : null}
-            </div>
-            <div className="agent-pop-scroll">
-              {catalog?.models.map((item) => (
-                <button
-                  key={item.id}
-                  className={cn('agent-option compact', model === item.id && 'active')}
-                  onClick={() => chooseModel(item.id)}
-                >
-                  <span className="agent-option-body">
-                    <b>{item.label}</b>
-                    {item.label !== item.id ? <small>{item.id}</small> : null}
-                  </span>
-                  {model === item.id ? <Check size={13} /> : null}
+                  {item.name}
                 </button>
               ))}
-              {!catalog?.models.length ? (
-                <button className="agent-empty-action" onClick={() => { openSettings('ai'); setMenu(null) }}>
-                  {t('workspace.agent.modelsEmpty')}
-                  <ArrowUpRight size={12} />
-                </button>
-              ) : null}
             </div>
-          </div>
-        ) : null}
-
-        {menu === 'efforts' ? (
-          <div className="agent-pop pop-right pop-efforts">
-            <div className="agent-pop-head"><span>{t('workspace.agent.effortHead')}</span></div>
-            {effortOptions.map((value) => (
-              <button
-                key={value}
-                className={cn('agent-option compact', effort === value && 'active')}
-                onClick={() => chooseEffort(value)}
-              >
-                <span className="agent-option-body">
-                  <b>{EFFORT_META[value] ? t(EFFORT_META[value].labelKey) : value}</b>
-                  <small>{EFFORT_META[value] ? t(EFFORT_META[value].descKey) : ''}</small>
-                </span>
-                {effort === value ? <Check size={13} /> : null}
+            <div className="agent-pop-label">
+              {t('workspace.agent.modelsTitle', { name: agent.name })}
+            </div>
+            {catalog?.models.length ? (
+              <div className="agent-pop-scroll">
+                {catalog.models.map((item) => (
+                  <button
+                    key={item.id}
+                    className={cn('agent-row', model === item.id && 'active')}
+                    onClick={() => chooseModel(item.id)}
+                  >
+                    <span className="agent-row-body">
+                      <b>{item.label}</b>
+                      {item.label !== item.id ? <small>{item.id}</small> : null}
+                    </span>
+                    {model === item.id ? <Check size={13} /> : null}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <button className="agent-empty-action" onClick={() => { openSettings('ai'); setMenuOpen(false) }}>
+                {catalog?.hint || t('workspace.agent.modelsEmpty')}
               </button>
-            ))}
+            )}
+            {effortOptions.length > 1 ? (
+              <>
+                <div className="agent-pop-label">{t('workspace.agent.effortHead')}</div>
+                <div className="agent-chips">
+                  {effortOptions.map((value) => (
+                    <button
+                      key={value}
+                      className={cn('agent-chip', effort === value && 'on')}
+                      title={EFFORT_META[value] ? t(EFFORT_META[value].descKey) : ''}
+                      onClick={() => chooseEffort(value)}
+                    >
+                      {EFFORT_META[value] ? t(EFFORT_META[value].labelKey) : value}
+                    </button>
+                  ))}
+                </div>
+              </>
+            ) : null}
+            <button className="agent-pop-link" onClick={() => { openSettings('ai'); setMenuOpen(false) }}>
+              <Settings2 size={13} />
+              {t('workspace.agent.settings')}
+            </button>
           </div>
         ) : null}
-
-        <div className="agent-foot">
-          <span>{usage ?? (localOnly ? t('workspace.agent.footer.localOnly') : t('workspace.agent.footer.confirm'))}</span>
-          <span className="spacer" />
-          <span>{busy ? t('workspace.agent.state.running') : t('workspace.agent.state.ready')}</span>
-        </div>
       </div>
     </aside>
   )

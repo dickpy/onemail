@@ -25,9 +25,9 @@ function Highlight({ text, query }: { text: string; query?: string }) {
 }
 
 function titleForScope(): string {
-  const { scope, accountFilter, activeWorkspaceId } = useApp.getState()
+  const { scope, accountFilter } = useApp.getState()
   if (scope.kind === 'unified') {
-    const variant = accountFilter || activeWorkspaceId ? 'base' : 'all'
+    const variant = accountFilter ? 'base' : 'all'
     return i18n.t(`mail.list.scope.${variant}.${scope.unified}`)
   }
   if (scope.kind === 'account') {
@@ -258,7 +258,7 @@ export function MailView() {
   const activeDraft = scope.kind === 'unified' && scope.unified === 'drafts'
   return <div className="content mail-content">
     {!sidebarCollapsed && <div className="column-resizer sidebar-resizer" onPointerDown={event => startColumnResize(event,'sidebar')}/>}
-    <div className={cn('mail-body',!selectedMessage && !briefOpen && 'no-reader',`pane-${readingPane}`)}
+    <div className={cn('mail-body',!selectedMessage && !briefOpen && 'no-reader',state.aiOpen && 'agent-collapsed',`pane-${readingPane}`)}
       style={{'--list-width':`${listWidth}px`,'--mail-height':`${rowHeight}px`} as React.CSSProperties}>
       <section className="list-pane">
         <div className="list-header">
@@ -319,14 +319,11 @@ export function MailView() {
             const active = !briefOpen && (selectedIds.length ? checked : selectedMessage?.id === item.id)
             const later = item.snoozedUntil && item.snoozedUntil > Date.now()
             const due = item.deadline && item.task !== 'other' && !item.answered && (!item.cardPreference || item.cardPreference==='request')
-            const detected = item.cardHint || coreInfo(item)
-            const copyable = !item.cardHint && detected ? detected as ReturnType<typeof coreInfo> : undefined
-            const core = detected && !settings?.reading.hiddenCards?.includes(detected.kind) &&
+            const detected = coreInfo(item)
+            const copyable = detected?.kind==='otp' ? detected : undefined
+            const core = detected?.kind==='otp' && !settings?.reading.hiddenCards?.includes('otp') &&
               !settings?.reading.cardDisabledAccounts?.includes(item.accountId) ? detected:undefined
-            const meetingHint=item.cardHint?.kind==='meeting' ? item.cardHint : undefined
-            const meetingTime=meetingHint?.cancelled?t('work.cancelled'):meetingHint?.start ?
-              new Date(meetingHint.start).toLocaleString(i18n.language,{weekday:'short',month:'numeric',day:'numeric',
-                ...(!meetingHint.allDay?{hour:'2-digit',minute:'2-digit',hourCycle:'h23' as const}:{})}) : undefined
+            const meetingTime = undefined
             const target = scope.kind==='waiting' || scope.kind==='unified' && scope.unified==='sent' ? item.to[0] : item.from
             const subject = redactCodes(item.subject)
             const dueText = item.dueAt ? `${item.dueAt<Date.now()?t('work.overdue')+' ':''}${new Date(item.dueAt).toLocaleString(i18n.language,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})}`:item.deadline

@@ -40,7 +40,6 @@ export default {
   countFiles:'{{count}} files', projectFiles:'Project files', related:'Related messages',participants:'Member addresses',projectLabels:'Match labels',
   mail:'Messages',notes:'Notes',edit:'Edit',all:'All',saveAs:'Save view',name:'View name',history:'Recent searches',
   coverage:'Local search coverage',continueSync:'Resume sync',lastSync:'Last synced',syncFailed:'Some accounts failed to sync',partial:'Partially synced',
-  settings:'Customize sidebar',reset:'Restore defaults',moveUp:'Move up',moveDown:'Move down',hide:'Hide',show:'Show',
   code:'Verification message',invalid:'Complete all conditions and actions before previewing',rulePreview:'{{count}} matches in the past 30 days',safeRule:'Review matches and actions before enabling',
   saveFiles:'Save invoice files',chooseFolder:'Choose folder',newAction:'Add action',paused:'Paused',pause:'Pause',enable:'Enable',
   matches:'Contains',exact:'Equals',exclude:'Excludes',run:'Process selected',log:'Activity',rollback:'Undo changes',noRemote:'Local cache',

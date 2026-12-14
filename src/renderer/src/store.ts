@@ -14,7 +14,6 @@ import type {
   TaskView,
   Settings,
   SavedSearch
-  , Workspace
 } from '../../shared/types'
 import i18n, { applyLanguage } from './i18n'
 import { playNotificationSound } from './utils'
@@ -29,7 +28,7 @@ export type MailScope =
   | { kind: TaskView }
   | { kind: 'search'; text: string; query?: SearchQuery }
 
-export type AppView = 'mail' | 'today' | 'attachments' | 'outbox' | 'cleanup' | 'projects' | 'contacts' | 'calendar' | 'notes' | 'ai-monitor' | 'settings' | 'add-account'
+export type AppView = 'mail' | 'today' | 'attachments' | 'outbox' | 'cleanup' | 'contacts' | 'calendar' | 'notes' | 'ai-monitor' | 'settings' | 'add-account'
 
 interface Toast {
   id: string
@@ -49,9 +48,7 @@ interface State {
   settings: Settings | null
   syncStatus: AppSnapshot['syncStatus']
   totalUnread: number
-  workspaces: Workspace[]
   savedSearches: SavedSearch[]
-  activeWorkspaceId: string
   accountFilter: string
   sidebarCollapsed: boolean
   contactsFilter: 'all' | 'vip' | 'blocked'
@@ -101,7 +98,6 @@ interface State {
   openSettings(tab?: string): void
   openPalette(open: boolean): void
   setAiOpen(open: boolean): void
-  setActiveWorkspace(id: string): void
   setAccountFilter(id: string): void
   toggleSidebar(): void
   setContactsFilter(filter: 'all' | 'vip' | 'blocked'): void
@@ -111,16 +107,13 @@ interface State {
   dismissToast(id: string): void
 }
 
-export function mailRange(state: Pick<State,'activeWorkspaceId'|'accountFilter'>): MailRange {
-  if (state.accountFilter) return { accountIds:[state.accountFilter] }
-  return state.activeWorkspaceId ? { workspaceId:state.activeWorkspaceId } : {}
+export function mailRange(state: Pick<State,'accountFilter'>): MailRange {
+  return state.accountFilter ? { accountIds:[state.accountFilter] } : {}
 }
 
-export function visibleAccounts(state: Pick<State,'accounts'|'accountFilter'|'workspaces'|'activeWorkspaceId'>) {
-  const workspace = state.workspaces.find(item => item.id === state.activeWorkspaceId)
+export function visibleAccounts(state: Pick<State,'accounts'|'accountFilter'>) {
   return state.accounts.filter(account => account.enabled && !account.hidden &&
-    (!state.accountFilter || account.id === state.accountFilter) &&
-    (!state.activeWorkspaceId || workspace?.accountIds.includes(account.id)))
+    (!state.accountFilter || account.id === state.accountFilter))
 }
 
 const pageSize = 120
@@ -128,8 +121,8 @@ let listVersion = 0
 let readerVersion = 0
 let readDelay: number | undefined
 
-export function positionKey(state: Pick<State,'accountFilter'|'activeWorkspaceId'|'scope'|'category'|'onlyUnread'>) {
-  return `onemail.position.${state.accountFilter || state.activeWorkspaceId || 'all'}.${JSON.stringify(state.scope)}.${state.category}.${state.onlyUnread}`
+export function positionKey(state: Pick<State,'accountFilter'|'scope'|'category'|'onlyUnread'>) {
+  return `onemail.position.${state.accountFilter || 'all'}.${JSON.stringify(state.scope)}.${state.category}.${state.onlyUnread}`
 }
 
 export function cancelMarkRead() {
@@ -180,9 +173,7 @@ export const useApp = create<State>((set, get) => ({
   settings: null,
   syncStatus: [],
   totalUnread: 0,
-  workspaces: [],
   savedSearches: [],
-  activeWorkspaceId: '',
   accountFilter: '',
   sidebarCollapsed: localStorage.getItem('onemail.sidebarCollapsed') === '1',
   contactsFilter: 'all',
@@ -216,10 +207,7 @@ export const useApp = create<State>((set, get) => ({
   async init() {
     const snapshot = await window.onemail.getSnapshot()
     applyLanguage(snapshot.settings.general.language || localStorage.getItem('onemail.language'))
-    const [workspaces,savedSearches] = await Promise.all([
-      window.onemail.listWorkspaces(),
-      window.onemail.listSavedSearches()
-    ])
+    const savedSearches = await window.onemail.listSavedSearches()
     const rememberedFilter = localStorage.getItem('onemail.accountFilter') ?? ''
     const rememberedAccount = snapshot.accounts.find((account) => account.id === rememberedFilter && account.enabled && !account.hidden)
     const accountFilter = rememberedAccount ? rememberedFilter : ''
@@ -235,16 +223,13 @@ export const useApp = create<State>((set, get) => ({
     set({
       ready: true,
       ...snapshot,
-      workspaces,
       savedSearches,
-      activeWorkspaceId: accountFilter ? '' : workspaces.find(item => item.id === localStorage.getItem('onemail.activeWorkspace'))?.id ?? '',
       messages: [],
       accountFilter,
       scope: initialScope,
       settings: snapshot.settings,
       view: snapshot.accounts.length === 0 ? 'add-account' : 'mail'
     })
-    window.onemail.setActiveWorkspace(get().activeWorkspaceId)
     await get().loadMail(initialScope)
     window.onemail.onEvent((event: AppEvent) => {
       if (event.type === 'snapshot') {
@@ -502,19 +487,9 @@ export const useApp = create<State>((set, get) => ({
     set({ aiOpen: open })
   },
 
-  setActiveWorkspace(id) {
-    localStorage.removeItem('onemail.accountFilter')
-    localStorage.setItem('onemail.activeWorkspace',id)
-    window.onemail.setActiveWorkspace(id)
-    set({ activeWorkspaceId:id, accountFilter:'',counts:{} })
-    get().setScope({kind:'unified',unified:'inbox'})
-  },
-
   setAccountFilter(id) {
     localStorage.setItem('onemail.accountFilter',id)
-    localStorage.removeItem('onemail.activeWorkspace')
-    window.onemail.setActiveWorkspace('')
-    set({accountFilter:id,activeWorkspaceId:'',counts:{}})
+    set({accountFilter:id,counts:{}})
     get().setScope({kind:'unified',unified:'inbox'})
   },
 

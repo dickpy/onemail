@@ -1,9 +1,16 @@
-import { Layers3, Plus } from 'lucide-react'
+import { Activity, CalendarDays, Inbox, NotebookPen, Plus, Settings, Users } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useApp } from '../store'
 import { cn } from '../utils'
 import { ProviderLogo } from './ProviderLogo'
-import { WorkspaceLogo } from './WorkspaceLogo'
+import { IconTile } from './ui/IconTile'
+
+const destinations = [
+  ['contacts', Users],
+  ['calendar', CalendarDays],
+  ['notes', NotebookPen],
+  ['ai-monitor', Activity]
+] as const
 
 function badge(value: number, unreadLabel: string) {
   if (!value) return null
@@ -13,22 +20,16 @@ function badge(value: number, unreadLabel: string) {
 export function AccountRail() {
   const { t } = useTranslation()
   const accounts = useApp(state => state.accounts)
-  const workspaces = useApp(state => state.workspaces)
   const accountFilter = useApp(state => state.accountFilter)
-  const activeWorkspaceId = useApp(state => state.activeWorkspaceId)
   const unreadByAccount = useApp(state => state.unreadByAccount)
+  const view = useApp(state => state.view)
   const setAccountFilter = useApp(state => state.setAccountFilter)
-  const setActiveWorkspace = useApp(state => state.setActiveWorkspace)
   const setView = useApp(state => state.setView)
-  const openAccountForm = useApp(state => state.openAccountForm)
   const openSettings = useApp(state => state.openSettings)
+  const openAccountForm = useApp(state => state.openAccountForm)
   const visible = accounts.filter(account => account.enabled && !account.hidden)
   const allUnread = visible.reduce((sum, account) => sum + (unreadByAccount[account.id] ?? 0), 0)
-  const unreadFor = (accountIds: string[]) => visible
-    .filter(account => accountIds.includes(account.id))
-    .reduce((sum, account) => sum + (unreadByAccount[account.id] ?? 0), 0)
   const chooseAll = () => {
-    setActiveWorkspace('')
     setAccountFilter('')
     setView('mail')
   }
@@ -36,19 +37,15 @@ export function AccountRail() {
     setAccountFilter(id)
     setView('mail')
   }
-  const chooseWorkspace = (id: string) => {
-    setActiveWorkspace(id)
-    setView('mail')
-  }
   return <aside className="account-rail" aria-label={t('common.rail.label')}>
     <div className="account-rail-scroll">
       <button
-        className={cn('rail-scope-button', !accountFilter && !activeWorkspaceId && 'active')}
-        aria-pressed={!accountFilter && !activeWorkspaceId}
+        className={cn('rail-scope-button', !accountFilter && 'active')}
+        aria-pressed={!accountFilter}
         title={t('common.rail.allMailboxes', { count: allUnread })}
         onClick={chooseAll}
       >
-        <span className="rail-scope-logo all"><Layers3 size={23}/></span>
+        <IconTile icon={Inbox} size={32} iconSize={17} />
         {badge(allUnread, t('common.rail.unread', { count: allUnread }))}
       </button>
       <div className="rail-separator" />
@@ -70,24 +67,16 @@ export function AccountRail() {
       <button className="rail-add-button" title={t('common.rail.addAccount')} aria-label={t('common.rail.addAccount')} onClick={() => openAccountForm('add')}>
         <Plus size={19}/>
       </button>
-      {workspaces.length > 0 && <div className="rail-separator" />}
-      {workspaces.map(workspace => {
-        const unread = unreadFor(workspace.accountIds)
-        return <button
-          key={workspace.id}
-          className={cn('rail-scope-button', !accountFilter && activeWorkspaceId === workspace.id && 'active')}
-          data-workspace-id={workspace.id}
-          aria-pressed={!accountFilter && activeWorkspaceId === workspace.id}
-          title={`${workspace.name} · ${t('common.rail.accounts', { count: workspace.accountIds.length })}${unread ? ` · ${t('common.rail.unread', { count: unread })}` : ''}`}
-          onClick={() => chooseWorkspace(workspace.id)}
-        >
-          <WorkspaceLogo workspace={workspace} size={34}/>
-          {badge(unread, t('common.rail.unread', { count: unread }))}
-        </button>
-      })}
-      <button className="rail-add-button" title={t('common.rail.addWorkspace')} aria-label={t('common.rail.addWorkspace')} onClick={() => openSettings('workspaces')}>
-        <Plus size={19}/>
-      </button>
+    </div>
+    <div className="rail-footer">
+      {destinations.map(([key, Icon]) => <button key={key}
+        className={cn('rail-app-button', view === key && 'active')}
+        title={t(`common.nav.${key === 'ai-monitor' ? 'aiMonitor' : key}`)}
+        aria-label={t(`common.nav.${key === 'ai-monitor' ? 'aiMonitor' : key}`)}
+        aria-pressed={view === key}
+        onClick={() => setView(view === key ? 'mail' : key)}><Icon size={17}/></button>)}
+      <button className={cn('rail-app-button', view === 'settings' && 'active')} title={t('common.nav.settings')}
+        aria-label={t('common.nav.settings')} onClick={() => openSettings('general')}><Settings size={17}/></button>
     </div>
   </aside>
 }

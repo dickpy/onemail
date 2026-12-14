@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowUpRight, Maximize2, Reply, Send, Sparkles, Trash2, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import type { Draft, MailInsight, MessageDetail, ReplyCandidate } from '../../../shared/types'
+import type { Draft, MessageDetail, ReplyCandidate } from '../../../shared/types'
 import { oneTimeCode } from '../../../shared/mailTasks'
 import { useApp } from '../store'
 import { deliveryWarnings, replyDraft, report, submitMessage } from '../mailActions'
@@ -9,7 +9,7 @@ import { FollowUpOptions } from './FollowUpOptions'
 import { escapeHtml } from '../utils'
 import { RevisionPreview, styles, useWriting, WritingBar, type Revision } from './WritingTools'
 
-export function InlineReply({message,insight}:{message:MessageDetail;insight:MailInsight | null}) {
+export function InlineReply({message}:{message:MessageDetail}) {
   const { t } = useTranslation()
   const settings = useApp(state => state.settings)
   const account = useApp(state => state.accounts.find(item => item.id === message.accountId))
@@ -221,7 +221,6 @@ export function InlineReply({message,insight}:{message:MessageDetail;insight:Mai
         setSuggesting(false)
       }}><span className="spinner"/>{t('mail.reply.stopGenerating')}</button> : ready && !draft && <>
         <button className="quick-reply-mark" title={t('mail.reply.suggestTitle')} onClick={() => void suggest()}><Sparkles size={15}/>{t('mail.reply.helpWrite')}</button>
-        {insight?.intents.map((intent,i) => <button className="intent" key={i} onClick={() => void generate(intent)}>{intent}</button>)}
         <button className="intent" onClick={() => setCustom(!custom)}>{t('mail.reply.custom')}</button>
       </>}
       <span className="spacer"/>

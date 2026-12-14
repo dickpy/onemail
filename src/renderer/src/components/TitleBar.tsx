@@ -11,6 +11,7 @@ export function TitleBar() {
   const scope = useApp(state => state.scope)
   const state = useApp.getState()
   const canNavigate = state.ready && view !== 'add-account'
+  const settingsOpen = view === 'settings'
   const controls = (
     <div className="window-controls">
       <button onClick={() => window.onemail.minimize()} aria-label={t('common.window.minimize')}>
@@ -34,7 +35,7 @@ export function TitleBar() {
         </div>
         {canNavigate && <button className="icon-button" title={t('common.titlebar.toggleSidebar')} onClick={state.toggleSidebar}><PanelLeft size={17} /></button>}
       </div>
-      {canNavigate && <>
+      {canNavigate && !settingsOpen && <>
         <div className="top-search-center">
           <button className="global-search" onClick={() => state.openPalette(true)}>
             <Search size={16} /><span>{scope.kind === 'search' ? scope.text : t('common.titlebar.searchPlaceholder')}</span><kbd>{shortcut}</kbd>

@@ -1,7 +1,7 @@
 import { Archive, ArrowLeft, ArrowRight, Check, Clock3, Forward, Languages, MoreHorizontal, Plus, Reply, ShieldAlert, Star, Tag, Trash2, X, ChevronDown } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { MessageDetail, MessageSummary, Draft, MailInsight, Attachment } from '../../../shared/types'
+import type { MessageDetail, MessageSummary, Draft, Attachment } from '../../../shared/types'
 import { oneTimeCode, mailText } from '../../../shared/mailTasks'
 import { useApp } from '../store'
 import { changeFlags, moveOut, replyDraft as buildReply, report } from '../mailActions'
@@ -10,7 +10,7 @@ import { Avatar } from './Avatar'
 import { PromptDialog } from './PromptDialog'
 import { Attachments } from './Attachments'
 import { InlineReply } from './InlineReply'
-import { MailInsights, highlightQuote } from './MailInsights'
+import { highlightQuote } from './MailInsights'
 import { CoreInfoCard } from './CoreInfoCard'
 import { cardCandidates } from '../../../shared/mailInfo'
 
@@ -44,7 +44,6 @@ export function Reader({
   const { t, i18n } = useTranslation()
   const settings = useApp((state) => state.settings)
   const [remoteImages,setRemoteImages] = useState(false)
-  const [insight,setInsight] = useState<MailInsight | null>(null)
   const [dark,setDark] = useState(document.documentElement.dataset.theme === 'dark')
   const [source,setSource] = useState('')
   const quote = useApp(state => state.sourceQuote)
@@ -84,9 +83,9 @@ export function Reader({
   const [hidden,setHidden]=useState(()=>sessionStorage.getItem(`card:${message.id}`)==='hidden')
   const candidates=useMemo(()=>Array.from(cardCandidates(message)),[message])
   const detected=candidates.find(item=>item.kind===message.cardPreference) || candidates[0]
-  const permitted=detected && !(detected.kind==='foreign' && i18n.language.startsWith('en')) && !settings?.reading.hiddenCards?.includes(detected.kind) &&
+  const permitted=detected?.kind==='otp' && !settings?.reading.hiddenCards?.includes(detected.kind) &&
     !settings?.reading.cardDisabledAccounts?.includes(message.accountId)
-  const dismissed=message.cardPreference==='none'
+  const dismissed=detected?.kind==='otp' && message.cardPreference==='none'
   const infoCard=permitted && !hidden && !dismissed && !(translation && detected.kind==='foreign') ? detected : undefined
   const chooseCard = async (kind: MessageSummary['cardPreference'])=>{
     try {
@@ -97,7 +96,6 @@ export function Reader({
       }))
     } catch (error) {report(error)}
   }
-  const showInsights=!loginCode && (!infoCard || infoCard.kind==='request' && settings?.ai.autoInsights || infoCard.kind==='foreign')
   const toggleCard=()=>{
     if (!hidden) sessionStorage.setItem(`card:${message.id}`,'hidden')
     else sessionStorage.removeItem(`card:${message.id}`)
@@ -395,9 +393,6 @@ export function Reader({
       </div>
       <div className="reader-scroll">
         {loading ? <div className="loading-bar" style={{ marginBottom: 12 }} /> : null}
-        {!infoCard && detected?.event && !detected.event.cancelled && !detected.event.uncertain &&
-          <button className="pill-button" onClick={()=>void window.onemail.addInvitation(message.id)
-            .then(()=>toast('success',t('mail.core.calendarAdded'))).catch(report)}>{t('mail.reader.addToCalendar')}</button>}
         {threadMessages && threadMessages.length > 1 ? (
           <div className="thread-strip">
             <span className="faint">{t('mail.reader.conversationCount', { count: threadMessages.length })}</span>
@@ -413,7 +408,6 @@ export function Reader({
             ))}
           </div>
         ) : null}
-        {showInsights && <MailInsights message={message} onResult={setInsight} onLocate={locate} compact={!!infoCard}/>}
         {(blockImages && /<img/i.test(message.html)) || message.listUnsubscribe ? (
           <div className="banner reader-status">
             <ShieldAlert size={15} />
@@ -479,13 +473,12 @@ export function Reader({
             ) : null}
           </div>
           {infoCard && <CoreInfoCard key={infoCard.kind} message={message} info={infoCard} hide={toggleCard} preview={setPart}
-            alternatives={candidates.map(item=>item.kind).filter(kind=>!settings?.reading.hiddenCards?.includes(kind) &&
-              !(kind==='foreign' && i18n.language.startsWith('en')))} choose={chooseCard}
-            locate={locate} translate={()=>void translateMail()} translating={translationBusy} insight={insight}/>}
+            alternatives={[]} choose={chooseCard}
+            locate={locate} translate={()=>void translateMail()} translating={translationBusy} insight={null}/>}
         </div>
         <Attachments message={message} part={part} setPart={setPart} covered={infoCard?.attachmentIds.length===1 ? infoCard.attachmentIds:[]}/>
       </div>
-      <InlineReply message={message} insight={insight} />
+      <InlineReply message={message} />
       {labelPromptOpen ? (
         <PromptDialog
           title={t('mail.reader.newLabelTitle')}

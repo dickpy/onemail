@@ -205,7 +205,7 @@ export default {
     openMail: '打开原邮件',
     refresh: '刷新事项',
     due: '截止 {{date}}',
-    waiting: '等待回复',
+    waiting: '等待对方',
     promise: '待交付承诺',
     reply: '待回复',
     action: '待处理',
@@ -337,6 +337,8 @@ export default {
     aiSummary: 'AI 总结',
     regenerate: '重新生成',
     organizing: '正在整理要点…',
+    collapse: '收起摘要',
+    expand: '展开摘要',
     viewSource: '查看原文 · {{quote}}'
   },
   brief: {

@@ -40,7 +40,6 @@ export default {
   countFiles:'{{count}} 个文件', projectFiles:'项目文件', related:'相关邮件',participants:'成员邮箱',projectLabels:'匹配标签',
   mail:'往来邮件',notes:'备注', edit:'编辑',all:'全部',saveAs:'保存视图', name:'视图名称',history:'最近搜索',
   coverage:'本地搜索范围',continueSync:'继续同步',lastSync:'上次同步',syncFailed:'部分账户同步失败',partial:'已同步部分邮件',
-  settings:'自定义导航',reset:'恢复默认',moveUp:'上移',moveDown:'下移',hide:'隐藏',show:'显示',
   code:'验证邮件',invalid:'请补全有效的条件和动作后预览',rulePreview:'近 30 天匹配 {{count}} 封',safeRule:'核对匹配邮件和所有动作后启用',
   saveFiles:'保存发票附件',chooseFolder:'选择目录',newAction:'增加动作',paused:'已暂停',pause:'暂停',enable:'启用',
   matches:'包含',exact:'完全匹配',exclude:'排除',run:'处理已选邮件',log:'执行记录',rollback:'撤销更改',noRemote:'仅本地缓存',

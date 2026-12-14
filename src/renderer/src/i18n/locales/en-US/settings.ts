@@ -15,7 +15,6 @@ export default {
     license: 'License',
     about: 'About',
     accounts: 'Accounts',
-    workspaces: 'Workspaces',
     sync: 'Sync',
     folders: 'Folders',
     transfer: 'Migration',
@@ -33,6 +32,50 @@ export default {
     shortcuts: 'Shortcuts',
     privacy: 'Privacy',
     oauth: 'OAuth'
+  },
+  center: {
+    title: 'Settings',
+    subtitle: 'Accounts, mail & AI',
+    general: { title: 'General', subtitle: 'Startup, language, notifications and system behavior' },
+    appearance: { title: 'Appearance', subtitle: 'Theme, density and interface sizing' },
+    accounts: { title: 'Accounts & sync', subtitle: 'Accounts, sync and migration' },
+    mail: { title: 'Mail', subtitle: 'Reading, signatures, folders and contacts' },
+    intelligence: { title: 'Intelligence', subtitle: 'AI channels, categories, rules and MCP' },
+    security: { title: 'Security & about', subtitle: 'Privacy, sign-in, license and version' },
+    perAccount: 'Per-account notifications',
+    aiOptions: 'AI options',
+    startup: 'Startup & window',
+    data: 'Local data',
+    dataHint: 'Export or import accounts, settings and local cache.',
+    layout: 'Layout',
+    aiChannel: 'Active channel',
+    categories: 'Categories',
+    purchase: 'Buy onemail',
+    manualSave: 'Rule changes need saving'
+  },
+  search: {
+    general: 'startup launch tray language app lock import export',
+    notifications: 'notifications quiet hours floating reminder position',
+    sounds: 'sounds volume alerts',
+    shortcuts: 'shortcuts keyboard keys',
+    appearance: 'theme dark light accent density sidebar width',
+    accounts: 'accounts mailbox login password app password',
+    sync: 'sync device lan interval imap',
+    transfer: 'migration import export package',
+    reading: 'reading mark read conversation text size translate cards',
+    signatures: 'signatures compose',
+    scheduled: 'scheduled send send later',
+    folders: 'folders inbox',
+    labels: 'labels color',
+    vip: 'important contacts vip',
+    ai: 'ai channel model api key budget',
+    'smart-inbox': 'smart inbox categories',
+    rules: 'rules filters automation',
+    mcp: 'mcp codex claude port approval',
+    privacy: 'privacy tracking images links receipts',
+    oauth: 'oauth google microsoft login',
+    license: 'license activation polar',
+    about: 'about version update'
   },
   common: {
     processing: 'Working…',
@@ -52,10 +95,6 @@ export default {
     mcpStarted: 'MCP started at {{url}}',
     mcpStopped: 'MCP stopped',
     mcpConfigured: 'Wrote {{path}}. Restart Codex to apply.',
-    workspaceNameRequired: 'Enter a workspace name',
-    workspaceUpdated: 'Workspace updated',
-    workspaceCreated: 'Workspace created',
-    workspaceDeleted: 'Workspace deleted',
     modelsLoaded_one: 'Loaded {{count}} model',
     modelsLoaded_other: 'Loaded {{count}} models',
     accountUpdated: 'Account updated',
@@ -68,6 +107,7 @@ export default {
     rulesApplied: 'Rules applied to the inbox',
     ruleSaved: 'Rule saved',
     folderCreated: 'Folder created',
+    labelCreated: 'Label created',
     classified: 'Classified {{updated}} of {{total}}'
   },
   confirm: {
@@ -112,7 +152,9 @@ export default {
     densityStandard: 'Standard',
     densityCompact: 'Compact',
     showAvatars: 'Show avatars',
-    accountColorInList: 'Show account colors in the list'
+    accountColorInList: 'Show account colors in the list',
+    sidebarWidth: 'Sidebar width',
+    sidebarWidthHint: 'Drag to resize the mail sidebar. Changes apply immediately.'
   },
   reading: {
     title: 'Reading',
@@ -145,49 +187,6 @@ export default {
     edit: 'Edit',
     remove: 'Remove',
     add: 'Add account'
-  },
-  workspaces: {
-    title: 'Workspaces',
-    subtitle: 'A workspace shows only mail for its accounts. Other accounts keep syncing quietly in the background.',
-    accountCount_one: '{{count}} account',
-    accountCount_other: '{{count}} accounts',
-    editTitle: 'Edit workspace',
-    deleteTitle: 'Delete workspace',
-    editHeading: 'Edit workspace',
-    newHeading: 'New workspace',
-    editHint: 'Change the name, color, or accounts, then save',
-    newHint: 'Choose the accounts to show in this workspace',
-    namePlaceholder: 'Workspace name',
-    colorTitle: 'Workspace color',
-    defaultName: 'Workspace',
-    logoTitle: 'Workspace logo',
-    logoDescription: 'Choose a built-in icon or upload a square image. Images are cropped to 128×128.',
-    chooseIcon: 'Choose a workspace icon',
-    uploadLogo: 'Upload logo',
-    useBuiltInIcon: 'Use built-in icon',
-    description: 'Project description',
-    descriptionPlaceholder: 'For example: messages for the website redesign',
-    keywords: 'Project keywords',
-    keywordsPlaceholder: 'website redesign, design review, launch',
-    keywordsHint: 'Separate with commas. The project view prioritizes messages whose subject or snippet contains these terms.',
-    noAccounts: 'No accounts available yet.',
-    saveChanges: 'Save changes',
-    createWorkspace: 'Create workspace',
-    imageTooLarge: 'Workspace images must be 8 MB or smaller',
-    imageInvalid: 'Unable to process the image'
-  },
-  workspace: {
-    icon: {
-      briefcase: 'Briefcase',
-      user: 'Personal',
-      users: 'Team',
-      building: 'Company',
-      folder: 'Project',
-      rocket: 'Launch',
-      layers: 'Portfolio',
-      star: 'Priority',
-      sparkles: 'Inspiration'
-    }
   },
   sync: {
     title: 'Sync',
@@ -250,7 +249,8 @@ export default {
     title: 'Labels',
     subtitle: 'Labels sync on servers that support IMAP keywords; Gmail uses the onemail/ prefix.',
     newName: 'New label name',
-    add: 'Add'
+    add: 'Add',
+    color: 'Label color'
   },
   vip: {
     title: 'VIP contacts',
