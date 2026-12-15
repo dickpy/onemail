@@ -74,7 +74,10 @@ export const defaultSettings: Settings = {
     accountColorInList: false,
     readingPane: 'right',
     sidebarWidth: 210,
-    listWidth: 320
+    listWidth: 320,
+    fontScale: 100,
+    corners: 10,
+    reducedMotion: false
   },
   reading: {
     markReadOnOpen: true,
@@ -145,6 +148,10 @@ export const defaultSettings: Settings = {
     allowedTools: ['list_accounts', 'list_mail', 'search_mail', 'read_mail', 'draft_reply']
   },
   signatures: {},
+  signatureProfiles: {},
+  defaultSignatures: {},
+  agentFolders: {},
+  autoReplies: {},
   shortcuts: {
     compose: 'Ctrl+N',
     search: 'Ctrl+K',
@@ -187,7 +194,10 @@ export const defaultSettings: Settings = {
     googleClientId: '',
     redirectPort: 53682,
     tenant: 'common'
-  }
+  },
+  folderVisibility: {},
+  folderSync: {},
+  translationPreferences: {}
 }
 
 let settingsCache: Settings | null = null

@@ -42,7 +42,7 @@ export default {
     stale: 'The draft has changed. Please generate again.'
   },
   signature: {
-    insert: 'Insert signature'
+    insert: 'Insert signature', choose: 'Choose signature'
   },
   templates: {
     quote:'Request a quote',
@@ -68,7 +68,9 @@ export default {
     attachmentOk: 'Attachments match the body',
     dateMissing: 'Body mentions a deadline, but no specific date',
     dateOk: 'Time reference includes a specific date',
-    prompt: 'The pre-send check has warnings. Click Send again to confirm.'
+    prompt: 'The pre-send check has warnings. Click Send again to confirm.',
+    fixSubject: 'Add subject',
+    fixAttachment: 'Attach files'
   },
   send: {
     chooseRecipient: 'Select a recipient for this follow-up',
@@ -170,7 +172,10 @@ export default {
     empty: 'No matching results',
     accounts: '{{count}} accounts',
     hints: '↑↓ to select · Enter to run'
+    ,searchTips: 'Clickable search operators'
   },
+  image: { insert: 'Insert image', alt: 'Inline message image' },
+  tabs: { openNew: 'Open in new tab', openBackground: 'Open in background tab' },
   contextMenu: {
     reply: 'Reply',
     replyAll: 'Reply all',
@@ -184,11 +189,15 @@ export default {
     unpin: 'Unpin',
     snoozeOneHour: 'Snooze 1 hour',
     snoozeTomorrow: 'Snooze until tomorrow',
+    snoozeCustom: 'Choose a time…',
     categorize: 'Categorize as',
     markVip: 'Mark as important contact',
     block: 'Block sender',
     copyMarkdown: 'Copy as Markdown',
     exportEml: 'Export as .eml',
+    forwardAttachment: 'Forward as attachment',
+    ruleFrom: 'Create rule from this message',
+    createEvent: 'Create event',
     moveToFolder: 'Move to folder',
     labels: 'Labels',
     category: {

@@ -25,7 +25,7 @@ export async function publishDraft(account: Account, draft: Draft): Promise<Draf
       : await gmailCreateDraft(account, raw)
     return { ...draft, remoteDraftId, remoteDraftFolder: 'DRAFT' }
   }
-  if (account.sync === 'graph' && account.oauth) {
+  if (account.sync === 'graph' && (account.oauth || account.sharedMailboxOwnerId)) {
     const remoteDraftId = draft.remoteDraftId
       ? await graphUpdateDraft(account, draft.remoteDraftId, graphMessage(draft, account))
       : await graphCreateDraft(account, graphMessage(draft, account))
@@ -50,7 +50,7 @@ export async function removeRemoteDraft(account: Account, draft: Draft): Promise
     await gmailDeleteDraft(account, draft.remoteDraftId)
     return
   }
-  if (account.sync === 'graph' && account.oauth && draft.remoteDraftId) {
+  if (account.sync === 'graph' && (account.oauth || account.sharedMailboxOwnerId) && draft.remoteDraftId) {
     await graphDelete(account, [draft.remoteDraftId])
     return
   }

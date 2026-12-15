@@ -1,4 +1,4 @@
-import { Ban, Mail, Search, Star, Trash2, UserPlus, UserRound, Users } from 'lucide-react'
+import { Ban, Mail, Search, Star, Trash2, Upload, UserPlus, UserRound, Users, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Contact, MailAttachmentItem, MessageSummary } from '../../../shared/types'
@@ -44,6 +44,8 @@ export function ContactsView() {
   const [adding, setAdding] = useState(false)
   const [draftName, setDraftName] = useState('')
   const [draftEmail, setDraftEmail] = useState('')
+  const importRef = useRef<HTMLInputElement>(null)
+  const [importPreview, setImportPreview] = useState<{ name: string; email: string; duplicate: boolean; existing?: Contact }[] | null>(null)
 
   const load = async () => {
     const version=++generation.current
@@ -205,6 +207,46 @@ export function ContactsView() {
     setDraftEmail('')
   }
 
+  const previewVcard = async (file: File) => {
+    const text = await file.text()
+    const cards = text.split(/BEGIN:VCARD/i).slice(1)
+    const parsed: { name: string; email: string }[] = []
+    for (const card of cards) {
+      const unfolded = card.split(/\r?\n(?![ \t])/).join('')
+      const email = unfolded.match(/^EMAIL(?:;[^:]*)?:([^\r\n]+)/im)?.[1]?.trim() || ''
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) continue
+      const field = (name: string) => unfolded.match(new RegExp(`^${name}(?:;[^:]*)?:(.+)$`, 'im'))?.[1]?.trim() || ''
+      const fn = field('FN') || field('N').split(';').filter(Boolean).reverse().join(' ').trim() || email
+      parsed.push({ name: fn, email })
+    }
+    const unique = [...new Map(parsed.map(item => [item.email.toLowerCase(), item])).values()]
+    setImportPreview(unique.map(item => {
+      const existing = [...entries, ...saved].find(contact => contact.email.toLowerCase() === item.email.toLowerCase())
+      return { ...item, duplicate: !!existing, existing: existing ? {
+        id: existing.id, name: existing.name, email: existing.email, vip: existing.vip, blocked: existing.blocked,
+        messageCount: existing.messageCount, notes: existing.notes, company: existing.company, accountIds: existing.accountIds
+      } : undefined }
+    }))
+  }
+
+  const commitImport = async () => {
+    if (!importPreview) return
+    try {
+      for (const item of importPreview) {
+        const existing = item.existing
+        await window.onemail.saveContact({
+          id: existing?.id || crypto.randomUUID(), name: existing?.name || item.name, email: existing?.email || item.email,
+          vip: existing?.vip ?? false, blocked: existing?.blocked ?? false, messageCount: existing?.messageCount ?? 0,
+          notes: existing?.notes || (existing?.company ? undefined : `Imported from vCard: ${item.name}`),
+          company: existing?.company, accountIds: existing?.accountIds
+        })
+      }
+      toast('success', t('workspace.contacts.importDone', { count: importPreview.length }))
+      setImportPreview(null)
+      await load()
+    } catch (error) { report(error) }
+  }
+
   return (
     <div className="contacts-view">
       <div className="contacts-top">
@@ -218,6 +260,14 @@ export function ContactsView() {
           <button className="icon-button" title={t('workspace.contacts.newContact')} onClick={() => setAdding(true)}>
             <UserPlus size={16} />
           </button>
+          <button className="icon-button" title={t('workspace.contacts.importVcard')} onClick={() => importRef.current?.click()}>
+            <Upload size={16} />
+          </button>
+          <input ref={importRef} type="file" accept=".vcf,text/vcard" hidden onChange={event => {
+            const file = event.target.files?.[0]
+            event.target.value = ''
+            if (file) void previewVcard(file)
+          }} />
         </div>
       </div>
 
@@ -391,6 +441,18 @@ export function ContactsView() {
           )}
         </div>
       </div>
+      {importPreview ? <div className="modal-backdrop">
+        <div className="modal small">
+          <div className="modal-head"><Upload size={16}/><h2>{t('workspace.contacts.importVcard')}</h2><span className="spacer"/><button className="icon-button" onClick={() => setImportPreview(null)}><X size={15}/></button></div>
+          <div className="modal-body">
+            <p className="settings-sub">{t('workspace.contacts.importSummary', { total: importPreview.length, added: importPreview.filter(item => !item.duplicate).length, duplicates: importPreview.filter(item => item.duplicate).length })}</p>
+            <div className="contact-import-preview">
+              {importPreview.map(item => <div className="contact-import-row" key={item.email}><b>{item.name}</b><span>{item.email}</span><em>{item.duplicate ? t('workspace.contacts.importDuplicate') : t('workspace.contacts.importNew')}</em></div>)}
+            </div>
+          </div>
+          <div className="modal-foot"><button className="btn" onClick={() => setImportPreview(null)}>{t('workspace.common.cancel')}</button><button className="btn primary" disabled={!importPreview.length} onClick={() => void commitImport()}>{t('workspace.contacts.importConfirm', { count: importPreview.length })}</button></div>
+        </div>
+      </div> : null}
     </div>
   )
 }

@@ -10,6 +10,7 @@ export default {
   },
   titlebar: {
     toggleSidebar: 'Show or hide sidebar',
+    showSidebar: 'Show sidebar', hideSidebar: 'Hide sidebar',
     searchPlaceholder: 'Search this mailbox or run a command',
     notifications: 'Notifications',
     assistant: 'Mail assistant',
@@ -65,6 +66,10 @@ export default {
     toggleTheme: 'Toggle theme',
     settings: 'Settings',
     folder: 'Folder'
+    ,searchFolders: 'Find folder or label'
+    ,moveUp: 'Move up'
+    ,moveDown: 'Move down'
+    ,rename: 'Rename'
   },
   common: {
     save: 'Save',
@@ -72,6 +77,7 @@ export default {
     delete: 'Delete',
     remove: 'Remove',
     close: 'Close',
+    clear: 'Clear',
     confirm: 'Confirm',
     back: 'Back',
     add: 'Add',
@@ -159,12 +165,22 @@ export default {
   },
   yesterday: 'Yesterday',
   event: 'Event',
+  when: {
+    snoozeTitle: 'Snooze until', sendTitle: 'Send later', remindTitle: 'Remind me at',
+    laterToday: 'Later today', tomorrow: 'Tomorrow morning', weekend: 'Weekend morning', nextWeek: 'Next Monday morning',
+    tomorrowMorning: 'Tomorrow morning', tomorrowAfternoon: 'Tomorrow afternoon', mondayMorning: 'Monday morning',
+    threeDays: 'In 3 days', pickCustom: 'Use selected time'
+  },
+  tabs: {
+    label: 'Mail tabs', newTab: 'New tab', closeTab: 'Close tab'
+  },
   rail: {
     label: 'Mailboxes',
     allMailboxes: 'All mailboxes · {{count}} unread',
     unread: '{{count}} unread',
     accounts: '{{count}} mailboxes',
     addAccount: 'Add mailbox'
+    ,syncError: '{{email}} sync failed. Click to see why and retry.'
   },
   store: {
     untitledDraft: 'Untitled draft',
@@ -176,6 +192,7 @@ export default {
   action: {
     archiveLater: '{{count}} message(s) will be archived in 7 seconds',
     trashLater: '{{count}} message(s) will be moved to Trash in 7 seconds',
+    updated: 'Updated {{count}} message(s)',
     sameAccount: 'Choose a folder or label from the same account.'
   }
 }

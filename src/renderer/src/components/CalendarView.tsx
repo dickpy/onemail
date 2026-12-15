@@ -4,6 +4,7 @@ import {
   ChevronRight,
   Clock,
   MapPin,
+  Mail,
   Plus,
   Trash2,
   X
@@ -12,6 +13,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   addMonths,
+  addDays,
+  addWeeks,
   eachDayOfInterval,
   endOfMonth,
   endOfWeek,
@@ -37,6 +40,7 @@ export function CalendarView() {
   const [month, setMonth] = useState(new Date())
   const [events, setEvents] = useState<CalendarEvent[]>([])
   const [editing, setEditing] = useState<CalendarEvent | null>(null)
+  const [mode, setMode] = useState<'month' | 'week' | 'agenda'>('month')
 
   const load = async () => setEvents(await window.onemail.listCalendar())
   useEffect(() => { void load() }, [])
@@ -48,6 +52,16 @@ export function CalendarView() {
   }, [month])
 
   const eventsFor = (date: Date) => events.filter((event) => isSameDay(new Date(event.start), date))
+  const weekStart = startOfWeek(month, { weekStartsOn: 1 })
+  const weekDays = eachDayOfInterval({ start: weekStart, end: addDays(weekStart, 6) })
+  const dayBase = mode === 'agenda' ? month : new Date()
+  const agendaStart = new Date(dayBase.getFullYear(), dayBase.getMonth(), dayBase.getDate())
+  const agendaDays = eachDayOfInterval({ start: agendaStart, end: addDays(agendaStart, 60) })
+    .filter(day => events.some(event => isSameDay(new Date(event.start), day)))
+  const step = (direction: 1 | -1) => setMonth(value => mode === 'week' ? addWeeks(value, direction) : addMonths(value, direction))
+  const heading = mode === 'week'
+    ? `${format(weekDays[0], 'MMM d')} – ${format(weekDays[6], i18n.language === 'en' ? 'MMM d, yyyy' : 'M月d日')}`
+    : mode === 'agenda' ? format(month, i18n.language === 'en' ? 'MMMM yyyy' : 'yyyy年M月') : month.toLocaleDateString(locale, { year: 'numeric', month: 'long' })
 
   const save = async (event: CalendarEvent) => {
     await window.onemail.saveEvent(event)
@@ -68,9 +82,13 @@ export function CalendarView() {
       <div className="mail-toolbar">
         <div className="mail-title"><span>{t('workspace.calendar.title')}</span></div>
         <div className="toolbar-actions">
-          <button className="icon-button" title={t('workspace.calendar.prevMonth')} onClick={() => setMonth((value) => subMonths(value, 1))}><ChevronLeft size={18} /></button>
+          <button className="icon-button" title={t('workspace.calendar.prevMonth')} onClick={() => step(-1)}><ChevronLeft size={18} /></button>
           <button className="pill-button" onClick={() => setMonth(new Date())}>{t('workspace.calendar.today')}</button>
-          <button className="icon-button" title={t('workspace.calendar.nextMonth')} onClick={() => setMonth((value) => addMonths(value, 1))}><ChevronRight size={18} /></button>
+          <button className="icon-button" title={t('workspace.calendar.nextMonth')} onClick={() => step(1)}><ChevronRight size={18} /></button>
+          <div className="calendar-mode-tabs" role="group" aria-label={t('workspace.calendar.viewMode')}>
+            {(['month', 'week', 'agenda'] as const).map(value => <button key={value} className={cn(mode === value && 'active')}
+              onClick={() => setMode(value)}>{t(`workspace.calendar.${value}View`)}</button>)}
+          </div>
           <button className="icon-button" title={t('workspace.calendar.newEvent')} onClick={() => setEditing({
             id: crypto.randomUUID(),
             calendarName: t('workspace.calendar.defaultCalendar'),
@@ -106,12 +124,12 @@ export function CalendarView() {
         </aside>
         <div className="calendar-main">
           <div className="calendar-head">
-            <h2>{month.toLocaleDateString(locale, { year: 'numeric', month: 'long' })}</h2>
-            <span className="count-pill">{events.filter((event) => isSameMonth(new Date(event.start), month)).length}</span>
+            <h2>{heading}</h2>
+            <span className="count-pill">{events.filter((event) => mode === 'week' ? isSameDay(weekStart, startOfWeek(new Date(event.start), { weekStartsOn: 1 })) : isSameMonth(new Date(event.start), month)).length}</span>
             <span style={{ flex: 1 }} />
-            <span className="faint" style={{ fontSize: 12 }}>{t('workspace.calendar.monthView')}</span>
+            <span className="faint" style={{ fontSize: 12 }}>{t(`workspace.calendar.${mode}View`)}</span>
           </div>
-          <div className="calendar-grid">
+          {mode === 'month' ? <div className="calendar-grid">
             {weekdays.map((day) => <div className="calendar-dow" key={day}>{day}</div>)}
             {days.map((day) => (
               <div
@@ -146,7 +164,24 @@ export function CalendarView() {
                 {eventsFor(day).length > 3 ? <span className="faint" style={{ fontSize: 10 }}>+{eventsFor(day).length - 3}</span> : null}
               </div>
             ))}
-          </div>
+          </div> : mode === 'week' ? <div className="calendar-week">
+            {weekDays.map(day => <div key={day.toISOString()} className={cn('calendar-week-day', isToday(day) && 'today')}>
+              <div className="calendar-week-head">{day.toLocaleDateString(locale, { weekday: 'short', month: 'numeric', day: 'numeric' })}</div>
+              {eventsFor(day).sort((a, b) => a.start - b.start).map(event => <button key={event.id} className="calendar-week-event"
+                style={{ '--event-color': event.color } as React.CSSProperties} onClick={() => setEditing(event)}>
+                <b>{event.title}</b><small>{event.allDay ? t('workspace.calendar.allDay') : format(new Date(event.start), 'HH:mm')}</small>
+              </button>)}
+            </div>)}
+          </div> : <div className="calendar-agenda">
+            {agendaDays.length ? agendaDays.map(day => <div className="calendar-agenda-day" key={day.toISOString()}>
+              <h3>{day.toLocaleDateString(locale, { month: 'long', day: 'numeric', weekday: 'short' })}</h3>
+              {eventsFor(day).sort((a, b) => a.start - b.start).map(event => <button key={event.id} className="calendar-agenda-event" onClick={() => setEditing(event)}>
+                <time>{event.allDay ? t('workspace.calendar.allDay') : format(new Date(event.start), 'HH:mm')}</time>
+                <i className="label-dot" style={{ color: event.color }} /><b>{event.title}</b>
+                {event.invitationMessageId ? <Mail size={12} className="faint" /> : null}
+              </button>)}
+            </div>) : <div className="today-empty"><CalendarDays size={26}/><b>{t('workspace.calendar.noAgenda')}</b></div>}
+          </div>}
         </div>
       </div>
       {editing ? <EventEditor event={editing} onSave={save} onDelete={remove} onClose={() => setEditing(null)} /> : null}
@@ -205,6 +240,12 @@ function EventEditor({
           </div>
         </div>
         <div className="modal-foot">
+          {draft.invitationMessageId ? <button className="btn" onClick={() => {
+            const state = useApp.getState()
+            state.setView('mail')
+            void state.openMessage(draft.invitationMessageId!)
+            onClose()
+          }}><Mail size={14}/>{t('workspace.calendar.openOriginal')}</button> : null}
           {!isNew ? <button className="btn danger" onClick={() => onDelete(draft)}><Trash2 size={14} /> {t('workspace.calendar.event.delete')}</button> : null}
           <span className="spacer" />
           <button className="btn" onClick={onClose}>{t('workspace.common.cancel')}</button>

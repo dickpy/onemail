@@ -85,6 +85,7 @@ export default {
     cancel: 'Cancel',
     copy: 'Copy',
     done: 'Done',
+    loading: 'Loading…',
     autoSaved: 'Settings are saved automatically'
   },
   toast: {
@@ -153,8 +154,25 @@ export default {
     densityCompact: 'Compact',
     showAvatars: 'Show avatars',
     accountColorInList: 'Show account colors in the list',
+    messageList: 'Message list layout',
+    messageListHint: 'Single line is best for scanning. Comfortable keeps more preview text.',
+    listSingle: 'Single line',
+    listComfortable: 'Comfortable',
+    listCompact: 'Compact',
+    interfaceScale: 'Interface text size',
+    interfaceScaleHint: 'Scales navigation, list, and settings text without changing message zoom.',
+    corners: 'Interface corners',
+    reducedMotion: 'Reduce motion',
+    reducedMotionHint: 'Shorten animations for panels, lists, and notices.',
     sidebarWidth: 'Sidebar width',
     sidebarWidthHint: 'Drag to resize the mail sidebar. Changes apply immediately.'
+  },
+  storage: {
+    title: 'Storage on this device',
+    hint: 'See how much space onemail uses locally for mail, attachments, and settings.',
+    database: 'Mail database', attachments: 'Attachments and cache', indexes: 'Indexes and settings', previewsBackups: 'Previews and backups', total: 'Total on this device',
+    explain: 'The database and attachments hold your offline copies. Clearing attachment cache does not remove server mail, but local-only copies should be backed up first.',
+    refresh: 'Measure again'
   },
   reading: {
     title: 'Reading',
@@ -186,7 +204,17 @@ export default {
     disabled: 'Off',
     edit: 'Edit',
     remove: 'Remove',
-    add: 'Add account'
+    add: 'Add account',
+    addShared: 'Add shared mailbox', addSharedPrompt: 'Enter a Microsoft 365 shared mailbox address granted to your account',
+    sharedAdded: 'Shared mailbox {{email}} added'
+  },
+  autoreply: {
+    title: 'Automatic replies', hint: 'Configure server-side out-of-office replies for Microsoft 365 and Gmail accounts. They work even when onemail is closed.',
+    configure: 'Configure', unsupported: 'No work or school account supports server-side automatic replies yet.',
+    status: 'Mode', statusValue: { disabled: 'Off', alwaysEnabled: 'Always reply', scheduled: 'Scheduled' },
+    audience: 'External senders', audienceNone: 'Nobody outside', audienceContacts: 'Contacts only', audienceAll: 'Everyone',
+    start: 'Start', end: 'End', internal: 'Reply inside the organization', external: 'Reply outside the organization',
+    saved: 'Automatic replies saved on the server'
   },
   sync: {
     title: 'Sync',
@@ -220,6 +248,11 @@ export default {
   folders: {
     title: 'Folders',
     subtitle: 'IMAP accounts can create, rename, and delete folders on the server.',
+    visibilityTitle: 'Folder visibility and sync',
+    visibilityHint: 'Choose how each folder appears in the sidebar and whether it downloads in the background. Hiding does not delete local mail.',
+    sidebarVisibility: 'Sidebar visibility',
+    always: 'Always show', nonempty: 'When non-empty', underMore: 'Under More', hidden: 'Hide',
+    sync: 'Sync in background',
     newName: 'New folder name',
     create: 'Create'
   },
@@ -237,7 +270,10 @@ export default {
   signatures: {
     title: 'Signatures',
     subtitle: 'Each sending address can have its own signature.',
-    placeholder: 'Signature for this account'
+    placeholder: 'Signature for this account',
+    multipleHint: 'Keep named signatures per account, choose defaults for new mail and replies, and bind each to a sender identity.',
+    defaultName: 'Default signature', newName: 'New signature', add: 'Add signature', name: 'Signature name', identity: 'Sending identity',
+    delete: 'Delete signature', useFor: 'Use for', defaultNew: 'New mail default', defaultReply: 'Reply default'
   },
   scheduled: {
     title: 'Scheduled send',
@@ -368,6 +404,7 @@ export default {
     addCondition: 'Condition',
     action: {
       label: 'Add label',
+      category: 'Categorize as',
       move: 'Move to folder',
       archive: 'Archive',
       spam: 'Move to spam',
@@ -396,7 +433,13 @@ export default {
     configureCodex: 'Configure for Codex',
     configureCodexDescription: 'One-click setup starts MCP and writes the HTTP endpoint to Codex’s config.toml. Restart Codex to apply.',
     configured: 'Configured:',
-    approvalNote: 'Send, delete, and bulk changes always require per-action confirmation.'
+    approvalNote: 'Send, delete, and bulk changes always require per-action confirmation.',
+    folderTitle: 'Folders available to agents',
+    folderHint: 'Limit which folders an agent can read and change for each account. Accounts left untouched allow all folders.',
+    allFolders: 'All folders', allowedFolders: '{{count}} of {{total}} allowed',
+    selectAll: 'Select all', selectNone: 'Disallow all',
+    activityTitle: 'Agent activity', activityHint: 'Review write actions performed by agents. Flag, star, pin, and label changes can be undone here.',
+    undo: 'Undo', notUndoable: 'Logged only', noActivity: 'No agent write actions yet.'
   },
   notifications: {
     title: 'Notifications',

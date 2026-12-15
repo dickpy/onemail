@@ -33,6 +33,7 @@ import {
   Tag,
   Timer,
   Trash2,
+  Undo2,
   Users,
   Volume2,
   Wand2,
@@ -40,12 +41,12 @@ import {
 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
-import type { Account, Contact, LanSyncInfo, LicenseStatus, ScheduledSend, Settings as SettingsType } from '../../../shared/types'
+import type { Account, AgentActivity, AutoReplySettings, Contact, LanSyncInfo, LicenseStatus, ScheduledSend, Settings as SettingsType, StorageUsage } from '../../../shared/types'
 import { useApp } from '../store'
 import { Avatar } from './Avatar'
 import { BrandMark } from './Brand'
 import { ProviderLogo } from './ProviderLogo'
-import { cn } from '../utils'
+import { cn, formatBytes } from '../utils'
 import { ConfirmDialog, PromptDialog } from './PromptDialog'
 import i18n, { applyLanguage } from '../i18n'
 
@@ -99,6 +100,9 @@ export function SettingsModal() {
   const [pinValue, setPinValue] = useState('')
   const [pinError, setPinError] = useState('')
   const [removeTarget, setRemoveTarget] = useState<Account | null>(null)
+  const [storage, setStorage] = useState<StorageUsage | null>(null)
+  const [agentActivity, setAgentActivity] = useState<AgentActivity[]>([])
+  const [autoReplyDraft, setAutoReplyDraft] = useState<{ accountId: string; config: AutoReplySettings } | null>(null)
 
   const refreshMcp = async () => {
     try {
@@ -113,6 +117,10 @@ export function SettingsModal() {
   }, [settings])
 
   useEffect(() => {
+    if (tab === 'general') void window.onemail.storageUsage().then(setStorage).catch(() => setStorage(null))
+  }, [tab])
+
+  useEffect(() => {
     if (!local) return
     document.documentElement.dataset.theme = local.appearance.theme === 'system'
       ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
@@ -121,6 +129,7 @@ export function SettingsModal() {
 
   useEffect(() => {
     if (tab !== 'mcp') return
+    void window.onemail.listAgentActivity().then(setAgentActivity).catch(() => setAgentActivity([]))
     void refreshMcp()
     const timer = window.setInterval(() => void refreshMcp(), 4000)
     return () => window.clearInterval(timer)
@@ -145,6 +154,23 @@ export function SettingsModal() {
     const next = { ...local, [key]: { ...(local[key] as object), ...patch } } as SettingsType
     setLocal(next)
     void window.onemail.saveSettings(next)
+  }
+
+  const profilesFor = (account: Account): import('../../../shared/types').SignatureProfile[] => {
+    const saved = local.signatureProfiles?.[account.id]
+    if (saved?.length) return saved
+    return [{ id: 'default', name: t('settings.signatures.defaultName'), text: local.signatures[account.id] ?? account.signature ?? '' }]
+  }
+
+  const saveProfiles = (
+    accountId: string,
+    profiles: import('../../../shared/types').SignatureProfile[],
+    defaults = local.defaultSignatures?.[accountId] || {}
+  ) => {
+    apply({
+      signatureProfiles: { ...(local.signatureProfiles || {}), [accountId]: profiles },
+      defaultSignatures: { ...(local.defaultSignatures || {}), [accountId]: defaults }
+    })
   }
 
   const startMcp = async (ensureEnabled: boolean) => {
@@ -330,6 +356,25 @@ export function SettingsModal() {
                 </div>
               </SettingsField>
             </SettingsCard>
+            <SettingsCard icon={Database} title={t('settings.storage.title')} description={t('settings.storage.hint')}>
+              {storage ? <>
+                <div className="settings-storage-chart" aria-label={t('settings.storage.title')}>
+                  {[
+                    ['#0f81fe', storage.database], ['#10b981', storage.attachments], ['#f59e0b', storage.indexes],
+                    ['#8b5cf6', storage.previews + storage.backups]
+                  ].map(([color, value]) => <i key={String(color)} style={{ width: `${storage.total ? Number(value) / storage.total * 100 : 0}%`, background: String(color) }} />)}
+                </div>
+                <div className="storage-legend">
+                  <div><span>{t('settings.storage.database')}</span><b>{formatBytes(storage.database)}</b></div>
+                  <div><span>{t('settings.storage.attachments')}</span><b>{formatBytes(storage.attachments)}</b></div>
+                  <div><span>{t('settings.storage.indexes')}</span><b>{formatBytes(storage.indexes)}</b></div>
+                  <div><span>{t('settings.storage.previewsBackups')}</span><b>{formatBytes(storage.previews + storage.backups)}</b></div>
+                  <div><span>{t('settings.storage.total')}</span><b>{formatBytes(storage.total)}</b></div>
+                </div>
+                <p className="settings-sub">{t('settings.storage.explain')}</p>
+                <div className="sc-button-row"><button className="btn" onClick={() => void window.onemail.storageUsage().then(setStorage)}><RefreshCw size={14}/>{t('settings.storage.refresh')}</button></div>
+              </> : <span className="faint">{t('settings.common.loading')}</span>}
+            </SettingsCard>
             <SettingsCard icon={Languages} title={t('settings.general.language')}>
               <Segmented ariaLabel={t('settings.general.language')} value={local.general.language}
                 options={[{ value: 'zh-CN', label: '简体中文' }, { value: 'en', label: 'English' }]}
@@ -395,6 +440,30 @@ export function SettingsModal() {
               } />
               <SwitchRow title={t('settings.appearance.showAvatars')} value={local.appearance.showAvatars} onChange={(value) => applyNested('appearance', { showAvatars: value })} />
               <SwitchRow title={t('settings.appearance.accountColorInList')} value={local.appearance.accountColorInList} onChange={(value) => applyNested('appearance', { accountColorInList: value })} />
+              <SettingsRow title={t('settings.appearance.messageList')} description={t('settings.appearance.messageListHint')} control={
+                <Segmented value={local.appearance.messageList || 'comfortable'} ariaLabel={t('settings.appearance.messageList')}
+                  options={[
+                    { value: 'single', label: t('settings.appearance.listSingle') },
+                    { value: 'comfortable', label: t('settings.appearance.listComfortable') },
+                    { value: 'compact', label: t('settings.appearance.listCompact') }
+                  ]} onChange={messageList => applyNested('appearance', { messageList })} />
+              } />
+              <SettingsRow title={t('settings.appearance.interfaceScale')} description={t('settings.appearance.interfaceScaleHint')} control={
+                <div className="sc-inline-control">
+                  <input type="range" min={90} max={150} step={5} value={local.appearance.fontScale ?? 100}
+                    onChange={(event) => applyNested('appearance', { fontScale: Number(event.target.value) })} />
+                  <b>{local.appearance.fontScale ?? 100}%</b>
+                </div>
+              } />
+              <SettingsRow title={t('settings.appearance.corners')} control={
+                <div className="sc-inline-control">
+                  <input type="range" min={0} max={20} step={2} value={local.appearance.corners ?? 10}
+                    onChange={(event) => applyNested('appearance', { corners: Number(event.target.value) })} />
+                  <b>{local.appearance.corners ?? 10}px</b>
+                </div>
+              } />
+              <SwitchRow title={t('settings.appearance.reducedMotion')} description={t('settings.appearance.reducedMotionHint')}
+                value={!!local.appearance.reducedMotion} onChange={(value) => applyNested('appearance', { reducedMotion: value })} />
             </SettingsCard>
             <SettingsCard icon={SlidersHorizontal} title={t('settings.appearance.sidebarWidth')} description={t('settings.appearance.sidebarWidthHint')}>
               <SettingsField>
@@ -407,7 +476,7 @@ export function SettingsModal() {
             </SettingsCard>
           </> : null}
 
-          {tab === 'accounts' ? <SettingsCard icon={Users} title={t('settings.accounts.title')} description={t('settings.accounts.subtitle')}
+          {tab === 'accounts' ? <><SettingsCard icon={Users} title={t('settings.accounts.title')} description={t('settings.accounts.subtitle')}
             actions={<button className="btn primary" onClick={() => openAccountForm('add')}><Plus size={14} /> {t('settings.accounts.add')}</button>}>
             {accounts.length ? <div className="account-list">
               {accounts.map((account) => (
@@ -419,6 +488,19 @@ export function SettingsModal() {
                     {account.lastError ? <small className="account-error">{account.lastError}</small> : null}
                   </div>
                   <div className="account-actions">
+                    {account.sync === 'graph' && (account.oauth || account.sharedMailboxOwnerId) && !account.sharedMailboxOwnerId ? (
+                      <button className="icon-button" title={t('settings.accounts.addShared')} onClick={async () => {
+                        const email = window.prompt(t('settings.accounts.addSharedPrompt'))
+                        if (!email?.trim()) return
+                        try {
+                          const shared = await window.onemail.addSharedMailbox(account.id, email)
+                          const snapshot = await window.onemail.getSnapshot()
+                          useApp.setState({ accounts: snapshot.accounts, folders: snapshot.folders })
+                          toast('success', t('settings.accounts.sharedAdded', { email: shared.email }))
+                          void useApp.getState().syncAll(shared.id)
+                        } catch (error) { toast('error', error instanceof Error ? error.message : String(error)) }
+                      }}><Plus size={15} /></button>
+                    ) : null}
                     <button className={cn('icon-button', account.notifications && 'active')} title={t('settings.accounts.notifications')}
                       onClick={() => void updateAccount(account, { notifications: !account.notifications })}><Bell size={15} /></button>
                     <button className={cn('chip-button', account.enabled && 'active')} onClick={() => void updateAccount(account, { enabled: !account.enabled })}>
@@ -435,7 +517,75 @@ export function SettingsModal() {
               ))}
             </div> : <EmptyState icon={Mail} title={t('settings.accounts.add')} description={t('settings.accounts.subtitle')}
               action={<button className="btn primary" onClick={() => openAccountForm('add')}><Plus size={14} /> {t('settings.accounts.add')}</button>} />}
-          </SettingsCard> : null}
+          </SettingsCard>
+            <SettingsCard icon={Folder} title={t('settings.folders.visibilityTitle')} description={t('settings.folders.visibilityHint')}>
+              <div className="folder-settings-list">
+                {folders.slice(0, 80).map(folder => {
+                  const key = `${folder.accountId}:${folder.path}`
+                  const visibility = local.folderVisibility?.[key] || 'always'
+                  const account = accounts.find(item => item.id === folder.accountId)
+                  return <div className="simple-row" key={key}>
+                    <div className="account-copy"><b>{folder.name}</b><span>{account?.email}</span></div>
+                    <select className="select" aria-label={t('settings.folders.sidebarVisibility')} value={visibility}
+                      onChange={event => applyNested('folderVisibility', { [key]: event.target.value as 'always' | 'nonempty' | 'more' | 'hidden' })}>
+                      <option value="always">{t('settings.folders.always')}</option>
+                      <option value="nonempty">{t('settings.folders.nonempty')}</option>
+                      <option value="more">{t('settings.folders.underMore')}</option>
+                      <option value="hidden">{t('settings.folders.hidden')}</option>
+                    </select>
+                    <label className="folder-sync-toggle"><input type="checkbox" checked={local.folderSync?.[key] !== false}
+                      onChange={event => applyNested('folderSync', { [key]: event.target.checked })} />{t('settings.folders.sync')}</label>
+                  </div>
+                })}
+              </div>
+            </SettingsCard>
+            <SettingsCard icon={CalendarClock} title={t('settings.autoreply.title')} description={t('settings.autoreply.hint')}>
+              {accounts.filter(account => account.sync === 'graph' && (account.oauth || account.sharedMailboxOwnerId) || account.sync === 'gmail' && account.oauth).map(account => {
+                const status = local.autoReplies?.[account.id]?.status || 'disabled'
+                return <div className="auto-reply-account-row" key={account.id}>
+                  <div className="account-copy"><b>{account.email}</b><span>{t(`settings.autoreply.statusValue.${status}`)}</span></div>
+                  <button className="btn" onClick={async () => {
+                    try { setAutoReplyDraft({ accountId: account.id, config: await window.onemail.getAutoReply(account.id) }) }
+                    catch (error) { toast('error', error instanceof Error ? error.message : String(error)) }
+                  }}>{t('settings.autoreply.configure')}</button>
+                </div>
+              })}
+              {accounts.some(account => account.sync === 'graph' && (account.oauth || account.sharedMailboxOwnerId) || account.sync === 'gmail' && account.oauth) ? null : <p className="sc-note">{t('settings.autoreply.unsupported')}</p>}
+              {autoReplyDraft ? <div className="auto-reply-editor">
+                <div className="auto-reply-editor-head"><b>{accounts.find(account => account.id === autoReplyDraft.accountId)?.email}</b><button className="icon-button" onClick={() => setAutoReplyDraft(null)}><X size={14}/></button></div>
+                <div className="sc-grid-2">
+                  <SettingsField label={t('settings.autoreply.status')}>
+                    <select className="select" value={autoReplyDraft.config.status}
+                      onChange={event => setAutoReplyDraft({ ...autoReplyDraft, config: { ...autoReplyDraft.config, status: event.target.value as AutoReplySettings['status'] } })}>
+                      <option value="disabled">{t('settings.autoreply.statusValue.disabled')}</option>
+                      <option value="alwaysEnabled">{t('settings.autoreply.statusValue.alwaysEnabled')}</option>
+                      <option value="scheduled">{t('settings.autoreply.statusValue.scheduled')}</option>
+                    </select>
+                  </SettingsField>
+                  <SettingsField label={t('settings.autoreply.audience')}>
+                    <select className="select" value={autoReplyDraft.config.externalAudience}
+                      onChange={event => setAutoReplyDraft({ ...autoReplyDraft, config: { ...autoReplyDraft.config, externalAudience: event.target.value as AutoReplySettings['externalAudience'] } })}>
+                      <option value="none">{t('settings.autoreply.audienceNone')}</option>
+                      <option value="contactsOnly">{t('settings.autoreply.audienceContacts')}</option>
+                      <option value="all">{t('settings.autoreply.audienceAll')}</option>
+                    </select>
+                  </SettingsField>
+                </div>
+                {autoReplyDraft.config.status === 'scheduled' ? <div className="sc-grid-2">
+                  <SettingsField label={t('settings.autoreply.start')}><input className="input" type="datetime-local" value={autoReplyDraft.config.scheduledStartDateTime ? new Date(autoReplyDraft.config.scheduledStartDateTime).toISOString().slice(0,16) : ''} onChange={event => setAutoReplyDraft({ ...autoReplyDraft, config: { ...autoReplyDraft.config, scheduledStartDateTime: event.target.value ? new Date(event.target.value).toISOString() : undefined } })} /></SettingsField>
+                  <SettingsField label={t('settings.autoreply.end')}><input className="input" type="datetime-local" value={autoReplyDraft.config.scheduledEndDateTime ? new Date(autoReplyDraft.config.scheduledEndDateTime).toISOString().slice(0,16) : ''} onChange={event => setAutoReplyDraft({ ...autoReplyDraft, config: { ...autoReplyDraft.config, scheduledEndDateTime: event.target.value ? new Date(event.target.value).toISOString() : undefined } })} /></SettingsField>
+                </div> : null}
+                <SettingsField label={t('settings.autoreply.internal')}><textarea className="textarea" value={autoReplyDraft.config.internalReplyMessage} onChange={event => setAutoReplyDraft({ ...autoReplyDraft, config: { ...autoReplyDraft.config, internalReplyMessage: event.target.value } })} /></SettingsField>
+                <SettingsField label={t('settings.autoreply.external')}><textarea className="textarea" value={autoReplyDraft.config.externalReplyMessage} onChange={event => setAutoReplyDraft({ ...autoReplyDraft, config: { ...autoReplyDraft.config, externalReplyMessage: event.target.value } })} /></SettingsField>
+                <div className="sc-button-row"><button className="btn" onClick={() => setAutoReplyDraft(null)}>{t('settings.common.cancel')}</button><button className="btn primary" onClick={async () => {
+                  try {
+                    const saved = await window.onemail.setAutoReply(autoReplyDraft.accountId, autoReplyDraft.config)
+                    setAutoReplyDraft({ ...autoReplyDraft, config: saved })
+                    toast('success', t('settings.autoreply.saved'))
+                  } catch (error) { toast('error', error instanceof Error ? error.message : String(error)) }
+                }}>{t('settings.common.save')}</button></div>
+              </div> : null}
+            </SettingsCard></> : null}
 
           {tab === 'notifications' ? <>
             <SettingsCard icon={Bell} title={t('settings.notifications.title')} description={t('settings.notifications.subtitle')}>
@@ -629,11 +779,47 @@ export function SettingsModal() {
             </SettingsCard> : null}
           </> : null}
 
-          {tab === 'signatures' ? <SettingsCard icon={Pencil} title={t('settings.signatures.title')} description={t('settings.signatures.subtitle')}>
-            {accounts.map(account => <SettingsField key={account.id} label={account.email}>
-              <textarea className="textarea" value={local.signatures[account.id] ?? account.signature ?? ''}
-                onChange={(event) => applyNested('signatures', { [account.id]: event.target.value })} placeholder={t('settings.signatures.placeholder')} />
-            </SettingsField>)}
+          {tab === 'signatures' ? <SettingsCard icon={Pencil} title={t('settings.signatures.title')} description={t('settings.signatures.multipleHint')}>
+            {accounts.map(account => {
+              const profiles = profilesFor(account)
+              const defaults = local.defaultSignatures?.[account.id] || {}
+              const identities = [account.email, ...(account.aliases || [])]
+              return <div className="signature-account" key={account.id}>
+                <div className="signature-account-head">
+                  <b>{account.email}</b>
+                  <button className="btn" onClick={() => saveProfiles(account.id, [...profiles, {
+                    id: crypto.randomUUID(), name: t('settings.signatures.newName'), text: '', identity: account.email
+                  }])}><Plus size={13}/>{t('settings.signatures.add')}</button>
+                </div>
+                {profiles.map(profile => <div className="signature-profile" key={profile.id}>
+                  <div className="signature-profile-row">
+                    <input className="input" value={profile.name} placeholder={t('settings.signatures.name')}
+                      onChange={event => saveProfiles(account.id, profiles.map(item => item.id === profile.id ? { ...item, name: event.target.value } : item), defaults)} />
+                    <select className="select" value={profile.identity || account.email} aria-label={t('settings.signatures.identity')}
+                      onChange={event => saveProfiles(account.id, profiles.map(item => item.id === profile.id ? { ...item, identity: event.target.value } : item), defaults)}>
+                      {identities.map(identity => <option key={identity} value={identity}>{identity}</option>)}
+                    </select>
+                    <button className="icon-button danger" title={t('settings.signatures.delete')} disabled={profiles.length <= 1}
+                      onClick={() => {
+                        const next = profiles.filter(item => item.id !== profile.id)
+                        saveProfiles(account.id, next, {
+                          new: defaults.new === profile.id ? next[0]?.id : defaults.new,
+                          reply: defaults.reply === profile.id ? next[0]?.id : defaults.reply
+                        })
+                      }}><Trash2 size={14}/></button>
+                  </div>
+                  <textarea className="textarea" value={profile.text} placeholder={t('settings.signatures.placeholder')}
+                    onChange={event => saveProfiles(account.id, profiles.map(item => item.id === profile.id ? { ...item, text: event.target.value } : item), defaults)} />
+                  <div className="signature-defaults">
+                    <span>{t('settings.signatures.useFor')}</span>
+                    <label><input type="checkbox" checked={defaults.new === profile.id}
+                      onChange={event => saveProfiles(account.id, profiles, { ...defaults, new: event.target.checked ? profile.id : undefined })} />{t('settings.signatures.defaultNew')}</label>
+                    <label><input type="checkbox" checked={defaults.reply === profile.id}
+                      onChange={event => saveProfiles(account.id, profiles, { ...defaults, reply: event.target.checked ? profile.id : undefined })} />{t('settings.signatures.defaultReply')}</label>
+                  </div>
+                </div>)}
+              </div>
+            })}
           </SettingsCard> : null}
 
           {tab === 'smart-inbox' ? <>
@@ -1029,6 +1215,44 @@ export function SettingsModal() {
               <p className="sc-note">{t('settings.mcp.configureCodexDescription')}</p>
               {codexConfiguredPath ? <p className="sc-note">{t('settings.mcp.configured')}<span className="mono">{codexConfiguredPath}</span></p> : null}
               <p className="sc-note">{t('settings.mcp.approvalNote')}</p>
+            </SettingsCard>
+            <SettingsCard icon={Shield} title={t('settings.mcp.folderTitle')} description={t('settings.mcp.folderHint')}>
+              {accounts.filter(account => account.enabled && !account.hidden).map(account => {
+                const accountFolders = folders.filter(folder => folder.accountId === account.id)
+                const restricted = local.agentFolders?.[account.id]
+                const allowed = restricted === undefined ? accountFolders.map(folder => folder.path) : restricted
+                return <details className="agent-folder-group" key={account.id}>
+                  <summary><b>{account.email}</b><span>{restricted === undefined ? t('settings.mcp.allFolders') : t('settings.mcp.allowedFolders', { count: allowed.length, total: accountFolders.length })}</span></summary>
+                  <div className="agent-folder-actions">
+                    <button className="btn" onClick={() => applyNested('agentFolders', { [account.id]: accountFolders.map(folder => folder.path) })}>{t('settings.mcp.selectAll')}</button>
+                    <button className="btn" onClick={() => applyNested('agentFolders', { [account.id]: [] })}>{t('settings.mcp.selectNone')}</button>
+                  </div>
+                  <div className="agent-folder-options">
+                    {accountFolders.map(folder => <label key={folder.path}>
+                      <input type="checkbox" checked={allowed.includes(folder.path) || allowed.includes('*')}
+                        onChange={event => applyNested('agentFolders', {
+                          [account.id]: event.target.checked
+                            ? [...new Set([...allowed.filter(path => path !== '*'), folder.path])]
+                            : allowed.filter(path => path !== '*' && path !== folder.path)
+                        })} />
+                      <span>{folder.name}</span>
+                    </label>)}
+                  </div>
+                </details>
+              })}
+            </SettingsCard>
+            <SettingsCard icon={Undo2} title={t('settings.mcp.activityTitle')} description={t('settings.mcp.activityHint')}>
+              {agentActivity.length ? <div className="agent-activity-list">
+                {agentActivity.slice(0, 30).map(item => <div className="agent-activity-row" key={item.id}>
+                  <span className="agent-activity-icon"><Undo2 size={13}/></span>
+                  <div><b>{item.tool} · {item.count}</b><span>{new Date(item.time).toLocaleString()} · {item.summary}</span></div>
+                  {item.undoable ? <button className="btn" onClick={async () => {
+                    const result = await window.onemail.undoAgentActivity(item.id)
+                    toast(result.ok ? 'success' : 'error', result.message)
+                    setAgentActivity(await window.onemail.listAgentActivity())
+                  }}><Undo2 size={13}/>{t('settings.mcp.undo')}</button> : <small>{t('settings.mcp.notUndoable')}</small>}
+                </div>)}
+              </div> : <p className="sc-note">{t('settings.mcp.noActivity')}</p>}
             </SettingsCard>
           </> : null}
         </div>

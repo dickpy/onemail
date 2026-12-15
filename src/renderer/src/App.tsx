@@ -3,11 +3,12 @@ import { useTranslation } from 'react-i18next'
 import { useApp } from './store'
 import { BrandMark } from './components/Brand'
 import { TitleBar } from './components/TitleBar'
-import { changeFlags, moveOut, navigate, replyDraft, report } from './mailActions'
+import { changeFlags, changePinned, moveOut, navigate, replyDraft, report } from './mailActions'
 import { visibleAccounts } from './store'
 import { Sidebar } from './components/Sidebar'
 import { AccountRail } from './components/AccountRail'
 import { MailView } from './components/MailView'
+import { Reader } from './components/Reader'
 import { SettingsModal } from './components/Settings'
 import { AddAccount } from './components/AddAccount'
 import { CommandPalette } from './components/CommandPalette'
@@ -28,6 +29,7 @@ import { cn, matchesShortcut } from './utils'
 import type { DraftAttachment } from '../../shared/types'
 
 export default function App() {
+  const standaloneId = new URLSearchParams(window.location.search).get('conversation')
   const { t } = useTranslation()
   const ready = useApp((state) => state.ready)
   const view = useApp((state) => state.view)
@@ -140,6 +142,10 @@ export default function App() {
     document.documentElement.style.setProperty('--accent', settings.appearance.accent)
     document.documentElement.style.setProperty('--reading-size', `${settings.reading.textSize}px`)
     document.documentElement.style.setProperty('--sidebar-width', `${settings.appearance.sidebarWidth}px`)
+    document.documentElement.style.setProperty('--ui-scale', `${(settings.appearance.fontScale ?? 100) / 100}`)
+    document.documentElement.style.setProperty('--corner-base', `${settings.appearance.corners ?? 10}px`)
+    document.documentElement.dataset.motion = settings.appearance.reducedMotion ? 'reduced' : 'full'
+    document.documentElement.dataset.listmode = settings.appearance.messageList || 'comfortable'
     document.documentElement.dataset.density = settings.appearance.density
     document.documentElement.style.colorScheme = effective
     window.dispatchEvent(new Event('onemail:theme'))
@@ -172,6 +178,45 @@ export default function App() {
         openPalette(true)
         return
       }
+      if (event.ctrlKey || event.metaKey) {
+        if (event.key.toLowerCase() === 't') {
+          event.preventDefault()
+          if (event.shiftKey) state.reopenTab()
+          else state.newTab()
+          return
+        }
+        if (event.key.toLowerCase() === 'w') {
+          event.preventDefault()
+          state.closeTab(state.activeTabId)
+          return
+        }
+        if (event.key === 'Tab') {
+          event.preventDefault()
+          state.cycleTab(event.shiftKey ? -1 : 1)
+          return
+        }
+        if (/^[1-9]$/.test(event.key) && state.tabs.length) {
+          event.preventDefault()
+          const index = event.key === '9' ? state.tabs.length - 1 : Math.min(state.tabs.length - 1, Number(event.key) - 1)
+          void state.activateTab(state.tabs[index].id)
+          return
+        }
+      }
+      if (event.key === 'F6') {
+        event.preventDefault()
+        const regions = [...document.querySelectorAll<HTMLElement>('.inbox-nav,.list-scroll,.reader-scroll')]
+        const current = regions.findIndex(region => region.contains(document.activeElement))
+        const next = regions[(current + (event.shiftKey ? -1 : 1) + regions.length) % regions.length] || regions[0]
+        next?.focus()
+        return
+      }
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z' && !target?.matches('input,textarea,select,[contenteditable=true]')) {
+        if (state.lastUndo) {
+          event.preventDefault()
+          state.undoLast()
+        }
+        return
+      }
       if (target?.matches('input,textarea,select') || target?.isContentEditable) return
       const matches = (command:string) => matchesShortcut(event,shortcuts?.[command])
       const ids = selectedIds.length ? selectedIds : selectedMessage ? [selectedMessage.id] : []
@@ -184,7 +229,7 @@ export default function App() {
       else if (matches('spam') && ids.length) moveOut(ids,'spam')
       else if (matches('star') && ids.length) void changeFlags(ids,{flagged:!selectedMessage?.starred}).catch(report)
       else if (matches('unread') && ids.length) void changeFlags(ids,{seen:false}).catch(report)
-      else if (matches('pin') && ids.length) void window.onemail.pinMessages(ids,!selectedMessage?.pinned).then(() => state.loadMail()).catch(report)
+      else if (matches('pin') && ids.length) void changePinned(ids,!selectedMessage?.pinned).catch(report)
       else if (matches('reply') && selectedMessage) useApp.setState({replyId:selectedMessage.id,briefOpen:false})
       else if (matches('replyAll') && selectedMessage) openComposer(replyDraft(selectedMessage,'replyAll'))
       else if (matches('forward') && selectedMessage) openComposer(replyDraft(selectedMessage,'forward'))
@@ -209,6 +254,8 @@ export default function App() {
       </div>
     )
   }
+
+  if (standaloneId) return <StandaloneConversation messageId={standaloneId} />
 
   const underlying = view === 'settings' ? 'mail' : view
   const railApp = ['contacts', 'calendar', 'notes', 'ai-monitor'].includes(underlying)
@@ -248,4 +295,36 @@ export default function App() {
       <Toasts />
     </div>
   )
+}
+
+function StandaloneConversation({ messageId }: { messageId: string }) {
+  const { t } = useTranslation()
+  const ready = useApp(state => state.ready)
+  const message = useApp(state => state.selectedMessage)
+  const loading = useApp(state => state.loadingMessage)
+  const composer = useApp(state => state.composer)
+  useEffect(() => {
+    if (!ready) return
+    const state = useApp.getState()
+    if (state.selectedMessage?.id !== messageId) void state.openMessage(messageId)
+  }, [ready, messageId])
+  return <div className="app-shell standalone-shell">
+    <TitleBar />
+    <div className="standalone-content">
+      {!ready || loading || !message || message.id !== messageId ? <div className="reader-placeholder"><span className="spinner"/><span>{t('mail.list.row.opening')}</span></div>
+        : <Reader message={message} loading={false}
+          onClose={() => window.onemail.close()}
+          onArchive={() => moveOut([message.id], 'archive')}
+          onDelete={() => moveOut([message.id], 'delete')}
+          onCompose={draft => useApp.getState().openComposer(draft)}
+          toast={(kind, text) => useApp.getState().toast(kind, text)}
+          onMore={(x, y) => document.dispatchEvent(new CustomEvent('onemail:standalone-more', { detail: { x, y } }))}
+          onPrev={() => navigate(-1)} onNext={() => navigate(1)}
+        />}
+    </div>
+    {composer ? <Composer key={composer.id} /> : null}
+    <CommandPalette />
+    <McpApprovalModal />
+    <Toasts />
+  </div>
 }

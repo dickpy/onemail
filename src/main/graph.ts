@@ -1,6 +1,7 @@
 import { syncInvitation } from './invitations'
-import type { Account, Address, Attachment, Folder, MessageDetail, MessageSummary } from '../shared/types'
+import type { Account, Address, Attachment, AutoReplySettings, Folder, MessageDetail, MessageSummary } from '../shared/types'
 import { validAccessToken } from './oauth'
+import { getAccount } from './accounts'
 import { messageKey } from './imap'
 import { deleteByRemoteIds, getMeta, setMeta, upsertMessage } from './db'
 import { applyCategory } from './category'
@@ -9,7 +10,9 @@ import { mainT } from './i18n'
 const BASE = 'https://graph.microsoft.com/v1.0'
 
 async function api(account: Account, path: string, init?: RequestInit): Promise<Record<string, unknown>> {
-  const token = await validAccessToken(account)
+  const owner = account.sharedMailboxOwnerId ? getAccount(account.sharedMailboxOwnerId) : undefined
+  const token = await validAccessToken(owner || account)
+  if (account.sharedMailboxOwnerId) path = path.replace(/^\/me(?=\/|\?|$)/, `/users/${encodeURIComponent(account.email)}`)
   const response = await fetch(`${BASE}${path}`, {
     ...init,
     headers: {
@@ -336,4 +339,43 @@ export async function graphRenameFolder(account: Account, folderId: string, disp
 
 export async function graphDeleteFolder(account: Account, folderId: string): Promise<void> {
   await api(account, `/me/mailFolders/${encodeURIComponent(folderId)}`, { method: 'DELETE' })
+}
+
+export async function graphGetAutoReply(account: Account): Promise<AutoReplySettings> {
+  const json = await api(account, '/me/mailboxSettings?$select=automaticRepliesSetting')
+  const setting = (json.automaticRepliesSetting || {}) as Record<string, unknown>
+  const scheduledStart = setting.scheduledStartDateTime as { dateTime?: string } | undefined
+  const scheduledEnd = setting.scheduledEndDateTime as { dateTime?: string } | undefined
+  return {
+    status: ['alwaysEnabled', 'scheduled'].includes(String(setting.status)) ? String(setting.status) as AutoReplySettings['status'] : 'disabled',
+    externalAudience: ['none', 'contactsOnly', 'all'].includes(String(setting.externalAudience)) ? String(setting.externalAudience) as AutoReplySettings['externalAudience'] : 'none',
+    internalReplyMessage: String(setting.internalReplyMessage || ''),
+    externalReplyMessage: String(setting.externalReplyMessage || ''),
+    scheduledStartDateTime: scheduledStart?.dateTime,
+    scheduledEndDateTime: scheduledEnd?.dateTime
+  }
+}
+
+export async function graphSetAutoReply(account: Account, config: AutoReplySettings): Promise<AutoReplySettings> {
+  const dateTime = (value?: string) => value ? {
+    dateTime: new Date(value).toISOString().replace(/\.\d{3}Z$/, ''),
+    timeZone: 'UTC'
+  } : undefined
+  const setting = {
+    status: config.status,
+    externalAudience: config.externalAudience,
+    internalReplyMessage: config.internalReplyMessage,
+    externalReplyMessage: config.externalReplyMessage,
+    ...(config.status === 'scheduled' ? {
+      scheduledStartDateTime: dateTime(config.scheduledStartDateTime),
+      scheduledEndDateTime: dateTime(config.scheduledEndDateTime)
+    } : {})
+  }
+  await api(account, '/me/mailboxSettings', { method: 'PATCH', body: JSON.stringify({ automaticRepliesSetting: setting }) })
+  return { ...config, scheduledStartDateTime: dateTime(config.scheduledStartDateTime)?.dateTime, scheduledEndDateTime: dateTime(config.scheduledEndDateTime)?.dateTime }
+}
+
+export async function graphProbeSharedMailbox(owner: Account, email: string): Promise<void> {
+  const probe: Account = { ...owner, email, sharedMailboxOwnerId: owner.id }
+  await api(probe, '/me/mailFolders?$top=1&$select=id,displayName')
 }

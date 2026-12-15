@@ -99,7 +99,7 @@ function foldQuotedReplies(body: string): string {
   })
 }
 
-export function htmlDocument(html: string, options: { dark: boolean; blockImages: boolean; blockTrackers?: boolean; fontSize: number }): string {
+export function htmlDocument(html: string, options: { dark: boolean; blockImages: boolean; blockTrackers?: boolean; fontSize: number; preserveColors?: boolean }): string {
   let body = emailBody(html)
   if (options.blockTrackers) {
     const tracker = /(\/open\.(gif|png|php|aspx|jsp)|pixel\.|mailtrack\.io|gmass\.co|lemlist\.com|mixmax\.com|sidekickopen|\/track\/open|\/tracking\/pixel|\/trk\/open)/i
@@ -125,9 +125,9 @@ export function htmlDocument(html: string, options: { dark: boolean; blockImages
       color: ${options.dark ? '#e8e8ec' : '#202024'}; overflow-wrap:anywhere; word-break:break-word;
       text-rendering:optimizeLegibility; -webkit-font-smoothing:antialiased; }
     :is(body, p, div, td, span)[style*="font-size"] { font-size:${options.fontSize}px !important; }
-    ${options.dark ? 'body,body :is(div,p,span,td,th,table,tr,li,blockquote,font,h1,h2,h3) { background-color:transparent !important; color:#e2e6ef !important; }' : ''}
+    ${options.dark && !options.preserveColors ? 'body,body :is(div,p,span,td,th,table,tr,li,blockquote,font,h1,h2,h3) { background-color:transparent !important; color:#e2e6ef !important; }' : ''}
     p { margin:0 0 .82em; } p:last-child { margin-bottom:0; }
-    h1,h2,h3,h4 { color:${options.dark ? '#f2f5fb' : '#182235'}; line-height:1.35; margin:1.2em 0 .55em; }
+    h1,h2,h3,h4 { color:${options.preserveColors ? 'inherit' : options.dark ? '#f2f5fb' : '#182235'}; line-height:1.35; margin:1.2em 0 .55em; }
     h1 { font-size:1.65em; } h2 { font-size:1.4em; } h3 { font-size:1.18em; }
     a { color:${options.dark ? '#9fb1ff' : '#3158e8'}; text-decoration-thickness:1px; text-underline-offset:2px; }
     img,svg,video { max-width:100% !important; height:auto !important; }

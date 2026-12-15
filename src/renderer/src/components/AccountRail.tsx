@@ -27,6 +27,8 @@ export function AccountRail() {
   const setView = useApp(state => state.setView)
   const openSettings = useApp(state => state.openSettings)
   const openAccountForm = useApp(state => state.openAccountForm)
+  const toast = useApp(state => state.toast)
+  const syncAll = useApp(state => state.syncAll)
   const visible = accounts.filter(account => account.enabled && !account.hidden)
   const allUnread = visible.reduce((sum, account) => sum + (unreadByAccount[account.id] ?? 0), 0)
   const chooseAll = () => {
@@ -51,18 +53,20 @@ export function AccountRail() {
       <div className="rail-separator" />
       {visible.map(account => {
         const unread = unreadByAccount[account.id] ?? 0
-        return <button
-          key={account.id}
-          className={cn('rail-scope-button', accountFilter === account.id && 'active')}
-          data-account-id={account.id}
-          aria-pressed={accountFilter === account.id}
-          title={`${account.displayName || account.email}${unread ? ` · ${t('common.rail.unread', { count: unread })}` : ''}`}
-          onClick={() => chooseAccount(account.id)}
-        >
-          <ProviderLogo email={account.email} provider={account.provider} size={33}/>
-          {badge(unread, t('common.rail.unread', { count: unread }))}
-          {account.lastError && <span className="rail-sync-error" title={account.lastError}/>}
-        </button>
+        return <div className="rail-account" key={account.id}>
+          <button
+            className={cn('rail-scope-button', accountFilter === account.id && 'active')}
+            data-account-id={account.id}
+            aria-pressed={accountFilter === account.id}
+            title={`${account.displayName || account.email}${unread ? ` · ${t('common.rail.unread', { count: unread })}` : ''}`}
+            onClick={() => chooseAccount(account.id)}
+          >
+            <ProviderLogo email={account.email} provider={account.provider} size={33}/>
+            {badge(unread, t('common.rail.unread', { count: unread }))}
+          </button>
+          {account.lastError && <button className="rail-error-button" aria-label={t('common.rail.syncError', { email: account.email })} title={account.lastError}
+            onClick={() => { toast('error', `${account.displayName || account.email} · ${account.lastError}`); void syncAll(account.id) }}>!</button>}
+        </div>
       })}
       <button className="rail-add-button" title={t('common.rail.addAccount')} aria-label={t('common.rail.addAccount')} onClick={() => openAccountForm('add')}>
         <Plus size={19}/>

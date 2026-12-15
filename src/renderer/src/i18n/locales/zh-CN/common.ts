@@ -10,6 +10,7 @@ export default {
   },
   titlebar: {
     toggleSidebar: '展开或收起侧边栏',
+    showSidebar: '展开侧边栏', hideSidebar: '收起侧边栏',
     searchPlaceholder: '搜索当前邮箱或执行命令',
     notifications: '通知',
     assistant: '邮件助手',
@@ -65,6 +66,10 @@ export default {
     toggleTheme: '切换主题',
     settings: '设置',
     folder: '文件夹'
+    ,searchFolders: '查找文件夹或标签'
+    ,moveUp: '上移'
+    ,moveDown: '下移'
+    ,rename: '重命名'
   },
   common: {
     save: '保存',
@@ -72,6 +77,7 @@ export default {
     delete: '删除',
     remove: '移除',
     close: '关闭',
+    clear: '清除',
     confirm: '确认',
     back: '返回',
     add: '添加',
@@ -159,12 +165,22 @@ export default {
   },
   yesterday: '昨天',
   event: '日程',
+  when: {
+    snoozeTitle: '稍后处理', sendTitle: '定时发送', remindTitle: '什么时候提醒你',
+    laterToday: '今天晚些时候', tomorrow: '明天上午', weekend: '周末早晨', nextWeek: '下周一早晨',
+    tomorrowMorning: '明天上午', tomorrowAfternoon: '明天下午', mondayMorning: '周一上午',
+    threeDays: '3 天后', pickCustom: '使用选定时间'
+  },
+  tabs: {
+    label: '邮件标签页', newTab: '新建标签页', closeTab: '关闭标签页'
+  },
   rail: {
     label: '邮箱',
     allMailboxes: '全部邮箱 · {{count}} 封未读',
     unread: '{{count}} 封未读',
     accounts: '{{count}} 个邮箱',
     addAccount: '添加邮箱'
+    ,syncError: '{{email}} 同步失败，点击查看原因并重试'
   },
   store: {
     untitledDraft: '未命名草稿',
@@ -176,6 +192,7 @@ export default {
   action: {
     archiveLater: '{{count}} 封邮件将在 7 秒后归档',
     trashLater: '{{count}} 封邮件将在 7 秒后移入已删除',
+    updated: '已更新 {{count}} 封邮件',
     sameAccount: '请选择同一账户下的文件夹或标签。'
   }
 }

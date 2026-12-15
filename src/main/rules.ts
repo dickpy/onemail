@@ -18,7 +18,8 @@ import {
   ruleResult,
   saveRuleResult,
   setMessageLabels,
-  setMessagePinned
+  setMessagePinned,
+  setMessageCategory
 } from './db'
 import { availableDestination, prepare, copyUnique } from './attachments'
 import { moveMail, updateFlags } from './mailActions'
@@ -224,6 +225,8 @@ async function runAction(action: RuleAction, account: Account, mail: MessageDeta
       return emit({ type: 'new-mail', payload: mail })
     case 'label':
       return labelMail(account, mail, action.value!, true)
+    case 'category':
+      return setMessageCategory([mail.id], action.value as import('../shared/types').MailCategory, 'user')
     case 'saveInvoice': {
       const plan = invoicePlan(mail, action)
       if (plan.skip) throw new Error(mainT(plan.skip === 'missingDate' ? 'err.invoiceDate' : 'err.attachmentNotFound'))

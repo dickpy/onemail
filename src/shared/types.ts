@@ -64,6 +64,7 @@ export interface Account {
   lastSyncAt?: number
   lastError?: string
   syncSince?: number
+  sharedMailboxOwnerId?: string
 }
 
 export interface AccountSecret {
@@ -137,7 +138,10 @@ export interface MessageSummary {
   size?: number
   listUnsubscribe?: string
   threadCount?: number
+  attachmentTotal?: number
+  firstAttachment?: Attachment
   accountColor?: string
+  accountLabel?: string
   accountEmail?: string
   deadline?: string
   dueAt?: number
@@ -285,6 +289,7 @@ export interface DraftAttachment {
   contentType: string
   size: number
   path: string
+  contentId?: string
 }
 
 export interface Draft {
@@ -308,6 +313,7 @@ export interface Draft {
   remoteDraftId?: string
   sourceId?: string
   followUpDays?: number
+  followUpAt?: number
   calendarReply?: CalendarReply
   keepTask?: boolean
 }
@@ -334,6 +340,7 @@ export interface SendRequest {
   sendAt?: number
   sourceId?: string
   followUpDays?: number
+  followUpAt?: number
   calendarReply?: CalendarReply
   keepTask?: boolean
   draftId?: string
@@ -358,7 +365,7 @@ export interface RuleCondition {
 }
 
 export interface RuleAction {
-  type: 'move' | 'label' | 'markRead' | 'star' | 'notify' | 'delete' | 'spam' | 'archive' | 'pin' | 'saveInvoice'
+  type: 'move' | 'label' | 'category' | 'markRead' | 'star' | 'notify' | 'delete' | 'spam' | 'archive' | 'pin' | 'saveInvoice'
   value?: string
   groupByMonth?: boolean
 }
@@ -495,12 +502,15 @@ export interface AppearanceSettings {
   accent: string
   density: 'comfortable' | 'standard' | 'compact'
   fontSize: number
-  messageList: 'comfortable' | 'compact'
+  messageList: 'comfortable' | 'compact' | 'single'
   showAvatars: boolean
   accountColorInList: boolean
   readingPane: 'right' | 'bottom' | 'off'
   sidebarWidth: number
   listWidth: number
+  fontScale: number
+  corners: number
+  reducedMotion: boolean
 }
 
 export interface ReadingSettings {
@@ -596,6 +606,48 @@ export interface Settings {
     redirectPort: number
     tenant: string
   }
+  folderVisibility?: Record<string, 'always' | 'nonempty' | 'more' | 'hidden'>
+  folderSync?: Record<string, boolean>
+  translationPreferences?: Record<string, 'always' | 'never'>
+  signatureProfiles?: Record<string, SignatureProfile[]>
+  defaultSignatures?: Record<string, { new?: string; reply?: string }>
+  agentFolders?: Record<string, string[]>
+  autoReplies?: Record<string, AutoReplySettings>
+}
+
+export interface AutoReplySettings {
+  status: 'disabled' | 'alwaysEnabled' | 'scheduled'
+  externalAudience: 'none' | 'contactsOnly' | 'all'
+  internalReplyMessage: string
+  externalReplyMessage: string
+  scheduledStartDateTime?: string
+  scheduledEndDateTime?: string
+}
+
+export interface AgentActivity {
+  id: string
+  time: number
+  tool: string
+  summary: string
+  count: number
+  undoable: boolean
+  changes?: { id: string; unread: boolean; starred: boolean; pinned: boolean; labels: string[] }[]
+}
+
+export interface SignatureProfile {
+  id: string
+  name: string
+  text: string
+  identity?: string
+}
+
+export interface StorageUsage {
+  database: number
+  attachments: number
+  previews: number
+  indexes: number
+  backups: number
+  total: number
 }
 
 export interface AccountInput {
@@ -901,6 +953,7 @@ export interface OnemailAPI {
   oauthDevicePoll(sessionId: string): Promise<OAuthTokens>
   oauthDeviceCancel(sessionId: string): Promise<void>
   listMessages(query: ListQuery): Promise<MessageSummary[]>
+  listThread(messageId: string): Promise<MessageSummary[]>
   mailCounts(range: MailRange): Promise<Record<string, number>>
   mailUnreadByAccount(): Promise<Record<string, number>>
   listDrafts(): Promise<Draft[]>
@@ -947,13 +1000,16 @@ export interface OnemailAPI {
   listSavedSearches(): Promise<SavedSearch[]>
   saveSavedSearch(search: SavedSearch): Promise<SavedSearch>
   deleteSavedSearch(id: string): Promise<void>
+  moveSavedSearch(id: string, direction: -1 | 1): Promise<SavedSearch[]>
   saveAttachment(messageId: string, attachmentId: string): Promise<string | null>
   previewAttachment(messageId: string, attachmentId: string): Promise<AttachmentPreview>
   downloadAttachments(messageId: string, ids: string[]): Promise<number>
   dragAttachment(messageId: string, attachmentId: string): void
   filePath(file: File): string
   saveEml(messageId: string): Promise<string | null>
+  forwardAsAttachments(messageIds: string[]): Promise<DraftAttachment[]>
   pickAttachments(): Promise<DraftAttachment[]>
+  saveInlineImage(dataUrl: string, filename: string): Promise<DraftAttachment>
   openPath(path: string): Promise<void>
   listFolders(accountId: string): Promise<Folder[]>
   createFolder(accountId: string, path: string): Promise<Folder>
@@ -1009,6 +1065,7 @@ export interface OnemailAPI {
   configureMcpForCodex(): Promise<{ path: string; url: string }>
   openExternal(url: string): Promise<void>
   showMessageWindow(messageId: string): Promise<void>
+  openConversationWindow(messageId: string): Promise<void>
   showComposeWindow(draft?: Partial<Draft>): Promise<void>
   minimize(): void
   maximize(): void
@@ -1032,6 +1089,13 @@ export interface OnemailAPI {
   helloVerify(): Promise<{ ok: boolean; result: string }>
   createTransfer(): Promise<{ code: string; payload: string }>
   importTransfer(code: string, payload: string): Promise<{ accounts: number; settings: boolean }>
+  storageUsage(): Promise<StorageUsage>
+  listAgentActivity(): Promise<AgentActivity[]>
+  undoAgentActivity(id: string): Promise<{ ok: boolean; message: string }>
+  getAutoReply(accountId: string): Promise<AutoReplySettings>
+  setAutoReply(accountId: string, config: AutoReplySettings): Promise<AutoReplySettings>
+  listAutoReplies(): Promise<Record<string, AutoReplySettings>>
+  addSharedMailbox(ownerAccountId: string, email: string): Promise<Account>
   lanSyncPush(): Promise<{ ok: boolean; message: string }>
   lanSyncPull(): Promise<{ ok: boolean; message: string }>
   lanSyncInfo(): Promise<LanSyncInfo>

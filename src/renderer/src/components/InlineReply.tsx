@@ -21,6 +21,7 @@ export function InlineReply({message}:{message:MessageDetail}) {
   const [review,setReview] = useState(false)
   const [sending,setSending] = useState(false)
   const [followUpDays,setFollowUpDays] = useState(0)
+  const [followUpAt,setFollowUpAt] = useState<number | undefined>()
   const [keepTask,setKeepTask] = useState(false)
   const [custom,setCustom] = useState(false)
   const [instruction,setInstruction] = useState('')
@@ -34,8 +35,19 @@ export function InlineReply({message}:{message:MessageDetail}) {
   const latest = useRef<Draft | undefined>(undefined)
   const {request,busy,cancel} = useWriting(message.accountId)
   const ready = !!settings?.ai.allowMailContent && !!settings.ai.channels.length && !oneTimeCode(message,message.text)
-  const signature = settings?.signatures[message.accountId] || account?.signature || ''
   const reply = replyDraft(message, 'reply', '')
+  const replyProfiles = (() => {
+    const saved = settings?.signatureProfiles?.[message.accountId]
+    if (saved?.length) return saved
+    const legacy = settings?.signatures[message.accountId] || account?.signature || ''
+    return legacy ? [{ id: 'legacy', name: 'Default', text: legacy }] : []
+  })()
+  const replyDefault = settings?.defaultSignatures?.[message.accountId]?.reply
+  const replyProfile = replyProfiles.find(item => item.id === replyDefault)
+    || replyProfiles.find(item => item.identity && item.identity === reply.from)
+    || replyProfiles.find(item => item.identity === account?.email)
+    || replyProfiles[0]
+  const signature = replyProfile?.text || settings?.signatures[message.accountId] || account?.signature || ''
   const recipient = reply.to?.[0]
   const makeDraft = (body:string):Draft => ({
     to:[],cc:[],bcc:[],subject:'',attachments:[],references:[],text:body,html:'',
@@ -145,7 +157,7 @@ export function InlineReply({message}:{message:MessageDetail}) {
     try {
       dirty.current = false
       await window.onemail.saveDraft(payload)
-      await submitMessage({...payload,followUpDays,keepTask},payload.id)
+      await submitMessage({...payload,followUpDays,followUpAt,keepTask},payload.id)
       latest.current = undefined
       setText('')
       setDraft(undefined)
@@ -183,7 +195,7 @@ export function InlineReply({message}:{message:MessageDetail}) {
     {review ? <div className="inline-review"><b>{t('mail.reply.sendPreview')}</b>
       <p>{t('mail.reply.senderLabel')}　{latest.current?.from || account?.email}<br/>{t('mail.reply.recipientLabel')}　{latest.current?.to.map(item => item.email).join(t('mail.common.listSeparator'))}<br/>{t('mail.reply.subjectLabel')}　{latest.current?.subject}</p>
       <p>{text}</p>
-      <FollowUpOptions days={followUpDays} setDays={setFollowUpDays} keep={keepTask} setKeep={setKeepTask} body={text}/>
+      <FollowUpOptions days={followUpDays} setDays={setFollowUpDays} at={followUpAt} setAt={setFollowUpAt} keep={keepTask} setKeep={setKeepTask} body={text}/>
       {/附件|attach/i.test(text) && <span className="deadline">{t('mail.reply.attachmentHint')}</span>}
       {deliveryWarnings(message.accountId,latest.current?.from || account?.email || '',latest.current?.to || [],latest.current?.subject || '',text,message.id)
         .map(warning=><p className="deadline" key={warning}>{warning}</p>)}

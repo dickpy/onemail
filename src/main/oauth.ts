@@ -33,7 +33,10 @@ export const MICROSOFT_SCOPES = [
   'https://outlook.office.com/IMAP.AccessAsUser.All',
   'https://outlook.office.com/SMTP.Send',
   'https://graph.microsoft.com/Mail.ReadWrite',
-  'https://graph.microsoft.com/Mail.Send'
+  'https://graph.microsoft.com/Mail.Send',
+  'https://graph.microsoft.com/Mail.ReadWrite.Shared',
+  'https://graph.microsoft.com/Mail.Send.Shared',
+  'https://graph.microsoft.com/MailboxSettings.ReadWrite'
 ].join(' ')
 
 const MICROSOFT_DEVICE_SCOPES = [
@@ -42,7 +45,10 @@ const MICROSOFT_DEVICE_SCOPES = [
   'email',
   'profile',
   'https://graph.microsoft.com/Mail.ReadWrite',
-  'https://graph.microsoft.com/Mail.Send'
+  'https://graph.microsoft.com/Mail.Send',
+  'https://graph.microsoft.com/Mail.ReadWrite.Shared',
+  'https://graph.microsoft.com/Mail.Send.Shared',
+  'https://graph.microsoft.com/MailboxSettings.ReadWrite'
 ].join(' ')
 
 export const GOOGLE_SCOPES = [
@@ -50,6 +56,7 @@ export const GOOGLE_SCOPES = [
   'email',
   'profile',
   'https://mail.google.com/'
+  ,'https://www.googleapis.com/auth/gmail.settings.basic'
 ].join(' ')
 
 const microsoftDeviceSessions = new Map<string, {

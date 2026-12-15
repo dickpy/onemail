@@ -83,6 +83,22 @@ export function RuleSettings() {
   }, [matches])
   useEffect(() => {
     void window.onemail.listRules().then(setRules).catch(report)
+    const pending = localStorage.getItem('onemail.pendingRule')
+    if (pending) {
+      try {
+        const seed = JSON.parse(pending) as { accountId?: string; from?: string; subject?: string; label?: string }
+        localStorage.removeItem('onemail.pendingRule')
+        setDraft({
+          id: crypto.randomUUID(),
+          name: seed.subject ? `${t('settings.rules.newRuleName')} · ${seed.subject.slice(0, 48)}` : t('settings.rules.newRuleName'),
+          match: 'all',
+          enabled: false,
+          accountIds: seed.accountId ? [seed.accountId] : accounts.map(item => item.id),
+          conditions: seed.from ? [{ field: 'from', operator: 'is', value: seed.from }] : [emptyCondition],
+          actions: seed.label ? [{ type: 'label', value: seed.label }] : [{ type: 'category', value: 'Updates' }]
+        })
+      } catch { localStorage.removeItem('onemail.pendingRule') }
+    }
   }, [])
   useEffect(() => {
     let active = true
@@ -430,6 +446,16 @@ export function RuleSettings() {
                   placeholder={t('settings.rules.actionValuePlaceholder')}
                   onChange={(event) => changeAction(index, { ...action, value: event.target.value })}
                 />
+              ) : action.type === 'category' ? (
+                <select
+                  className="select"
+                  value={action.value || 'Primary'}
+                  onChange={(event) => changeAction(index, { ...action, value: event.target.value })}
+                >
+                  {['Primary', 'Updates', 'Promotions', 'Social', 'Newsletters', 'Receipts', 'Forums'].map(category => (
+                    <option key={category} value={category}>{category}</option>
+                  ))}
+                </select>
               ) : (
                 <span className="spacer" />
               )}

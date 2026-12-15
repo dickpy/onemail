@@ -269,20 +269,29 @@ async function main() {
     await exchangeOption.click()
     await page.locator('.acct-server-row').first().waitFor()
     check('Corporate Exchange account setup is available',true)
-    await page.locator('.acct-brief-back').click()
+    await page.locator('.acct-back').click()
     await page.locator('.acct-provider-option').first().waitFor()
-    await page.locator('.acct-brief-back').click()
+    await page.locator('.acct-back').click()
     await page.locator('.list-scroll').evaluate(node => { node.scrollTop = 0 })
     await page.waitForTimeout(220)
     await hit(mail(0))
     await waitTitle('发布会')
     await screenshot('inbox')
-    const centerDiff = await page.evaluate(() => {
-      const search = document.querySelector('.top-search-center')?.getBoundingClientRect()
+    const chromeLayout = await page.evaluate(() => {
       const top = document.querySelector('.inbox-top')?.getBoundingClientRect()
-      return search && top ? Math.abs(search.left + search.width / 2 - (top.left + top.width / 2)) : 999
+      const tabs = document.querySelector('.top-tabs .mail-tab-bar')?.getBoundingClientRect()
+      const list = document.querySelector('.list-pane')?.getBoundingClientRect()
+      const search = document.querySelector('.list-pane .list-search-box')?.getBoundingClientRect()
+      const toggle = document.querySelector('.list-pane .sidebar-toggle')?.getBoundingClientRect()
+      return {
+        tabsInTop: !!top && !!tabs && tabs.top >= top.top - 1 && tabs.bottom <= top.bottom + 1,
+        searchInListTop: !!list && !!search && search.top >= list.top && search.bottom <= list.top + 62,
+        toggleInListTop: !!list && !!toggle && toggle.top >= list.top && toggle.bottom <= list.top + 62,
+        topSearchRemoved: !document.querySelector('.top-search-center')
+      }
     })
-    check('Search centered',centerDiff < 2)
+    check('Tabs integrated in top bar', chromeLayout.tabsInTop)
+    check('Search and sidebar toggle live in list-pane top', chromeLayout.searchInListTop && chromeLayout.toggleInListTop && chromeLayout.topSearchRemoved)
     const unread = await page.evaluate(() => window.onemail.mailUnreadByAccount())
     const allUnread = Object.values(unread).reduce((sum,value) => sum + value,0)
     assert.equal(await page.locator('.account-rail .rail-scope-button').first().locator('.rail-unread').getAttribute('aria-label'),`${allUnread} 封未读`)
@@ -302,7 +311,25 @@ async function main() {
         const style = getComputedStyle(node)
         return {className:node.className,radius:Number.parseFloat(style.borderRadius),border:style.borderStyle}
       }))
-    check('Workspace columns use rounded cards',cardStyles.every(item => item.radius >= 14 && item.border !== 'none'))
+    check('Workspace columns use rounded cards',cardStyles.every(item => item.radius >= 12 && item.border !== 'none') &&
+      await page.locator('.workspace').evaluate(node => Number.parseFloat(getComputedStyle(node).columnGap) >= 6))
+    const railAdd = await page.locator('.rail-add-button').evaluate(node => {
+      const style = getComputedStyle(node)
+      const box = node.getBoundingClientRect()
+      return {width:box.width,height:box.height,radius:Number.parseFloat(style.borderRadius),border:style.borderStyle}
+    })
+    check('Rail add-account button is circular',Math.abs(railAdd.width - railAdd.height) <= 1 &&
+      railAdd.radius >= railAdd.width / 2 - 1 && railAdd.border !== 'dashed')
+    await hit('.list-pane .sidebar-toggle')
+    await page.waitForTimeout(180)
+    const collapsedNav = await page.locator('.inbox-nav').evaluate(node => getComputedStyle(node).display)
+    const railRight = await page.locator('.account-rail').evaluate(node => node.getBoundingClientRect().right)
+    const listLeft = await page.locator('.list-pane').evaluate(node => node.getBoundingClientRect().left)
+    check('Collapsing second column hides it completely', collapsedNav === 'none' &&
+      listLeft >= railRight && listLeft - railRight <= 10)
+    await hit('.list-pane .sidebar-toggle')
+    await page.waitForTimeout(160)
+    check('Sidebar reopens from list-pane toggle', await page.locator('.inbox-nav').isVisible())
     await hit('.assistant-toggle')
     await page.locator('.agent-panel').waitFor()
     await screenshot('agent')

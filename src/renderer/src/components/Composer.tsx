@@ -3,6 +3,7 @@ import {
   Check,
   ChevronDown,
   FileText,
+  ImagePlus,
   Italic,
   Link2,
   List,
@@ -23,10 +24,11 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Address, Contact, Draft, DraftAttachment, MessageSummary } from '../../../shared/types'
 import { useApp } from '../store'
-import { addressLine, cn, escapeHtml, formatBytes, parseAddresses } from '../utils'
+import { addressLine, cn, escapeHtml, fileToDataUrl, formatBytes, parseAddresses } from '../utils'
 import { RevisionPreview, styles, useWriting, WritingBar, type Revision } from './WritingTools'
 import { deliveryWarnings, report, submitMessage } from '../mailActions'
 import { FollowUpOptions } from './FollowUpOptions'
+import { WhenPicker } from './WhenPicker'
 import { QuickPhrases } from './QuickPhrases'
 import { Avatar } from './Avatar'
 import { PromptDialog } from './PromptDialog'
@@ -174,11 +176,12 @@ export function Composer() {
   const { preview, at: scheduledAt } = intent
   const backToEditor = () => setIntent(current => ({ ...current, preview: false }))
   const [followUpDays,setFollowUpDays] = useState(draft?.followUpDays || 0)
+  const [followUpAt,setFollowUpAt] = useState<number | undefined>(draft?.followUpAt)
   const [keepTask,setKeepTask] = useState(draft?.keepTask ?? false)
   const sendingNow = useRef(false)
   const publishing = useRef(false)
   const [draftId] = useState(() => draft?.id || crypto.randomUUID())
-  const [checkItems, setCheckItems] = useState<{ ok: boolean; text: string }[]>([])
+  const [checkItems, setCheckItems] = useState<{ ok: boolean; text: string; action?: 'subject' | 'attachment' }[]>([])
   const [remoteDraft, setRemoteDraft] = useState({
     remoteDraftId: draft?.remoteDraftId,
     remoteDraftUid: draft?.remoteDraftUid,
@@ -191,8 +194,10 @@ export function Composer() {
   const [pickerSelected, setPickerSelected] = useState<Set<string>>(new Set())
   const [dialog, setDialog] = useState<'ai' | 'link' | 'schedule' | null>(null)
   const [dictating, setDictating] = useState(false)
+  const [selectedSignatureId, setSelectedSignatureId] = useState<string>()
   const [dictationText, setDictationText] = useState('')
   const editorRef = useRef<HTMLDivElement>(null)
+  const imageInputRef = useRef<HTMLInputElement>(null)
   const dictationRef = useRef<{ stop: () => void } | null>(null)
   const lastSaved = useRef('')
   const account = accounts.find((item) => item.id === accountId)
@@ -203,11 +208,34 @@ export function Composer() {
     if (!next.aliases.includes(from) && from !== next.email) setFrom(next.email)
   }, [accountId, accounts, from])
 
+  const accountProfiles = (() => {
+    const saved = settings?.signatureProfiles?.[accountId]
+    if (saved?.length) return saved
+    const legacy = settings?.signatures[accountId] || account?.signature || ''
+    return legacy ? [{ id: 'legacy', name: 'Default', text: legacy }] : []
+  })()
+  const signatureMode = draft?.mode === 'reply' || draft?.mode === 'replyAll' ? 'reply' : 'new'
+  const signatureDefaults = settings?.defaultSignatures?.[accountId] || {}
+  const rankedSignatures = [
+    ...accountProfiles.filter(item => item.identity === from),
+    ...accountProfiles.filter(item => item.identity !== from)
+  ]
+  const signatureProfile = rankedSignatures.find(item => item.id === selectedSignatureId)
+    || rankedSignatures.find(item => item.id === signatureDefaults[signatureMode])
+    || rankedSignatures[0]
+  const signatureHtml = (profile: typeof signatureProfile) => `<div data-onemail-signature="${profile?.id || 'legacy'}"><br>--<br>${escapeHtml(profile?.text || '').replace(/\n/g, '<br>')}</div>`
+
   useEffect(() => {
     if (!editorRef.current) return
-    const html = draft?.html || (draft?.text ? escapeHtml(draft.text).replace(/\n/g, '<br>') : '')
-    editorRef.current.innerHTML = html
-    if (!html) editorRef.current.focus()
+    const initialHtml = draft?.html || (draft?.text ? escapeHtml(draft.text).replace(/\n/g, '<br>') : '')
+    editorRef.current.innerHTML = initialHtml
+    if (!draft?.updatedAt && signatureProfile?.text && !editorRef.current.querySelector('[data-onemail-signature]')) {
+      const markup = signatureHtml(signatureProfile)
+      const quote = editorRef.current.querySelector('blockquote')
+      if (quote) quote.insertAdjacentHTML('beforebegin', markup)
+      else editorRef.current.insertAdjacentHTML('beforeend', markup)
+    }
+    if (!initialHtml) editorRef.current.focus()
     const append = (event:Event) => setAttachments(items => [...items,...(event as CustomEvent<DraftAttachment[]>).detail])
     window.addEventListener('onemail:append-files',append)
     return () => window.removeEventListener('onemail:append-files',append)
@@ -275,8 +303,6 @@ export function Composer() {
     )
   }, [contactOptions, pickerQuery])
 
-  const signature = account ? settings?.signatures[account.id] || account.signature : ''
-
   const html = () => editorRef.current?.innerHTML ?? ''
   const text = () => editorRef.current?.innerText ?? ''
 
@@ -284,15 +310,16 @@ export function Composer() {
     const editor=editorRef.current?.cloneNode(true) as HTMLDivElement | undefined
     editor?.querySelectorAll('blockquote').forEach(quote=>quote.remove())
     const body=editor?.textContent || ''
-    const items: { ok: boolean; text: string }[] = [
+    const items: { ok: boolean; text: string; action?: 'subject' | 'attachment' }[] = [
       { ok: Boolean(to.trim()), text: t('compose.checks.recipient') },
-      { ok: Boolean(subject.trim()), text: t('compose.checks.subject') },
+      { ok: Boolean(subject.trim()), text: t('compose.checks.subject'), action: 'subject' },
       { ok: Boolean(body.trim()), text: t('compose.checks.body') }
     ]
-    const mentionsAttachment = /(附件|attach|enclosed|attachment)/i.test(body)
+    const mentionsAttachment = /(附件|attach(?:ed|ment)?|enclosed|见附件|随信附上|\.(?:pdf|docx?|xlsx?|pptx?|zip|rar|png|jpe?g)\b)/i.test(body)
     items.push({
       ok: !mentionsAttachment || attachments.length > 0,
-      text: mentionsAttachment && !attachments.length ? t('compose.checks.attachmentMissing') : t('compose.checks.attachmentOk')
+      text: mentionsAttachment && !attachments.length ? t('compose.checks.attachmentMissing') : t('compose.checks.attachmentOk'),
+      action: 'attachment'
     })
     const mentionsDeadline = /(截止|deadline|之前|by\s|due)/i.test(body)
     const hasDate = /(\d{1,2}\s*[月/.-]\s*\d{1,2})|(周[一二三四五六日])|(今天|明天|后天|本周|下周)/.test(body)
@@ -328,7 +355,36 @@ export function Composer() {
       selection?.removeAllRanges()
       selection?.addRange(revision.range)
       document.execCommand('insertText',false,revision.next)
-    } else editor.innerHTML = escapeHtml(revision.next).replace(/\n/g,'<br>')
+    } else {
+      // Reflow the rewritten text through the existing text nodes so links,
+      // emphasis, inline images and the signature wrapper stay in place.
+      const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT, {
+        acceptNode(node) {
+          const parent = node.parentElement
+          return parent && !parent.closest('blockquote,[data-onemail-signature]') && node.textContent?.trim()
+            ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT
+        }
+      })
+      const nodes: Text[] = []
+      while (walker.nextNode()) nodes.push(walker.currentNode as Text)
+      const total = nodes.reduce((sum, node) => sum + (node.textContent?.length || 0), 0)
+      if (nodes.length && total) {
+        const nextText = revision.next.replace(/\r?\n+/g, ' ').trim()
+        let remaining = nextText
+        nodes.forEach((node, index) => {
+          if (index === nodes.length - 1) { node.textContent = remaining; return }
+          const ratio = (node.textContent?.length || 0) / total
+          const take = Math.round(nextText.length * ratio)
+          let cut = Math.max(0, Math.min(remaining.length, take))
+          if (cut > 0 && cut < remaining.length) {
+            const boundary = remaining.lastIndexOf(' ', cut)
+            if (boundary > cut * .55) cut = boundary + 1
+          }
+          node.textContent = remaining.slice(0, cut)
+          remaining = remaining.slice(cut)
+        })
+      } else editor.textContent = revision.next
+    }
     setBeforeAI(revision.html)
   }
 
@@ -366,7 +422,7 @@ export function Composer() {
       id: draftId,
       sendAt: scheduledAt,
       sourceId:draft?.sourceId,
-      calendarReply:draft?.calendarReply, followUpDays, keepTask,
+      calendarReply:draft?.calendarReply, followUpDays, followUpAt, keepTask,
       accountId,
       mode: draft?.mode ?? 'new',
       to: parseAddresses(to),
@@ -407,14 +463,14 @@ export function Composer() {
 
   useEffect(() => {
     const timer = setInterval(() => {
-      const snapshot = JSON.stringify([accountId,from,to,cc,bcc,subject,html(),attachments,followUpDays,keepTask,scheduledAt])
+      const snapshot = JSON.stringify([accountId,from,to,cc,bcc,subject,html(),attachments,followUpDays,followUpAt,keepTask,scheduledAt])
       if (snapshot !== lastSaved.current && accountId && !sendingNow.current && !publishing.current) {
         lastSaved.current = snapshot
         void save().catch(report)
       }
     }, 1400)
     return () => clearInterval(timer)
-  }, [to, cc, bcc, subject, attachments, accountId, from, remoteDraft,followUpDays,keepTask,scheduledAt])
+  }, [to, cc, bcc, subject, attachments, accountId, from, remoteDraft,followUpDays,followUpAt,keepTask,scheduledAt])
 
   const send = async (at?: number) => {
     if (sendingNow.current || publishing.current) return
@@ -449,7 +505,7 @@ export function Composer() {
       await submitMessage({
         accountId,
         from, mode:draft?.mode, sourceId:draft?.sourceId, calendarReply:draft?.calendarReply,
-        followUpDays, keepTask, sendAt:targetTime,
+        followUpDays, followUpAt, keepTask, sendAt:targetTime,
         to: parseAddresses(to),
         cc: parseAddresses(cc),
         bcc: parseAddresses(bcc),
@@ -501,6 +557,47 @@ export function Composer() {
   const pickAttachments = async () => {
     const files = await window.onemail.pickAttachments()
     setAttachments((current) => [...current, ...files])
+  }
+
+  const insertInlineFiles = async (files: File[], savedRange?: Range) => {
+    const editor = editorRef.current
+    if (!editor) return
+    for (const file of files) {
+      if (!file.type.startsWith('image/')) continue
+      try {
+        const dataUrl = await fileToDataUrl(file)
+        const attachment = await window.onemail.saveInlineImage(dataUrl, file.name || `pasted-image-${Date.now()}.png`)
+        setAttachments(current => [...current, attachment])
+        editor.focus()
+        const selection = window.getSelection()
+        if (savedRange && editor.contains(savedRange.commonAncestorContainer)) {
+          selection?.removeAllRanges()
+          selection?.addRange(savedRange)
+        } else {
+          const range = document.createRange()
+          range.selectNodeContents(editor)
+          range.collapse(false)
+          selection?.removeAllRanges()
+          selection?.addRange(range)
+        }
+        document.execCommand('insertHTML', false, `<img src="cid:${attachment.contentId}" alt="${escapeHtml(file.name || t('compose.image.alt'))}" style="max-width:100%;height:auto">`)
+      } catch (error) { report(error) }
+    }
+  }
+
+  const chooseSignature = (id: string) => {
+    const editor = editorRef.current
+    const profile = accountProfiles.find(item => item.id === id)
+    if (!editor || !profile) return
+    const markup = signatureHtml(profile)
+    const existing = editor.querySelector('[data-onemail-signature]')
+    if (existing) existing.outerHTML = markup
+    else {
+      const quote = editor.querySelector('blockquote')
+      if (quote) quote.insertAdjacentHTML('beforebegin', markup)
+      else if (profile.text) editor.insertAdjacentHTML('beforeend', markup)
+    }
+    setSelectedSignatureId(id)
   }
 
   const aiDraft = async (instruction: string) => {
@@ -620,6 +717,7 @@ export function Composer() {
               const next = accounts.find((item) => item.id === event.target.value)
               setAccountId(event.target.value)
               setFrom(next?.email || '')
+              setSelectedSignatureId(undefined)
             }}
           >
             {accounts.filter(item => item.enabled && !item.hidden).map((item) => (
@@ -627,7 +725,7 @@ export function Composer() {
             ))}
           </select>
           {account?.aliases.length ? (
-            <select className="select" value={from || account.email} onChange={(event) => setFrom(event.target.value)}
+            <select className="select" value={from || account.email} onChange={(event) => { setFrom(event.target.value); setSelectedSignatureId(undefined) }}
               style={{ border: 0, background: 'transparent', padding: 0, width: 'auto' }} aria-label={t('compose.preview.from')}>
               <option value={account.email}>{account.email}</option>
               {account.aliases.map((alias) => <option key={alias} value={alias}>{alias}</option>)}
@@ -669,6 +767,28 @@ export function Composer() {
               const selected=event.currentTarget.parentElement?.querySelector<HTMLButtonElement>('.phrase-item button')
               if (selected) {event.preventDefault();selected.click()}
             }}
+            onPaste={event => {
+              const files = [...(event.clipboardData?.files || [])].filter(file => file.type.startsWith('image/'))
+              if (!files.length) return
+              event.preventDefault()
+              const selection = window.getSelection()
+              const range = selection?.rangeCount ? selection.getRangeAt(0).cloneRange() : undefined
+              void insertInlineFiles(files, range)
+            }}
+            onDrop={event => {
+              const files = [...(event.dataTransfer?.files || [])]
+              if (!files.some(file => file.type.startsWith('image/'))) return
+              event.preventDefault()
+              event.stopPropagation()
+              const selection = window.getSelection()
+              const range = selection?.rangeCount ? selection.getRangeAt(0).cloneRange() : undefined
+              void insertInlineFiles(files.filter(file => file.type.startsWith('image/')), range)
+              const extra = files.filter(file => !file.type.startsWith('image/')).flatMap(file => {
+                const path = window.onemail.filePath(file)
+                return path ? [{ id: crypto.randomUUID(), filename: file.name, contentType: file.type || 'application/octet-stream', size: file.size, path }] : []
+              })
+              if (extra.length) setAttachments(current => [...current, ...extra])
+            }}
             onInput={() => {
               const selection=window.getSelection()
               const range=selection?.rangeCount ? selection.getRangeAt(0).cloneRange() : undefined
@@ -685,9 +805,9 @@ export function Composer() {
               if (checkItems.length) setCheckItems(runChecks())
             }}
           />
-          {attachments.length ? (
+          {attachments.some(item => !item.contentId) ? (
             <div className="attachment-grid" style={{ padding: '0 16px 12px', marginTop: 0 }}>
-              {attachments.map((attachment) => (
+              {attachments.filter(item => !item.contentId).map((attachment) => (
                 <div className="attachment-chip" key={attachment.id}>
                   <FileText size={17} />
                   <span style={{ minWidth: 0 }}>
@@ -720,6 +840,12 @@ export function Composer() {
             <button className="icon-button" title={t('compose.formatting.link')} onClick={() => setDialog('link')}><Link2 size={15} /></button>
             <button className="icon-button" title={t('compose.formatting.emoji')}><Smile size={15} /></button>
             <span className="separator" />
+            <button className="icon-button" onClick={() => imageInputRef.current?.click()} title={t('compose.image.insert')}><ImagePlus size={15} /></button>
+            <input ref={imageInputRef} type="file" accept="image/*" multiple hidden onChange={event => {
+              const files = [...(event.target.files || [])]
+              event.target.value = ''
+              void insertInlineFiles(files)
+            }} />
             <button className="icon-button" onClick={() => void pickAttachments()} title={t('compose.attach.add')}><Paperclip size={15} /></button>
             <button className="icon-button" onClick={() => setDialog('ai')} title={t('compose.ai.draft')}><Sparkles size={15} /></button>
             <button className="icon-button" onMouseDown={event=>event.preventDefault()} onClick={() => {
@@ -730,11 +856,10 @@ export function Composer() {
             }} title={`${t('compose.templates.title')} (/)`}><FileText size={15} /></button>
             <button className="icon-button" onClick={dictate} title={t('compose.voice.dictate')}><Mic size={15} /></button>
             <span style={{ flex: 1 }} />
-            {signature ? (
-              <button className="pill-button" onClick={() => {
-                if (editorRef.current) editorRef.current.innerHTML += `<div><br></div><div>${escapeHtml(signature).replace(/\n/g, '<br>')}</div>`
-              }}>{t('compose.signature.insert')}</button>
-            ) : null}
+            {accountProfiles.length ? <select className="select signature-select" aria-label={t('compose.signature.choose')}
+              value={signatureProfile?.id || ''} onChange={event => chooseSignature(event.target.value)}>
+              {accountProfiles.map(profile => <option key={profile.id} value={profile.id}>{profile.name}{profile.identity && profile.identity !== account?.email ? ` · ${profile.identity}` : ''}</option>)}
+            </select> : null}
           </div>
           {templateMenu && <QuickPhrases key={`${accountId}.${i18n.language}`} accountId={accountId} filter={phraseFilter} insert={insertTemplate}/>}
         </div>
@@ -749,6 +874,8 @@ export function Composer() {
               <div key={index} className={cn('send-check', item.ok ? 'ok' : 'warn')}>
                 <span className="send-check-icon">{item.ok ? '✓' : '!'}</span>
                 {item.text}
+                {!item.ok && item.action === 'subject' ? <button className="check-action" onClick={() => document.querySelector<HTMLInputElement>('.composer-field input')?.focus()}>{t('compose.checks.fixSubject')}</button> : null}
+                {!item.ok && item.action === 'attachment' ? <button className="check-action" onClick={() => void pickAttachments()}>{t('compose.checks.fixAttachment')}</button> : null}
               </div>
             ))}
           </div>
@@ -800,10 +927,10 @@ export function Composer() {
               choice:t(`work.${draft.calendarReply.response==='ACCEPTED'?'accept':draft.calendarReply.response==='DECLINED'?'decline':'maybe'}`)})}</div>}
             {cc && <p>{t('compose.preview.cc')}　{cc}</p>}{bcc && <p>{t('compose.preview.bcc')}　{bcc}</p>}
             <h3>{subject || t('compose.preview.noSubject')}</h3><p style={{whiteSpace:'pre-wrap'}}>{text()}</p>
-            {attachments.map(file => <div key={file.id}>{file.filename} · {formatBytes(file.size)}</div>)}
+            {attachments.filter(file => !file.contentId).map(file => <div key={file.id}>{file.filename} · {formatBytes(file.size)}</div>)}
             {checkItems.filter(item => !item.ok).map(item => <p key={item.text} className="deadline">{item.text}</p>)}
             {scheduledAt && <p className="deadline">{t('compose.send.scheduled',{date:new Date(scheduledAt).toLocaleString(i18n.language)})}</p>}
-            {!draft.calendarReply && <FollowUpOptions days={followUpDays} setDays={setFollowUpDays} keep={keepTask} setKeep={setKeepTask} body={text()}/>}
+            {!draft.calendarReply && <FollowUpOptions days={followUpDays} setDays={setFollowUpDays} at={followUpAt} setAt={setFollowUpAt} keep={keepTask} setKeep={setKeepTask} body={text()}/>}
           </div><div className="modal-foot"><button className="btn" disabled={sending} onClick={() => backToEditor()}>{t('compose.preview.back')}</button>
           <button className="btn primary" disabled={sending} onClick={() => void send()}>{t('compose.preview.confirm')}</button></div>
         </div></div>}
@@ -836,19 +963,14 @@ export function Composer() {
           />
         ) : null}
         {dialog === 'schedule' ? (
-          <PromptDialog
-            title={t('compose.schedule.title')}
-            description={t('compose.schedule.description')}
-            placeholder="2026-12-13T09:00"
-            submitLabel={t('compose.schedule.submit')}
-            validate={(value) => Date.parse(value)>Date.now() ? undefined : t('compose.schedule.invalid')}
-            onCancel={() => setDialog(null)}
-            onSubmit={(value) => {
-              const at = Date.parse(value)
-              setDialog(null)
-              void send(at)
-            }}
-          />
+          <div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setDialog(null) }}>
+            <div className="modal small">
+              <div className="modal-head"><b>{t('compose.schedule.title')}</b><span className="spacer"/><button className="icon-button" onClick={() => setDialog(null)}><X size={15}/></button></div>
+              <div className="modal-body">
+                <WhenPicker kind="send" onPick={at => { setDialog(null); void send(at) }} />
+              </div>
+            </div>
+          </div>
         ) : null}
         {pickerField ? (
           <div className="contact-picker-backdrop" onMouseDown={(event) => {

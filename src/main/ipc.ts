@@ -15,6 +15,7 @@ import type {
   CalendarEvent,
   Contact,
   Draft,
+  DraftAttachment,
   Folder,
   Label,
   ListQuery,
@@ -27,7 +28,8 @@ import type {
   SavedSearch,
   SearchQuery,
   SendRequest,
-  Settings
+  Settings,
+  StorageUsage
 } from '../shared/types'
 import { buildAccount, getAccount, getAccounts, getPassword, persistAccount, removeAccount, updateAccount } from './accounts'
 import { detectAccount } from './autoconfig'
@@ -64,6 +66,7 @@ import {
   chooseCard,
   activeAccountIds,
   listMessages,
+  listThread,
   mailCounts,
   mailUnreadByAccount,
   messageCount,
@@ -107,6 +110,7 @@ import { execFile } from 'node:child_process'
 
 let locked = false
 let lockInitialized = false
+const conversationWindows = new Map<string, BrowserWindow>()
 
 export function isUnlocked() {
   return lockInitialized && !locked
@@ -377,6 +381,27 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
     const account = getAccount(accountId)
     if (account) await syncAccount(account)
   })
+  ipcMain.handle('account:add-shared', async (_event, ownerAccountId: string, rawEmail: string) => {
+    const owner = getAccount(ownerAccountId)
+    const email = rawEmail.trim().toLowerCase()
+    if (!owner || owner.sync !== 'graph' || !(owner.oauth || owner.sharedMailboxOwnerId) || owner.sharedMailboxOwnerId)
+      throw new Error(mainT('shared.ownerUnsupported'))
+    if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email)) throw new Error(mainT('shared.invalidEmail'))
+    if (getAccounts().some(account => account.email.toLowerCase() === email && account.sharedMailboxOwnerId === owner.id)) throw new Error(mainT('shared.exists'))
+    const { graphProbeSharedMailbox } = await import('./graph')
+    await graphProbeSharedMailbox(owner, email)
+    const account: Account = {
+      ...owner,
+      id: crypto.randomUUID(), email, displayName: email, fullName: '', signature: '', aliases: [],
+      oauth: undefined,
+      sharedMailboxOwnerId: owner.id, createdAt: Date.now(), enabled: true, hidden: false, notifications: true,
+      imap: { ...owner.imap, username: email }, smtp: { ...owner.smtp, username: email },
+      lastError: undefined, lastSyncAt: undefined, syncSince: undefined
+    }
+    persistAccount(account)
+    emit({ type: 'accounts', payload: getAccounts() })
+    return account
+  })
   ipcMain.handle('oauth:start', async (_event, provider: 'microsoft' | 'google') => startOAuth(provider))
   ipcMain.handle('oauth:device-start', async () => startMicrosoftDeviceCode())
   ipcMain.handle('oauth:device-poll', async (_event, sessionId: string) => pollMicrosoftDeviceCode(sessionId))
@@ -385,6 +410,7 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
     throw new Error(mainT('oauth.useBrowser'))
   })
   ipcMain.handle('mail:list', (_event, query: ListQuery) => listMessages(query))
+  ipcMain.handle('mail:thread', (_event, messageId: string) => listThread(messageId))
   ipcMain.handle('mail:counts', (_event, range: MailRange) => {
     const counts = mailCounts(range)
     const now = Date.now()
@@ -403,7 +429,7 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
       const { searchGmail } = await import('./gmail')
       return await searchGmail(account, text)
     }
-    if (account.sync === 'graph' && account.oauth) {
+    if (account.sync === 'graph' && (account.oauth || account.sharedMailboxOwnerId)) {
       const { searchGraph } = await import('./graph')
       return await searchGraph(account, text)
     }
@@ -568,6 +594,17 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
   ipcMain.handle('search:saved-delete', (_event, id: string) => {
     writeJson('saved-searches', readJson<SavedSearch[]>('saved-searches', []).filter((item) => item.id !== id))
   })
+  ipcMain.handle('search:saved-move', (_event, id: string, direction: -1 | 1) => {
+    const items = readJson<SavedSearch[]>('saved-searches', [])
+    const index = items.findIndex(item => item.id === id)
+    const next = index + direction
+    if (index >= 0 && next >= 0 && next < items.length) {
+      const [item] = items.splice(index, 1)
+      items.splice(next, 0, item)
+      writeJson('saved-searches', items)
+    }
+    return items
+  })
   registerAttachments()
   ipcMain.handle('mail:eml', async (_event, messageId: string) => {
     const detail = await getDetail(messageId)
@@ -595,6 +632,62 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
     fs.writeFileSync(result.filePath, raw)
     return result.filePath
   })
+  ipcMain.handle('mail:forward-attachments', async (_event, messageIds: string[]) => {
+    const folder = path.join(app.getPath('temp'), `onemail-forward-${Date.now()}`)
+    await fs.promises.mkdir(folder, { recursive: true })
+    const attachments: DraftAttachment[] = []
+    for (const messageId of messageIds.slice(0, 20)) {
+      const detail = await getDetail(messageId)
+      const account = getAccount(detail.accountId)
+      if (!account) throw new Error(mainT('account.missing'))
+      let raw: Buffer
+      if (account.sync === 'gmail' && detail.remoteId) {
+        const { gmailRawMessage } = await import('./gmail')
+        raw = await gmailRawMessage(account, detail.remoteId)
+      } else if (account.sync === 'graph' && detail.remoteId) {
+        const { graphRawMessage } = await import('./graph')
+        raw = await graphRawMessage(account, detail.remoteId)
+      } else {
+        const parsed = parseMessageKey(messageId)
+        if (!parsed) throw new Error(mainT('mail.invalidId'))
+        raw = await fetchRawMessage(account, parsed.folderPath, parsed.uid)
+      }
+      const stem = (detail.subject || mainT('mail.fileFallback')).replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').slice(0, 100)
+      const file = path.join(folder, `${attachments.length + 1}-${stem}.eml`)
+      await fs.promises.writeFile(file, raw)
+      attachments.push({ id: crypto.randomUUID(), filename: path.basename(file), contentType: 'message/rfc822', size: raw.length, path: file })
+    }
+    return attachments
+  })
+  ipcMain.handle('storage:usage', async (): Promise<StorageUsage> => {
+    const root = app.getPath('userData')
+    const measure = async (target: string): Promise<number> => {
+      try {
+        const stat = await fs.promises.stat(target)
+        if (!stat.isDirectory()) return stat.size
+        const entries = await fs.promises.readdir(target)
+        return (await Promise.all(entries.map(name => measure(path.join(target, name))))).reduce((sum, value) => sum + value, 0)
+      } catch { return 0 }
+    }
+    const database = await measure(path.join(root, 'data', 'mail.sqlite'))
+    const attachments = await measure(path.join(root, 'attachments'))
+    const indexes = await measure(path.join(root, 'data'))
+    const previews = 0
+    const backups = await measure(path.join(root, 'backups'))
+    return { database, attachments, previews, indexes: Math.max(0, indexes - database), backups, total: await measure(root) }
+  })
+  ipcMain.handle('autoreply:get', async (_event, accountId: string) => {
+    const { getAutoReply } = await import('./autoReply')
+    return await getAutoReply(accountId)
+  })
+  ipcMain.handle('autoreply:set', async (_event, accountId: string, config) => {
+    const { setAutoReply } = await import('./autoReply')
+    return await setAutoReply(accountId, config)
+  })
+  ipcMain.handle('autoreply:list', async () => {
+    const { listAutoReplies } = await import('./autoReply')
+    return listAutoReplies()
+  })
   ipcMain.handle('files:pick', async () => {
     const result = await dialog.showOpenDialog({
       title: mainT('dialog.addAttachment'),
@@ -611,6 +704,20 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
         path: filePath
       }
     })
+  })
+  ipcMain.handle('files:save-inline', async (_event, dataUrl: string, filename: string) => {
+    const match = dataUrl.match(/^data:(image\/[a-z0-9.+-]+);base64,(.+)$/i)
+    if (!match) throw new Error(mainT('mail.fileFallback'))
+    const bytes = Buffer.from(match[2], 'base64')
+    const dir = path.join(app.getPath('temp'), 'onemail-inline')
+    await fs.promises.mkdir(dir, { recursive: true })
+    const safeName = (filename || `image-${Date.now()}.png`).replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_')
+    const file = path.join(dir, `${crypto.randomUUID()}-${safeName}`)
+    await fs.promises.writeFile(file, bytes)
+    return {
+      id: crypto.randomUUID(), filename: safeName, contentType: match[1], size: bytes.length,
+      path: file, contentId: `${crypto.randomUUID()}@onemail`
+    }
   })
   ipcMain.handle('shell:open-path', async (_event, filePath: string) => {
     if (filePath) await shell.openPath(filePath)
@@ -656,7 +763,7 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
       const { connect } = await import('./imap')
       const client = await connect(account)
       await client.mailboxCreate(folderPath)
-    } else if (account.sync === 'graph' && account.oauth) {
+    } else if (account.sync === 'graph' && (account.oauth || account.sharedMailboxOwnerId)) {
       const { graphCreateFolder } = await import('./graph')
       await graphCreateFolder(account, folderPath)
     } else if (account.sync === 'gmail' && account.oauth) {
@@ -675,7 +782,7 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
       const { connect } = await import('./imap')
       const client = await connect(account)
       await client.mailboxRename(folderPath, newName)
-    } else if (account?.sync === 'graph' && account.oauth) {
+    } else if (account?.sync === 'graph' && (account.oauth || account.sharedMailboxOwnerId)) {
       const { graphRenameFolder } = await import('./graph')
       await graphRenameFolder(account, folderPath, newName)
     } else if (account?.sync === 'gmail' && account.oauth) {
@@ -689,7 +796,7 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
       const { connect } = await import('./imap')
       const client = await connect(account)
       await client.mailboxDelete(folderPath)
-    } else if (account?.sync === 'graph' && account.oauth) {
+    } else if (account?.sync === 'graph' && (account.oauth || account.sharedMailboxOwnerId)) {
       const { graphDeleteFolder } = await import('./graph')
       await graphDeleteFolder(account, folderPath)
     } else if (account?.sync === 'gmail' && account.oauth) {
@@ -928,6 +1035,14 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
     const { configureCodex } = await import('./mcp')
     return await configureCodex()
   })
+  ipcMain.handle('agent:activity-list', async () => {
+    const { listAgentActivity } = await import('./mcp')
+    return listAgentActivity()
+  })
+  ipcMain.handle('agent:activity-undo', async (_event, id: string) => {
+    const { undoAgentActivity } = await import('./mcp')
+    return await undoAgentActivity(id)
+  })
   ipcMain.handle('mcp:approval', (_event, id: string, approved: boolean, selected?:string[]) => {
     resolveApproval(id, approved, selected)
   })
@@ -936,18 +1051,44 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
     getWindow()?.show()
     send('app:open-message', id)
   })
+  ipcMain.handle('window:conversation', async (_event, id: string) => {
+    const existing = conversationWindows.get(id)
+    if (existing && !existing.isDestroyed()) {
+      if (existing.isMinimized()) existing.restore()
+      existing.show()
+      existing.focus()
+      return
+    }
+    const window = new BrowserWindow({
+      width: 780, height: 820, minWidth: 580, minHeight: 520, frame: false,
+      backgroundColor: '#f4f7fb', title: 'onemail', show: false,
+      webPreferences: {
+        preload: path.join(__dirname, '../preload/index.js'), contextIsolation: true, nodeIntegration: false,
+        sandbox: false, spellcheck: true
+      }
+    })
+    conversationWindows.set(id, window)
+    window.once('ready-to-show', () => window.show())
+    window.on('closed', () => conversationWindows.delete(id))
+    window.webContents.setWindowOpenHandler(({ url }) => {
+      if (/^https?:/i.test(url)) void shell.openExternal(url)
+      return { action: 'deny' }
+    })
+    if (process.env.ELECTRON_RENDERER_URL) void window.loadURL(`${process.env.ELECTRON_RENDERER_URL}?conversation=${encodeURIComponent(id)}`)
+    else void window.loadFile(path.join(__dirname, '../renderer/index.html'), { query: { conversation: id } })
+  })
   ipcMain.handle('window:compose', async (_event, draft?: Partial<Draft>) => {
     getWindow()?.show()
     send('app:compose', draft ?? {})
   })
-  ipcMain.on('window:minimize', () => getWindow()?.minimize())
-  ipcMain.on('window:maximize', () => {
-    const window = getWindow()
+  ipcMain.on('window:minimize', (event) => BrowserWindow.fromWebContents(event.sender)?.minimize())
+  ipcMain.on('window:maximize', (event) => {
+    const window = BrowserWindow.fromWebContents(event.sender)
     if (!window) return
     if (window.isMaximized()) window.unmaximize()
     else window.maximize()
   })
-  ipcMain.on('window:close', () => getWindow()?.close())
+  ipcMain.on('window:close', (event) => BrowserWindow.fromWebContents(event.sender)?.close())
 }
 
 export function initializeIpc(getWindow: () => BrowserWindow | null): void {

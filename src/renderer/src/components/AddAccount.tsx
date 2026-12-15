@@ -2,17 +2,18 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUpRight,
+  Building2,
   CheckCircle2,
   ChevronDown,
   Eye,
   EyeOff,
-  Inbox,
   Info,
+  KeyRound,
+  Mail,
   PlugZap,
   Server,
   ShieldCheck,
-  SlidersHorizontal,
-  Zap
+  SlidersHorizontal
 } from 'lucide-react'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -31,6 +32,10 @@ const providers: { id: ProviderId; name?: string; nameKey?: string; color: strin
   { id: 'qq', nameKey: 'account.providers.qq', color: '#12b7f5', mark: 'QQ' },
   { id: 'yahoo', name: 'Yahoo', color: '#7b0099', mark: 'Y' },
   { id: 'fastmail', name: 'Fastmail', color: '#1f6feb', mark: 'F' },
+  { id: 'zoho', name: 'Zoho', color: '#e42527', mark: 'Z' },
+  { id: 'aol', name: 'AOL', color: '#1d7dfa', mark: 'A' },
+  { id: 'spacemail', name: 'SpaceMail', color: '#6b5cff', mark: 'S' },
+  { id: 'proton', name: 'Proton Mail', color: '#6d4aff', mark: 'P' },
   { id: 'imap', nameKey: 'account.providers.imap', color: '#6b7280', mark: '@' }
 ]
 
@@ -91,7 +96,6 @@ export function AddAccount() {
   const [smtpSecure, setSmtpSecure] = useState(editing?.smtp.secure ?? true)
   const [busy, setBusy] = useState(false)
   const [step, setStep] = useState<'provider' | 'details'>(editing ? 'details' : 'provider')
-  const [started, setStarted] = useState(accounts.length > 0)
   const [oauthTokens, setOauthTokens] = useState<{ accessToken: string; refreshToken?: string; expiresAt?: number } | null>(editing?.oauth ?? null)
   const [deviceCode, setDeviceCode] = useState<OAuthDeviceCode | null>(null)
   const oauthSessionRef = useRef<string | null>(null)
@@ -301,7 +305,6 @@ export function AddAccount() {
   const connected = Boolean(testResult?.ok) || Boolean(oauthTokens && syncMode !== 'imap')
   const back = () => {
     if (!editing && step === 'details') setStep('provider')
-    else if (!editing && accounts.length === 0) setStarted(false)
     else setView(editing ? 'settings' : 'mail')
   }
   const openWebmail = () => void window.onemail.openExternal(
@@ -314,66 +317,41 @@ export function AddAccount() {
           : 'https://mail.163.com/'
   )
 
-  const brandPanel = (
-    <aside className="acct-brief">
-      <div className="acct-brief-brand">
-        <span><BrandMark size={30} /><b>onemail</b></span>
-        <button type="button" className="acct-brief-back" onClick={back}>
-          <ArrowLeft size={14} />
-          {t('account.back')}
-        </button>
-      </div>
-      <div className="acct-brief-copy">
-        <h2>{t('account.onboarding.headline')}</h2>
-        <p>{t('account.onboarding.lead')}</p>
-      </div>
-      <div className="acct-brief-highlights">
-        <span><Inbox size={14}/>{t('account.brief.inboxTitle')}</span>
-        <span><Zap size={14}/>{t('account.brief.syncTitle')}</span>
-        <span><ShieldCheck size={14}/>{t('account.brief.privacyTitle')}</span>
-      </div>
-      <div className="acct-brief-foot">
-        <div className="provider-strip">
-          {providers.slice(0, 5).map((item) => (
-            <span key={item.id}><ProviderLogo email={sampleEmail(item.id)} provider={item.id} size={15} />{providerLabel(item)}</span>
-          ))}
-        </div>
-        <p className="acct-fineprint"><ShieldCheck size={12} />{t('account.onboarding.privacy')}</p>
-      </div>
-      <span className="acct-brief-ghost" aria-hidden="true">onemail</span>
-    </aside>
-  )
-
-  if (accounts.length === 0 && !started) {
-    return (
-      <div className="account-onboarding">
-        {brandPanel}
-        <main className="account-work">
-          <div className="account-sheet acct-welcome">
-            <BrandMark size={54} />
-            <h1>{t('account.onboarding.firstAccount')}</h1>
-            <p className="acct-sub">{t('account.welcomeLead')}</p>
-            <button className="btn primary acct-primary acct-block" onClick={() => { setStarted(true); setStep('provider') }}>
-              {t('account.getStarted')}<ArrowRight size={15} />
-            </button>
-            <div className="provider-strip">
-              {providers.slice(0, 5).map((item) => (
-                <span key={item.id}><ProviderLogo email={sampleEmail(item.id)} provider={item.id} size={15} />{providerLabel(item)}</span>
-              ))}
-            </div>
-            <p className="acct-fineprint"><ShieldCheck size={12} />{t('account.onboarding.privacy')}</p>
-          </div>
-        </main>
-      </div>
-    )
+  const chooseProvider = (id: ProviderId) => {
+    setProvider(id)
+    setSyncMode(id === 'gmail' ? 'gmail' : id === 'outlook' ? 'graph' : 'imap')
+    setCustomServers(id === 'exchange' || id === 'imap')
+    setAdvancedOpen(id === 'exchange' || id === 'imap')
+    setOauthTokens(null)
+    setConfig(null)
+    setTestResult(undefined)
+    setStep('details')
   }
+  const providerOption = (item: (typeof providers)[number], featured = false) => (
+    <button
+      key={item.id}
+      type="button"
+      className={cn('acct-provider-option', featured && 'acct-provider-option-featured')}
+      onClick={() => chooseProvider(item.id)}
+    >
+      <span className="acct-provider-option-logo">
+        <ProviderLogo email={sampleEmail(item.id)} provider={item.id} size={featured ? 30 : 26} />
+      </span>
+      <span className="acct-provider-option-copy">
+        <b>{providerLabel(item)}</b>
+        <small>{t(`account.providerHints.${item.id}`)}</small>
+      </span>
+      <ArrowRight size={15} className="acct-provider-option-arrow" />
+    </button>
+  )
+  const loginProviders = providers.filter(item => ['gmail', 'outlook'].includes(item.id))
+  const mailProviders = providers.filter(item => !['gmail', 'outlook', 'imap'].includes(item.id))
 
   return (
     <div className="account-onboarding">
-      {brandPanel}
       <main className="account-work">
-        <div className="account-sheet">
-          <div className="acct-top">
+        <div className={cn('account-sheet', step === 'provider' ? 'acct-setup-sheet' : 'acct-detail-sheet')}>
+          {editing || step === 'details' || accounts.length > 0 ? <div className="acct-top">
             <button className="acct-back" onClick={back}>
               <ArrowLeft size={14} />{t('account.back')}
             </button>
@@ -388,43 +366,45 @@ export function AddAccount() {
                 </span>
               ) : null}
             </div>
-          </div>
+          </div> : null}
 
           {step === 'provider' ? (
             <>
-              <header className="acct-head acct-head-plain">
-                <div className="acct-head-copy">
-                  <p className="acct-eyebrow">{t('account.titleAdd')}</p>
-                  <h1>{t('account.chooseProvider')}</h1>
-                </div>
+              <header className="acct-home-head">
+                <span className="acct-home-mark"><BrandMark size={46} /></span>
+                <p className="acct-eyebrow">{accounts.length === 0 ? t('account.home.eyebrow') : t('account.titleAdd')}</p>
+                <h1>{accounts.length === 0 ? t('account.home.title') : t('account.chooseProvider')}</h1>
+                <p className="acct-home-lead">{accounts.length === 0 ? t('account.home.lead') : t('account.subtitleAdd')}</p>
               </header>
-              <p className="acct-sub">{t('account.subtitleAdd')}</p>
-              <div className="acct-provider-list">
-                {providers.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className="acct-provider-option"
-                    onClick={() => {
-                      setProvider(item.id)
-                      if (item.id === 'exchange') {
-                        setCustomServers(true)
-                        setAdvancedOpen(true)
-                      }
-                      setStep('details')
-                    }}
-                  >
-                    <span className="acct-provider-option-logo">
-                      <ProviderLogo email={sampleEmail(item.id)} provider={item.id} size={26} />
-                    </span>
-                    <span className="acct-provider-option-copy">
-                      <b>{providerLabel(item)}</b>
-                      <small>{sampleEmail(item.id).split('@')[1]}</small>
-                    </span>
-                    <ArrowRight size={15} className="acct-provider-option-arrow" />
-                  </button>
-                ))}
-              </div>
+
+              <section className="acct-method-section">
+                <div className="acct-method-heading">
+                  <span className="acct-method-icon"><KeyRound size={15} /></span>
+                  <div><h2>{t('account.methods.login')}</h2><p>{t('account.methods.loginHint')}</p></div>
+                </div>
+                <div className="acct-provider-list acct-provider-grid acct-provider-grid-featured">
+                  {loginProviders.map(item => providerOption(item, true))}
+                </div>
+              </section>
+
+              <section className="acct-method-section">
+                <div className="acct-method-heading">
+                  <span className="acct-method-icon"><Mail size={15} /></span>
+                  <div><h2>{t('account.methods.providers')}</h2><p>{t('account.methods.providersHint')}</p></div>
+                </div>
+                <div className="acct-provider-list acct-provider-grid">
+                  {mailProviders.map(item => providerOption(item))}
+                </div>
+              </section>
+
+              <button type="button" className="acct-manual-card" onClick={() => chooseProvider('imap')}>
+                <span className="acct-manual-icon"><Building2 size={18} /></span>
+                <span className="acct-manual-copy">
+                  <b>{t('account.methods.manual')}</b>
+                  <small>{t('account.methods.manualHint')}</small>
+                </span>
+                <span className="acct-manual-action">{t('account.methods.configure')}<ArrowRight size={14} /></span>
+              </button>
               <p className="acct-fineprint acct-fineprint-center"><ShieldCheck size={12} />{t('account.onboarding.privacy')}</p>
             </>
           ) : (

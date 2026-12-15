@@ -9,6 +9,7 @@ import {
   Inbox,
   Paperclip,
   Plus,
+  Search,
   Send,
   ShieldAlert,
   Sparkles,
@@ -18,7 +19,7 @@ import {
   Trash2,
   X
 } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useApp, visibleAccounts, type MailScope } from '../store'
 import { cn, displayCategory, displayLabel } from '../utils'
@@ -69,21 +70,68 @@ export function Sidebar() {
   const [creatorAccount, setCreatorAccount] = useState('')
   const [creatorColor, setCreatorColor] = useState(labelColors[0])
   const [creatorBusy, setCreatorBusy] = useState(false)
+  const [sidebarQuery, setSidebarQuery] = useState('')
+  const [savedCounts, setSavedCounts] = useState<Record<string, number>>({})
+  const folderHold = useRef<number | undefined>(undefined)
   const visible = visibleAccounts({ accounts, accountFilter })
   const todayTab = useApp(state => state.todayTab)
   const ids = new Set(visible.map(account => account.id))
   const searches = savedSearches.filter(saved =>
     (!saved.query?.accountId || ids.has(saved.query.accountId)) &&
     (!saved.query?.accountIds || saved.query.accountIds.some(id => ids.has(id))))
-  const folderList = folders.filter(folder => ids.has(folder.accountId) && folder.kind === 'custom')
-  const labelList = labels.filter(label => ids.has(label.accountId))
-  const active = scope.kind === 'unified' ? scope.unified : scope.kind
   const accountName = (id: string) => visible.find(item => item.id === id)?.displayName
+  const normalizedQuery = sidebarQuery.trim().toLowerCase()
+  const folderVisibility = settings?.folderVisibility || {}
+  const folderList = folders.filter(folder => {
+    if (!ids.has(folder.accountId) || folder.kind !== 'custom') return false
+    const visibility = folderVisibility[`${folder.accountId}:${folder.path}`]
+    if (visibility === 'hidden' || (visibility === 'nonempty' && folder.total === 0)) return false
+    return !normalizedQuery || `${folder.name} ${accountName(folder.accountId) || ''} ${folder.path}`.toLowerCase().includes(normalizedQuery)
+  })
+  const labelList = labels.filter(label => ids.has(label.accountId) && (
+    !normalizedQuery || `${label.name} ${displayLabel(label.name)} ${accountName(label.accountId) || ''}`.toLowerCase().includes(normalizedQuery)
+  ))
+  const active = scope.kind === 'unified' ? scope.unified : scope.kind
   const smartCategories = ['Receipts', 'Newsletters', 'Forums'].filter(category => settings?.smartInbox.enabled && settings.smartInbox.categories.includes(category.toLowerCase()))
   const hasSmart = smartCategories.length > 0 || searches.length > 0
   const targetAccount = accountFilter || (scope.kind === 'folder' || scope.kind === 'label' ? scope.accountId : '') || visible[0]?.id
-  const shownFolders = foldersOpen ? folderList : folderList.slice(0, 3)
-  const shownLabels = labelsOpen ? labelList : labelList.slice(0, 3)
+  const activeFolderKey = scope.kind === 'folder' ? `${scope.accountId}:${scope.folderPath}` : ''
+  const pinnedFolders = folderList.filter(folder => folderVisibility[`${folder.accountId}:${folder.path}`] === 'always' || `${folder.accountId}:${folder.path}` === activeFolderKey)
+  const remainingFolders = folderList.filter(folder => !pinnedFolders.includes(folder))
+  const shownFolders = normalizedQuery || foldersOpen ? folderList : [...pinnedFolders, ...remainingFolders].slice(0, Math.max(3, pinnedFolders.length))
+  const shownLabels = normalizedQuery || labelsOpen ? labelList : labelList.slice(0, 3)
+
+  useEffect(() => {
+    let active = true
+    void Promise.all(searches.map(async saved => {
+      const items = await window.onemail.searchMessages({
+        text: saved.text, ...saved.query,
+        accountIds: (saved.query?.accountIds || [...ids]).filter(id => ids.has(id)),
+        unread: true, limit: 200
+      }).catch(() => [])
+      return [saved.id, items.length] as const
+    })).then(entries => { if (active) setSavedCounts(Object.fromEntries(entries)) })
+    return () => { active = false }
+  }, [savedSearches, accountFilter, accounts, folderList.length])
+
+  useEffect(() => () => window.clearTimeout(folderHold.current), [])
+
+  const searchSaved = (saved: (typeof savedSearches)[number], action: 'up' | 'down' | 'edit') => {
+    if (action === 'edit') {
+      const name = window.prompt(t('common.nav.savedSearches'), saved.name)
+      if (!name?.trim()) return
+      const text = window.prompt(t('compose.palette.searchTips'), saved.text)
+      if (text === null) return
+      void window.onemail.saveSavedSearch({ ...saved, name: name.trim(), text: text.trim() || saved.text }).then(async () => {
+        await useApp.getState().refreshSavedSearches()
+        toast('success', t('mail.savedSearch.saved'))
+      }).catch((error) => toast('error', error instanceof Error ? error.message : String(error)))
+      return
+    }
+    void window.onemail.moveSavedSearch(saved.id, action === 'up' ? -1 : 1).then(items => {
+      useApp.setState({ savedSearches: items })
+    }).catch((error) => toast('error', error instanceof Error ? error.message : String(error)))
+  }
 
   const entry = (key: Entry | typeof footer[number][0], Icon: typeof Inbox, labelKey?: string, secondary = false) => {
     const page = key === 'attachments'
@@ -163,10 +211,16 @@ export function Sidebar() {
     </form>
   }
 
-  return <aside className="sidebar inbox-nav">
+  return <aside className="sidebar inbox-nav" tabIndex={-1}>
     <button className="new-message" title={t('common.nav.newMessage')} onClick={() => visible.length ? openComposer({ mode: 'new' }) : openAccountForm('add')}>
-      <SquarePen size={16}/><span>{t('common.nav.compose')}</span><kbd>{settings?.shortcuts.compose}</kbd>
+      <SquarePen size={16}/><span>{t('common.nav.compose')}</span>
     </button>
+    <label className="sidebar-search">
+      <Search size={13}/>
+      <input value={sidebarQuery} onChange={event => setSidebarQuery(event.target.value)} placeholder={t('common.nav.searchFolders')}
+        onKeyDown={event => { if (event.key === 'Escape') setSidebarQuery('') }} />
+      {sidebarQuery ? <button type="button" onClick={() => setSidebarQuery('')} aria-label={t('common.common.clear')}><X size={12}/></button> : null}
+    </label>
     <div className="nav-scroll">
       {(Object.keys(links) as Entry[]).map(key => entry(key, links[key]))}
 
@@ -182,7 +236,14 @@ export function Sidebar() {
         onClick={() => setScope({ kind: 'folder', accountId: folder.accountId, folderPath: folder.path, name: folder.name })}>
         <Folder size={15}/><span>{folder.name}</span>{visible.length > 1 && <small>{accountName(folder.accountId)}</small>}
       </button>)}
-      {folderList.length > 3 && <button className="nav-link subtle secondary-nav" onClick={() => setFoldersOpen(!foldersOpen)} aria-expanded={foldersOpen}>
+      {(folderList.length > 3 || foldersOpen) && <button className="nav-link subtle secondary-nav" onClick={() => setFoldersOpen(!foldersOpen)} aria-expanded={foldersOpen}
+        onDragOver={event => {
+          if (!event.dataTransfer.types.includes(dragType)) return
+          event.preventDefault()
+          if (!foldersOpen && !folderHold.current) folderHold.current = window.setTimeout(() => { setFoldersOpen(true); folderHold.current = undefined }, 650)
+        }}
+        onDragLeave={() => { window.clearTimeout(folderHold.current); folderHold.current = undefined }}
+        onDrop={() => { window.clearTimeout(folderHold.current); folderHold.current = undefined }}>
         {foldersOpen ? <ChevronDown size={12}/> : <ChevronRight size={12}/>}
         <span>{foldersOpen ? t('common.nav.collapseFolders') : t('common.nav.allFolders', { count: folderList.length })}</span>
       </button>}
@@ -199,7 +260,7 @@ export function Sidebar() {
         <span className="nav-swatch" style={{ background: label.color }}/><span>{displayLabel(label.name)}</span>
         {visible.length > 1 && <small>{accountName(label.accountId)}</small>}
       </button>)}
-      {labelList.length > 3 && <button className="nav-link subtle secondary-nav" onClick={() => setLabelsOpen(!labelsOpen)} aria-expanded={labelsOpen}>
+      {(labelList.length > 3 || labelsOpen) && <button className="nav-link subtle secondary-nav" onClick={() => setLabelsOpen(!labelsOpen)} aria-expanded={labelsOpen}>
         {labelsOpen ? <ChevronDown size={12}/> : <ChevronRight size={12}/>}
         <span>{labelsOpen ? t('common.nav.collapseTags') : t('common.nav.allTags', { count: labelList.length })}</span>
       </button>}
@@ -221,8 +282,11 @@ export function Sidebar() {
             <div className="saved-search-row secondary-nav" key={saved.id}>
               <button className={cn('nav-link', scope.kind === 'search' && scope.text === saved.text && 'active')}
                 title={saved.text} onClick={() => setScope({ kind: 'search', text: saved.text, query: saved.query })}>
-                <Bookmark size={14}/><span>{saved.name}</span>
+                <Bookmark size={14}/><span>{saved.name}</span>{!!savedCounts[saved.id] && <small>{savedCounts[saved.id]}</small>}
               </button>
+              <button className="icon-button search-order" title={t('common.nav.moveUp')} onClick={(event) => { event.stopPropagation(); searchSaved(saved, 'up') }}>↑</button>
+              <button className="icon-button search-order" title={t('common.nav.moveDown')} onClick={(event) => { event.stopPropagation(); searchSaved(saved, 'down') }}>↓</button>
+              <button className="icon-button search-order" title={t('common.nav.rename')} onClick={(event) => { event.stopPropagation(); searchSaved(saved, 'edit') }}>✎</button>
               <button className="icon-button" title={t('common.common.delete')} onClick={async (event) => {
                 event.stopPropagation()
                 await window.onemail.deleteSavedSearch(saved.id)

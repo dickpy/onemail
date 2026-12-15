@@ -58,7 +58,7 @@ async function sendToProvider(
   const name = account.fullName || account.displayName
   const sent = getFolders(account.id).find((folder) => folder.kind === 'sent')
   let messageId: string | undefined
-  if (account.sync === 'graph' && account.oauth && calendar) {
+  if (account.sync === 'graph' && (account.oauth || account.sharedMailboxOwnerId) && calendar) {
     const raw = await buildRaw({
       from: { name, address: sender },
       to: request.to[0].email,
@@ -71,7 +71,7 @@ async function sendToProvider(
       icalEvent: { method: 'REPLY', content: calendar }
     })
     await graphSendMime(account, raw)
-  } else if (account.sync === 'graph' && account.oauth) {
+  } else if (account.sync === 'graph' && (account.oauth || account.sharedMailboxOwnerId)) {
     await graphSend(account, {
       from: { emailAddress: { address: sender, name } },
       subject: request.subject,
@@ -83,7 +83,8 @@ async function sendToProvider(
         '@odata.type': '#microsoft.graph.fileAttachment',
         name: file.filename,
         contentType: file.contentType,
-        contentBytes: fs.readFileSync(file.path).toString('base64')
+        contentBytes: fs.readFileSync(file.path).toString('base64'),
+        contentId: file.contentId
       }))
     })
   } else {

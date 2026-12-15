@@ -8,6 +8,20 @@ export default {
   connectLead: 'Confirm the address and credentials — server settings are configured for you.',
   welcomeLead: 'Pick your mail provider — it takes seconds. onemail detects the server settings for you.',
   getStarted: 'Get started',
+  home: {
+    eyebrow: 'Welcome to onemail',
+    title: 'Add an email account',
+    lead: 'Sign in with a popular provider, or configure an IMAP / SMTP server manually. All credentials stay on this computer.'
+  },
+  methods: {
+    login: 'Quick sign-in',
+    loginHint: 'Authorize in your browser without entering server settings',
+    providers: 'Choose a mail provider',
+    providersHint: 'Personal mail, work accounts, and custom IMAP',
+    manual: 'Configure servers manually',
+    manualHint: 'Set custom IMAP / SMTP hosts, ports, and TLS for work or other providers',
+    configure: 'Configure'
+  },
   status: {
     pending: 'Not connected',
     connected: 'Connected'
@@ -36,6 +50,21 @@ export default {
     netease: 'NetEase Mail',
     qq: 'QQ Mail',
     imap: 'Other IMAP'
+  },
+  providerHints: {
+    gmail: 'Google sign-in or app password',
+    outlook: 'Microsoft sign-in with Graph sync',
+    icloud: 'App password · iCloud Mail',
+    exchange: 'Work mail · automatic Autodiscover',
+    netease: 'Client authorization code · 163 / 126 / Yeah',
+    qq: 'Client authorization code · QQ / Foxmail',
+    yahoo: 'App password · Yahoo Mail',
+    fastmail: 'App password · Fastmail',
+    zoho: 'App password · Zoho Mail',
+    aol: 'App password · AOL Mail',
+    spacemail: 'IMAP password · SpaceMail',
+    proton: 'Bridge / IMAP · Proton Mail',
+    imap: 'Custom server, port, and TLS'
   },
   email: 'Email address',
   emailPlaceholder: 'you@example.com',

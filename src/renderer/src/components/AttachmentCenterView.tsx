@@ -58,6 +58,17 @@ export function AttachmentCenterView() {
         : [],
     [selected, items]
   )
+  useEffect(() => {
+    const navigate = (event: KeyboardEvent) => {
+      if (!selected || !['ArrowDown', 'ArrowUp'].includes(event.key)) return
+      if ((event.target as HTMLElement)?.closest('input,textarea,select,[contenteditable=true]')) return
+      const index = items.findIndex(item => fileKey(item) === fileKey(selected))
+      const next = items[index + (event.key === 'ArrowDown' ? 1 : -1)]
+      if (next) { event.preventDefault(); setSelected(next) }
+    }
+    window.addEventListener('keydown', navigate)
+    return () => window.removeEventListener('keydown', navigate)
+  }, [items, selected])
 
   useEffect(() => {
     revision.current++

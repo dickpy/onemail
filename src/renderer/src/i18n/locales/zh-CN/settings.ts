@@ -85,6 +85,7 @@ export default {
     cancel: '取消',
     copy: '复制',
     done: '完成',
+    loading: '正在读取…',
     autoSaved: '设置会自动保存'
   },
   toast: {
@@ -153,8 +154,25 @@ export default {
     densityCompact: '紧凑',
     showAvatars: '显示头像',
     accountColorInList: '在列表中显示账户颜色',
+    messageList: '邮件列表排版',
+    messageListHint: '单行视图适合快速浏览，完整视图保留更多摘要。',
+    listSingle: '单行',
+    listComfortable: '完整',
+    listCompact: '紧凑',
+    interfaceScale: '界面文字大小',
+    interfaceScaleHint: '只缩放导航、列表和设置文字，不改变邮件正文缩放。',
+    corners: '界面圆角',
+    reducedMotion: '减少动效',
+    reducedMotionHint: '减少面板、列表和提示动画。',
     sidebarWidth: '侧边栏宽度',
     sidebarWidthHint: '拖动滑块调整邮件侧边栏宽度，立即生效。'
+  },
+  storage: {
+    title: '本机存储',
+    hint: '查看 onemail 在本机保存的邮件、附件和配置占用。',
+    database: '邮件数据库', attachments: '附件与缓存', indexes: '索引与配置', previewsBackups: '预览和备份', total: '本机总占用',
+    explain: '数据库和附件是离线阅读的主体。清理附件缓存不会删除服务器上的原邮件，但仅保存在本机的副本应先备份。',
+    refresh: '重新测量'
   },
   reading: {
     title: '阅读',
@@ -186,7 +204,17 @@ export default {
     disabled: '已关闭',
     edit: '编辑',
     remove: '移除',
-    add: '添加账户'
+    add: '添加账户',
+    addShared: '添加共享邮箱', addSharedPrompt: '输入团队已授权的 Microsoft 365 共享邮箱地址',
+    sharedAdded: '已添加共享邮箱 {{email}}'
+  },
+  autoreply: {
+    title: '外出自动回复', hint: '为 Microsoft 365 和 Gmail 账户设置服务端外出回复，关闭 onemail 时也会生效。',
+    configure: '设置', unsupported: '当前没有支持服务端自动回复的工作或学校账户。',
+    status: '启用方式', statusValue: { disabled: '已关闭', alwaysEnabled: '始终回复', scheduled: '按时间安排' },
+    audience: '外部发件人', audienceNone: '不回复外部', audienceContacts: '仅联系人', audienceAll: '所有人',
+    start: '开始时间', end: '结束时间', internal: '组织内部回复内容', external: '组织外部回复内容',
+    saved: '自动回复已保存到服务端'
   },
   sync: {
     title: '同步',
@@ -220,6 +248,11 @@ export default {
   folders: {
     title: '文件夹',
     subtitle: 'IMAP 账户可以在服务器上创建、重命名和删除文件夹。',
+    visibilityTitle: '文件夹显示与同步',
+    visibilityHint: '分别选择文件夹在侧栏的显示方式，以及是否在后台下载。隐藏文件夹不会删除本地邮件。',
+    sidebarVisibility: '侧栏显示方式',
+    always: '始终显示', nonempty: '有邮件时显示', underMore: '收进更多', hidden: '隐藏',
+    sync: '后台同步',
     newName: '新文件夹名',
     create: '创建'
   },
@@ -237,7 +270,10 @@ export default {
   signatures: {
     title: '签名',
     subtitle: '每个发件地址可以有自己的签名。',
-    placeholder: '此账户的签名'
+    placeholder: '此账户的签名',
+    multipleHint: '为每个账户保存多套命名签名，分别设置新建、回复默认值，并指定发件身份。',
+    defaultName: '默认签名', newName: '新签名', add: '添加签名', name: '签名名称', identity: '发件身份',
+    delete: '删除签名', useFor: '用于', defaultNew: '新建默认', defaultReply: '回复默认'
   },
   scheduled: {
     title: '定时发送',
@@ -368,6 +404,7 @@ export default {
     addCondition: '条件',
     action: {
       label: '加标签',
+      category: '归类为',
       move: '移到文件夹',
       archive: '归档',
       spam: '移到垃圾邮件',
@@ -396,7 +433,13 @@ export default {
     configureCodex: '一键配置到 Codex',
     configureCodexDescription: '一键配置会启动 MCP，并把 HTTP 端点写入 Codex 的 config.toml，重启 Codex 后生效。',
     configured: '已配置：',
-    approvalNote: '发送、删除和批量修改始终需要逐次确认。'
+    approvalNote: '发送、删除和批量修改始终需要逐次确认。',
+    folderTitle: '助手可访问的文件夹',
+    folderHint: '按账户限定代理可以读取和修改的文件夹。未展开调整的账户默认允许全部文件夹。',
+    allFolders: '全部文件夹', allowedFolders: '已允许 {{count}} / {{total}} 个',
+    selectAll: '全选', selectNone: '全部禁止',
+    activityTitle: '助手活动记录', activityHint: '查看代理做过的写操作，标记、星标、置顶和标签操作可以在这里撤销。',
+    undo: '撤销', notUndoable: '仅记录', noActivity: '还没有助手操作记录。'
   },
   notifications: {
     title: '通知',

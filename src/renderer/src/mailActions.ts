@@ -118,9 +118,55 @@ export function report(error: unknown) {
 }
 
 export async function changeFlags(ids:string[],flags:{seen?:boolean;flagged?:boolean}) {
-  if (flags.seen !== undefined && ids.includes(useApp.getState().selectedMessage?.id ?? '')) cancelMarkRead()
+  const state = useApp.getState()
+  const before = new Map(ids.map(id => {
+    const mail = state.messages.find(item => item.id === id) || (state.selectedMessage?.id === id ? state.selectedMessage : undefined)
+    return [id, { unread: mail?.unread, starred: mail?.starred }]
+  }))
+  if (flags.seen !== undefined && ids.includes(state.selectedMessage?.id ?? '')) cancelMarkRead()
   await window.onemail.setFlags(ids,flags)
-  await useApp.getState().loadMail()
+  await state.loadMail()
+  if (flags.seen === undefined && flags.flagged === undefined) return
+  state.toast('info', i18n.t('common.action.updated', { count: ids.length }), () => {
+    const restore = async () => {
+      const unreadIds = ids.filter(id => before.get(id)?.unread !== undefined)
+      const starredIds = ids.filter(id => before.get(id)?.starred !== undefined)
+      if (flags.seen !== undefined && unreadIds.length) {
+        const unread = unreadIds.filter(id => before.get(id)?.unread)
+        const read = unreadIds.filter(id => !before.get(id)?.unread)
+        if (unread.length) await window.onemail.setFlags(unread, { seen: false })
+        if (read.length) await window.onemail.setFlags(read, { seen: true })
+      }
+      if (flags.flagged !== undefined && starredIds.length) {
+        const starred = starredIds.filter(id => before.get(id)?.starred)
+        const unstarred = starredIds.filter(id => !before.get(id)?.starred)
+        if (starred.length) await window.onemail.setFlags(starred, { flagged: true })
+        if (unstarred.length) await window.onemail.setFlags(unstarred, { flagged: false })
+      }
+      await useApp.getState().loadMail()
+    }
+    void restore().catch(report)
+  })
+}
+
+export async function changePinned(ids: string[], pinned: boolean) {
+  const state = useApp.getState()
+  const previous = new Map(ids.map(id => {
+    const mail = state.messages.find(item => item.id === id) || (state.selectedMessage?.id === id ? state.selectedMessage : undefined)
+    return [id, !!mail?.pinned]
+  }))
+  await window.onemail.pinMessages(ids, pinned)
+  await state.loadMail()
+  state.toast('info', i18n.t('common.action.updated', { count: ids.length }), () => {
+    const restore = async () => {
+      const toPin = ids.filter(id => previous.get(id))
+      const toUnpin = ids.filter(id => !previous.get(id))
+      if (toPin.length) await window.onemail.pinMessages(toPin, true)
+      if (toUnpin.length) await window.onemail.pinMessages(toUnpin, false)
+      await useApp.getState().loadMail()
+    }
+    void restore().catch(report)
+  })
 }
 
 export function moveOut(ids: string[], action:'archive'|'delete'|'move'|'spam'|'snooze', value?: string | number) {
@@ -147,6 +193,18 @@ export function moveOut(ids: string[], action:'archive'|'delete'|'move'|'spam'|'
       else if (action === 'spam') await window.onemail.spamMessages(targets)
       else if (action === 'archive') await window.onemail.archiveMessages(targets)
       else await window.onemail.deleteMessages(targets)
+      if (action === 'move') {
+        const groups = new Map<string, string[]>()
+        for (const id of targets) {
+          const folderPath = state.messages.find(item => item.id === id)?.folderPath
+          if (!folderPath) continue
+          groups.set(folderPath, [...(groups.get(folderPath) || []), id])
+        }
+        if (groups.size) state.toast('info', i18n.t('common.action.updated', { count: targets.length }), () => {
+          void Promise.all([...groups].map(([folderPath, ids]) => window.onemail.moveMessages(ids, folderPath)))
+            .then(() => useApp.getState().loadMail()).catch(report)
+        })
+      }
     } catch (error) {
       report(error)
     } finally {

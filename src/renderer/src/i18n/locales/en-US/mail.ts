@@ -14,6 +14,15 @@ export default {
     defaultName: 'Smart search {{date}}'
   },
   list: {
+    group: {
+      today: 'Today',
+      yesterday: 'Yesterday',
+      thisWeek: 'This week',
+      lastWeek: 'Last week',
+      thisMonth: 'This month',
+      lastMonth: 'Last month',
+      earlier: 'Earlier'
+    },
     scope: {
       base: {
         inbox: 'Inbox',
@@ -58,6 +67,9 @@ export default {
       snoozeHour: 'Snooze for 1 hour',
       bulkDelete: 'Delete selected',
       askAssistant: 'Ask the assistant about selected mail'
+      ,oldestFirst: 'Oldest first',
+      newestFirst: 'Newest first',
+      refreshHint: 'Syncing in the background. You can keep using this list.'
     },
     bulk: {
       count: 'Selected: {{count}}'
@@ -67,6 +79,17 @@ export default {
       pending: 'Awaiting reply: {{count}}',
       viewHighlights: 'View highlights'
     },
+    attachmentPreview: {
+      title: 'Attachment preview',
+      loading: 'Preparing preview…',
+      download: 'Save'
+    },
+    serverSearch: {
+      action: 'Search further on {{count}} mail servers',
+      result: '{{count}} messages added from servers; {{failed}} accounts did not finish'
+    },
+    eventCreated: 'Created event: {{title}}',
+    autoReplyOn: 'Automatic replies are on for {{account}}', autoReplyOff: 'Turn off',
     empty: {
       noAccount: 'No available accounts in this scope',
       syncFailed: 'Account sync failed',
@@ -153,7 +176,33 @@ export default {
     newLabelDescription: 'Create a label for “{{subject}}” and apply it to this message.',
     newLabelPlaceholder: 'Label name, e.g. Work, Clients, Bills',
     newLabelSubmit: 'Create and apply',
-    labelRequired: 'Enter a label name'
+    labelRequired: 'Enter a label name',
+    find: 'Find in message',
+    findPlaceholder: 'Find text in message',
+    findNone: 'No matches',
+    findPrevious: 'Previous match',
+    findNext: 'Next match',
+    originalColors: 'Show original colors',
+    zoomIn: 'Zoom in',
+    zoomOut: 'Zoom out',
+    zoomReset: 'Reset to 100%',
+    currentMessage: 'Reading now',
+    openInstead: 'Open',
+    askExplain: 'Explain excerpt',
+    askTranslate: 'Translate excerpt',
+    asking: 'Working on the selected text…',
+    linkWarningTitle: 'Link text and destination differ',
+    linkWarningBody: 'The address shown in the message differs from where this link goes. Check the real destination before continuing.',
+    linkShown: 'Shown in message',
+    linkActual: 'Actual destination',
+    linkCancel: 'Cancel',
+    linkContinue: 'Open anyway'
+    ,summarizeThread: 'Summarize conversation'
+    ,summaryScope: 'Based on the latest {{count}} messages'
+    ,alwaysTranslate: 'Always translate {{language}}'
+    ,neverTranslate: 'Never offer'
+    ,translationPrefSaved: 'Translation preference saved'
+    ,openWindow: 'Open in separate window'
   },
   core: {
     title: 'Key details',

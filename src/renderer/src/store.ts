@@ -30,6 +30,16 @@ export type MailScope =
 
 export type AppView = 'mail' | 'today' | 'attachments' | 'outbox' | 'cleanup' | 'contacts' | 'calendar' | 'notes' | 'ai-monitor' | 'settings' | 'add-account'
 
+export interface MailTab {
+  id: string
+  title: string
+  scope: MailScope
+  category: string
+  onlyUnread: boolean
+  messageId?: string
+  createdAt: number
+}
+
 interface Toast {
   id: string
   kind: 'info' | 'success' | 'error'
@@ -66,6 +76,7 @@ interface State {
   hiddenIds: string[]
   category: string
   onlyUnread: boolean
+  newestFirst: boolean
   briefOpen: boolean
   replyId: string
   sourceQuote: string
@@ -77,6 +88,10 @@ interface State {
   aiOpen: boolean
   mcpApproval: McpApproval | null
   toasts: Toast[]
+  lastUndo?: () => void
+  tabs: MailTab[]
+  activeTabId: string
+  closedTabs: MailTab[]
   accountForm: { email?: string; mode?: 'add' | 'edit'; accountId?: string } | null
   init(): Promise<void>
   setView(view: AppView): void
@@ -105,6 +120,16 @@ interface State {
   openAccountForm(mode?: 'add' | 'edit', accountId?: string): void
   toast(kind: Toast['kind'], text: string, undo?: () => void, duration?: number): void
   dismissToast(id: string): void
+  undoLast(): void
+  setNewestFirst(value: boolean): void
+  newTab(): void
+  openInNewTab(messageId: string, foreground?: boolean): Promise<void>
+  activateTab(id: string): Promise<void>
+  closeTab(id: string): void
+  reopenTab(): void
+  cycleTab(step: number): void
+  reorderTabs(sourceId: string, targetId: string): void
+  syncActiveTab(patch: Partial<MailTab>): void
 }
 
 export function mailRange(state: Pick<State,'accountFilter'>): MailRange {
@@ -114,6 +139,46 @@ export function mailRange(state: Pick<State,'accountFilter'>): MailRange {
 export function visibleAccounts(state: Pick<State,'accounts'|'accountFilter'>) {
   return state.accounts.filter(account => account.enabled && !account.hidden &&
     (!state.accountFilter || account.id === state.accountFilter))
+}
+
+const tabsStorageKey = 'onemail.mail.tabs.v1'
+function tabScopeTitle(scope: MailScope): string {
+  switch (scope.kind) {
+    case 'search': return scope.text ? i18n.t('mail.list.scope.search', { text: scope.text.slice(0, 28) }) : i18n.t('common.nav.savedSearches')
+    case 'label': return scope.label
+    case 'category': return scope.category
+    case 'folder': return scope.name
+    case 'starred': return i18n.t('common.nav.starred')
+    case 'vip': return i18n.t('common.nav.vip')
+    case 'needsReply': return i18n.t('common.nav.needsReply')
+    case 'action': return i18n.t('common.nav.action')
+    case 'waiting': return i18n.t('common.nav.waiting')
+    case 'snoozed': return i18n.t('common.nav.snoozed')
+    case 'important': return i18n.t('common.nav.important')
+    case 'account': return i18n.t('common.nav.inbox')
+    default: return i18n.t(`common.nav.${scope.kind === 'unified' ? scope.unified : 'inbox'}`)
+  }
+}
+function freshTab(scope: MailScope = { kind: 'unified', unified: 'inbox' }, messageId?: string, title?: string): MailTab {
+  return { id: crypto.randomUUID(), title: title || tabScopeTitle(scope), scope, category: '', onlyUnread: false, messageId, createdAt: Date.now() }
+}
+function restoreTabs(): { tabs: MailTab[]; activeTabId: string; closedTabs: MailTab[] } {
+  try {
+    const saved = JSON.parse(localStorage.getItem(tabsStorageKey) || 'null') as { tabs?: MailTab[]; activeTabId?: string; closedTabs?: MailTab[] } | null
+    if (saved?.tabs?.length) {
+      return {
+        tabs: saved.tabs,
+        activeTabId: saved.tabs.some(tab => tab.id === saved.activeTabId) ? saved.activeTabId! : saved.tabs[0].id,
+        closedTabs: saved.closedTabs || []
+      }
+    }
+  } catch { /* ignore malformed state */ }
+  const tab = freshTab()
+  return { tabs: [tab], activeTabId: tab.id, closedTabs: [] }
+}
+const initialTabs = restoreTabs()
+function persistTabs(state: Pick<State, 'tabs' | 'activeTabId' | 'closedTabs'>) {
+  try { localStorage.setItem(tabsStorageKey, JSON.stringify({ tabs: state.tabs, activeTabId: state.activeTabId, closedTabs: state.closedTabs.slice(-10) })) } catch { /* ignore */ }
 }
 
 const pageSize = 120
@@ -138,7 +203,8 @@ function resetSelection() {
 async function queryMail(state: State, scope:MailScope, offset = 0) {
   const query = {
     ...mailRange(state), limit:pageSize, offset,
-    unread:state.onlyUnread || undefined, category:state.category || undefined
+    unread:state.onlyUnread || undefined, category:state.category || undefined,
+    newestFirst: state.newestFirst
   }
   if (scope.kind === 'search') {
     const allowed = visibleAccounts(state).filter(account=>!scope.query?.accountIds || scope.query.accountIds.includes(account.id))
@@ -191,6 +257,7 @@ export const useApp = create<State>((set, get) => ({
   hiddenIds:[],
   category:'',
   onlyUnread:false,
+  newestFirst: localStorage.getItem('onemail.newestFirst') !== '0',
   briefOpen:false,
   replyId:'',
   sourceQuote:'',
@@ -202,7 +269,11 @@ export const useApp = create<State>((set, get) => ({
   aiOpen: false,
   mcpApproval: null,
   toasts: [],
+  lastUndo: undefined,
   accountForm: null,
+  tabs: initialTabs.tabs,
+  activeTabId: initialTabs.activeTabId,
+  closedTabs: initialTabs.closedTabs,
 
   async init() {
     const snapshot = await window.onemail.getSnapshot()
@@ -215,11 +286,12 @@ export const useApp = create<State>((set, get) => ({
     const rememberedInbox = accountFilter
       ? snapshot.folders.find((folder) => folder.accountId === accountFilter && (folder.kind === 'inbox' || folder.path === 'INBOX'))
       : undefined
-    const initialScope: MailScope = accountFilter
+    const activeTab = get().tabs.find(tab => tab.id === get().activeTabId)
+    const initialScope: MailScope = activeTab?.scope || (accountFilter
       ? rememberedInbox
         ? { kind: 'folder', accountId: accountFilter, folderPath: rememberedInbox.path, name: i18n.t('common.nav.inbox') }
         : { kind: 'account', accountId: accountFilter }
-      : get().scope
+      : get().scope)
     set({
       ready: true,
       ...snapshot,
@@ -227,10 +299,13 @@ export const useApp = create<State>((set, get) => ({
       messages: [],
       accountFilter,
       scope: initialScope,
+      category: activeTab?.category || '',
+      onlyUnread: activeTab?.onlyUnread || false,
       settings: snapshot.settings,
       view: snapshot.accounts.length === 0 ? 'add-account' : 'mail'
     })
     await get().loadMail(initialScope)
+    if (activeTab?.messageId) await get().openMessage(activeTab.messageId, true)
     window.onemail.onEvent((event: AppEvent) => {
       if (event.type === 'snapshot') {
         const { messages, selectedMessage, ...rest } = event.payload
@@ -309,12 +384,14 @@ export const useApp = create<State>((set, get) => ({
   },
 
   setScope(scope) {
+    get().syncActiveTab({ scope, category:'', onlyUnread:false, messageId: undefined, title: tabScopeTitle(scope) })
     set({ ...resetSelection(), view:'mail', scope, messages:[], category:'', onlyUnread:false,
       searchText:scope.kind === 'search' ? scope.text : '', aiOpen:false })
     void get().loadMail(scope)
   },
 
   filter(category,onlyUnread) {
+    get().syncActiveTab({ category, onlyUnread, messageId: undefined })
     set({ ...resetSelection(), category, onlyUnread, messages:[] })
     void get().loadMail()
   },
@@ -339,6 +416,7 @@ export const useApp = create<State>((set, get) => ({
       set({ messages, counts, unreadByAccount, loadingMessages:false, hasMore:page.length === pageSize,
         selectedIds:get().selectedIds.filter(id => messages.some(item => item.id === id)),
         ...(summary && selected ? {selectedMessage:{...selected,...summary,to:selected.to,cc:selected.cc}} : {}) })
+      get().syncActiveTab({ title: summary && selected ? (summary.subject || i18n.t('mail.common.noSubject')).slice(0, 42) : tabScopeTitle(current) })
     } catch (error) {
       if (version !== listVersion) return
       set({loadingMessages:false})
@@ -392,6 +470,7 @@ export const useApp = create<State>((set, get) => ({
           dueAt:message.dueAt, deadline:message.deadline, hasAttachments:message.hasAttachments
         } : item)
       }))
+      get().syncActiveTab({ messageId: id, title: (message.subject || i18n.t('mail.common.noSubject')).slice(0, 42) })
       if (!silent && get().settings?.reading.markReadOnOpen && message.unread) {
         readDelay = window.setTimeout(async () => {
           if (get().selectedMessage?.id !== id || version !== readerVersion || get().briefOpen || get().view !== 'mail') return
@@ -421,6 +500,7 @@ export const useApp = create<State>((set, get) => ({
   },
 
   closeMessage() {
+    get().syncActiveTab({ messageId: undefined, title: tabScopeTitle(get().scope) })
     set(resetSelection())
   },
 
@@ -515,11 +595,154 @@ export const useApp = create<State>((set, get) => ({
     if (!undo && get().toasts.some((item) => item.kind === kind && item.text === text)) return
     const id = Math.random().toString(36).slice(2)
     const retained = get().toasts.filter(item => item.undo || item.kind==='error')
-    set({ toasts: [...retained, { id, kind, text, undo, duration }] })
+    set({ toasts: [...retained, { id, kind, text, undo, duration }], lastUndo: undo ?? get().lastUndo })
     setTimeout(() => get().dismissToast(id), duration ?? (undo ? 7000 : kind==='error' ? 5200 : 2600))
   },
 
   dismissToast(id) {
     set({ toasts: get().toasts.filter((toast) => toast.id !== id) })
+  },
+
+  undoLast() {
+    const undo = get().lastUndo
+    if (!undo) return
+    set({ lastUndo: undefined, toasts: [] })
+    undo()
+  },
+
+  syncActiveTab(patch) {
+    const state = get()
+    const tabs = state.tabs.map(tab => tab.id === state.activeTabId ? { ...tab, ...patch } : tab)
+    set({ tabs })
+    persistTabs({ tabs, activeTabId: state.activeTabId, closedTabs: state.closedTabs })
+  },
+
+  newTab() {
+    const state = get()
+    state.syncActiveTab({
+      scope: state.scope, category: state.category, onlyUnread: state.onlyUnread,
+      messageId: state.selectedMessage?.id
+    })
+    const tab = freshTab()
+    set({
+      tabs: [...get().tabs, tab], activeTabId: tab.id, ...resetSelection(), view: 'mail',
+      scope: tab.scope, category: '', onlyUnread: false, messages: [], searchText: '', aiOpen: false
+    })
+    persistTabs(get())
+    void get().loadMail(tab.scope)
+  },
+
+  async openInNewTab(messageId, foreground = true) {
+    const state = get()
+    const summary = state.messages.find(item => item.id === messageId) || (state.selectedMessage?.id === messageId ? state.selectedMessage : undefined)
+    if (foreground) {
+      state.syncActiveTab({
+        scope: state.scope, category: state.category, onlyUnread: state.onlyUnread,
+        messageId: state.selectedMessage?.id
+      })
+    }
+    const tab: MailTab = {
+      ...freshTab(state.scope, messageId || undefined, summary?.subject ? summary.subject.slice(0, 42) : tabScopeTitle(state.scope)),
+      category: state.category, onlyUnread: state.onlyUnread
+    }
+    if (!foreground) {
+      set(current => {
+        const tabs = [...current.tabs, tab]
+        persistTabs({ tabs, activeTabId: current.activeTabId, closedTabs: current.closedTabs })
+        return { tabs }
+      })
+      return
+    }
+    set({
+      tabs: [...get().tabs, tab], activeTabId: tab.id, ...resetSelection(), view: 'mail',
+      scope: tab.scope, category: tab.category, onlyUnread: tab.onlyUnread, messages: [],
+      searchText: tab.scope.kind === 'search' ? tab.scope.text : '', aiOpen: false
+    })
+    persistTabs(get())
+    await get().loadMail(tab.scope)
+    if (messageId) await get().openMessage(messageId, true)
+  },
+
+  async activateTab(id) {
+    const state = get()
+    if (id === state.activeTabId) return
+    const target = state.tabs.find(tab => tab.id === id)
+    if (!target) return
+    state.syncActiveTab({
+      scope: state.scope, category: state.category, onlyUnread: state.onlyUnread,
+      messageId: state.selectedMessage?.id
+    })
+    set({
+      activeTabId: id, ...resetSelection(), view: 'mail', scope: target.scope,
+      category: target.category, onlyUnread: target.onlyUnread, messages: [],
+      searchText: target.scope.kind === 'search' ? target.scope.text : '', aiOpen: false
+    })
+    persistTabs(get())
+    await get().loadMail(target.scope)
+    if (target.messageId) await get().openMessage(target.messageId, true)
+  },
+
+  closeTab(id) {
+    const state = get()
+    if (state.tabs.length <= 1) { get().newTab(); return }
+    state.syncActiveTab({
+      scope: state.scope, category: state.category, onlyUnread: state.onlyUnread,
+      messageId: state.selectedMessage?.id
+    })
+    const current = get()
+    const index = current.tabs.findIndex(tab => tab.id === id)
+    if (index < 0) return
+    const closed = current.tabs[index]
+    const tabs = current.tabs.filter(tab => tab.id !== id)
+    const closedTabs = [...current.closedTabs, closed].slice(-10)
+    if (id !== current.activeTabId) {
+      set({ tabs, closedTabs })
+      persistTabs(get())
+      return
+    }
+    const target = tabs[Math.min(index, tabs.length - 1)]
+    set({
+      tabs, closedTabs, activeTabId: target.id, ...resetSelection(), view: 'mail',
+      scope: target.scope, category: target.category, onlyUnread: target.onlyUnread,
+      messages: [], searchText: target.scope.kind === 'search' ? target.scope.text : '', aiOpen: false
+    })
+    persistTabs(get())
+    void get().loadMail(target.scope).then(() => {
+      if (target.messageId && get().activeTabId === target.id) return get().openMessage(target.messageId, true)
+    }).catch(report => get().toast('error', String(report)))
+  },
+
+  reopenTab() {
+    const state = get()
+    const tab = state.closedTabs[state.closedTabs.length - 1]
+    if (!tab) return
+    set({ tabs: [...state.tabs, tab], closedTabs: state.closedTabs.slice(0, -1) })
+    void get().activateTab(tab.id)
+  },
+
+  cycleTab(step) {
+    const state = get()
+    const index = state.tabs.findIndex(tab => tab.id === state.activeTabId)
+    if (state.tabs.length < 2 || index < 0) return
+    const next = state.tabs[(index + step + state.tabs.length) % state.tabs.length]
+    if (next) void get().activateTab(next.id)
+  },
+
+  reorderTabs(sourceId, targetId) {
+    if (sourceId === targetId) return
+    const tabs = [...get().tabs]
+    const sourceIndex = tabs.findIndex(tab => tab.id === sourceId)
+    const targetIndex = tabs.findIndex(tab => tab.id === targetId)
+    if (sourceIndex < 0 || targetIndex < 0) return
+    const [moved] = tabs.splice(sourceIndex, 1)
+    tabs.splice(targetIndex, 0, moved)
+    set({ tabs })
+    persistTabs(get())
+  },
+
+  setNewestFirst(value) {
+    localStorage.setItem('onemail.newestFirst', value ? '1' : '0')
+    set({ newestFirst: value })
+    void get().loadMail()
   }
 }))

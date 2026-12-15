@@ -21,6 +21,7 @@ import { currentText } from '../shared/mailTasks'
 import { applyCategory } from './category'
 import { getLabels } from './folders'
 import { mainT } from './i18n'
+import { getSettings } from './store'
 
 const clients = new Map<string, ImapFlow>()
 const idlers = new Map<string, AbortController>()
@@ -419,8 +420,10 @@ export async function syncFolder(
 
 export async function syncAllFolders(account: Account, onNew?: (message: MessageSummary) => void, windowDays = 60) {
   const folders = await listFolders(account)
+  const folderSync = getSettings().folderSync || {}
   const preferred = folders
-    .filter((folder) => ['inbox', 'sent', 'drafts', 'spam', 'trash', 'archive', 'custom'].includes(folder.kind))
+    .filter((folder) => ['inbox', 'sent', 'drafts', 'spam', 'trash', 'archive', 'custom'].includes(folder.kind) &&
+      (['inbox', 'sent', 'drafts'].includes(folder.kind) || folderSync[`${account.id}:${folder.path}`] !== false))
     .sort((left, right) => (left.kind === 'inbox' ? -1 : right.kind === 'inbox' ? 1 : 0))
   const errors:string[]=[]
   for (const folder of preferred) {

@@ -14,6 +14,15 @@ export default {
     defaultName: '智能搜索 {{date}}'
   },
   list: {
+    group: {
+      today: '今天',
+      yesterday: '昨天',
+      thisWeek: '本周',
+      lastWeek: '上周',
+      thisMonth: '本月',
+      lastMonth: '上月',
+      earlier: '更早'
+    },
     scope: {
       base: {
         inbox: '收件箱',
@@ -58,6 +67,9 @@ export default {
       snoozeHour: '延后 1 小时',
       bulkDelete: '批量删除',
       askAssistant: '用助手处理所选邮件'
+      ,oldestFirst: '最早的邮件优先',
+      newestFirst: '最新的邮件优先',
+      refreshHint: '正在后台同步，当前列表可以继续使用'
     },
     bulk: {
       count: '{{count}} 封'
@@ -67,6 +79,17 @@ export default {
       pending: '{{count}} 封待回复',
       viewHighlights: '查看要点'
     },
+    attachmentPreview: {
+      title: '附件预览',
+      loading: '正在准备预览…',
+      download: '保存'
+    },
+    serverSearch: {
+      action: '在 {{count}} 个邮箱的服务器上继续查找',
+      result: '服务器补充了 {{count}} 封，{{failed}} 个账户未完成'
+    },
+    eventCreated: '已创建日程：{{title}}',
+    autoReplyOn: '{{account}} 外出自动回复已开启', autoReplyOff: '关闭',
     empty: {
       noAccount: '当前范围没有可用账户',
       syncFailed: '账户同步失败',
@@ -153,7 +176,33 @@ export default {
     newLabelDescription: '为「{{subject}}」新建一个标签，并立即添加到这封邮件。',
     newLabelPlaceholder: '标签名称，例如：工作、客户、账单',
     newLabelSubmit: '新建并标记',
-    labelRequired: '请输入标签名称'
+    labelRequired: '请输入标签名称',
+    find: '在邮件中查找',
+    findPlaceholder: '查找正文中的文字',
+    findNone: '没有匹配',
+    findPrevious: '上一处',
+    findNext: '下一处',
+    originalColors: '显示邮件原始配色',
+    zoomIn: '放大正文',
+    zoomOut: '缩小正文',
+    zoomReset: '恢复 100%',
+    currentMessage: '正在阅读',
+    openInstead: '打开',
+    askExplain: '解释这段',
+    askTranslate: '翻译这段',
+    asking: '正在处理选中文字…',
+    linkWarningTitle: '链接去向与显示文字不一致',
+    linkWarningBody: '这封邮件显示的网址和实际打开的目标不同。核对下面的真实地址后再决定是否继续。',
+    linkShown: '邮件中显示',
+    linkActual: '实际前往',
+    linkCancel: '取消',
+    linkContinue: '仍然打开'
+    ,summarizeThread: '总结会话'
+    ,summaryScope: '基于最近 {{count}} 封邮件'
+    ,alwaysTranslate: '总是翻译 {{language}}'
+    ,neverTranslate: '不再提示'
+    ,translationPrefSaved: '翻译偏好已保存'
+    ,openWindow: '在独立窗口中打开'
   },
   core: {
     title: '核心信息',

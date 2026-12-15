@@ -8,6 +8,20 @@ export default {
   connectLead: '确认邮箱地址与登录凭据，服务器参数会自动配置。',
   welcomeLead: '选择邮箱服务商，几十秒完成配置。服务器参数由 onemail 自动识别。',
   getStarted: '开始设置',
+  home: {
+    eyebrow: '欢迎使用 onemail',
+    title: '添加邮箱账户',
+    lead: '从常用邮箱快捷登录，或手动配置 IMAP / SMTP 服务器。所有登录凭据只保存在这台电脑上。'
+  },
+  methods: {
+    login: '快捷登录',
+    loginHint: '在浏览器中完成授权，无需手动填写服务器',
+    providers: '选择邮箱服务商',
+    providersHint: '支持常见个人邮箱、企业邮箱和自定义 IMAP',
+    manual: '手动配置服务器',
+    manualHint: '自定义 IMAP / SMTP 主机、端口和 TLS，适合企业邮箱或其他服务商',
+    configure: '开始配置'
+  },
   status: {
     pending: '待连接',
     connected: '连接正常'
@@ -36,6 +50,21 @@ export default {
     netease: '网易邮箱',
     qq: 'QQ 邮箱',
     imap: '其他 IMAP'
+  },
+  providerHints: {
+    gmail: 'Google 登录或 App 专用密码',
+    outlook: 'Microsoft 登录，支持 Graph 同步',
+    icloud: 'App 专用密码 · iCloud 邮箱',
+    exchange: '企业邮箱 · Autodiscover 自动配置',
+    netease: '客户端授权码 · 163 / 126 / Yeah',
+    qq: '客户端授权码 · QQ / Foxmail',
+    yahoo: 'App 专用密码 · Yahoo 邮箱',
+    fastmail: 'App 专用密码 · Fastmail 邮箱',
+    zoho: 'App 专用密码 · Zoho Mail',
+    aol: 'App 专用密码 · AOL 邮箱',
+    spacemail: 'IMAP 密码 · SpaceMail 邮箱',
+    proton: 'Bridge / IMAP · Proton Mail',
+    imap: '自定义服务器、端口与 TLS'
   },
   email: '邮箱地址',
   emailPlaceholder: 'you@example.com',

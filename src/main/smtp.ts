@@ -59,7 +59,9 @@ export async function sendMail(
   const attachments = request.attachments.map((attachment: DraftAttachment) => ({
     filename: attachment.filename,
     path: attachment.path,
-    contentType: attachment.contentType
+    contentType: attachment.contentType,
+    cid: attachment.contentId,
+    contentDisposition: attachment.contentId ? 'inline' as const : undefined
   }))
 
   const mail = {
@@ -111,7 +113,8 @@ export async function buildDraftRaw(account: Account, draft: Draft): Promise<Buf
     attachments: draft.attachments.map((attachment) => ({
       filename: attachment.filename,
       path: attachment.path,
-      contentType: attachment.contentType
+      contentType: attachment.contentType,
+      cid: attachment.contentId
     })),
     headers: { 'X-onemail-Draft-Id': draft.id }
   })

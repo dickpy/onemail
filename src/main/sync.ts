@@ -39,7 +39,7 @@ export async function syncAccount(account: Account): Promise<void> {
   status(account.id, 'connecting')
   try {
     let folders: Folder[] = []
-    if (account.sync === 'graph' && account.oauth) {
+    if (account.sync === 'graph' && (account.oauth || account.sharedMailboxOwnerId)) {
       folders = await listGraphFolders(account)
       saveFolders(account.id, folders)
       const inbox = folders.find((folder) => folder.kind === 'inbox') ?? folders[0]

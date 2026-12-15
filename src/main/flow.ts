@@ -15,7 +15,7 @@ function tracked() {
 }
 
 export function recordDelivery(request: SendRequest, sentId?: string) {
-  if (!request.followUpDays && !request.keepTask) return
+  if (!request.followUpDays && !request.followUpAt && !request.keepTask) return
   const source = request.sourceId ? getMessageSummary(request.sourceId) : undefined
   const now = Date.now()
   const items = tracked()
@@ -42,7 +42,9 @@ export function recordDelivery(request: SendRequest, sentId?: string) {
       title: redactCodes(promiseText(request.text) || request.subject)
     })
   }
-  if (request.followUpDays && request.followUpDays > 0) {
+  if (request.followUpAt && request.followUpAt > now) {
+    items.push({ ...base, id: crypto.randomUUID(), kind: 'waiting', dueAt: request.followUpAt })
+  } else if (request.followUpDays && request.followUpDays > 0) {
     const due = new Date(now)
     due.setDate(due.getDate() + request.followUpDays)
     items.push({ ...base, id: crypto.randomUUID(), kind: 'waiting', dueAt: due.getTime() })

@@ -17,6 +17,7 @@ export const ruleFields = [
 ] as const
 export const ruleActions = [
   'label',
+  'category',
   'saveInvoice',
   'markRead',
   'star',
@@ -97,7 +98,7 @@ export const ruleSchema = z
             value: z.string().trim().max(1024).optional(),
             groupByMonth: z.boolean().optional()
           })
-          .refine((action) => !['move', 'label', 'saveInvoice'].includes(action.type) || !!action.value)
+          .refine((action) => !['move', 'label', 'category', 'saveInvoice'].includes(action.type) || !!action.value)
       )
       .min(1)
       .max(12)

@@ -8,6 +8,7 @@ import type {
   AgentEngine,
   AgentMessage,
   AgentSession,
+  Attachment,
   Contact,
   AttachmentQuery,
   MailAttachmentItem,
@@ -307,6 +308,13 @@ function rowToSummary(row: Record<string, SqlValue>): MessageSummary {
     cardPreference: row.card_preference ? row.card_preference as MessageSummary['cardPreference'] : undefined,
     task: row.completed || row.answered ? 'other' : row.needs_reply ? 'reply' : row.needs_action ? 'action' : 'other',
     important: Boolean(row.priority),
+    attachmentTotal: row.attachment_total == null ? undefined : Number(row.attachment_total),
+    firstAttachment: row.first_attachment_id || row.first_attachment_filename ? {
+      id: String(row.first_attachment_id ?? ''),
+      filename: String(row.first_attachment_filename ?? ''),
+      contentType: String(row.first_attachment_content_type ?? 'application/octet-stream'),
+      size: Number(row.first_attachment_size ?? 0)
+    } as Attachment : undefined,
     draft: Boolean(row.draft),
     hasAttachments: Boolean(row.has_attachments),
     labels: JSON.parse(String(row.labels ?? '[]')) as string[],
@@ -320,7 +328,12 @@ function rowToSummary(row: Record<string, SqlValue>): MessageSummary {
 
 const summaryColumns = `id, account_id, folder_path, uid, remote_id, date, subject, from_name, from_email, snippet,
   unread, starred, draft, has_attachments, labels, category, category_source, pinned, snoozed_until, size,
-  internet_id, thread_id, answered, needs_reply, needs_action, deadline, priority,due_at,recipients,completed,card_hint,card_preference`
+  internet_id, thread_id, answered, needs_reply, needs_action, deadline, priority,due_at,recipients,completed,card_hint,card_preference,
+  json_extract(json,'$.attachments[0].id') AS first_attachment_id,
+  json_extract(json,'$.attachments[0].filename') AS first_attachment_filename,
+  json_extract(json,'$.attachments[0].contentType') AS first_attachment_content_type,
+  json_extract(json,'$.attachments[0].size') AS first_attachment_size,
+  json_array_length(json,'$.attachments') AS attachment_total`
 
 function folderFilter(kinds: string[], params: SqlValue[]) {
   const folders = getFolders().filter(folder => kinds.includes(folder.kind))
@@ -454,6 +467,20 @@ export function getMessageSummary(id: string): MessageSummary | undefined {
   return row ? rowToSummary(row) : undefined
 }
 
+export function listThread(messageId: string): MessageSummary[] {
+  const root = getMessageSummary(messageId)
+  if (!root) return []
+  if (root.threadId) {
+    return rows(
+      `SELECT ${summaryColumns} FROM messages
+       WHERE account_id = ? AND draft = 0 AND (thread_id = ? OR internet_id = ?)
+       ORDER BY date ASC, id ASC LIMIT 500`,
+      [root.accountId, root.threadId, root.messageId]
+    ).map(rowToSummary)
+  }
+  return [root]
+}
+
 export function ruleResult(id: string): RuleResult | undefined {
   const row = rows('SELECT json FROM rule_runs WHERE id=?', [id])[0]
   return row && JSON.parse(String(row.json))
@@ -505,13 +532,38 @@ export function setTaskState(id:string, completed:boolean, until?:number) {
 }
 
 export function searchMessages(query: SearchQuery): MessageSummary[] {
+  if (/\s+OR\s+/.test(query.text)) {
+    const merged = query.text.split(/\s+OR\s+/).flatMap(text => searchMessages({ ...query, text, limit: -1 }))
+    const unique = [...new Map(merged.map(mail => [mail.id, mail])).values()].sort((a, b) => b.date - a.date)
+    return unique.slice(query.offset ?? 0, (query.offset ?? 0) + (query.limit ?? 100))
+  }
   const { where, params } = baseFilters(query)
   let text = query.text.trim()
   const operators: Record<string, string> = {}
-  for (const match of text.matchAll(/\b(from|to|subject|label|has|is|after|before):("[^"]+"|\S+)/gi)) {
+  const excluded = [...text.matchAll(/(?:^|\s)-((?:from|to|subject|label|filename):("[^"]+"|\S+))/gi)]
+  for (const match of excluded) text = text.replace(match[0], ' ')
+  for (const match of excluded) {
+    const key = match[1].split(':')[0].toLowerCase()
+    const value = match[1].slice(key.length + 1).replace(/^"|"$/g, '').toLowerCase()
+    if (key === 'from') {
+      where.push('NOT (LOWER(from_email) LIKE ? OR LOWER(from_name) LIKE ?)'); params.push(`%${value}%`, `%${value}%`)
+    } else if (key === 'to') {
+      where.push("NOT EXISTS (SELECT 1 FROM json_each(messages.recipients, '$.to') WHERE LOWER(COALESCE(json_extract(value,'$.email'),'')) LIKE ? OR LOWER(COALESCE(json_extract(value,'$.name'),'')) LIKE ?)")
+      params.push(`%${value}%`, `%${value}%`)
+    } else if (key === 'subject') {
+      where.push("LOWER(subject) NOT LIKE ?"); params.push(`%${value}%`)
+    } else if (key === 'label') {
+      where.push("LOWER(labels) NOT LIKE ?"); params.push(`%${value}%`)
+    } else if (key === 'filename') {
+      where.push("NOT EXISTS (SELECT 1 FROM json_each(json_extract(messages.json,'$.attachments')) WHERE LOWER(COALESCE(json_extract(value,'$.filename'),'')) LIKE ?)")
+      params.push(`%${value}%`)
+    }
+  }
+  const operatorPattern = /\b(from|to|subject|label|has|is|after|before|filename|larger|smaller|newer_than|older_than):("[^"]+"|\S+)/gi
+  for (const match of text.matchAll(operatorPattern)) {
     operators[match[1].toLowerCase()] = match[2].replace(/^"|"$/g, '')
   }
-  text = text.replace(/\b(from|to|subject|label|has|is|after|before):("[^"]+"|\S+)/gi, '').trim()
+  text = text.replace(operatorPattern, '').trim()
   if (text) {
     where.push('(subject LIKE ? OR from_name LIKE ? OR from_email LIKE ? OR snippet LIKE ? OR json LIKE ?)')
     const like = `%${text}%`
@@ -550,6 +602,33 @@ export function searchMessages(query: SearchQuery): MessageSummary[] {
   if (operators.before && Number.isFinite(Date.parse(`${operators.before}T00:00:00`))) {
     where.push('date < ?')
     params.push(Date.parse(`${operators.before}T00:00:00`))
+  }
+  if (operators.filename) {
+    where.push("EXISTS (SELECT 1 FROM json_each(json_extract(messages.json,'$.attachments')) WHERE LOWER(COALESCE(json_extract(value,'$.filename'),'')) LIKE ?)")
+    params.push(`%${operators.filename.toLowerCase()}%`)
+  }
+  const unitBytes: Record<string, number> = { b: 1, k: 1024, m: 1024 ** 2, g: 1024 ** 3 }
+  const byteSize = (value: string) => {
+    const match = value.match(/^(\d+(?:\.\d+)?)([bkmg]?)$/i)
+    return match ? Number(match[1]) * unitBytes[(match[2] || 'b').toLowerCase()] : NaN
+  }
+  if (operators.larger && Number.isFinite(byteSize(operators.larger))) {
+    where.push('size >= ?'); params.push(byteSize(operators.larger))
+  }
+  if (operators.smaller && Number.isFinite(byteSize(operators.smaller))) {
+    where.push('size < ?'); params.push(byteSize(operators.smaller))
+  }
+  const ageMs = (value: string) => {
+    const match = value.match(/^(\d+)([dmy])$/i)
+    if (!match) return NaN
+    const days = Number(match[1]) * (match[2].toLowerCase() === 'd' ? 1 : match[2].toLowerCase() === 'm' ? 30 : 365)
+    return days * 86400000
+  }
+  if (operators.newer_than && Number.isFinite(ageMs(operators.newer_than))) {
+    where.push('date >= ?'); params.push(Date.now() - ageMs(operators.newer_than))
+  }
+  if (operators.older_than && Number.isFinite(ageMs(operators.older_than))) {
+    where.push('date < ?'); params.push(Date.now() - ageMs(operators.older_than))
   }
   if (query.folderPath) {
     where.push('folder_path = ?')

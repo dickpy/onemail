@@ -42,7 +42,7 @@ export default {
     stale: '草稿已修改，请重新生成。'
   },
   signature: {
-    insert: '插入签名'
+    insert: '插入签名', choose: '选择签名'
   },
   templates: {
     title: '快捷短语',
@@ -68,7 +68,9 @@ export default {
     attachmentOk: '附件与正文一致',
     dateMissing: '提到截止时间，但没有写具体日期',
     dateOk: '时间表述包含具体日期',
-    prompt: '发送前检查有提醒，确认后再点一次发送'
+    prompt: '发送前检查有提醒，确认后再点一次发送',
+    fixSubject: '补主题',
+    fixAttachment: '选择附件'
   },
   send: {
     chooseRecipient: '请选择要跟进的收件人',
@@ -169,7 +171,10 @@ export default {
     empty: '没有匹配的结果',
     accounts: '{{count}} 个账户',
     hints: '↑↓ 选择 · Enter 执行'
+    ,searchTips: '可点选的搜索条件'
   },
+  image: { insert: '插入图片', alt: '邮件内嵌图片' },
+  tabs: { openNew: '在新标签页中打开', openBackground: '在后台标签页打开' },
   contextMenu: {
     reply: '回复',
     replyAll: '回复所有人',
@@ -183,11 +188,15 @@ export default {
     unpin: '取消置顶',
     snoozeOneHour: '延后 1 小时',
     snoozeTomorrow: '延后到明天',
+    snoozeCustom: '选择时间…',
     categorize: '归类为',
     markVip: '标为重要联系人',
     block: '屏蔽发件人',
     copyMarkdown: '复制为 Markdown',
     exportEml: '导出为 .eml',
+    forwardAttachment: '作为附件转发',
+    ruleFrom: '从此邮件创建规则',
+    createEvent: '创建日程',
     moveToFolder: '移到文件夹',
     labels: '标签',
     category: {

@@ -7,5 +7,6 @@ import './inbox.css'
 import './agent.css'
 import './writing.css'
 import './settings.css'
+import './refresh.css'
 
 ReactDOM.createRoot(document.getElementById('root')!).render(<App />)

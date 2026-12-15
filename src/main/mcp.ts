@@ -4,7 +4,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import type { Account, CalendarEvent, MessageDetail, MessageSummary, Settings, TaskView } from '../shared/types'
+import type { Account, AgentActivity, CalendarEvent, MessageDetail, MessageSummary, Settings, TaskView } from '../shared/types'
 import { getAccount, getAccounts } from './accounts'
 import {
   deleteMessages as dbDelete,
@@ -17,7 +17,7 @@ import {
   setMessagePinned,
   setMessageSnooze
 } from './db'
-import { getSettings, readJson, saveSettings } from './store'
+import { getSettings, readJson, saveSettings, writeJson } from './store'
 import { mainT } from './i18n'
 import { bindJob, currentJob, mustStayLocal } from './aiRuntime'
 import { emit } from './events'
@@ -34,6 +34,44 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprot
 
 let server: http.Server | null = null
 let port = 8765
+
+function agentCanAccess(mail: Pick<MessageDetail, 'accountId' | 'folderPath'>): boolean {
+  const allowed = getSettings().agentFolders || {}
+  if (!Object.prototype.hasOwnProperty.call(allowed, mail.accountId)) return true
+  const folders = allowed[mail.accountId] || []
+  return folders.includes('*') || folders.includes(mail.folderPath)
+}
+
+function activityList(): AgentActivity[] {
+  return readJson<AgentActivity[]>('agent-activity', [])
+}
+
+function recordActivity(activity: Omit<AgentActivity, 'id' | 'time'>): AgentActivity {
+  const entry: AgentActivity = { ...activity, id: crypto.randomUUID(), time: Date.now() }
+  writeJson('agent-activity', [entry, ...activityList()].slice(0, 200))
+  return entry
+}
+
+export function listAgentActivity(): AgentActivity[] {
+  return activityList()
+}
+
+export async function undoAgentActivity(id: string): Promise<{ ok: boolean; message: string }> {
+  const items = activityList()
+  const activity = items.find(item => item.id === id)
+  if (!activity?.undoable || !activity.changes?.length) return { ok: false, message: mainT('mcp.undoUnavailable') }
+  for (const change of activity.changes) {
+    const mail = getMessage(change.id)
+    if (!mail) return { ok: false, message: mainT('mcp.undoMailChanged') }
+    await updateFlags([change.id], { seen: !change.unread, flagged: change.starred })
+    setMessagePinned([change.id], change.pinned)
+    setMessageLabels([change.id], change.labels)
+  }
+  activity.undoable = false
+  writeJson('agent-activity', items)
+  emit({ type: 'mail-changed' })
+  return { ok: true, message: mainT('mcp.undone') }
+}
 
 export interface McpStatus {
   running: boolean
@@ -262,6 +300,7 @@ async function handleWrite(name: string, args: Record<string, unknown>): Promise
       references: [],
       attachments: []
     })
+    recordActivity({ tool: name, summary: mainT('mcp.sent'), count: 1, undoable: false })
     return { ok: true, message: mainT('mcp.sent') }
   }
   if (name === 'draft_mail') {
@@ -291,6 +330,7 @@ async function handleWrite(name: string, args: Record<string, unknown>): Promise
     const published = await publishDraft(account, draft)
     const { saveDraftRow } = await import('./db')
     saveDraftRow(published.id, published.accountId, published.updatedAt, JSON.stringify(published))
+    recordActivity({ tool: name, summary: mainT('mcp.draftCreated', { id: published.id }), count: 1, undoable: false })
     return { ok: true, message: mainT('mcp.draftCreated', { id: published.id }) }
   }
   if (!ids.length) return { ok: false, message: mainT('mcp.missingIds') }
@@ -304,25 +344,33 @@ async function handleWrite(name: string, args: Record<string, unknown>): Promise
   const details = detailsOf(ids)
   const visible = activeAccountIds({accountIds:currentJob()?.accounts})
   if (details.length !== ids.length || details.some(mail => !visible.includes(mail.accountId))) throw new Error(mainT('mcp.selectionChanged'))
+  if (details.some(mail => !agentCanAccess(mail))) throw new Error(mainT('mcp.mailOutOfScope'))
+  const before = details.map(mail => ({
+    id: mail.id, unread: mail.unread, starred: mail.starred, pinned: !!mail.pinned, labels: [...mail.labels]
+  }))
 
   if (name === 'mark_read') {
     const seen = args.read !== false
     await updateFlags(ids,{ seen })
+    recordActivity({ tool: name, summary: seen ? mainT('mcp.markedRead') : mainT('mcp.markedUnread'), count: ids.length, undoable: true, changes: before })
     return { ok: true, message: seen ? mainT('mcp.markedRead') : mainT('mcp.markedUnread') }
   }
   if (name === 'star_mail') {
     const starred = args.starred !== false
     await updateFlags(ids,{ flagged: starred })
+    recordActivity({ tool: name, summary: starred ? mainT('mcp.starred') : mainT('mcp.unstarred'), count: ids.length, undoable: true, changes: before })
     return { ok: true, message: starred ? mainT('mcp.starred') : mainT('mcp.unstarred') }
   }
   if (name === 'pin_mail') {
     setMessagePinned(ids, args.pinned !== false)
+    recordActivity({ tool: name, summary: mainT('mcp.pinned'), count: ids.length, undoable: true, changes: before })
     return { ok: true, message: mainT('mcp.pinned') }
   }
   if (name === 'snooze_mail') {
     const until = Date.parse(String(args.until ?? ''))
     if (!Number.isFinite(until)) return { ok: false, message: mainT('mcp.invalidUntil') }
     setMessageSnooze(ids, until)
+    recordActivity({ tool: name, summary: mainT('mcp.snoozed'), count: ids.length, undoable: false })
     return { ok: true, message: mainT('mcp.snoozed') }
   }
   if (name === 'label_mail') {
@@ -340,11 +388,14 @@ async function handleWrite(name: string, args: Record<string, unknown>): Promise
       else labels.delete(labelName)
       setMessageLabels([detail.id], [...labels])
     }
+    recordActivity({ tool: name, summary: add ? mainT('mcp.labelAdded') : mainT('mcp.labelRemoved'), count: ids.length, undoable: true, changes: before })
     return { ok: true, message: add ? mainT('mcp.labelAdded') : mainT('mcp.labelRemoved') }
   }
   if (name === 'archive_mail' || name === 'delete_mail') {
     await moveMail(ids,name === 'archive_mail' ? 'archive' : 'delete')
-    return { ok: true, message: mainT('mcp.moved', { action: name === 'archive_mail' ? mainT('mcp.archived') : mainT('mcp.trashed'), count: ids.length }) }
+    const message = mainT('mcp.moved', { action: name === 'archive_mail' ? mainT('mcp.archived') : mainT('mcp.trashed'), count: ids.length })
+    recordActivity({ tool: name, summary: message, count: ids.length, undoable: false })
+    return { ok: true, message }
   }
   return { ok: false, message: mainT('mcp.unknownAction', { name }) }
 }
@@ -387,10 +438,13 @@ export async function callMcpTool(name: string, args: Record<string, unknown>): 
   const ids = name === 'read_mail' ? [String(args.id)] : idsOf(args)
   for (const id of ids) {
     const mail = getMessage(id)
-    if (!mail || !accountIds.includes(mail.accountId)) throw new Error(mainT('mcp.mailOutOfScope'))
+    if (!mail || !accountIds.includes(mail.accountId) || !agentCanAccess(mail)) throw new Error(mainT('mcp.mailOutOfScope'))
   }
   const limit = Math.min(100,Math.max(1,Number(args.limit) || 30))
+  const restricted = Object.keys(getSettings().agentFolders || {}).length > 0
+  const fetchLimit = restricted ? Math.min(500, limit * 10) : limit
   const mailResult = (mails: MessageSummary[], detail = false) => {
+    mails = mails.filter(agentCanAccess).slice(0, detail ? 1 : limit)
     if (job?.sessionId) emit({type:'agent',payload:{type:'sources',sessionId:job.sessionId,
       sources:mails.map(mail => ({id:mail.id,subject:mail.subject || mail.from.email}))}})
     const data = mails.map(mail => ({
@@ -423,7 +477,7 @@ export async function callMcpTool(name: string, args: Record<string, unknown>): 
       accountIds,
       accountId: args.account_id ? String(args.account_id) : undefined,
       folderPath: args.folder ? String(args.folder) : undefined,
-      limit
+      limit: fetchLimit
     }))
   }
   if (name === 'search_mail') {
@@ -435,7 +489,7 @@ export async function callMcpTool(name: string, args: Record<string, unknown>): 
       label: args.label ? String(args.label) : undefined,
       unread: args.unread as boolean | undefined,
       starred: args.starred as boolean | undefined,
-      limit
+      limit: fetchLimit
     }))
   }
   if (name === 'read_mail') {

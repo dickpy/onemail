@@ -30,7 +30,8 @@ function SearchDialog() {
   const rangeId = JSON.stringify([range,accounts.map(item => item.id)])
   const historyKey = `onemail.search.${rangeId}`
   const [history,setHistory] = useState<string[]>([])
-  const tokens = [...text.matchAll(/\b(from|to|subject|label|has|is|after|before):("[^"]+"|\S+)/gi)]
+  const tokenPattern = /\b(from|to|subject|label|has|is|after|before|filename|larger|smaller|newer_than|older_than):("[^"]+"|\S+)/gi
+  const tokens = [...text.matchAll(tokenPattern)]
   const effective = state.scope.kind==='search' && state.scope.text===text ? state.scope.query : undefined
   const remember = () => {
     if (!text || verificationCodes('',text).length) return
@@ -162,6 +163,11 @@ function SearchDialog() {
         <b>{t('work.history')}</b>{history.map(value=><span key={value}><button onClick={()=>setQuery(value)}>{value}</button></span>)}
         <button className="link-button" onClick={()=>{localStorage.removeItem(historyKey);setHistory([])}}>{t('work.clearHistory')}</button>
       </div>}
+      {!text ? <div className="search-tips">
+        <b>{t('compose.palette.searchTips')}</b>
+        {['filename:pdf', 'larger:5M', 'newer_than:7d', '-from:billing', 'from:ana OR from:ben'].map(example =>
+          <button key={example} onClick={() => setQuery(example)}>{example}</button>)}
+      </div> : null}
       <div className="palette-list">{options.length === 0 ? <p className="faint" style={{ padding: 14 }}>{t('compose.palette.empty')}</p> : null}{options.map((choice,i) =>
         <button key={i} className={cn('palette-item',index === i && 'active')} onClick={() => pick(choice)}
           onMouseEnter={() => setIndex(i)}><choice.icon size={16}/><span>{choice.label}</span><span className="hint">{choice.hint}</span></button>)}</div>
