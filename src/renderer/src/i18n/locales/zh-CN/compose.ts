@@ -39,6 +39,36 @@ export default {
     link: '链接',
     emoji: '表情'
   },
+  editor: {
+    style: '段落样式',
+    paragraph: '正文',
+    heading1: '标题 1',
+    heading2: '标题 2',
+    heading3: '标题 3',
+    quote: '引用',
+    font: '字体',
+    fontSize: '字号',
+    undo: '撤销',
+    redo: '重做',
+    strikethrough: '删除线',
+    alignLeft: '左对齐',
+    alignCenter: '居中对齐',
+    alignRight: '右对齐',
+    alignJustify: '两端对齐',
+    indent: '增加缩进',
+    outdent: '减少缩进',
+    blockquote: '引用',
+    rule: '分隔线',
+    clear: '清除格式',
+    unlink: '移除链接',
+    textColor: '文字颜色',
+    highlight: '高亮颜色',
+    highlightNone: '无高亮'
+  },
+  window: {
+    maximize: '放大撰写窗口',
+    restore: '还原撰写窗口'
+  },
   ai: {
     draft: 'AI 起草',
     empty: '先写一点内容，或选中要修改的文字',
@@ -176,7 +206,7 @@ export default {
     hints: '↑↓ 选择 · Enter 执行'
     ,searchTips: '可点选的搜索条件'
   },
-  image: { insert: '插入图片', alt: '邮件内嵌图片' },
+  image: { insert: '插入图片', alt: '邮件内嵌图片', preview: '预览', resize: '拖动调整图片大小' },
   tabs: { openNew: '在新标签页中打开', openBackground: '在后台标签页打开' },
   contextMenu: {
     reply: '回复',

@@ -1,27 +1,44 @@
 import {
+  AlignCenter,
+  AlignJustify,
+  AlignLeft,
+  AlignRight,
+  Baseline,
   Bold,
   Check,
   ChevronDown,
   ExternalLink,
   FileText,
+  Highlighter,
   ImagePlus,
+  IndentDecrease,
+  IndentIncrease,
   Italic,
   Link2,
   List,
   ListOrdered,
+  Maximize2,
   Mic,
+  Minimize2,
+  Minus,
   Paperclip,
+  Quote,
+  Redo2,
+  RemoveFormatting,
   Search,
   Send,
   Sparkles,
   Smile,
   Star,
+  Strikethrough,
   Trash2,
+  Undo2,
   Underline,
+  Unlink,
   Users,
   X
 } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Address, AttachmentPreview, Contact, Draft, DraftAttachment, MessageSummary } from '../../../shared/types'
 import { useApp } from '../store'
@@ -37,6 +54,9 @@ import { AttachmentPreviewContent } from './ui/AttachmentPreviewContent'
 
 const OFFICE_EXTENSION = /\.(docx?|xlsx?|pptx?|docm|xlsm|pptm|odt|ods|odp)$/i
 const IMAGE_EXTENSION = /\.(png|jpe?g|gif|webp|bmp)$/i
+const TEXT_COLORS = ['#111827', '#374151', '#6b7280', '#dc2626', '#ea580c', '#d97706', '#16a34a', '#0d9488', '#2563eb', '#7c3aed', '#db2777', '#ffffff']
+const HIGHLIGHT_COLORS = ['transparent', '#fef08a', '#bbf7d0', '#bfdbfe', '#fbcfe8', '#fed7aa', '#e9d5ff', '#fecaca']
+const EMOJIS = ['😀', '😄', '😊', '😉', '😍', '🤝', '👍', '🙏', '🎉', '✅', '📎', '📅', '⏰', '💡', '❤️', '😂', '🙂', '😅', '🔥', '⭐', '📌', '📝']
 
 function isImageAttachment(attachment: DraftAttachment): boolean {
   return attachment.contentType.startsWith('image/') || IMAGE_EXTENSION.test(attachment.filename)
@@ -276,6 +296,12 @@ export function Composer() {
     preview: AttachmentPreview
     objectUrl?: string
   }>()
+  const [expanded, setExpanded] = useState(false)
+  const [toolbarMenu, setToolbarMenu] = useState<'textColor' | 'highlight' | 'emoji' | null>(null)
+  const [selectedImage, setSelectedImage] = useState<HTMLImageElement | null>(null)
+  const [imageBounds, setImageBounds] = useState<{ top: number; left: number; width: number; height: number } | null>(null)
+  const editorStageRef = useRef<HTMLDivElement>(null)
+  const savedSelection = useRef<Range | null>(null)
   const account = accounts.find((item) => item.id === accountId)
 
   useEffect(() => {
@@ -288,6 +314,15 @@ export function Composer() {
       if (objectUrl) URL.revokeObjectURL(objectUrl)
     }
   }, [attachmentPreview])
+
+  useEffect(() => {
+    if (!toolbarMenu) return
+    const close = (event: PointerEvent) => {
+      if (!(event.target as HTMLElement | null)?.closest('.format-bar')) setToolbarMenu(null)
+    }
+    document.addEventListener('pointerdown', close)
+    return () => document.removeEventListener('pointerdown', close)
+  }, [toolbarMenu])
 
   useEffect(() => {
     const next = accounts.find((item) => item.id === accountId)
@@ -366,6 +401,173 @@ export function Composer() {
       report(error)
     }
   }
+
+  const saveSelection = () => {
+    const selection = window.getSelection()
+    if (!selection?.rangeCount) return
+    const range = selection.getRangeAt(0)
+    if (editorRef.current?.contains(range.commonAncestorContainer)) {
+      savedSelection.current = range.cloneRange()
+    }
+  }
+
+  const restoreSelection = () => {
+    const editor = editorRef.current
+    if (!editor) return
+    editor.focus()
+    const range = savedSelection.current
+    if (!range || !editor.contains(range.commonAncestorContainer)) return
+    const selection = window.getSelection()
+    selection?.removeAllRanges()
+    selection?.addRange(range)
+  }
+
+  const syncImageBounds = (image: HTMLImageElement | null = selectedImage) => {
+    const editor = editorRef.current
+    const stage = editorStageRef.current
+    if (!editor || !stage || !image) {
+      setImageBounds(null)
+      return
+    }
+    if (!image.isConnected) {
+      setSelectedImage(null)
+      setImageBounds(null)
+      return
+    }
+    const imageRect = image.getBoundingClientRect()
+    const editorRect = editor.getBoundingClientRect()
+    if (imageRect.bottom <= editorRect.top + 2 || imageRect.top >= editorRect.bottom - 2) {
+      setImageBounds(null)
+      return
+    }
+    const stageRect = stage.getBoundingClientRect()
+    setImageBounds({
+      top: imageRect.top - stageRect.top,
+      left: imageRect.left - stageRect.left,
+      width: imageRect.width,
+      height: imageRect.height
+    })
+  }
+
+  useEffect(() => {
+    if (!selectedImage) {
+      setImageBounds(null)
+      return
+    }
+    syncImageBounds(selectedImage)
+    const update = () => syncImageBounds(selectedImage)
+    window.addEventListener('resize', update)
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update)
+    if (observer && editorStageRef.current) observer.observe(editorStageRef.current)
+    return () => {
+      window.removeEventListener('resize', update)
+      observer?.disconnect()
+    }
+  }, [selectedImage])
+
+  const selectImage = (image: HTMLImageElement) => {
+    setSelectedImage(image)
+    setToolbarMenu(null)
+    requestAnimationFrame(() => syncImageBounds(image))
+  }
+
+  const openInlineImagePreview = (image: HTMLImageElement, cid = attachmentCid(image)) => {
+    if (!cid) return
+    const attachment = attachmentsRef.current.find((item) => item.contentId === cid) ?? {
+      id: `inline-${cid}`,
+      filename: image.alt || t('compose.image.alt'),
+      contentType: 'image/*',
+      size: 0,
+      path: '',
+      contentId: cid
+    }
+    setAttachmentPreview({ attachment, preview: { kind: 'image', content: image.src } })
+  }
+
+  const resizeSelectedImage = (ratio: number) => {
+    const image = selectedImage
+    const editor = editorRef.current
+    if (!image || !editor) return
+    const contentWidth = Math.max(160, editor.clientWidth - 40)
+    image.style.width = `${Math.max(48, Math.round(contentWidth * ratio))}px`
+    image.style.height = 'auto'
+    syncImageBounds(image)
+  }
+
+  const startImageResize = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    const image = selectedImage
+    const editor = editorRef.current
+    if (!image || !editor) return
+    event.preventDefault()
+    event.stopPropagation()
+    const startX = event.clientX
+    const startWidth = image.getBoundingClientRect().width
+    const maxWidth = Math.max(48, editor.clientWidth - 40)
+    const move = (moveEvent: PointerEvent) => {
+      const width = Math.max(48, Math.min(maxWidth, startWidth + moveEvent.clientX - startX))
+      image.style.width = `${Math.round(width)}px`
+      image.style.height = 'auto'
+      syncImageBounds(image)
+    }
+    const stop = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', stop)
+      window.removeEventListener('pointercancel', stop)
+      saveSelection()
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', stop)
+    window.addEventListener('pointercancel', stop)
+  }
+
+  const exec = (command: string, value?: string) => {
+    restoreSelection()
+    editorRef.current?.focus()
+    if (!['undo', 'redo', 'insertText'].includes(command)) {
+      document.execCommand('styleWithCSS', false, 'true')
+    }
+    document.execCommand(command, false, value)
+    saveSelection()
+    if (selectedImage && !selectedImage.isConnected) {
+      setSelectedImage(null)
+      setImageBounds(null)
+    }
+  }
+
+  const applyFontSize = (size: number) => {
+    restoreSelection()
+    editorRef.current?.focus()
+    document.execCommand('styleWithCSS', false, 'false')
+    document.execCommand('fontSize', false, '7')
+    editorRef.current?.querySelectorAll('font[size="7"]').forEach((font) => {
+      const span = document.createElement('span')
+      span.style.fontSize = `${size}px`
+      while (font.firstChild) span.appendChild(font.firstChild)
+      font.replaceWith(span)
+    })
+    saveSelection()
+  }
+
+  const toggleBlockquote = () => {
+    restoreSelection()
+    const current = String(document.queryCommandValue('formatBlock') || '').toLowerCase().replace(/[<>]/g, '')
+    exec('formatBlock', current === 'blockquote' ? 'p' : 'blockquote')
+  }
+
+  const clearFormatting = () => {
+    restoreSelection()
+    editorRef.current?.focus()
+    document.execCommand('removeFormat')
+    document.execCommand('formatBlock', false, 'p')
+    document.execCommand('unlink')
+    saveSelection()
+  }
+
+  useEffect(() => {
+    const onSelectionChange = () => saveSelection()
+    document.addEventListener('selectionchange', onSelectionChange)
+    return () => document.removeEventListener('selectionchange', onSelectionChange)
+  }, [])
 
   useEffect(() => {
     if (!editorRef.current) return
@@ -680,11 +882,6 @@ export function Composer() {
     }
   }
 
-  const exec = (command: string, value?: string) => {
-    editorRef.current?.focus()
-    document.execCommand(command, false, value)
-  }
-
   const insertTemplate = (value: string) => {
     const recipients = parseAddresses(to)
     const recipient = recipients.length===1 ? recipients[0] : undefined
@@ -771,6 +968,8 @@ export function Composer() {
       if (event.key === 'Escape') {
         event.preventDefault()
         if (attachmentPreview) closeAttachmentPreview()
+        else if (toolbarMenu) setToolbarMenu(null)
+        else if (selectedImage) { setSelectedImage(null); setImageBounds(null) }
         else if (templateMenu) setTemplateMenu(false)
         else if (preview) backToEditor()
         else if (revision) setRevision(undefined)
@@ -848,8 +1047,11 @@ export function Composer() {
     <div className="modal-backdrop" onMouseDown={(event) => {
       if (event.target === event.currentTarget) closeSaved()
     }}>
-      <div className="modal composer" onMouseDown={(event) => event.stopPropagation()}>
-        <div className="composer-head">
+      <div className={cn('modal composer', expanded && 'expanded')} onMouseDown={(event) => event.stopPropagation()}>
+        <div className="composer-head" onDoubleClick={(event) => {
+          if ((event.target as HTMLElement).closest('button,select,input')) return
+          setExpanded((value) => !value)
+        }}>
           <div style={{ fontWeight: 700, fontSize: 14 }}>
             {draft.mode === 'reply' ? t('compose.title.reply') : draft.mode === 'replyAll' ? t('compose.title.replyAll') : draft.mode === 'forward' ? t('compose.title.forward') : t('compose.title.new')}
           </div>
@@ -857,6 +1059,11 @@ export function Composer() {
           <span style={{ flex: 1 }} />
           <button className="icon-button" onClick={() => void save(false,true).catch(report)} title={t('compose.draft.save')}>
             <FileText size={16} />
+          </button>
+          <button className="icon-button" onClick={() => setExpanded((value) => !value)}
+            title={t(expanded ? 'compose.window.restore' : 'compose.window.maximize')}
+            aria-label={t(expanded ? 'compose.window.restore' : 'compose.window.maximize')}>
+            {expanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
           </button>
           <button className="icon-button" onClick={closeSaved} title={t('compose.close')}>
             <X size={17} />
@@ -911,70 +1118,100 @@ export function Composer() {
           <input value={subject} onChange={(event) => setSubject(event.target.value)} placeholder={t('compose.subjectPlaceholder')} />
         </div>
         <div className="composer-body">
-          <div
-            ref={editorRef}
-            className="composer-editor"
-            contentEditable
-            data-placeholder={t('compose.bodyPlaceholder')}
-            suppressContentEditableWarning
-            onKeyDown={event=>{
-              if (!templateMenu || event.nativeEvent.isComposing || event.key!=='Enter' || event.ctrlKey) return
-              const selected=event.currentTarget.parentElement?.querySelector<HTMLButtonElement>('.phrase-item button')
-              if (selected) {event.preventDefault();selected.click()}
-            }}
-            onPaste={event => {
-              const files = [...(event.clipboardData?.files || [])].filter(file => file.type.startsWith('image/'))
-              if (!files.length) return
-              event.preventDefault()
-              const selection = window.getSelection()
-              const range = selection?.rangeCount ? selection.getRangeAt(0).cloneRange() : undefined
-              void insertInlineFiles(files, range)
-            }}
-            onClick={event => {
-              if (!(event.target instanceof HTMLImageElement)) return
-              const cid = attachmentCid(event.target)
-              if (!cid) return
-              event.preventDefault()
-              const attachment = attachmentsRef.current.find((item) => item.contentId === cid) ?? {
-                id: `inline-${cid}`,
-                filename: event.target.alt || t('compose.image.alt'),
-                contentType: 'image/*',
-                size: 0,
-                path: '',
-                contentId: cid
-              }
-              setAttachmentPreview({ attachment, preview: { kind: 'image', content: event.target.src } })
-            }}
-            onDrop={event => {
-              const files = [...(event.dataTransfer?.files || [])]
-              if (!files.some(file => file.type.startsWith('image/'))) return
-              event.preventDefault()
-              event.stopPropagation()
-              const selection = window.getSelection()
-              const range = selection?.rangeCount ? selection.getRangeAt(0).cloneRange() : undefined
-              void insertInlineFiles(files.filter(file => file.type.startsWith('image/')), range)
-              const extra = files.filter(file => !file.type.startsWith('image/')).flatMap(file => {
-                const path = window.onemail.filePath(file)
-                return path ? [{ id: crypto.randomUUID(), filename: file.name, contentType: file.type || 'application/octet-stream', size: file.size, path }] : []
-              })
-              if (extra.length) setAttachments(current => [...current, ...extra])
-            }}
-            onInput={() => {
-              const selection=window.getSelection()
-              const range=selection?.rangeCount ? selection.getRangeAt(0).cloneRange() : undefined
-              const node=range?.startContainer
-              const typed=range && node?.nodeType===Node.TEXT_NODE ? node.textContent?.slice(0,range.startOffset) : ''
-              const slash=typed?.match(/(?:^|\s)\/([^/\s]{0,32})$/u)
-              if (range?.collapsed && slash) {
-                range.setStart(range.startContainer,range.startOffset-1-slash[1].length)
-                phraseRange.current=range
-                setPhraseFilter(slash[1])
-                setTemplateMenu(true)
-              } else if (templateMenu) setTemplateMenu(false)
-              setBeforeAI(undefined)
-              if (checkItems.length) setCheckItems(runChecks())
-            }}
-          />
+          <div className="composer-editor-stage" ref={editorStageRef}>
+            <div
+              ref={editorRef}
+              className="composer-editor"
+              contentEditable
+              data-placeholder={t('compose.bodyPlaceholder')}
+              suppressContentEditableWarning
+              onKeyDown={event=>{
+                if (!templateMenu || event.nativeEvent.isComposing || event.key!=='Enter' || event.ctrlKey) return
+                const selected=event.currentTarget.closest('.composer-body')?.querySelector<HTMLButtonElement>('.phrase-item button')
+                if (selected) {event.preventDefault();selected.click()}
+              }}
+              onKeyUp={saveSelection}
+              onMouseUp={saveSelection}
+              onBlur={saveSelection}
+              onScroll={() => { if (selectedImage) syncImageBounds(selectedImage) }}
+              onPaste={event => {
+                const files = [...(event.clipboardData?.files || [])].filter(file => file.type.startsWith('image/'))
+                if (!files.length) return
+                event.preventDefault()
+                const selection = window.getSelection()
+                const range = selection?.rangeCount ? selection.getRangeAt(0).cloneRange() : undefined
+                void insertInlineFiles(files, range)
+              }}
+              onClick={event => {
+                setToolbarMenu(null)
+                if (event.target instanceof HTMLImageElement) {
+                  event.preventDefault()
+                  selectImage(event.target)
+                  return
+                }
+                setSelectedImage(null)
+                setImageBounds(null)
+              }}
+              onDoubleClick={event => {
+                if (!(event.target instanceof HTMLImageElement)) return
+                const cid = attachmentCid(event.target)
+                if (!cid) return
+                event.preventDefault()
+                openInlineImagePreview(event.target, cid)
+              }}
+              onDrop={event => {
+                const files = [...(event.dataTransfer?.files || [])]
+                if (!files.some(file => file.type.startsWith('image/'))) return
+                event.preventDefault()
+                event.stopPropagation()
+                const selection = window.getSelection()
+                const range = selection?.rangeCount ? selection.getRangeAt(0).cloneRange() : undefined
+                void insertInlineFiles(files.filter(file => file.type.startsWith('image/')), range)
+                const extra = files.filter(file => !file.type.startsWith('image/')).flatMap(file => {
+                  const path = window.onemail.filePath(file)
+                  return path ? [{ id: crypto.randomUUID(), filename: file.name, contentType: file.type || 'application/octet-stream', size: file.size, path }] : []
+                })
+                if (extra.length) setAttachments(current => [...current, ...extra])
+              }}
+              onInput={() => {
+                const selection=window.getSelection()
+                const range=selection?.rangeCount ? selection.getRangeAt(0).cloneRange() : undefined
+                const node=range?.startContainer
+                const typed=range && node?.nodeType===Node.TEXT_NODE ? node.textContent?.slice(0,range.startOffset) : ''
+                const slash=typed?.match(/(?:^|\s)\/([^/\s]{0,32})$/u)
+                if (range?.collapsed && slash) {
+                  range.setStart(range.startContainer,range.startOffset-1-slash[1].length)
+                  phraseRange.current=range
+                  setPhraseFilter(slash[1])
+                  setTemplateMenu(true)
+                } else if (templateMenu) setTemplateMenu(false)
+                setBeforeAI(undefined)
+                if (checkItems.length) setCheckItems(runChecks())
+                if (selectedImage) requestAnimationFrame(() => syncImageBounds(selectedImage))
+              }}
+            />
+            {selectedImage && imageBounds ? (
+              <>
+                <div className="composer-image-outline" style={{ top: imageBounds.top, left: imageBounds.left, width: imageBounds.width, height: imageBounds.height }} />
+                <div className="composer-image-toolbar" onMouseDown={event => event.preventDefault()} style={{
+                  top: Math.max(4, imageBounds.top - 34),
+                  left: Math.max(4, Math.min(imageBounds.left, Math.max(4, (editorRef.current?.clientWidth ?? 600) - 250)))
+                }}>
+                  <span>{Math.round(imageBounds.width)}px</span>
+                  {[0.25, 0.5, 0.75, 1].map(ratio => (
+                    <button type="button" key={ratio} onClick={() => resizeSelectedImage(ratio)}>{Math.round(ratio * 100)}%</button>
+                  ))}
+                  {attachmentCid(selectedImage) ? (
+                    <button type="button" onClick={() => openInlineImagePreview(selectedImage)}>{t('compose.image.preview')}</button>
+                  ) : null}
+                </div>
+                <button type="button" className="composer-image-handle"
+                  style={{ top: imageBounds.top + imageBounds.height - 7, left: imageBounds.left + imageBounds.width - 7 }}
+                  onMouseDown={event => event.preventDefault()} onPointerDown={startImageResize}
+                  aria-label={t('compose.image.resize')} title={t('compose.image.resize')} />
+              </>
+            ) : null}
+          </div>
           {attachments.some(item => !item.contentId) ? (
             <div className="attachment-grid compose-attachment-grid">
               {attachments.filter(item => !item.contentId).map((attachment) => (
@@ -992,19 +1229,72 @@ export function Composer() {
             <WritingBar busy={aiBusy} cancel={cancel} run={mode => void aiTransform(mode)} undo={beforeAI !== undefined ? () => {
               if (editorRef.current) editorRef.current.innerHTML = beforeAI
               setBeforeAI(undefined)
+              setSelectedImage(null)
+              setImageBounds(null)
             } : undefined}/>
             <span className="spacer"/>
             <button className="composer-check-btn" onClick={() => { setCheckItems(runChecks()) }}>{t('compose.checks.title')}</button>
           </div>
-          <div className="format-bar">
+          <div className="format-bar" onMouseDown={event => {
+            if ((event.target as HTMLElement).closest('select,input')) return
+            event.preventDefault()
+          }}>
+            <button className="icon-button" onClick={() => exec('undo')} title={t('compose.editor.undo')} aria-label={t('compose.editor.undo')}><Undo2 size={15} /></button>
+            <button className="icon-button" onClick={() => exec('redo')} title={t('compose.editor.redo')} aria-label={t('compose.editor.redo')}><Redo2 size={15} /></button>
+            <span className="separator" />
+            <select className="toolbar-select" aria-label={t('compose.editor.style')} title={t('compose.editor.style')} value=""
+              onChange={event => { const value = event.target.value; event.target.value = ''; if (value) exec('formatBlock', value) }}>
+              <option value="">{t('compose.editor.style')}</option>
+              <option value="p">{t('compose.editor.paragraph')}</option>
+              <option value="h1">{t('compose.editor.heading1')}</option>
+              <option value="h2">{t('compose.editor.heading2')}</option>
+              <option value="h3">{t('compose.editor.heading3')}</option>
+              <option value="blockquote">{t('compose.editor.quote')}</option>
+            </select>
+            <select className="toolbar-select" aria-label={t('compose.editor.font')} title={t('compose.editor.font')} value=""
+              onChange={event => { const value = event.target.value; event.target.value = ''; if (value) exec('fontName', value) }}>
+              <option value="">{t('compose.editor.font')}</option>
+              <option value="Microsoft YaHei">微软雅黑</option>
+              <option value="SimSun">宋体</option>
+              <option value="KaiTi">楷体</option>
+              <option value="Arial">Arial</option>
+              <option value="Georgia">Georgia</option>
+              <option value="Times New Roman">Times New Roman</option>
+              <option value="Courier New">Courier New</option>
+            </select>
+            <select className="toolbar-select toolbar-size" aria-label={t('compose.editor.fontSize')} title={t('compose.editor.fontSize')} value=""
+              onChange={event => { const value = event.target.value; event.target.value = ''; if (value) applyFontSize(Number(value)) }}>
+              <option value="">{t('compose.editor.fontSize')}</option>
+              {[12, 14, 16, 18, 20, 24, 28, 32].map(size => <option key={size} value={size}>{size}</option>)}
+            </select>
+            <span className="separator" />
             <button className="icon-button" onClick={() => exec('bold')} title={t('compose.formatting.bold')}><Bold size={15} /></button>
             <button className="icon-button" onClick={() => exec('italic')} title={t('compose.formatting.italic')}><Italic size={15} /></button>
             <button className="icon-button" onClick={() => exec('underline')} title={t('compose.formatting.underline')}><Underline size={15} /></button>
+            <button className="icon-button" onClick={() => exec('strikeThrough')} title={t('compose.editor.strikethrough')}><Strikethrough size={15} /></button>
+            <span className="separator" />
+            <button className="icon-button" onClick={() => setToolbarMenu(value => value === 'textColor' ? null : 'textColor')}
+              title={t('compose.editor.textColor')} aria-label={t('compose.editor.textColor')}><Baseline size={15} /></button>
+            <button className="icon-button" onClick={() => setToolbarMenu(value => value === 'highlight' ? null : 'highlight')}
+              title={t('compose.editor.highlight')} aria-label={t('compose.editor.highlight')}><Highlighter size={15} /></button>
+            <span className="separator" />
+            <button className="icon-button" onClick={() => exec('justifyLeft')} title={t('compose.editor.alignLeft')}><AlignLeft size={15} /></button>
+            <button className="icon-button" onClick={() => exec('justifyCenter')} title={t('compose.editor.alignCenter')}><AlignCenter size={15} /></button>
+            <button className="icon-button" onClick={() => exec('justifyRight')} title={t('compose.editor.alignRight')}><AlignRight size={15} /></button>
+            <button className="icon-button" onClick={() => exec('justifyFull')} title={t('compose.editor.alignJustify')}><AlignJustify size={15} /></button>
             <span className="separator" />
             <button className="icon-button" onClick={() => exec('insertUnorderedList')} title={t('compose.formatting.bulletList')}><List size={15} /></button>
             <button className="icon-button" onClick={() => exec('insertOrderedList')} title={t('compose.formatting.numberedList')}><ListOrdered size={15} /></button>
-            <button className="icon-button" title={t('compose.formatting.link')} onClick={() => setDialog('link')}><Link2 size={15} /></button>
-            <button className="icon-button" title={t('compose.formatting.emoji')}><Smile size={15} /></button>
+            <button className="icon-button" onClick={() => exec('outdent')} title={t('compose.editor.outdent')}><IndentDecrease size={15} /></button>
+            <button className="icon-button" onClick={() => exec('indent')} title={t('compose.editor.indent')}><IndentIncrease size={15} /></button>
+            <button className="icon-button" onClick={toggleBlockquote} title={t('compose.editor.blockquote')}><Quote size={15} /></button>
+            <button className="icon-button" onClick={() => exec('insertHorizontalRule')} title={t('compose.editor.rule')}><Minus size={15} /></button>
+            <button className="icon-button" onClick={clearFormatting} title={t('compose.editor.clear')}><RemoveFormatting size={15} /></button>
+            <span className="separator" />
+            <button className="icon-button" title={t('compose.formatting.link')} onClick={() => { saveSelection(); setDialog('link') }}><Link2 size={15} /></button>
+            <button className="icon-button" title={t('compose.editor.unlink')} onClick={() => exec('unlink')}><Unlink size={15} /></button>
+            <button className="icon-button" title={t('compose.formatting.emoji')}
+              onClick={() => setToolbarMenu(value => value === 'emoji' ? null : 'emoji')}><Smile size={15} /></button>
             <span className="separator" />
             <button className="icon-button" onClick={() => imageInputRef.current?.click()} title={t('compose.image.insert')}><ImagePlus size={15} /></button>
             <input ref={imageInputRef} type="file" accept="image/*" multiple hidden onChange={event => {
@@ -1014,7 +1304,8 @@ export function Composer() {
             }} />
             <button className="icon-button" onClick={() => void pickAttachments()} title={t('compose.attach.add')}><Paperclip size={15} /></button>
             <button className="icon-button" onClick={() => setDialog('ai')} title={t('compose.ai.draft')}><Sparkles size={15} /></button>
-            <button className="icon-button" onMouseDown={event=>event.preventDefault()} onClick={() => {
+            <button className="icon-button" onClick={() => {
+              saveSelection()
               const selection=window.getSelection()
               phraseRange.current=selection?.rangeCount ? selection.getRangeAt(0).cloneRange() : undefined
               setPhraseFilter('')
@@ -1026,6 +1317,32 @@ export function Composer() {
               value={signatureProfile?.id || ''} onChange={event => chooseSignature(event.target.value)}>
               {accountProfiles.map(profile => <option key={profile.id} value={profile.id}>{profile.name}{profile.identity && profile.identity !== account?.email ? ` · ${profile.identity}` : ''}</option>)}
             </select> : null}
+            {toolbarMenu === 'textColor' ? (
+              <div className="format-popover color-popover" role="menu" aria-label={t('compose.editor.textColor')}>
+                {TEXT_COLORS.map(color => (
+                  <button type="button" key={color} className="color-swatch" style={{ background: color }} title={color} aria-label={color}
+                    onClick={() => { exec('foreColor', color); setToolbarMenu(null) }} />
+                ))}
+              </div>
+            ) : null}
+            {toolbarMenu === 'highlight' ? (
+              <div className="format-popover color-popover" role="menu" aria-label={t('compose.editor.highlight')}>
+                {HIGHLIGHT_COLORS.map(color => (
+                  <button type="button" key={color} className={cn('color-swatch', color === 'transparent' && 'none')}
+                    style={{ background: color === 'transparent' ? undefined : color }}
+                    title={color === 'transparent' ? t('compose.editor.highlightNone') : color}
+                    aria-label={color === 'transparent' ? t('compose.editor.highlightNone') : color}
+                    onClick={() => { exec('hiliteColor', color); setToolbarMenu(null) }} />
+                ))}
+              </div>
+            ) : null}
+            {toolbarMenu === 'emoji' ? (
+              <div className="format-popover emoji-popover" role="menu" aria-label={t('compose.formatting.emoji')}>
+                {EMOJIS.map(emoji => (
+                  <button type="button" key={emoji} onClick={() => { exec('insertText', emoji); setToolbarMenu(null) }}>{emoji}</button>
+                ))}
+              </div>
+            ) : null}
           </div>
           {templateMenu && <QuickPhrases key={`${accountId}.${i18n.language}`} accountId={accountId} filter={phraseFilter} insert={insertTemplate}/>}
         </div>

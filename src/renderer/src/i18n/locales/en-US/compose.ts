@@ -39,6 +39,36 @@ export default {
     link: 'Link',
     emoji: 'Emoji'
   },
+  editor: {
+    style: 'Paragraph style',
+    paragraph: 'Paragraph',
+    heading1: 'Heading 1',
+    heading2: 'Heading 2',
+    heading3: 'Heading 3',
+    quote: 'Quote',
+    font: 'Font',
+    fontSize: 'Size',
+    undo: 'Undo',
+    redo: 'Redo',
+    strikethrough: 'Strikethrough',
+    alignLeft: 'Align left',
+    alignCenter: 'Align center',
+    alignRight: 'Align right',
+    alignJustify: 'Justify',
+    indent: 'Increase indent',
+    outdent: 'Decrease indent',
+    blockquote: 'Blockquote',
+    rule: 'Horizontal rule',
+    clear: 'Clear formatting',
+    unlink: 'Remove link',
+    textColor: 'Text color',
+    highlight: 'Highlight color',
+    highlightNone: 'No highlight'
+  },
+  window: {
+    maximize: 'Maximize composer',
+    restore: 'Restore composer'
+  },
   ai: {
     draft: 'Draft with AI',
     empty: 'Write something first, or select the text you want to change',
@@ -177,7 +207,7 @@ export default {
     hints: '↑↓ to select · Enter to run'
     ,searchTips: 'Clickable search operators'
   },
-  image: { insert: 'Insert image', alt: 'Inline message image' },
+  image: { insert: 'Insert image', alt: 'Inline message image', preview: 'Preview', resize: 'Drag to resize image' },
   tabs: { openNew: 'Open in new tab', openBackground: 'Open in background tab' },
   contextMenu: {
     reply: 'Reply',
