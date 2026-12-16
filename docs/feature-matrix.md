@@ -94,7 +94,6 @@
 | 导出 / 导入 / 迁移 | JSON 备份 | 完成 |
 | 加密迁移码 | AES-256-GCM + scrypt，含密码 | 完成 |
 | 设备配对同步 | `onemail://sync` 链接配对 + 局域网 AES-GCM 状态互推/拉取 | 完成 |
-| Polar 授权 | 激活/验证/停用，授权码本地加密 | 完成 |
 | Gmail / Graph 服务器搜索 | 搜索框云图标 | 完成 |
 | Gmail history / Graph delta 增量 | 已接 history/delta | 完成 |
 | 托盘 / 开机启动 | Electron Tray / login item | 完成 |

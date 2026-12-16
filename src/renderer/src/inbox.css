@@ -109,7 +109,7 @@ button svg { flex-shrink: 0; }
 .assistant-toggle:hover,.assistant-toggle[aria-pressed=true] { background:var(--selection); }
 .workspace {
   --rail-size:68px;
-  --nav-size:clamp(178px,var(--sidebar-width),min(24vw,310px));
+  --nav-size:clamp(178px,var(--sidebar-width),min(26vw,440px));
   --assistant-size:clamp(320px,25vw,398px);
   grid-template-columns:var(--rail-size) var(--nav-size) minmax(0,1fr);
   grid-template-rows:minmax(0,1fr);
@@ -944,7 +944,7 @@ html[data-theme="dark"] .acct-head-logo { background:color-mix(in srgb,var(--acc
   .assistant-toggle span { display:none; }
   .assistant-toggle { width:34px;padding:0;justify-content:center; }
 }
-@container reader (max-width: 570px) {
+@container reader (max-width: 660px) {
   .reader-actions .reader-label-chip,.reader-actions .reader-label-tools-icon,.reader-actions .toolbar-sep { display:none; }
   .reader-actions { gap:1px; margin-bottom:10px; }
   .reader-actions .icon-button { width:26px; height:28px; }

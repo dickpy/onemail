@@ -28,7 +28,7 @@ export type MailScope =
   | { kind: TaskView }
   | { kind: 'search'; text: string; query?: SearchQuery }
 
-export type AppView = 'mail' | 'today' | 'attachments' | 'outbox' | 'cleanup' | 'contacts' | 'calendar' | 'notes' | 'ai-monitor' | 'settings' | 'add-account'
+export type AppView = 'mail' | 'today' | 'attachments' | 'outbox' | 'cleanup' | 'contacts' | 'calendar' | 'notes' | 'ai-monitor' | 'add-account'
 
 export interface MailTab {
   id: string
@@ -84,7 +84,7 @@ interface State {
   approvalQueue: McpApproval[]
   composer: Partial<Draft> | null
   paletteOpen: boolean
-  settingsTab: string
+  settingsTab: string | null
   aiOpen: boolean
   mcpApproval: McpApproval | null
   toasts: Toast[]
@@ -111,6 +111,7 @@ interface State {
   closeComposer(): void
   setSettings(settings: Settings): void
   openSettings(tab?: string): void
+  closeSettings(): void
   openPalette(open: boolean): void
   setAiOpen(open: boolean): void
   setAccountFilter(id: string): void
@@ -118,6 +119,7 @@ interface State {
   setContactsFilter(filter: 'all' | 'vip' | 'blocked'): void
   setMcpApproval(approval: McpApproval | null): void
   openAccountForm(mode?: 'add' | 'edit', accountId?: string): void
+  closeAccountForm(): void
   toast(kind: Toast['kind'], text: string, undo?: () => void, duration?: number): void
   dismissToast(id: string): void
   undoLast(): void
@@ -265,7 +267,7 @@ export const useApp = create<State>((set, get) => ({
   approvalQueue:[],
   composer: null,
   paletteOpen: false,
-  settingsTab: 'general',
+  settingsTab: null,
   aiOpen: false,
   mcpApproval: null,
   toasts: [],
@@ -316,7 +318,7 @@ export const useApp = create<State>((set, get) => ({
       if (event.type === 'accounts') {
         const old = visibleAccounts(get()).map(item => item.id).join()
         set({ accounts: event.payload })
-        if (event.payload.length === 0) set({ view: 'add-account' })
+        if (event.payload.length === 0) set({ view: 'add-account', settingsTab: null, accountForm: null })
         const currentFilter = get().accountFilter
         if (currentFilter && !event.payload.some((account) => account.id === currentFilter && account.enabled && !account.hidden)) {
           set({ accountFilter: '', scope: { kind: 'unified', unified: 'inbox' }, ...resetSelection() })
@@ -556,7 +558,11 @@ export const useApp = create<State>((set, get) => ({
   },
 
   openSettings(tab = 'general') {
-    set({ view: 'settings', settingsTab: tab })
+    set({ settingsTab: tab })
+  },
+
+  closeSettings() {
+    set({ settingsTab: null })
   },
 
   openPalette(open) {
@@ -588,7 +594,12 @@ export const useApp = create<State>((set, get) => ({
   },
 
   openAccountForm(mode = 'add', accountId) {
-    set({ accountForm: { mode, accountId }, view: 'add-account' })
+    set({ accountForm: { mode, accountId }, view: get().settingsTab ? get().view : 'add-account' })
+  },
+
+  closeAccountForm() {
+    set({ accountForm: null })
+    if (get().view === 'add-account') get().setView('mail')
   },
 
   toast(kind, text, undo, duration) {

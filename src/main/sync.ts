@@ -2,6 +2,7 @@ import type { Account, Contact, Folder, MessageSummary, SyncStatus } from '../sh
 import { getAccounts } from './accounts'
 import { listGraphFolders, syncGraphDelta, syncGraphFolder } from './graph'
 import { gmailHistory, listGmailFolders, syncGmailFolder, syncGmailIncremental } from './gmail'
+import { ewsMove, listEwsFolders, syncEwsFolder } from './ews'
 import { moveMessages as imapMove, startIdle, stopIdle, syncAllFolders, syncFolder } from './imap'
 import { getSettings, loadRules, readJson, saveAccounts } from './store'
 import { emit } from './events'
@@ -77,6 +78,22 @@ export async function syncAccount(account: Account): Promise<void> {
         if (current) setMeta(`gmail-history-${account.id}`, current)
       }
       await syncGmailFolder(account, 'SENT', 80)
+    } else if (account.sync === 'ews') {
+      folders = await listEwsFolders(account)
+      saveFolders(account.id, folders)
+      const inbox = folders.find((folder) => folder.kind === 'inbox') ?? folders[0]
+      const before = inbox
+        ? new Set(listMessages({ accountId: account.id, folderPath: inbox.path, limit: 500 }).map((mail) => mail.id))
+        : new Set<string>()
+      if (inbox) await syncEwsFolder(account, inbox.path, 100)
+      const sent = folders.find((folder) => folder.kind === 'sent')
+      if (sent) await syncEwsFolder(account, sent.path, 80)
+      if (inbox) {
+        const arrivals = listMessages({ accountId: account.id, folderPath: inbox.path, limit: 100 })
+          .filter((mail) => !before.has(mail.id))
+          .sort((left, right) => right.date - left.date)
+        if (arrivals.length) emit({ type: 'new-mail', payload: arrivals[0] })
+      }
     } else {
       let notified = false
       const result = await syncAllFolders(account, (message) => {
@@ -121,6 +138,8 @@ export async function syncAccount(account: Account): Promise<void> {
             await gmailModify(account, blockedMessages.map((message) => message.remoteId ?? message.id).filter(Boolean), ['SPAM'], ['INBOX'])
           } else if (account.sync === 'graph' && spam) {
             await graphMove(account, blockedMessages.map((message) => message.remoteId ?? '').filter(Boolean), spam.path)
+          } else if (account.sync === 'ews' && spam) {
+            await ewsMove(account, blockedMessages.map((message) => message.remoteId ?? '').filter(Boolean), spam.path)
           }
           dbDelete(blockedMessages.map((message) => message.id))
         }
@@ -154,11 +173,31 @@ export async function syncAccount(account: Account): Promise<void> {
 }
 
 export async function syncInbox(account: Account): Promise<void> {
-  if (!account.enabled || account.imap.host === 'demo.invalid' || account.sync !== 'imap' || syncing || inboxSyncing.has(account.id)) return
+  if (!account.enabled || account.imap.host === 'demo.invalid' || syncing || inboxSyncing.has(account.id)) return
+  if (account.sync !== 'imap' && account.sync !== 'ews') return
   inboxSyncing.add(account.id)
   try {
     const inbox = getFolders(account.id).find((folder) => folder.kind === 'inbox')
       ?? getFolders(account.id).find((folder) => folder.path.toLowerCase() === 'inbox')
+    if (account.sync === 'ews') {
+      if (!inbox) return
+      const before = new Set(listMessages({ accountId: account.id, folderPath: inbox.path, limit: 200 }).map((mail) => mail.id))
+      await syncEwsFolder(account, inbox.path, 50)
+      const arrivals = listMessages({ accountId: account.id, folderPath: inbox.path, limit: 50 })
+        .filter((mail) => !before.has(mail.id))
+        .sort((left, right) => right.date - left.date)
+      if (!arrivals.length) return
+      const folders = getFolders(account.id).map((folder) => folder.path === inbox.path
+        ? { ...folder, unread: (folder.unread ?? 0) + arrivals.length, total: (folder.total ?? 0) + arrivals.length }
+        : folder)
+      saveFolders(account.id, folders)
+      emit({ type: 'folders', payload: getFolders() })
+      emit({ type: 'new-mail', payload: arrivals[0] })
+      void applyRules(account, arrivals).catch((error) => console.error(`[rules ${account.email}]`, error))
+      emit({ type: 'accounts', payload: getAccounts() })
+      persistNow()
+      return
+    }
     const arrivals: MessageSummary[] = []
     await syncFolder(account, inbox?.path ?? 'INBOX', 50, (message) => {
       arrivals.push(message)
@@ -204,7 +243,7 @@ export function startSyncLoop(): void {
     void syncAll()
   }, Math.max(30, settings.sync.intervalSeconds) * 1000)
   inboxTimer = setInterval(() => {
-    for (const account of getAccounts().filter((item) => item.enabled && item.sync === 'imap')) {
+    for (const account of getAccounts().filter((item) => item.enabled && (item.sync === 'imap' || item.sync === 'ews'))) {
       void syncInbox(account)
     }
   }, 20_000)

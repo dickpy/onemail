@@ -14,7 +14,7 @@ export type ProviderId =
   | 'imap'
 
 export type AuthKind = 'password' | 'oauth'
-export type SyncKind = 'imap' | 'gmail' | 'graph'
+export type SyncKind = 'imap' | 'gmail' | 'graph' | 'ews'
 export type FolderKind = 'inbox' | 'sent' | 'drafts' | 'trash' | 'spam' | 'archive' | 'all' | 'flagged' | 'custom'
 
 export interface ServerSettings {
@@ -23,6 +23,14 @@ export interface ServerSettings {
   secure: boolean
   starttls?: boolean
   username?: string
+}
+
+export interface EwsSettings {
+  url: string
+  fallbackUrls?: string[]
+  auth?: 'basic' | 'ntlm'
+  username?: string
+  insecureTls?: boolean
 }
 
 export interface OAuthTokens {
@@ -54,6 +62,7 @@ export interface Account {
   sync: SyncKind
   imap: ServerSettings
   smtp: ServerSettings
+  ews?: EwsSettings
   oauth?: OAuthTokens
   signature: string
   aliases: string[]
@@ -606,7 +615,7 @@ export interface Settings {
     redirectPort: number
     tenant: string
   }
-  folderVisibility?: Record<string, 'always' | 'nonempty' | 'more' | 'hidden'>
+  folderVisibility?: Record<string, 'auto' | 'always' | 'nonempty' | 'more' | 'hidden'>
   folderSync?: Record<string, boolean>
   translationPreferences?: Record<string, 'always' | 'never'>
   signatureProfiles?: Record<string, SignatureProfile[]>
@@ -660,6 +669,7 @@ export interface AccountInput {
   sync?: SyncKind
   imap?: Partial<ServerSettings>
   smtp?: Partial<ServerSettings>
+  ews?: Partial<EwsSettings>
   oauth?: OAuthTokens
   signature?: string
   aliases?: string[]
@@ -670,6 +680,7 @@ export interface DetectedConfig {
   source: 'known' | 'dns' | 'thunderbird' | 'domain' | 'autodiscover'
   imap: ServerSettings
   smtp: ServerSettings
+  ews?: EwsSettings
   auth: AuthKind
   sync: SyncKind
   note?: string
@@ -905,15 +916,6 @@ export interface McpApproval {
   sessionId?: string
 }
 
-export interface LicenseStatus {
-  active: boolean
-  status?: string
-  benefitId?: string
-  customerEmail?: string
-  lastValidatedAt?: number
-  message: string
-}
-
 export interface ImportResult {
   accounts: number
   messages: number
@@ -1101,7 +1103,4 @@ export interface OnemailAPI {
   lanSyncInfo(): Promise<LanSyncInfo>
   lanSyncJoin(link: string): Promise<{ ok: boolean; message: string; info?: LanSyncInfo }>
   lanSyncRegenerate(): Promise<LanSyncInfo>
-  licenseStatus(): Promise<LicenseStatus>
-  activateLicense(key: string): Promise<LicenseStatus>
-  deactivateLicense(): Promise<LicenseStatus>
 }

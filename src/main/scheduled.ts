@@ -11,6 +11,7 @@ import { getDailyBrief, localDateKey } from './intelligence'
 import { activeAccountIds, dueReminders, markAnswered, persistNow, saveDraftRow } from './db'
 import { mainT } from './i18n'
 import { graphSend, graphSendMime } from './graph'
+import { ewsSend, ewsSendMime } from './ews'
 import { recordDelivery, remindFollowUps } from './flow'
 
 let timer: NodeJS.Timeout | null = null
@@ -46,6 +47,34 @@ export async function deliverMail(request: SendRequest) {
     return { ok: true, messageId }
   } finally {
     calendar?.release()
+  }
+}
+
+function ewsOutbound(
+  request: SendRequest,
+  account: ReturnType<typeof senderFor>['account'],
+  sender: string
+): Record<string, unknown> {
+  const name = account.fullName || account.displayName
+  return {
+    from: { emailAddress: { address: sender, name } },
+    subject: request.subject,
+    body: request.html
+      ? { contentType: 'HTML', content: request.html }
+      : { contentType: 'Text', content: request.text },
+    toRecipients: request.to.map((address) => ({ emailAddress: { address: address.email, name: address.name } })),
+    ccRecipients: request.cc.map((address) => ({ emailAddress: { address: address.email, name: address.name } })),
+    bccRecipients: request.bcc.map((address) => ({ emailAddress: { address: address.email, name: address.name } })),
+    attachments: request.attachments.map((file) => ({
+      name: file.filename,
+      contentType: file.contentType,
+      contentBytes: fs.readFileSync(file.path).toString('base64'),
+      contentId: file.contentId
+    })),
+    internetMessageHeaders: [
+      ...(request.inReplyTo ? [{ name: 'In-Reply-To', value: request.inReplyTo }] : []),
+      ...(request.references.length ? [{ name: 'References', value: request.references.join(' ') }] : [])
+    ]
   }
 }
 
@@ -87,6 +116,26 @@ async function sendToProvider(
         contentId: file.contentId
       }))
     })
+  } else if (account.sync === 'ews' && calendar) {
+    const raw = await buildRaw({
+      from: { name, address: sender },
+      to: request.to[0].email,
+      subject: request.subject,
+      text: request.text,
+      html: request.html,
+      inReplyTo: request.inReplyTo,
+      references: request.references,
+      attachments: request.attachments,
+      icalEvent: { method: 'REPLY', content: calendar }
+    })
+    try {
+      await ewsSendMime(account, raw)
+    } catch (error) {
+      console.error('[ews calendar mime]', error)
+      await ewsSend(account, ewsOutbound(request, account, sender))
+    }
+  } else if (account.sync === 'ews') {
+    await ewsSend(account, ewsOutbound(request, account, sender))
   } else {
     const result = await sendMail(account, { ...request, from: `${name} <${sender}>` }, sent?.path, calendar)
     messageId = result.messageId

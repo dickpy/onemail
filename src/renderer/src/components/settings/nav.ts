@@ -1,117 +1,97 @@
 import {
-  Bell,
-  Bot,
-  CalendarClock,
-  CreditCard,
-  Database,
-  Eye,
-  Folder,
-  Info,
-  Keyboard,
-  KeyRound,
-  Mail,
-  Palette,
-  PenLine,
-  Plug,
-  Shield,
-  SlidersHorizontal,
-  Sparkles,
-  Tag,
-  Users,
-  Volume2,
-  Wand2,
-  type LucideIcon
+  Bell, Bot, CalendarClock, Cloud, Database, Eye, Folder, Info, Inbox, Keyboard, ListFilter,
+  Palette, PenLine, Plug, Server, Shield, SlidersHorizontal, Star, Tag, Users, type LucideIcon
 } from 'lucide-react'
-
-export type SettingsGroupId = 'general' | 'appearance' | 'accounts' | 'mail' | 'intelligence' | 'security'
 
 export interface SettingsTab {
   id: string
-  labelKey: string
   icon: LucideIcon
+  fields: string[]
 }
 
-export interface SettingsGroup {
-  id: SettingsGroupId
-  titleKey: string
-  subtitleKey: string
-  icon: LucideIcon
+interface SettingsGroup {
+  heading: string
   tabs: SettingsTab[]
 }
 
+// Field keys also identify the controls to reveal when a search result is selected.
 export const settingsGroups: SettingsGroup[] = [
   {
-    id: 'general',
-    titleKey: 'settings.center.general.title',
-    subtitleKey: 'settings.center.general.subtitle',
-    icon: SlidersHorizontal,
+    heading: '',
     tabs: [
-      { id: 'general', labelKey: 'settings.nav.general', icon: SlidersHorizontal },
-      { id: 'notifications', labelKey: 'settings.nav.notifications', icon: Bell },
-      { id: 'sounds', labelKey: 'settings.nav.sounds', icon: Volume2 },
-      { id: 'shortcuts', labelKey: 'settings.nav.shortcuts', icon: Keyboard }
+      { id: 'general', icon: SlidersHorizontal, fields: [
+        'general.language', 'general.sendUndoSeconds', 'general.launchAtLogin',
+        'general.closeToTray', 'general.checkUpdates', 'general.appLock'
+      ] },
+      { id: 'appearance', icon: Palette, fields: [
+        'appearance.theme', 'appearance.accent', 'appearance.readingPane', 'appearance.density',
+        'appearance.showAvatars', 'appearance.accountColorInList', 'appearance.messageList',
+        'appearance.interfaceScale', 'appearance.corners', 'appearance.reducedMotion', 'appearance.sidebarWidth'
+      ] },
+      { id: 'notifications', icon: Bell, fields: [
+        'notifications.allow', 'notifications.onlyVip', 'notifications.showPreview', 'notifications.sound',
+        'notifications.badge', 'notifications.floatingPanel', 'notifications.position',
+        'notifications.quietHours', 'center.perAccount', 'sounds.title', 'sounds.newMail',
+        'sounds.sent', 'sounds.error', 'sounds.volume'
+      ] },
+      { id: 'shortcuts', icon: Keyboard, fields: [] }
     ]
   },
   {
-    id: 'appearance',
-    titleKey: 'settings.center.appearance.title',
-    subtitleKey: 'settings.center.appearance.subtitle',
-    icon: Palette,
-    tabs: [{ id: 'appearance', labelKey: 'settings.nav.appearance', icon: Palette }]
-  },
-  {
-    id: 'accounts',
-    titleKey: 'settings.center.accounts.title',
-    subtitleKey: 'settings.center.accounts.subtitle',
-    icon: Users,
+    heading: 'accounts',
     tabs: [
-      { id: 'accounts', labelKey: 'settings.nav.accounts', icon: Users },
-      { id: 'sync', labelKey: 'settings.nav.sync', icon: Mail },
-      { id: 'transfer', labelKey: 'settings.nav.transfer', icon: Database }
+      { id: 'accounts', icon: Users, fields: ['accounts.add', 'autoreply.title'] },
+      { id: 'sync', icon: Cloud, fields: [
+        'sync.syncOnLaunch', 'sync.idle', 'sync.downloadAttachments', 'sync.interval', 'sync.windowDays',
+        'sync.deviceSync', 'sync.localLink', 'sync.joinHeading', 'sync.localPort', 'sync.pairKey', 'sync.peerAddress'
+      ] },
+      { id: 'folders', icon: Folder, fields: ['folders.visibilityTitle', 'folders.newName'] }
     ]
   },
   {
-    id: 'mail',
-    titleKey: 'settings.center.mail.title',
-    subtitleKey: 'settings.center.mail.subtitle',
-    icon: Mail,
+    heading: 'mail',
     tabs: [
-      { id: 'reading', labelKey: 'settings.nav.reading', icon: Eye },
-      { id: 'signatures', labelKey: 'settings.nav.signatures', icon: PenLine },
-      { id: 'scheduled', labelKey: 'settings.nav.scheduled', icon: CalendarClock },
-      { id: 'folders', labelKey: 'settings.nav.folders', icon: Folder },
-      { id: 'labels', labelKey: 'settings.nav.labels', icon: Tag },
-      { id: 'vip', labelKey: 'settings.nav.vip', icon: Sparkles }
+      { id: 'reading', icon: Eye, fields: [
+        'reading.markReadOnOpen', 'reading.markReadDelay', 'reading.conversationView',
+        'reading.textSize', 'reading.translationTarget', 'reading.cards'
+      ] },
+      { id: 'signatures', icon: PenLine, fields: [] },
+      { id: 'rules', icon: ListFilter, fields: ['rules.create', 'rules.generate'] },
+      { id: 'labels', icon: Tag, fields: [] },
+      { id: 'vip', icon: Star, fields: [] },
+      { id: 'scheduled', icon: CalendarClock, fields: [] }
     ]
   },
   {
-    id: 'intelligence',
-    titleKey: 'settings.center.intelligence.title',
-    subtitleKey: 'settings.center.intelligence.subtitle',
-    icon: Sparkles,
+    heading: 'intelligence',
     tabs: [
-      { id: 'ai', labelKey: 'settings.nav.ai', icon: Sparkles },
-      { id: 'smart-inbox', labelKey: 'settings.nav.smartInbox', icon: Bot },
-      { id: 'rules', labelKey: 'settings.nav.rules', icon: Wand2 },
-      { id: 'mcp', labelKey: 'settings.nav.mcp', icon: Plug }
+      { id: 'ai', icon: Server, fields: [
+        'ai.channels', 'ai.baseUrl', 'ai.apiKey', 'ai.defaultModel', 'ai.summaryModel', 'ai.draftModel',
+        'ai.options.classificationModel', 'ai.options.analysisModel', 'ai.options.dailyBudget', 'ai.options.maxConcurrency'
+      ] },
+      { id: 'assistant', icon: Bot, fields: [
+        'ai.options.autoInsights', 'ai.allowMailContent', 'ai.localOnly', 'ai.dailyBrief',
+        'ai.briefTime', 'ai.options.privacyAndStyle', 'ai.options.tone', 'ai.options.learnSnippets'
+      ] },
+      { id: 'smart-inbox', icon: Inbox, fields: ['smartInbox.enabled', 'smartInbox.vipOnly', 'ai.smartCategory', 'center.categories'] },
+      { id: 'mcp', icon: Plug, fields: [
+        'mcp.enable', 'mcp.requireApproval', 'mcp.readOnly', 'mcp.port', 'mcp.configureCodex',
+        'mcp.folderTitle', 'mcp.activityTitle'
+      ] }
     ]
   },
   {
-    id: 'security',
-    titleKey: 'settings.center.security.title',
-    subtitleKey: 'settings.center.security.subtitle',
-    icon: Shield,
+    heading: 'system',
     tabs: [
-      { id: 'privacy', labelKey: 'settings.nav.privacy', icon: Shield },
-      { id: 'oauth', labelKey: 'settings.nav.oauth', icon: KeyRound },
-      { id: 'license', labelKey: 'settings.nav.license', icon: CreditCard },
-      { id: 'about', labelKey: 'settings.nav.about', icon: Info }
+      { id: 'privacy', icon: Shield, fields: [
+        'privacy.blockTrackers', 'privacy.stripPixels', 'privacy.proxyLinks', 'privacy.readReceipts',
+        'privacy.trackingBaseUrl', 'oauth.title', 'oauth.microsoftClientId', 'oauth.googleClientId',
+        'oauth.redirectPort', 'oauth.microsoftTenant'
+      ] },
+      { id: 'transfer', icon: Database, fields: ['storage.title', 'center.data', 'general.exportData', 'general.importData', 'transfer.title', 'transfer.importHeading'] },
+      { id: 'about', icon: Info, fields: ['about.checkUpdate'] }
     ]
   }
 ]
 
 export const settingsTabs = settingsGroups.flatMap(group => group.tabs)
-
-export function groupForTab(tab: string): SettingsGroup {
-  return settingsGroups.find(group => group.tabs.some(item => item.id === tab)) ?? settingsGroups[0]
-}

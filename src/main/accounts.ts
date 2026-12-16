@@ -19,7 +19,40 @@ export function getPassword(accountId: string): string | undefined {
 
 export async function buildAccount(input: AccountInput): Promise<{ account: Account; config: DetectedConfig }> {
   const email = input.email.trim()
-  const config = input.imap?.host && input.smtp?.host
+  const domain = email.split('@')[1]?.toLowerCase() ?? 'example.com'
+  const ews = input.ews?.url
+    ? {
+        url: input.ews.url.trim(),
+        fallbackUrls: input.ews.fallbackUrls,
+        auth: input.ews.auth ?? 'basic',
+        username: input.ews.username?.trim() || undefined,
+        insecureTls: input.ews.insecureTls === true
+      }
+    : undefined
+  const useEws = Boolean(ews) && (input.sync === 'ews' || !(input.imap?.host && input.smtp?.host))
+  const config = useEws && ews
+    ? {
+        provider: input.provider ?? 'exchange',
+        source: 'known' as const,
+        imap: {
+          host: input.imap?.host?.trim() || `imap.${domain}`,
+          port: input.imap?.port ?? 993,
+          secure: input.imap?.secure ?? true,
+          starttls: input.imap?.starttls,
+          username: input.imap?.username?.trim() ?? email
+        },
+        smtp: {
+          host: input.smtp?.host?.trim() || `smtp.${domain}`,
+          port: input.smtp?.port ?? 587,
+          secure: input.smtp?.secure ?? false,
+          starttls: input.smtp?.starttls ?? true,
+          username: input.smtp?.username?.trim() ?? email
+        },
+        ews,
+        auth: input.auth ?? 'password',
+        sync: 'ews' as const
+      }
+    : input.imap?.host && input.smtp?.host
     ? {
         provider: input.provider ?? 'imap',
         source: 'known' as const,
@@ -55,6 +88,7 @@ export async function buildAccount(input: AccountInput): Promise<{ account: Acco
       : config.sync),
     imap: { ...config.imap, host: config.imap.host.trim(), username: config.imap.username?.trim() ?? email },
     smtp: { ...config.smtp, host: config.smtp.host.trim(), username: config.smtp.username?.trim() ?? email },
+    ews: ews ?? config.ews,
     oauth: input.oauth,
     signature: input.signature ?? '',
     aliases: input.aliases ?? [],

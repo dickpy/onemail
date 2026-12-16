@@ -76,7 +76,8 @@ export function AddAccount() {
   const accounts = useApp((state) => state.accounts)
   const settings = useApp((state) => state.settings)
   const form = useApp((state) => state.accountForm)
-  const setView = useApp((state) => state.setView)
+  const closeAccountForm = useApp((state) => state.closeAccountForm)
+  const inSettings = useApp((state) => !!state.settingsTab)
   const toast = useApp((state) => state.toast)
   const editing = form?.mode === 'edit' ? accounts.find((account) => account.id === form.accountId) : undefined
   const [provider, setProvider] = useState<ProviderId>(editing?.provider ?? 'gmail')
@@ -94,6 +95,10 @@ export function AddAccount() {
   const [smtpHost, setSmtpHost] = useState(editing?.smtp.host ?? '')
   const [smtpPort, setSmtpPort] = useState(editing?.smtp.port ?? 465)
   const [smtpSecure, setSmtpSecure] = useState(editing?.smtp.secure ?? true)
+  const [ewsUrl, setEwsUrl] = useState(editing?.ews?.url ?? '')
+  const [ewsAuth, setEwsAuth] = useState<'basic' | 'ntlm'>(editing?.ews?.auth ?? 'basic')
+  const [ewsUsername, setEwsUsername] = useState(editing?.ews?.username ?? '')
+  const [ewsInsecure, setEwsInsecure] = useState(editing?.ews?.insecureTls ?? false)
   const [busy, setBusy] = useState(false)
   const [step, setStep] = useState<'provider' | 'details'>(editing ? 'details' : 'provider')
   const [oauthTokens, setOauthTokens] = useState<{ accessToken: string; refreshToken?: string; expiresAt?: number } | null>(editing?.oauth ?? null)
@@ -138,6 +143,13 @@ export function AddAccount() {
     try {
       const detected = await window.onemail.detectAccount(email.trim())
       if (detection.current!==version) return
+      if (provider === 'exchange' && detected.provider === 'imap') {
+        setCustomServers(true)
+        setConfig(null)
+        if (!editing) setSyncMode('ews')
+        toast('info', t('account.errors.ewsAutodiscoverFailed'))
+        return
+      }
       setConfig(detected)
       setProvider(detected.provider)
       setImapHost(detected.imap.host)
@@ -146,8 +158,13 @@ export function AddAccount() {
       setSmtpHost(detected.smtp.host)
       setSmtpPort(detected.smtp.port)
       setSmtpSecure(detected.smtp.secure)
-      setCustomServers(false)
-      if (!editing) setSyncMode(detected.sync)
+      setCustomServers(detected.sync === 'ews')
+      if (detected.sync === 'ews') {
+        setEwsUrl(detected.ews?.url ?? '')
+        if (!editing) setSyncMode('ews')
+      } else if (!editing) {
+        setSyncMode(detected.sync)
+      }
     } catch (error) {
       toast('error', error instanceof Error ? error.message : String(error))
     } finally {
@@ -207,22 +224,37 @@ export function AddAccount() {
       ? 'gmail'
       : syncMode === 'graph' && (resolvedProvider === 'outlook' || editing?.sync === 'graph')
         ? 'graph'
-        : 'imap'
+        : syncMode === 'ews' && (resolvedProvider === 'exchange' || editing?.sync === 'ews')
+          ? 'ews'
+          : 'imap'
   )
+
+  const ewsPayload = () => ({
+    url: ewsUrl.trim(),
+    fallbackUrls: config?.sync === 'ews' ? config.ews?.fallbackUrls : editing?.ews?.fallbackUrls,
+    auth: ewsAuth,
+    username: ewsUsername.trim() || undefined,
+    insecureTls: ewsInsecure
+  })
 
   const test = async () => {
     if (isCodeAccount && !password) return toast('error',t('work.required'))
+    const effectiveSync = effectiveSyncMode()
+    if (effectiveSync === 'ews' && !ewsUrl.trim()) {
+      setTestResult({ ok: false, message: t('account.errors.ewsUrlRequired') })
+      return
+    }
     setBusy(true)
     try {
-      const effectiveSync = effectiveSyncMode()
       const result = await window.onemail.testAccount({
         email,
         displayName,
         fullName,
         password,
         provider:resolvedProvider,
-        oauth: effectiveSync === 'imap' ? undefined : oauthTokens ?? undefined,
+        oauth: effectiveSync === 'graph' || effectiveSync === 'gmail' ? oauthTokens ?? undefined : undefined,
         sync: effectiveSync,
+        ews: effectiveSync === 'ews' ? ewsPayload() : editing?.ews,
         imap: { host: imapHost, port: imapPort, secure: imapSecure, username: email },
         smtp: { host: smtpHost, port: smtpPort, secure: smtpSecure, username: email }
       })
@@ -240,19 +272,23 @@ export function AddAccount() {
       toast('error', t('account.errors.invalidEmail'))
       return
     }
+    const effectiveSync = effectiveSyncMode()
+    if (effectiveSync === 'ews' && !ewsUrl.trim()) {
+      toast('error', t('account.errors.ewsUrlRequired'))
+      return
+    }
     if (!editing && !password && !oauthTokens) {
-      toast('error', t(isCodeAccount?'work.required':oauthCapable?'account.errors.needCredential':'account.errors.imapNeedsPassword'))
+      toast('error', t(isCodeAccount?'work.required':oauthCapable||isExchangeAccount?'account.errors.needCredential':'account.errors.imapNeedsPassword'))
       return
     }
     setBusy(true)
     try {
-      const effectiveSync = effectiveSyncMode()
-      const effectiveOAuth = effectiveSync === 'imap' ? undefined : oauthTokens ?? undefined
+      const effectiveOAuth = effectiveSync === 'graph' || effectiveSync === 'gmail' ? oauthTokens ?? undefined : undefined
       if (effectiveSync === 'imap' && !password && !(editing && editing.sync === 'imap')) {
         toast('error', t('account.errors.imapNeedsPassword'))
         return
       }
-      if (effectiveSync !== 'imap' && !effectiveOAuth) {
+      if ((effectiveSync === 'graph' || effectiveSync === 'gmail') && !effectiveOAuth) {
         toast('error', t('account.errors.oauthNeeded'))
         return
       }
@@ -265,6 +301,7 @@ export function AddAccount() {
           provider: resolvedProvider,
           imap: { host: imapHost.trim(), port: imapPort, secure: imapSecure, username: cleanEmail },
           smtp: { host: smtpHost.trim(), port: smtpPort, secure: smtpSecure, username: cleanEmail },
+          ews: effectiveSync === 'ews' ? ewsPayload() : editing.ews,
           oauth: effectiveOAuth ?? editing.oauth,
           aliases: aliases.split(/\n|,/).map((item) => item.trim()).filter(Boolean),
           signature,
@@ -281,6 +318,7 @@ export function AddAccount() {
           oauth: effectiveOAuth,
           imap: { host: imapHost.trim(), port: imapPort, secure: imapSecure, username: cleanEmail },
           smtp: { host: smtpHost.trim(), port: smtpPort, secure: smtpSecure, username: cleanEmail },
+          ews: effectiveSync === 'ews' ? ewsPayload() : undefined,
           aliases: aliases.split(/\n|,/).map((item) => item.trim()).filter(Boolean),
           signature,
           sync: effectiveSync
@@ -288,7 +326,7 @@ export function AddAccount() {
         toast('success', t('account.toast.added'))
       }
       await useApp.getState().refreshSnapshot()
-      setView(form?.mode === 'edit' ? 'settings' : 'mail')
+      closeAccountForm()
     } catch (error) {
       toast('error', error instanceof Error ? error.message : String(error))
     } finally {
@@ -301,11 +339,13 @@ export function AddAccount() {
     ? 'Gmail API'
     : syncMode === 'graph'
       ? 'Microsoft Graph'
-      : isExchangeAccount ? 'Exchange · IMAP' : 'IMAP · SMTP'
-  const connected = Boolean(testResult?.ok) || Boolean(oauthTokens && syncMode !== 'imap')
+      : syncMode === 'ews'
+        ? 'Exchange · EWS'
+        : isExchangeAccount ? 'Exchange · IMAP' : 'IMAP · SMTP'
+  const connected = Boolean(testResult?.ok) || Boolean(oauthTokens && (syncMode === 'graph' || syncMode === 'gmail'))
   const back = () => {
     if (!editing && step === 'details') setStep('provider')
-    else setView(editing ? 'settings' : 'mail')
+    else closeAccountForm()
   }
   const openWebmail = () => void window.onemail.openExternal(
     resolvedProvider === 'qq'
@@ -319,7 +359,7 @@ export function AddAccount() {
 
   const chooseProvider = (id: ProviderId) => {
     setProvider(id)
-    setSyncMode(id === 'gmail' ? 'gmail' : id === 'outlook' ? 'graph' : 'imap')
+    setSyncMode(id === 'gmail' ? 'gmail' : id === 'outlook' ? 'graph' : id === 'exchange' ? 'ews' : 'imap')
     setCustomServers(id === 'exchange' || id === 'imap')
     setAdvancedOpen(id === 'exchange' || id === 'imap')
     setOauthTokens(null)
@@ -348,11 +388,16 @@ export function AddAccount() {
   const mailProviders = providers.filter(item => !['gmail', 'outlook', 'imap'].includes(item.id))
 
   return (
-    <div className="account-onboarding">
+    <div className="account-onboarding" onKeyDown={event => {
+      if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
+      event.preventDefault()
+      if (deviceCode) void cancelOAuth()
+      else if (!busy && (accounts.length || step === 'details')) back()
+    }}>
       <main className="account-work">
         <div className={cn('account-sheet', step === 'provider' ? 'acct-setup-sheet' : 'acct-detail-sheet')}>
           {editing || step === 'details' || accounts.length > 0 ? <div className="acct-top">
-            <button className="acct-back" onClick={back}>
+            <button className="acct-back" onClick={back} autoFocus={inSettings}>
               <ArrowLeft size={14} />{t('account.back')}
             </button>
             <div className="acct-top-right">
@@ -444,11 +489,14 @@ export function AddAccount() {
                           setImapHost('')
                           setSmtpHost('')
                           setOauthTokens(null)
-                          setSyncMode('imap')
+                          setSyncMode(provider === 'exchange' ? 'ews' : 'imap')
                         }
                         setEmail(event.target.value)
                       }}
-                      onBlur={() => { if (!customServers && !config) void detect() }}
+                      onBlur={() => {
+                        const untouchedExchange = provider === 'exchange' && !ewsUrl && !imapHost && !smtpHost
+                        if (!config && (!customServers || untouchedExchange)) void detect()
+                      }}
                       placeholder={t('account.emailPlaceholder')}
                       autoFocus
                     />
@@ -469,10 +517,24 @@ export function AddAccount() {
                               ? t('account.detected.autodiscover')
                               : t('account.detected.auto')
                       }</span>
-                      <span className="acct-detect-host">{config.imap.host}</span>
+                      <span className="acct-detect-host">{config.sync === 'ews' && config.ews?.url ? config.ews.url : config.imap.host}</span>
                     </div>
                   ) : null}
                 </div>
+
+                {isExchangeAccount ? (
+                  <div className="field acct-field">
+                    <label>{t('account.sync')}</label>
+                    <div className="acct-seg" role="group" aria-label={t('account.sync')}>
+                      <button type="button" aria-pressed={syncMode === 'ews'} onClick={() => setSyncMode('ews')}>
+                        {t('account.servers.exchangeEws')}
+                      </button>
+                      <button type="button" aria-pressed={syncMode === 'imap'} onClick={() => setSyncMode('imap')}>
+                        {t('account.servers.exchangeImap')}
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
 
                 {oauthCapable ? (
                   <div className="field acct-field">
@@ -495,7 +557,7 @@ export function AddAccount() {
                   </div>
                 ) : null}
 
-                {syncMode === 'imap' ? (
+                {syncMode === 'imap' || syncMode === 'ews' ? (
                   <div className="field acct-field">
                     <label htmlFor="acct-secret">{t(isCodeAccount ? 'work.credential' : 'account.password')}</label>
                     <div className="acct-inputwrap">
@@ -531,9 +593,11 @@ export function AddAccount() {
                           <b>{t('account.calloutExchangeTitle')}</b>
                           <small>{t('account.hints.exchange')}</small>
                         </span>
-                        <button type="button" className="acct-callout-link" onClick={() => setCustomServers(true)}>
-                          {t('account.servers.show')}<ArrowUpRight size={12} />
-                        </button>
+                        {!customServers ? (
+                          <button type="button" className="acct-callout-link" onClick={() => setCustomServers(true)}>
+                            {t('account.servers.show')}<ArrowUpRight size={12} />
+                          </button>
+                        ) : null}
                       </div>
                     ) : (
                       <p className="acct-hint">{t('account.hints.other')}</p>
@@ -589,40 +653,85 @@ export function AddAccount() {
                 ) : null}
                 {customServers ? (
                   <div className="acct-details-body">
-                    <div className="acct-server-row">
-                      <div className="field acct-field">
-                        <label>{t('account.servers.imap')}</label>
-                        <input className="input" value={imapHost} onChange={(event) => setImapHost(event.target.value)} placeholder="imap.example.com" />
-                      </div>
-                      <div className="field acct-field acct-port">
-                        <label>{t('account.servers.port')}</label>
-                        <input className="input" type="number" value={imapPort} onChange={(event) => setImapPort(Number(event.target.value))} />
-                      </div>
-                      <div className="field acct-field acct-tls">
-                        <label>TLS</label>
-                        <select className="select" value={imapSecure ? '1' : '0'} onChange={(event) => setImapSecure(event.target.value === '1')}>
-                          <option value="1">SSL</option>
-                          <option value="0">STARTTLS</option>
-                        </select>
-                      </div>
-                    </div>
-                    <div className="acct-server-row">
-                      <div className="field acct-field">
-                        <label>{t('account.servers.smtp')}</label>
-                        <input className="input" value={smtpHost} onChange={(event) => setSmtpHost(event.target.value)} placeholder="smtp.example.com" />
-                      </div>
-                      <div className="field acct-field acct-port">
-                        <label>{t('account.servers.port')}</label>
-                        <input className="input" type="number" value={smtpPort} onChange={(event) => setSmtpPort(Number(event.target.value))} />
-                      </div>
-                      <div className="field acct-field acct-tls">
-                        <label>TLS</label>
-                        <select className="select" value={smtpSecure ? '1' : '0'} onChange={(event) => setSmtpSecure(event.target.value === '1')}>
-                          <option value="1">SSL</option>
-                          <option value="0">STARTTLS</option>
-                        </select>
-                      </div>
-                    </div>
+                    {syncMode === 'ews' ? (
+                      <>
+                        <div className="field acct-field">
+                          <label htmlFor="acct-ews-url">{t('account.servers.ewsUrl')}</label>
+                          <input
+                            id="acct-ews-url"
+                            className="input"
+                            value={ewsUrl}
+                            onChange={(event) => setEwsUrl(event.target.value)}
+                            placeholder="https://mail.example.com/EWS/Exchange.asmx"
+                          />
+                        </div>
+                        <div className="acct-grid2">
+                          <div className="field acct-field">
+                            <label htmlFor="acct-ews-auth">{t('account.servers.ewsAuth')}</label>
+                            <select
+                              id="acct-ews-auth"
+                              className="select"
+                              value={ewsAuth}
+                              onChange={(event) => setEwsAuth(event.target.value === 'ntlm' ? 'ntlm' : 'basic')}
+                            >
+                              <option value="basic">{t('account.servers.ewsAuthBasic')}</option>
+                              <option value="ntlm">{t('account.servers.ewsAuthNtlm')}</option>
+                            </select>
+                          </div>
+                          <div className="field acct-field">
+                            <label htmlFor="acct-ews-user">{t('account.servers.ewsUsername')}</label>
+                            <input
+                              id="acct-ews-user"
+                              className="input"
+                              value={ewsUsername}
+                              onChange={(event) => setEwsUsername(event.target.value)}
+                              placeholder={t('account.servers.ewsUsernamePlaceholder')}
+                            />
+                          </div>
+                        </div>
+                        <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: 'var(--muted)' }}>
+                          <input type="checkbox" checked={ewsInsecure} onChange={(event) => setEwsInsecure(event.target.checked)} />
+                          <span>{t('account.servers.ewsInsecure')}</span>
+                        </label>
+                      </>
+                    ) : (
+                      <>
+                        <div className="acct-server-row">
+                          <div className="field acct-field">
+                            <label>{t('account.servers.imap')}</label>
+                            <input className="input" value={imapHost} onChange={(event) => setImapHost(event.target.value)} placeholder="imap.example.com" />
+                          </div>
+                          <div className="field acct-field acct-port">
+                            <label>{t('account.servers.port')}</label>
+                            <input className="input" type="number" value={imapPort} onChange={(event) => setImapPort(Number(event.target.value))} />
+                          </div>
+                          <div className="field acct-field acct-tls">
+                            <label>TLS</label>
+                            <select className="select" value={imapSecure ? '1' : '0'} onChange={(event) => setImapSecure(event.target.value === '1')}>
+                              <option value="1">SSL</option>
+                              <option value="0">STARTTLS</option>
+                            </select>
+                          </div>
+                        </div>
+                        <div className="acct-server-row">
+                          <div className="field acct-field">
+                            <label>{t('account.servers.smtp')}</label>
+                            <input className="input" value={smtpHost} onChange={(event) => setSmtpHost(event.target.value)} placeholder="smtp.example.com" />
+                          </div>
+                          <div className="field acct-field acct-port">
+                            <label>{t('account.servers.port')}</label>
+                            <input className="input" type="number" value={smtpPort} onChange={(event) => setSmtpPort(Number(event.target.value))} />
+                          </div>
+                          <div className="field acct-field acct-tls">
+                            <label>TLS</label>
+                            <select className="select" value={smtpSecure ? '1' : '0'} onChange={(event) => setSmtpSecure(event.target.value === '1')}>
+                              <option value="1">SSL</option>
+                              <option value="0">STARTTLS</option>
+                            </select>
+                          </div>
+                        </div>
+                      </>
+                    )}
                   </div>
                 ) : null}
               </div>
@@ -675,7 +784,7 @@ export function AddAccount() {
               {t('account.device.waiting', { code: deviceCode.userCode, time: new Date(deviceCode.expiresAt).toLocaleTimeString(i18n.language, { hour: '2-digit', minute: '2-digit' }) })}
             </p>
             <div className="oauth-device-footer">
-              <button className="btn" onClick={() => void cancelOAuth()}>{t('account.device.cancel')}</button>
+              <button className="btn" data-cancel onClick={() => void cancelOAuth()}>{t('account.device.cancel')}</button>
             </div>
           </div>
         </div>

@@ -28,7 +28,7 @@ export default {
   },
   privacyShort: 'Credentials stay on this computer, protected by Windows credential encryption.',
   calloutCodeTitle: 'Client authorization code required',
-  calloutExchangeTitle: 'Connect corporate or local Exchange',
+  calloutExchangeTitle: 'Connect corporate or self-hosted Exchange',
   oauthDescribe: 'Authorize in your browser. No password to type.',
   brief: {
     inboxTitle: 'One inbox',
@@ -55,7 +55,7 @@ export default {
     gmail: 'Google sign-in or app password',
     outlook: 'Microsoft sign-in with Graph sync',
     icloud: 'App password · iCloud Mail',
-    exchange: 'Work mail · automatic Autodiscover',
+    exchange: 'Self-hosted Exchange · EWS with Autodiscover',
     netease: 'Client authorization code · 163 / 126 / Yeah',
     qq: 'Client authorization code · QQ / Foxmail',
     yahoo: 'App password · Yahoo Mail',
@@ -90,7 +90,7 @@ export default {
   passwordPlaceholderNew: 'Paste an app password or authorization code',
   passwordPlaceholderEdit: 'Leave blank to keep unchanged',
   hints: {
-    exchange: 'Enter your corporate mailbox password. onemail tries Exchange Autodiscover first, and you can enter server details under advanced settings.',
+    exchange: 'Self-hosted Exchange connects over EWS by default: enter the EWS URL under server settings or let Autodiscover find it. Microsoft 365 uses Microsoft Graph; switch the connection mode if the server only allows IMAP / SMTP.',
     netease: 'For NetEase Mail, enter the client authorization code and enable IMAP / SMTP in the web settings first.',
     qq: 'For QQ Mail, enter the client authorization code and enable IMAP / SMTP in the web settings first.',
     other: 'Gmail, iCloud, Yahoo, and Fastmail require an app password, not your account password.'
@@ -113,7 +113,16 @@ export default {
     hide: 'Hide server settings',
     imap: 'IMAP server',
     smtp: 'SMTP server',
-    port: 'Port'
+    port: 'Port',
+    ewsUrl: 'EWS URL',
+    ewsAuth: 'Authentication',
+    ewsAuthBasic: 'Basic',
+    ewsAuthNtlm: 'NTLM',
+    ewsUsername: 'Username (optional)',
+    ewsUsernamePlaceholder: 'Leave blank to use your email address',
+    ewsInsecure: 'Trust self-signed certificate',
+    exchangeEws: 'Exchange · EWS',
+    exchangeImap: 'IMAP · SMTP'
   },
   test: 'Test connection',
   saveEdit: 'Save changes',
@@ -123,7 +132,9 @@ export default {
     invalidEmail: 'Enter a complete email address',
     needCredential: 'Enter a password or sign in with OAuth',
     imapNeedsPassword: 'IMAP / SMTP accounts require a password, app password, or authorization code',
-    oauthNeeded: 'Complete Google / Microsoft sign-in first, or switch the connection back to IMAP / SMTP'
+    oauthNeeded: 'Complete Google / Microsoft sign-in first, or switch the connection back to IMAP / SMTP',
+    ewsUrlRequired: 'Enter the Exchange Web Services (EWS) URL, for example https://mail.example.com/EWS/Exchange.asmx',
+    ewsAutodiscoverFailed: 'Autodiscover did not return an EWS endpoint. Enter the EWS URL manually or switch to IMAP / SMTP.'
   },
   toast: {
     updated: 'Account updated',

@@ -289,7 +289,7 @@ async function handleWrite(name: string, args: Record<string, unknown>): Promise
     const body = String(args.body ?? '')
     const approved = await approve(name, args, mainT('mcp.sendSummary', { account: account.email, to: to.map((item) => item.email).join(', '), subject: String(args.subject ?? '') }))
     if (!approved) return { ok: false, message: mainT('mcp.notApprovedSend') }
-    await sendMail(account, {
+    const request = {
       accountId: account.id,
       to,
       cc: [],
@@ -299,7 +299,13 @@ async function handleWrite(name: string, args: Record<string, unknown>): Promise
       html: `<div style="white-space:pre-wrap">${body.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</div>`,
       references: [],
       attachments: []
-    })
+    }
+    if (account.sync === 'ews') {
+      const { deliverMail } = await import('./scheduled')
+      await deliverMail(request)
+    } else {
+      await sendMail(account, request)
+    }
     recordActivity({ tool: name, summary: mainT('mcp.sent'), count: 1, undoable: false })
     return { ok: true, message: mainT('mcp.sent') }
   }

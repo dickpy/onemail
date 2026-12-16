@@ -3,6 +3,7 @@ import { getFolders } from './folders'
 import { deleteMessages, getMessage, setMessageFlags, upsertMessage } from './db'
 import { gmailModify, gmailSetFlags } from './gmail'
 import { graphMove, graphSetFlags } from './graph'
+import { ewsMove, ewsSetFlags } from './ews'
 import { messageKey, moveMessages, setFlags } from './imap'
 import { emit } from './events'
 import { mainT } from './i18n'
@@ -52,6 +53,13 @@ export async function moveMail(ids: string[], operation: Move, targetPath?: stri
           moved++
         }
         continue
+      } else if (account.sync === 'ews') {
+        for (const item of batch) {
+          await ewsMove(account,[item.remoteId!],target.path)
+          deleteMessages([item.id])
+          moved++
+        }
+        continue
       } else if (account.sync === 'gmail') {
         if (operation === 'archive') await gmailModify(account,remoteIds,[],['INBOX'])
         else await gmailModify(account,remoteIds,[target.path],[source])
@@ -86,6 +94,7 @@ export async function updateFlags(ids: string[], flags: { seen?: boolean; flagge
     if (account.imap.host !== 'demo.invalid') {
       const remoteIds = batch.map(item => item.remoteId!)
       if (account.sync === 'graph') await graphSetFlags(account,remoteIds,flags)
+      else if (account.sync === 'ews') await ewsSetFlags(account,remoteIds,flags)
       else if (account.sync === 'gmail') await gmailSetFlags(account,path,remoteIds,flags)
       else await setFlags(account,path,batch.map(item => item.uid),flags)
     }

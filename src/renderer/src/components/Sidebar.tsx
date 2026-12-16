@@ -11,6 +11,7 @@ import {
   Plus,
   Search,
   Send,
+  Settings2,
   ShieldAlert,
   Sparkles,
   SquarePen,
@@ -96,8 +97,11 @@ export function Sidebar() {
   const hasSmart = smartCategories.length > 0 || searches.length > 0
   const targetAccount = accountFilter || (scope.kind === 'folder' || scope.kind === 'label' ? scope.accountId : '') || visible[0]?.id
   const activeFolderKey = scope.kind === 'folder' ? `${scope.accountId}:${scope.folderPath}` : ''
-  const pinnedFolders = folderList.filter(folder => folderVisibility[`${folder.accountId}:${folder.path}`] === 'always' || `${folder.accountId}:${folder.path}` === activeFolderKey)
-  const remainingFolders = folderList.filter(folder => !pinnedFolders.includes(folder))
+  const pinnedFolders = folderList.filter(folder => {
+    const key = `${folder.accountId}:${folder.path}`
+    return key === activeFolderKey || folderVisibility[key] === 'always' || folderVisibility[key] === 'nonempty'
+  })
+  const remainingFolders = folderList.filter(folder => !pinnedFolders.includes(folder) && folderVisibility[`${folder.accountId}:${folder.path}`] !== 'more')
   const shownFolders = normalizedQuery || foldersOpen ? folderList : [...pinnedFolders, ...remainingFolders].slice(0, Math.max(3, pinnedFolders.length))
   const shownLabels = normalizedQuery || labelsOpen ? labelList : labelList.slice(0, 3)
 
@@ -226,6 +230,7 @@ export function Sidebar() {
 
       <div className="nav-section">
         <span>{t('common.nav.groupFolders')}</span>
+        <button className="nav-section-action manage-section" title={t('common.nav.manageFolders')} onClick={() => openSettings('folders')}><Settings2 size={13}/></button>
         <button className="nav-section-action" title={t('common.nav.newFolder')} onClick={() => openCreator('folder')}><Plus size={13}/></button>
       </div>
       {creatorForm('folder')}
@@ -236,7 +241,7 @@ export function Sidebar() {
         onClick={() => setScope({ kind: 'folder', accountId: folder.accountId, folderPath: folder.path, name: folder.name })}>
         <Folder size={15}/><span>{folder.name}</span>{visible.length > 1 && <small>{accountName(folder.accountId)}</small>}
       </button>)}
-      {(folderList.length > 3 || foldersOpen) && <button className="nav-link subtle secondary-nav" onClick={() => setFoldersOpen(!foldersOpen)} aria-expanded={foldersOpen}
+      {(folderList.length > shownFolders.length || foldersOpen) && <button className="nav-link subtle secondary-nav" onClick={() => setFoldersOpen(!foldersOpen)} aria-expanded={foldersOpen}
         onDragOver={event => {
           if (!event.dataTransfer.types.includes(dragType)) return
           event.preventDefault()
@@ -250,6 +255,7 @@ export function Sidebar() {
 
       <div className="nav-section">
         <span>{t('common.nav.tags')}</span>
+        <button className="nav-section-action manage-section" title={t('common.nav.manageTags')} onClick={() => openSettings('labels')}><Settings2 size={13}/></button>
         <button className="nav-section-action" title={t('common.nav.newLabel')} onClick={() => openCreator('label')}><Plus size={13}/></button>
       </div>
       {creatorForm('label')}

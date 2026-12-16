@@ -115,7 +115,7 @@ async function seed() {
       allowMailContent:true,localOnly:true,autoInsights:true,dailyBrief:{enabled:true,time:'23:59'}},
     appearance:{theme:'light'}, reading:{markReadOnOpen:false}, general:{closeToTray:false},
     notifications:{enabled:false,floatingPanel:false},sync:{syncOnLaunch:false,intervalSeconds:9999,idle:false},
-    oauth:{microsoftClientId:'e7783645-4cbd-45a8-b0bd-efda5475e34a',tenant:'common'}
+    oauth:{microsoftClientId:'11111111-1111-4111-8111-111111111111',googleClientId:'legacy-google-client',tenant:'common'}
   })
   const records = [
     ['林知夏','发布会主视觉定稿确认','阿辰，早上好！\n\n两版主视觉都改好了。A 版保留产品特写，B 版改用团队合照。\n\n请在今天 16:00 前确认选 A 还是 B，我好把定稿交给印厂。\n\n谢谢！\n知夏','Primary'],
@@ -203,6 +203,15 @@ async function main() {
   try {
     await page.locator('.reader-subject').waitFor()
     console.log('First mail after migration (ms)',Date.now()-started)
+    await page.evaluate(() => {
+      localStorage.setItem('onemail.activeWorkspace','legacy')
+      localStorage.setItem('onemail.theme','dark')
+    })
+    await page.reload()
+    await page.locator('.reader-subject').waitFor()
+    const legacyKeys = await page.evaluate(() => Object.keys(localStorage).filter(key => /^onemail/i.test(key)))
+    assert.equal(legacyKeys.length,0)
+    console.log('OK legacy onemail localStorage keys are removed')
     assert.equal(await page.locator('.mail-insights').count(),0)
     assert.equal(await page.locator('.core-info-card').count(),0)
     const navTitles = await page.locator('.inbox-nav .nav-link').evaluateAll(nodes => nodes.map(node => node.getAttribute('title')))
@@ -227,11 +236,22 @@ async function main() {
     await page.locator('.contacts-accounts button[title="home@example.test"]').click()
     await page.locator('.contact-row-mail').filter({hasText:'user151@example.test'}).waitFor()
     check('Contacts expose and switch every mailbox',true)
+    await hit('.account-rail [title="设置"]')
+    await page.locator('.settings-screen').waitFor()
+    await hit('.settings-nav [data-tab="accounts"]')
+    await hit('[data-setting="accounts.add"]')
+    await page.locator('.settings-screen .acct-provider-option').first().waitFor()
+    await hit('.acct-back')
+    await page.locator('.settings-nav [data-tab="accounts"][aria-current]').waitFor()
+    await hit('.settings-done')
+    await page.locator('.contact-row-mail').filter({hasText:'user151@example.test'}).waitFor()
+    check('Settings and account setup preserve the current contacts filter',true)
     await select('a:studio')
     await page.locator('.reader-subject').waitFor()
-    const clientId = await page.evaluate(async () => (await window.onemail.getSettings()).oauth.microsoftClientId)
-    assert(clientId && clientId !== 'e7783645-4cbd-45a8-b0bd-efda5475e34a')
-    check('Legacy Microsoft sign-in client is migrated',true)
+    const oauth = await page.evaluate(async () => (await window.onemail.getSettings()).oauth)
+    assert(oauth.microsoftClientId && oauth.microsoftClientId !== '11111111-1111-4111-8111-111111111111')
+    assert.equal(oauth.googleClientId, '')
+    check('Legacy OAuth client settings are cleared',true)
     const officePreviews = await page.evaluate(async () => {
       const ids = ['office-docx','office-xlsx','office-pptx']
       const result = {}
@@ -266,8 +286,18 @@ async function main() {
     await page.locator('.account-onboarding').waitFor()
     const exchangeOption = page.locator('.acct-provider-option').filter({hasText:'Exchange'})
     assert.equal(await exchangeOption.count(),1)
+    const accountProviderStyles = await page.locator('.acct-provider-option, .acct-provider-option-logo, .acct-manual-card, .acct-manual-icon').evaluateAll(nodes =>
+      nodes.map(node => {
+        const style = getComputedStyle(node)
+        return { className: node.className, border: style.borderTopWidth, shadow: style.boxShadow, background: style.backgroundColor }
+      }))
+    const accountOptions = accountProviderStyles.filter(item => /acct-(provider-option|manual-card)/.test(item.className))
+    check('Account providers use bare icons with no surrounding borders',
+      accountProviderStyles.length >= 20 && accountProviderStyles.every(item => item.border === '0px' && item.shadow === 'none') &&
+      accountOptions.every(item => item.background === 'rgba(0, 0, 0, 0)'))
     await exchangeOption.click()
-    await page.locator('.acct-server-row').first().waitFor()
+    await page.locator('#acct-ews-url').waitFor()
+    assert.equal(await page.locator('.acct-seg button[aria-pressed="true"]').first().textContent().then(text => /EWS/.test(text ?? '')), true)
     check('Corporate Exchange account setup is available',true)
     await page.locator('.acct-back').click()
     await page.locator('.acct-provider-option').first().waitFor()
@@ -283,15 +313,33 @@ async function main() {
       const list = document.querySelector('.list-pane')?.getBoundingClientRect()
       const search = document.querySelector('.list-pane .list-search-box')?.getBoundingClientRect()
       const toggle = document.querySelector('.list-pane .sidebar-toggle')?.getBoundingClientRect()
+      const activeTab = document.querySelector('.mail-tab.active')
+      const plusButton = document.querySelector('.mail-tab-new')?.getBoundingClientRect()
+      const activeRect = activeTab?.getBoundingClientRect()
+      const activeStyle = activeTab ? getComputedStyle(activeTab) : null
+      const topStyle = document.querySelector('.inbox-top') ? getComputedStyle(document.querySelector('.inbox-top')) : null
       return {
         tabsInTop: !!top && !!tabs && tabs.top >= top.top - 1 && tabs.bottom <= top.bottom + 1,
         searchInListTop: !!list && !!search && search.top >= list.top && search.bottom <= list.top + 62,
         toggleInListTop: !!list && !!toggle && toggle.top >= list.top && toggle.bottom <= list.top + 62,
-        topSearchRemoved: !document.querySelector('.top-search-center')
+        topSearchRemoved: !document.querySelector('.top-search-center'),
+        plusAligned: !!plusButton && !!activeRect && Math.abs((activeRect.top + activeRect.bottom) / 2 - (plusButton.top + plusButton.bottom) / 2) <= 1.1,
+        activeDistinct: !!activeStyle && !!topStyle && activeStyle.backgroundColor !== topStyle.backgroundColor &&
+          activeStyle.boxShadow !== 'none' && Number(getComputedStyle(activeTab.querySelector('.mail-tab-main')).fontWeight) >= 600
       }
     })
     check('Tabs integrated in top bar', chromeLayout.tabsInTop)
+    check('Selected tab stands out and the plus button aligns with the tab row', chromeLayout.activeDistinct && chromeLayout.plusAligned)
     check('Search and sidebar toggle live in list-pane top', chromeLayout.searchInListTop && chromeLayout.toggleInListTop && chromeLayout.topSearchRemoved)
+    const allMailStyle = await page.locator('.rail-all-mail').evaluate(node => {
+      const button = getComputedStyle(node)
+      const icon = getComputedStyle(node.querySelector('.rail-all-icon'))
+      return { border: button.borderTopWidth, shadow: button.boxShadow, background: button.backgroundColor,
+        iconBorder: icon.borderTopWidth, iconShadow: icon.boxShadow }
+    })
+    check('All-mail rail button is borderless',
+      allMailStyle.border === '0px' && allMailStyle.shadow === 'none' && allMailStyle.background === 'rgba(0, 0, 0, 0)' &&
+      allMailStyle.iconBorder === '0px' && allMailStyle.iconShadow === 'none')
     const unread = await page.evaluate(() => window.onemail.mailUnreadByAccount())
     const allUnread = Object.values(unread).reduce((sum,value) => sum + value,0)
     assert.equal(await page.locator('.account-rail .rail-scope-button').first().locator('.rail-unread').getAttribute('aria-label'),`${allUnread} 封未读`)
@@ -299,20 +347,39 @@ async function main() {
     check('Account rail unread totals',true)
     await page.keyboard.press('Control+,')
     await page.locator('.settings-screen').waitFor()
-    assert.equal(await page.locator('.settings-nav-groups button').count(),6)
+    const dialog = await page.locator('.settings-screen').boundingBox()
+    assert(dialog && dialog.x > 0 && dialog.y > 0)
+    assert(await page.locator('.workspace').evaluate(node => node.inert))
+    for (const id of ['appearance','accounts','folders','signatures','rules','ai','mcp','privacy']) {
+      assert.equal(await page.locator(`.settings-nav [data-tab="${id}"]`).count(),1)
+    }
     await page.locator('.settings-search input').fill('主题')
     await page.locator('.settings-nav-results button').first().click()
     await page.locator('.settings-head h1').filter({hasText:'外观'}).waitFor()
-    check('Settings center groups and search',true)
+    check('Settings dialog exposes pages directly and finds the theme',true)
+    await page.locator('.settings-nav [data-tab="about"]').click()
+    await page.locator('.settings-page .about-card').waitFor()
+    const aboutText = await page.locator('.settings-page').innerText()
+    assert.equal(/polar|购买|授权码|结账|license|checkout/i.test(aboutText),false)
+    assert.equal(await page.locator('.license-card').count(),0)
+    assert.equal(await page.evaluate(() => typeof window.onemail.licenseStatus),'undefined')
+    check('Settings About page has no legacy licensing or purchase entries',true)
     await page.keyboard.press('Escape')
+    await page.locator('.settings-screen').waitFor({state:'detached'})
+    await waitTitle('发布会')
     console.log('Layout',await page.locator('.inbox-nav,.list-pane,.reader-pane').evaluateAll(nodes=>nodes.map(node=>[node.className,node.clientWidth,node.clientHeight])))
     const cardStyles = await page.locator('.account-rail,.inbox-nav,.list-pane,.reader-pane').evaluateAll(nodes =>
       nodes.map(node => {
         const style = getComputedStyle(node)
         return {className:node.className,radius:Number.parseFloat(style.borderRadius),border:style.borderStyle}
       }))
-    check('Workspace columns use rounded cards',cardStyles.every(item => item.radius >= 12 && item.border !== 'none') &&
-      await page.locator('.workspace').evaluate(node => Number.parseFloat(getComputedStyle(node).columnGap) >= 6))
+    const gaps = await page.locator('.account-rail,.inbox-nav,.list-pane,.reader-pane').evaluateAll(nodes => {
+      const boxes = nodes.map(node => node.getBoundingClientRect())
+      return [boxes[0].top - document.querySelector('.inbox-top').getBoundingClientRect().bottom,
+        ...boxes.slice(1).map((box, index) => box.left - boxes[index].right)]
+    })
+    check('Workspace cards use compact, equal spacing below the tabs and between columns',
+      cardStyles.every(item => item.radius > 0 && item.border !== 'none') && gaps.every(gap => gap === 4))
     const railAdd = await page.locator('.rail-add-button').evaluate(node => {
       const style = getComputedStyle(node)
       const box = node.getBoundingClientRect()
@@ -524,6 +591,7 @@ async function main() {
     check('Bounded DOM after paging',virtual.height > 15000 && virtual.rows < 55)
     await page.locator('.list-scroll').evaluate(node => node.scrollTop=0)
     await select('a:studio')
+    await page.evaluate(() => localStorage.setItem('onemail-agent-width', '300'))
     await hit('.assistant-toggle')
     const agentInput = page.locator('.agent-composer textarea')
     await agentInput.fill('把最近两封邮件置顶，先列出来让我确认。')
@@ -533,6 +601,27 @@ async function main() {
     await screenshot('approval')
     await page.getByRole('button',{name:/^(?:批准|允许)$/}).first().click()
     await page.locator('.agent-msg.assistant').waitFor()
+    await page.locator('.agent-usage-trigger').waitFor()
+    const agentBar = await page.evaluate(() => {
+      const bar = document.querySelector('.agent-composer-bar')
+      const composer = document.querySelector('.agent-composer').getBoundingClientRect()
+      const send = document.querySelector('.agent-send').getBoundingClientRect()
+      const rects = [...bar.children].filter(node => node.getClientRects().length).map(node => node.getBoundingClientRect())
+      return {
+        overflow: bar.scrollWidth - bar.clientWidth,
+        sendInside: send.right <= composer.right - 7 && send.left >= composer.left + 7,
+        itemsInside: rects.every(rect => rect.left >= composer.left - 1 && rect.right <= composer.right + 1),
+        overlap: rects.some((rect, index) => index > 0 && rect.left < rects[index - 1].right - 0.5)
+      }
+    })
+    check('Assistant send stays visible in a narrow composer after a turn', agentBar.overflow === 0 && agentBar.sendInside && agentBar.itemsInside && !agentBar.overlap)
+    await hit('.agent-usage-trigger')
+    await page.locator('.agent-usage-pop').waitFor()
+    assert((await page.locator('.agent-usage-pop').innerText()).includes('总消耗'))
+    await page.keyboard.press('Escape')
+    await page.locator('.agent-usage-pop').waitFor({state:'detached'})
+    assert(await page.locator('.agent-panel').isVisible())
+    check('Usage details open in a popover and Escape keeps the assistant open', true)
     await hit('.agent-sources summary')
     await page.locator('.agent-sources button').first().waitFor()
     const pinned = await page.evaluate(async () => (await window.onemail.listMessages({accountId:'studio',limit:2})).map(item => item.pinned))
@@ -551,9 +640,9 @@ async function main() {
     await page.locator('.settings-search input').fill('预算')
     await page.locator('.settings-search input').press('Enter')
     await page.locator('.settings-page').waitFor()
-    await clickText('.settings-page summary','模型分工')
+    await page.locator('[data-setting="ai.options.dailyBudget"] input:focus').waitFor()
     await screenshot('settings')
-    assert.equal(await page.locator('.settings-nav-groups button').count(),6)
+    check('Budget search focuses the editable control directly',true)
     await page.keyboard.press('Escape')
     const call = instruction => page.evaluate(instruction => window.onemail.ai({kind:'draft',instruction,accountId:'studio'}),instruction)
     await config({ai:{writing:{studio:{learn:true,tone:'亲切友好'}},concurrency:2}})

@@ -232,24 +232,70 @@ export function parseAutodiscoverXml(xml: string, email: string): DetectedConfig
   })
   const imap = parsed.find(item => item.type === 'IMAP' && item.host && item.port)
   const smtp = parsed.find(item => item.type === 'SMTP' && item.host && item.port)
+  const domain = email.split('@')[1]?.toLowerCase() ?? ''
+  const imapSettings = imap?.host
+    ? {
+        host: imap.host,
+        port: imap.port,
+        secure: imap.port === 993 || /SSL/i.test(imap.encryption),
+        starttls: imap.port !== 993 && /TLS/i.test(imap.encryption),
+        username: email
+      }
+    : { host: `imap.${domain}`, port: 993, secure: true, username: email }
+  const smtpSettings = smtp?.host
+    ? {
+        host: smtp.host,
+        port: smtp.port,
+        secure: smtp.port === 465 || /SSL/i.test(smtp.encryption),
+        starttls: smtp.port !== 465 && /TLS/i.test(smtp.encryption),
+        username: email
+      }
+    : { host: `smtp.${domain}`, port: 587, secure: false, starttls: true, username: email }
+  const ewsUrls: string[] = []
+  const derivedEwsUrls: string[] = []
+  const addEws = (value: string | undefined, derived = false) => {
+    const url = value?.trim()
+    const list = derived ? derivedEwsUrls : ewsUrls
+    if (url && /^https?:\/\//i.test(url) && !ewsUrls.includes(url) && !derivedEwsUrls.includes(url)) list.push(url)
+  }
+  for (const block of protocols) {
+    const type = tagValue(block, 'Type')?.toUpperCase()
+    const mailStore = block.match(/<MailStore\b[^>]*>([\s\S]*?)<\/MailStore>/i)?.[1]
+    addEws(tagValue(block, 'EwsUrl'))
+    addEws(tagValue(mailStore ?? '', 'ExternalUrl'))
+    addEws(tagValue(mailStore ?? '', 'InternalUrl'))
+    addEws(tagValue(block, 'ExternalUrl'))
+    addEws(tagValue(block, 'InternalUrl'))
+    const server = tagValue(block, 'Server')
+    if (server && ['EXCH', 'EXPR', 'EXHTTP'].includes(type ?? '')) {
+      const secure = !/^(off|false)$/i.test(tagValue(block, 'SSL') ?? 'on')
+      addEws(`${secure ? 'https' : 'http'}://${server}/EWS/Exchange.asmx`, true)
+    }
+  }
+  for (const url of derivedEwsUrls) {
+    if (!ewsUrls.includes(url)) ewsUrls.push(url)
+  }
+  if (ewsUrls.length) {
+    return {
+      provider: 'exchange',
+      source: 'autodiscover',
+      imap: imapSettings,
+      smtp: smtpSettings,
+      ews: {
+        url: ewsUrls[0],
+        fallbackUrls: ewsUrls.length > 1 ? ewsUrls.slice(1) : undefined
+      },
+      auth: 'password',
+      sync: 'ews',
+      note: mainT('note.exchange')
+    }
+  }
   if (!imap?.host || !smtp?.host) return null
   return {
     provider: 'exchange',
     source: 'autodiscover',
-    imap: {
-      host: imap.host,
-      port: imap.port,
-      secure: imap.port === 993 || /SSL/i.test(imap.encryption),
-      starttls: imap.port !== 993 && /TLS/i.test(imap.encryption),
-      username: email
-    },
-    smtp: {
-      host: smtp.host,
-      port: smtp.port,
-      secure: smtp.port === 465 || /SSL/i.test(smtp.encryption),
-      starttls: smtp.port !== 465 && /TLS/i.test(smtp.encryption),
-      username: email
-    },
+    imap: imapSettings,
+    smtp: smtpSettings,
     auth: 'password',
     sync: 'imap',
     note: mainT('note.exchange')

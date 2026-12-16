@@ -26,14 +26,13 @@ async function main() {
   console.log('initial', JSON.stringify(await read()))
   await page.screenshot({ path: `${shotDir}/i18n-zh.png`, fullPage: false })
 
-  await page.locator('.icon-button[title="设置"]').click()
-  await page.waitForSelector('.settings-layout', { timeout: 10000 })
+  await page.locator('.account-rail [title="设置"]').click()
+  await page.waitForSelector('.settings-screen', { timeout: 10000 })
   await page.screenshot({ path: `${shotDir}/i18n-zh-settings.png`, fullPage: false })
-  const languageSelect = page.locator('.settings-content select.select').last()
-  await languageSelect.selectOption('en')
+  await page.locator('[data-setting="general.language"]').getByRole('button',{ name:'English' }).click()
   await page.waitForTimeout(1000)
   console.log('after-en', JSON.stringify(await read()))
-  console.log('settingsHeading', await page.locator('.settings-content h3').first().innerText())
+  console.log('settingsHeading', await page.locator('.settings-head h1').innerText())
   await page.screenshot({ path: `${shotDir}/i18n-en-settings.png`, fullPage: false })
 
   await page.keyboard.press('Escape')

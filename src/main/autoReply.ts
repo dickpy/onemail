@@ -1,6 +1,7 @@
 import type { Account, AutoReplySettings } from '../shared/types'
 import { getAccount } from './accounts'
 import { graphGetAutoReply, graphSetAutoReply } from './graph'
+import { ewsGetAutoReply, ewsSetAutoReply } from './ews'
 import { validAccessToken } from './oauth'
 import { getSettings, saveSettings } from './store'
 import { emit } from './events'
@@ -77,6 +78,9 @@ export async function getAutoReply(accountId: string): Promise<AutoReplySettings
   if (account.sync === 'gmail' && account.oauth) {
     return cache(accountId, await gmailRead(account))
   }
+  if (account.sync === 'ews') {
+    return cache(accountId, await ewsGetAutoReply(account))
+  }
   return cached(accountId)
 }
 
@@ -103,6 +107,9 @@ export async function setAutoReply(accountId: string, config: AutoReplySettings)
   }
   if (account.sync === 'gmail' && account.oauth) {
     return cache(accountId, await gmailWrite(account, next))
+  }
+  if (account.sync === 'ews') {
+    return cache(accountId, await ewsSetAutoReply(account, next))
   }
   throw new Error(mainT('autoreply.unsupported'))
 }

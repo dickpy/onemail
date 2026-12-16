@@ -2,9 +2,9 @@
   --ui-scale: 1;
   --corner-base: 10px;
   --radius: var(--corner-base);
-  --panel-radius: calc(var(--corner-base) * 1.25);
-  --panel-gap: 1px;
-  --panel-shadow: none;
+  --panel-radius: calc(var(--corner-base) * 1.2);
+  --panel-gap: 4px;
+  --panel-shadow: 0 1px 2px rgba(24, 39, 64, .04);
   --control-radius: clamp(5px, calc(var(--corner-base) * .7), 10px);
 }
 html[data-motion="reduced"] *,
@@ -19,20 +19,12 @@ body { font-size: calc(14px * var(--ui-scale)); }
 button, input, select, textarea { font-size: max(12px, calc(14px * var(--ui-scale))); }
 .btn, .icon-button, .pill-button, .new-message, .nav-link, .global-search, .assistant-toggle, .scope-picker,
 .settings-search, .input, .select, .textarea, .context-menu, .toolbar-menu { border-radius: var(--control-radius); }
-.workspace { gap: var(--panel-gap); padding: var(--panel-gap); background: var(--border); }
-.mail-tab-bar { height: 36px; flex: 0 0 36px; display: flex; align-items: flex-end; padding: 4px 10px 0; background: var(--content-soft); border-bottom: 1px solid var(--border); overflow: hidden; }
-.mail-tab-track { display: flex; align-items: flex-end; gap: 2px; min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 .mail-tab-track::-webkit-scrollbar { display: none; }
-.mail-tab { display: flex; align-items: center; min-width: 112px; max-width: 220px; height: 31px; border: 1px solid transparent; border-bottom: 0; border-radius: 8px 8px 0 0; color: var(--muted); background: transparent; flex: 0 1 190px; }
-.mail-tab:hover { background: color-mix(in srgb, var(--card-bg) 55%, transparent); color: var(--text); }
-.mail-tab.active { background: var(--card-bg); color: var(--text); border-color: var(--border); box-shadow: 0 -1px 0 var(--border); }
 .mail-tab-main { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; gap: 6px; padding: 0 4px 0 10px; color: inherit; font-size: 12px; text-align: left; }
 .mail-tab-main span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mail-tab-close { width: 24px; height: 24px; display: grid; place-items: center; flex: none; border-radius: 5px; color: var(--muted); opacity: .55; }
 .mail-tab:hover .mail-tab-close, .mail-tab.active .mail-tab-close { opacity: 1; }
 .mail-tab-close:hover { background: var(--border); color: var(--text); }
-.mail-tab-new { width: 30px; height: 30px; flex: none; display: grid; place-items: center; border-radius: 7px; color: var(--muted); }
-.mail-tab-new:hover { background: var(--content-soft); color: var(--link); }
 .rail-account { position: relative; display: flex; justify-content: center; flex: 0 0 auto; width: 100%; pointer-events: none; }
 .rail-account .rail-scope-button, .rail-account .rail-error-button { pointer-events: auto; }
 .rail-error-button {
@@ -41,11 +33,6 @@ button, input, select, textarea { font-size: max(12px, calc(14px * var(--ui-scal
   font-size: 9px; font-weight: 800; line-height: 1; padding: 0;
 }
 .rail-error-button:hover { filter: brightness(1.08); }
-.account-rail, .inbox-nav, .mail-body .list-pane, .mail-body .reader-pane {
-  border: 0; border-radius: 0; box-shadow: none;
-}
-.account-rail, .inbox-nav, .mail-body .list-pane { background: var(--card-bg); }
-.workspace.agent-open .agent-panel { border-radius: 0; }
 .inbox-nav { padding: 12px 10px 8px; }
 .inbox-nav .new-message { min-height: 36px; height: 36px; margin-bottom: 10px; border-radius: var(--control-radius); }
 .nav-link { height: 32px; gap: 9px; padding-inline: 10px; margin-bottom: 2px; font-size: calc(13px * var(--ui-scale)); }
@@ -223,12 +210,6 @@ html[data-listmode="single"] .message-line1 .message-account { display: none; }
 .contact-import-row span { color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .contact-import-row em { margin-left: auto; color: var(--muted); font-style: normal; font-size: 11px; }
 .send-check .check-action { margin-left: auto; color: var(--link); font-size: 11.5px; flex: none; }
-.folder-settings-list { display: grid; gap: 2px; max-height: 340px; overflow: auto; }
-.folder-settings-list .simple-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
-.folder-settings-list .account-copy { min-width: 0; flex: 1; display: grid; }
-.folder-settings-list .account-copy b, .folder-settings-list .account-copy span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.folder-settings-list .select { max-width: 130px; height: 30px; font-size: 12px; }
-.folder-sync-toggle { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 11.5px; white-space: nowrap; }
 .signature-account { display: grid; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--border); }
 .signature-account:last-child { border-bottom: 0; }
 .signature-account-head, .signature-profile-row, .signature-defaults { display: flex; align-items: center; gap: 8px; }
@@ -275,18 +256,19 @@ html[data-listmode="single"] .message-line1 .message-account { display: none; }
 @keyframes skeleton-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 @keyframes pulse-soft { from { opacity: .35; transform: scale(.8); } to { opacity: 1; transform: scale(1.2); } }
 
-/* Unified Flectar-style window chrome */
+/* Window chrome and mail tabs */
 :root { --chrome-bg: color-mix(in srgb, var(--content-soft) 84%, #d9e0ea); }
 html[data-theme="dark"] { --chrome-bg: color-mix(in srgb, var(--content-soft) 80%, #2c313a); }
 .inbox-top.titlebar {
-  height: 48px;
-  flex: 0 0 48px;
+  height: 44px;
+  flex: 0 0 44px;
   padding: 0 0 0 12px;
   gap: 0;
   align-items: center;
   justify-content: flex-start;
   background: var(--chrome-bg);
-  border-bottom: 1px solid var(--border);
+  border: 0;
+  box-shadow: inset 0 -1px 0 var(--border);
   color: var(--text);
 }
 .top-brand {
@@ -313,72 +295,55 @@ html[data-theme="dark"] { --chrome-bg: color-mix(in srgb, var(--content-soft) 80
   -webkit-app-region: no-drag;
 }
 .top-tabs-spacer { flex: 1 1 auto; height: 100%; -webkit-app-region: drag; }
-.top-tabs .mail-tab-bar,
 .mail-tab-bar {
-  flex: 1 1 auto;
-  width: auto;
-  height: 100%;
-  padding: 6px 0 0;
-  background: transparent;
-  border: 0;
-  overflow: hidden;
-  display: flex;
-  align-items: flex-end;
-}
-.top-tabs .mail-tab-track,
-.mail-tab-track {
-  flex: 1 1 auto;
-  display: flex;
-  align-items: flex-end;
-  gap: 1px;
+  flex: 1;
   min-width: 0;
   height: 100%;
-  padding-right: 6px;
+  display: flex;
+}
+.mail-tab-track {
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  min-width: 0;
+  padding-right: 8px;
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
 }
 .mail-tab {
-  position: relative;
+  display: flex;
+  align-items: center;
   min-width: 128px;
   max-width: 250px;
   flex: 0 1 210px;
-  height: 38px;
+  height: 36px;
   border: 1px solid transparent;
   border-bottom: 0;
-  border-radius: 10px 10px 0 0;
-  background: transparent;
+  border-radius: var(--corner-base) var(--corner-base) 0 0;
   color: var(--muted);
 }
-.mail-tab:not(.active)::after {
-  content: "";
-  position: absolute;
-  right: -1px;
-  top: 11px;
-  bottom: 10px;
-  width: 1px;
-  background: color-mix(in srgb, var(--border) 78%, transparent);
-}
-.mail-tab:hover { background: color-mix(in srgb, var(--card-bg) 46%, transparent); color: var(--text); }
+.mail-tab:hover { background: color-mix(in srgb, var(--card-bg) 34%, transparent); color: var(--text); }
 .mail-tab.active {
-  z-index: 1;
   background: var(--card-bg);
   color: var(--text);
-  border-color: var(--border);
-  box-shadow: 0 -1px 0 var(--border);
+  border-color: color-mix(in srgb, var(--border) 86%, transparent);
+  box-shadow: 0 1px 4px rgba(20, 32, 52, 0.09);
 }
-.mail-tab.active::after { display: none; }
 .mail-tab-main { gap: 7px; padding: 0 4px 0 11px; font-size: 12.5px; font-weight: 550; }
-.mail-tab.active .mail-tab-main { font-weight: 620; }
+.mail-tab.active .mail-tab-main { font-weight: 650; }
 .mail-tab-main svg { flex: none; }
 .mail-tab-close { width: 23px; height: 23px; margin-right: 4px; border-radius: 5px; }
 .mail-tab-new {
-  width: 30px;
-  height: 30px;
-  flex: 0 0 30px;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
   align-self: flex-end;
+  display: grid;
+  place-items: center;
   margin: 0 0 4px 4px;
-  border-radius: 7px;
+  border-radius: 8px;
   color: var(--muted);
 }
 .mail-tab-new:hover { background: color-mix(in srgb, var(--text) 6%, transparent); color: var(--text); }
@@ -413,7 +378,6 @@ html[data-theme="dark"] { --chrome-bg: color-mix(in srgb, var(--content-soft) 80
 }
 .inbox-top .window-controls { height: 100%; margin-left: 4px; flex: 0 0 auto; }
 .inbox-top .window-controls button { width: 46px; height: 100%; }
-.settings-screen { inset: 48px 0 0 0; }
 
 /* The second column fully disappears when collapsed. */
 .workspace.sidebar-collapsed {
@@ -510,27 +474,10 @@ html[data-theme="dark"] { --chrome-bg: color-mix(in srgb, var(--content-soft) 80
 }
 @media (max-width: 760px) {
   .top-brand { width: 48px; flex-basis: 48px; }
-  .top-brand span { display: none; }
-  .top-actions { display: none; }
+  .top-brand > span:not(.brand-mark) { display: none; }
+  .inbox-top .window-controls button { width: 36px; }
 }
 
-/* Product polish: seamless tabs, quiet selection states, no decorative accent rails. */
-.inbox-top.titlebar {
-  border-bottom: 0;
-  overflow: visible;
-  box-shadow: inset 0 -1px 0 var(--border);
-}
-.workspace {
-  padding-top: 0;
-}
-.top-tabs .mail-tab-bar { padding-top: 6px; }
-.mail-tab.active {
-  z-index: 2;
-  height: 38px;
-  background: var(--card-bg);
-  border-color: color-mix(in srgb, var(--border) 88%, transparent);
-  box-shadow: none;
-}
 .mail-tab.active .mail-tab-main > svg:first-child { color: var(--link); }
 .mail-tab:not(.active) .mail-tab-main > svg:first-child { color: var(--muted); }
 .mail-tab-close { color: var(--muted); }
@@ -634,72 +581,19 @@ html[data-theme="dark"] { --chrome-bg: color-mix(in srgb, var(--content-soft) 80
 }
 .inbox-tabs { border: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
 
-/* Rounded surfaces and a softer top-tab transition. */
-:root {
-  --panel-gap: 8px;
-  --panel-radius: 14px;
-  --panel-shadow: 0 1px 2px rgba(24, 39, 64, .045), 0 8px 24px -20px rgba(24, 39, 64, .22);
-}
-html[data-theme="dark"] {
-  --panel-shadow: 0 1px 2px rgba(0, 0, 0, .28), 0 12px 28px -22px rgba(0, 0, 0, .55);
-}
-.inbox-top.titlebar {
-  height: 52px;
-  flex-basis: 52px;
-  background: var(--chrome-bg);
-  border: 0;
-  box-shadow: inset 0 -1px 0 var(--border);
-}
-.top-tabs { align-items: flex-end; }
-.top-tabs .mail-tab-bar,
-.mail-tab-bar { padding: 0; align-items: flex-end; }
-.top-tabs .mail-tab-track,
-.mail-tab-track { align-items: flex-end; gap: 4px; padding-right: 8px; }
-.mail-tab {
-  height: 38px;
-  border: 1px solid transparent;
-  border-bottom: 0;
-  border-radius: 10px 10px 0 0;
-  background: transparent;
-}
-.mail-tab:not(.active)::after { display: none; }
-.mail-tab:hover { background: color-mix(in srgb, var(--card-bg) 48%, transparent); }
-.mail-tab.active {
-  z-index: 2;
-  height: 39px;
-  margin-bottom: -1px;
-  border: 1px solid var(--border);
-  border-bottom: 0;
-  border-radius: 10px 10px 0 0;
-  background: var(--content-soft);
-  box-shadow: none;
-}
-.mail-tab-new { align-self: center; margin: 0 0 0 4px; width: 30px; height: 30px; border-radius: 9px; }
+/* Center the ten-pixel resize handles over the narrower column gaps. */
 .workspace {
-  gap: 8px;
-  padding: 8px;
+  gap: var(--panel-gap);
+  padding: var(--panel-gap);
   background: var(--content-soft);
 }
+.mail-body .list-resizer { left: calc(var(--list-size) + var(--panel-gap) / 2 - 5px); }
+.mail-content .sidebar-resizer { left: calc(-5px - var(--panel-gap) / 2); }
 .account-rail,
 .inbox-nav,
 .mail-body .list-pane,
-.mail-body .reader-pane {
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  box-shadow: var(--panel-shadow);
-  overflow: hidden;
-}
-.account-rail,
-.mail-body .list-pane { background: var(--card-bg); }
-.inbox-nav { background: var(--card-bg); }
-.mail-body { gap: 8px; }
-.mail-body .list-resizer { left: calc(var(--list-size) + 4px); }
-.workspace.agent-open .agent-panel {
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  box-shadow: var(--panel-shadow);
-  overflow: hidden;
-}
+.mail-body .reader-pane,
+.workspace.agent-open .agent-panel,
 .workspace > .today-view,
 .workspace > .attachment-center,
 .workspace > .outbox-view,
@@ -708,12 +602,12 @@ html[data-theme="dark"] {
 .workspace > .ai-monitor,
 .workspace > .content:not(.mail-content) {
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--panel-radius);
   box-shadow: var(--panel-shadow);
   overflow: hidden;
   background: var(--card-bg);
 }
-.settings-screen { inset: 52px 0 0 0; }
+
 
 /* Left rail add-account button: balanced circular affordance. */
 .account-rail .rail-add-button {
@@ -806,62 +700,60 @@ html[data-theme="dark"] .account-sheet {
 }
 .acct-method-heading h2 { margin: 0; font-size: 13px; line-height: 1.35; font-weight: 650; color: var(--text); }
 .acct-method-heading p { margin: 2px 0 0; color: var(--muted); font-size: 11px; line-height: 1.45; }
-.acct-provider-list { display: grid; gap: 8px; }
+.acct-provider-list { display: grid; gap: 2px 8px; }
 .acct-provider-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .acct-provider-option {
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 10px;
   width: 100%;
   min-height: 56px;
-  padding: 8px 12px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--content-soft) 42%, var(--card-bg));
+  padding: 8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
   text-align: left;
   box-shadow: none;
-  transition: border-color .15s ease, background-color .15s ease, transform .15s ease;
+  transition: background-color .15s ease;
 }
 .acct-provider-option:hover {
-  border-color: color-mix(in srgb, var(--link) 35%, var(--border));
   background: var(--content-soft);
   box-shadow: none;
-  transform: translateY(-1px);
 }
 .acct-provider-option-logo {
-  width: 36px;
-  height: 36px;
+  width: 34px;
+  height: 34px;
   flex: none;
   display: grid;
   place-items: center;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--card-bg);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
 }
 .acct-provider-option-copy { min-width: 0; flex: 1; display: grid; gap: 2px; }
 .acct-provider-option-copy b { font-size: 13px; font-weight: 650; color: var(--text); }
 .acct-provider-option-copy small { color: var(--muted); font-size: 11px; line-height: 1.45; font-family: inherit; }
 .acct-provider-option-arrow { opacity: 1; transform: none; color: var(--faint); flex: none; transition: color .15s ease; }
 .acct-provider-option:hover .acct-provider-option-arrow { color: var(--link); }
-.acct-provider-option-featured { min-height: 64px; padding: 10px 13px; }
-.acct-provider-option-featured .acct-provider-option-logo { width: 42px; height: 42px; border-radius: 12px; }
+.acct-provider-option-featured { min-height: 62px; padding: 8px; }
+.acct-provider-option-featured .acct-provider-option-logo { width: 38px; height: 38px; border-radius: 0; }
 .acct-provider-option-featured .acct-provider-option-copy b { font-size: 14px; }
 .acct-manual-card {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   width: 100%;
-  margin-top: 16px;
-  padding: 11px 13px;
-  border: 1px solid var(--border);
-  border-radius: 13px;
-  background: var(--content-soft);
+  margin-top: 12px;
+  padding: 10px 8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
   text-align: left;
   box-shadow: none;
+  transition: background-color .15s ease;
 }
 .acct-manual-card:hover {
-  border-color: color-mix(in srgb, var(--link) 32%, var(--border));
-  background: color-mix(in srgb, var(--accent) 6%, var(--content-soft));
+  background: var(--content-soft);
 }
 .acct-manual-icon {
   width: 34px;
@@ -869,9 +761,9 @@ html[data-theme="dark"] .account-sheet {
   flex: none;
   display: grid;
   place-items: center;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--card-bg);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   color: var(--muted);
 }
 .acct-manual-copy { min-width: 0; flex: 1; display: grid; gap: 2px; }

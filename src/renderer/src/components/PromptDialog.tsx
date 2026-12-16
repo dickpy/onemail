@@ -64,7 +64,7 @@ export function PromptDialog({
         {error ? <p className="field-error">{error}</p> : null}
         <div className="row" style={{ marginTop: 14 }}>
           <button className="btn primary" type="submit">{submitLabel ?? t('common.prompt.ok')}</button>
-          <button className="btn" type="button" onClick={onCancel}>{t('common.prompt.cancel')}</button>
+          <button className="btn" data-cancel type="button" onClick={onCancel}>{t('common.prompt.cancel')}</button>
         </div>
       </form>
     </div>
@@ -96,7 +96,7 @@ export function ConfirmDialog({
         {description ? <p className="settings-sub">{description}</p> : null}
         <div className="row" style={{ marginTop: 16 }}>
           <button className={danger ? 'btn danger-soft' : 'btn primary'} onClick={() => void onConfirm()}>{confirmLabel ?? t('common.prompt.ok')}</button>
-          <button className="btn" onClick={onCancel}>{t('common.prompt.cancel')}</button>
+          <button className="btn" data-cancel autoFocus onClick={onCancel}>{t('common.prompt.cancel')}</button>
         </div>
       </div>
     </div>

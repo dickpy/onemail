@@ -28,7 +28,7 @@ export default {
   },
   privacyShort: '凭据仅保存在本机，由 Windows 凭据保护加密。',
   calloutCodeTitle: '需要客户端授权码',
-  calloutExchangeTitle: '连接企业或本地 Exchange',
+  calloutExchangeTitle: '连接本地或企业 Exchange',
   oauthDescribe: '在浏览器中完成授权，无需填写密码。',
   brief: {
     inboxTitle: '统一收件箱',
@@ -55,7 +55,7 @@ export default {
     gmail: 'Google 登录或 App 专用密码',
     outlook: 'Microsoft 登录，支持 Graph 同步',
     icloud: 'App 专用密码 · iCloud 邮箱',
-    exchange: '企业邮箱 · Autodiscover 自动配置',
+    exchange: '自建 Exchange · EWS 连接，支持 Autodiscover',
     netease: '客户端授权码 · 163 / 126 / Yeah',
     qq: '客户端授权码 · QQ / Foxmail',
     yahoo: 'App 专用密码 · Yahoo 邮箱',
@@ -90,7 +90,7 @@ export default {
   passwordPlaceholderNew: '粘贴 App 专用密码或授权码',
   passwordPlaceholderEdit: '留空则不修改',
   hints: {
-    exchange: '输入企业邮箱密码；服务器将优先通过 Exchange Autodiscover 自动配置，也可以在高级设置中手动填写。',
+    exchange: '本地或自建 Exchange 默认通过 EWS 连接：可在服务器设置中填写 EWS 地址，或由 Autodiscover 自动发现。Microsoft 365 请使用 Microsoft Graph；若服务器仅开放 IMAP / SMTP，可切换连接方式。',
     netease: '网易邮箱请填写客户端授权码，并先在网页版开启 IMAP / SMTP 服务。',
     qq: 'QQ 邮箱请填写客户端授权码，并先在网页版开启 IMAP / SMTP 服务。',
     other: 'Gmail、iCloud、Yahoo、Fastmail 需要 App 专用密码，而不是账户密码。'
@@ -113,7 +113,16 @@ export default {
     hide: '隐藏服务器设置',
     imap: 'IMAP 服务器',
     smtp: 'SMTP 服务器',
-    port: '端口'
+    port: '端口',
+    ewsUrl: 'EWS 地址',
+    ewsAuth: '认证方式',
+    ewsAuthBasic: '基本认证',
+    ewsAuthNtlm: 'NTLM',
+    ewsUsername: '用户名（可选）',
+    ewsUsernamePlaceholder: '留空则使用邮箱地址',
+    ewsInsecure: '信任自签名证书',
+    exchangeEws: 'Exchange · EWS',
+    exchangeImap: 'IMAP · SMTP'
   },
   test: '测试连接',
   saveEdit: '保存更改',
@@ -123,7 +132,9 @@ export default {
     invalidEmail: '请输入完整的邮箱地址',
     needCredential: '请输入密码或使用 OAuth 登录',
     imapNeedsPassword: 'IMAP / SMTP 账户需要填写密码、App 专用密码或授权码',
-    oauthNeeded: '请先完成 Google / Microsoft 登录，或把连接方式改回 IMAP / SMTP'
+    oauthNeeded: '请先完成 Google / Microsoft 登录，或把连接方式改回 IMAP / SMTP',
+    ewsUrlRequired: '请输入 Exchange Web Services (EWS) 地址，例如 https://mail.example.com/EWS/Exchange.asmx',
+    ewsAutodiscoverFailed: 'Autodiscover 未找到 EWS 地址，请手动填写 EWS 地址，或切换到 IMAP / SMTP。'
   },
   toast: {
     updated: '账户已更新',

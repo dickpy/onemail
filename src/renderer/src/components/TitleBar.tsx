@@ -10,7 +10,7 @@ export function TitleBar() {
   const view = useApp(state => state.view)
   const state = useApp.getState()
   const canNavigate = state.ready && view !== 'add-account'
-  const settingsOpen = view === 'settings'
+  const settingsOpen = useApp(state => !!state.settingsTab)
   const standalone = new URLSearchParams(window.location.search).has('conversation')
   const controls = (
     <div className="window-controls">
@@ -32,9 +32,9 @@ export function TitleBar() {
         <BrandMark size={27} />
         <span>{PRODUCT_NAME}</span>
       </div>
-      {canNavigate && !standalone ? <div className="top-tabs"><TabBar /></div> : <div className="top-tabs-spacer" />}
-      {canNavigate && !settingsOpen && !standalone &&
-        <div className="top-actions">
+      {canNavigate && !standalone ? <div className="top-tabs" inert={settingsOpen}><TabBar /></div> : <div className="top-tabs-spacer" />}
+      {canNavigate && !standalone &&
+        <div className="top-actions" inert={settingsOpen}>
           <button className="icon-button" title={t('common.titlebar.notifications')} onClick={() => state.openSettings('notifications')}><Bell size={16} /></button>
           <button className="assistant-toggle" aria-pressed={aiOpen} title={t('common.titlebar.aiTitle')} onClick={() => {
             if (view !== 'mail') state.setView('mail')

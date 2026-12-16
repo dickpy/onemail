@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next'
 import { useApp } from '../store'
 import { cn } from '../utils'
 import { ProviderLogo } from './ProviderLogo'
-import { IconTile } from './ui/IconTile'
 
 const destinations = [
   ['contacts', Users],
@@ -26,6 +25,7 @@ export function AccountRail() {
   const setAccountFilter = useApp(state => state.setAccountFilter)
   const setView = useApp(state => state.setView)
   const openSettings = useApp(state => state.openSettings)
+  const settingsOpen = useApp(state => !!state.settingsTab)
   const openAccountForm = useApp(state => state.openAccountForm)
   const toast = useApp(state => state.toast)
   const syncAll = useApp(state => state.syncAll)
@@ -42,12 +42,12 @@ export function AccountRail() {
   return <aside className="account-rail" aria-label={t('common.rail.label')}>
     <div className="account-rail-scroll">
       <button
-        className={cn('rail-scope-button', !accountFilter && 'active')}
+        className={cn('rail-scope-button rail-all-mail', !accountFilter && 'active')}
         aria-pressed={!accountFilter}
         title={t('common.rail.allMailboxes', { count: allUnread })}
         onClick={chooseAll}
       >
-        <IconTile icon={Inbox} size={32} iconSize={17} />
+        <span className="rail-all-icon" aria-hidden="true"><Inbox size={18} /></span>
         {badge(allUnread, t('common.rail.unread', { count: allUnread }))}
       </button>
       <div className="rail-separator" />
@@ -79,7 +79,7 @@ export function AccountRail() {
         aria-label={t(`common.nav.${key === 'ai-monitor' ? 'aiMonitor' : key}`)}
         aria-pressed={view === key}
         onClick={() => setView(view === key ? 'mail' : key)}><Icon size={17}/></button>)}
-      <button className={cn('rail-app-button', view === 'settings' && 'active')} title={t('common.nav.settings')}
+      <button className={cn('rail-app-button', settingsOpen && 'active')} title={t('common.nav.settings')} aria-haspopup="dialog"
         aria-label={t('common.nav.settings')} onClick={() => openSettings('general')}><Settings size={17}/></button>
     </div>
   </aside>

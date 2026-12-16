@@ -1,34 +1,38 @@
-import type { ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { LucideIcon } from 'lucide-react'
 import { cn } from '../../utils'
 import { IconTile } from '../ui/IconTile'
 
 export function Toggle({ value, onChange, ariaLabel }: { value: boolean; onChange: (value: boolean) => void; ariaLabel?: string }) {
-  return <button className={cn('switch', value && 'on')} onClick={() => onChange(!value)} aria-pressed={value} aria-label={ariaLabel} />
+  return <button type="button" role="switch" className={cn('switch', value && 'on')}
+    onClick={() => onChange(!value)} aria-checked={value} aria-label={ariaLabel} />
 }
 
 export function SettingsCard({
-  icon,
+  icon: Icon,
+  setting,
   title,
   description,
   actions,
   children,
-  className,
-  tone
+  className
 }: {
   icon?: LucideIcon
+  setting?: string
   title?: string
   description?: string
   actions?: ReactNode
   children: ReactNode
   className?: string
-  tone?: 'accent' | 'blue' | 'green' | 'amber' | 'red' | 'violet' | 'neutral'
 }) {
-  return <section className={cn('sc-card', className)}>
-    {(icon || title) && <header className="sc-card-head">
-      {icon ? <IconTile icon={icon} size={30} tone={tone} /> : null}
+  const { t } = useTranslation()
+  const heading = title ?? (setting && t(`settings.${setting}`))
+  return <section className={cn('sc-card', className)} data-setting={setting}>
+    {(heading || description || actions) && <header className="sc-card-head">
+      {Icon && <Icon size={16} />}
       <div className="sc-card-copy">
-        {title ? <h3>{title}</h3> : null}
+        {heading ? <h3>{heading}</h3> : null}
         {description ? <p>{description}</p> : null}
       </div>
       {actions ? <div className="sc-card-actions">{actions}</div> : null}
@@ -38,6 +42,7 @@ export function SettingsCard({
 }
 
 export function SettingsRow({
+  setting,
   title,
   description,
   children,
@@ -45,6 +50,7 @@ export function SettingsRow({
   className,
   onClick
 }: {
+  setting?: string
   title?: string
   description?: string
   children?: ReactNode
@@ -52,9 +58,11 @@ export function SettingsRow({
   className?: string
   onClick?: () => void
 }) {
-  return <div className={cn('sc-row', className, onClick && 'clickable')} onClick={onClick}>
+  const { t } = useTranslation()
+  const label = title ?? (setting && t(`settings.${setting}`))
+  return <div className={cn('sc-row', className, onClick && 'clickable')} onClick={onClick} data-setting={setting}>
     <div className="sc-row-copy">
-      {title ? <b>{title}</b> : null}
+      {label ? <b>{label}</b> : null}
       {description ? <p>{description}</p> : null}
       {children}
     </div>
@@ -63,18 +71,23 @@ export function SettingsRow({
 }
 
 export function SettingsField({
+  setting,
   label,
   description,
   children,
   className
 }: {
+  setting?: string
   label?: ReactNode
   description?: ReactNode
   children: ReactNode
   className?: string
 }) {
-  return <div className={cn('sc-field', className)}>
-    {label ? <span className="sc-field-label">{label}</span> : null}
+  const { t } = useTranslation()
+  const id = useId()
+  const caption = label ?? (setting && t(`settings.${setting}`))
+  return <div className={cn('sc-field', className)} data-setting={setting} role="group" aria-labelledby={caption ? id : undefined}>
+    {caption ? <span id={id} className="sc-field-label">{caption}</span> : null}
     {children}
     {description ? <span className="sc-field-hint">{description}</span> : null}
   </div>

@@ -49,6 +49,7 @@ import {
 import { testSmtp } from './smtp'
 import { cancelScheduled, deliverMail, listScheduled, rescheduleMail, scheduleSend } from './scheduled'
 import { listGraphFolders, graphDelete, graphMove, graphSetFlags, fetchGraphMessage, testGraphConnection } from './graph'
+import { listEwsFolders, fetchEwsMessage, testEwsConnection } from './ews'
 import {
   fetchGmailMessage,
   gmailDelete,
@@ -101,7 +102,6 @@ import { listAIUsage } from './aiUsage'
 import { cancelMicrosoftDeviceCode, pollMicrosoftDeviceCode, startMicrosoftDeviceCode, startOAuth } from './oauth'
 import { resolveApproval } from './approvals'
 import { lanSyncInfo, lanSyncJoin, lanSyncRegenerate, startLanSync } from './lanSync'
-import { activateLicense, deactivateLicense, getLicenseStatus, validateLicense } from './license'
 import { showFloatingMail } from './notch'
 import { createFlowTask, listFlow, setFlowStatus } from './flow'
 import { inviteStatus } from './invitations'
@@ -229,6 +229,9 @@ async function getDetail(id: string): Promise<MessageDetail> {
   if (account.sync === 'graph' && base.remoteId) {
     return await fetchGraphMessage(account, base.folderPath, base.remoteId)
   }
+  if (account.sync === 'ews' && base.remoteId) {
+    return await fetchEwsMessage(account, base.folderPath, base.remoteId)
+  }
   if (account.sync === 'gmail' && base.remoteId) {
     return await fetchGmailMessage(account, base.folderPath, base.remoteId)
   }
@@ -319,6 +322,14 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
     if (input.password || input.oauth) {
       const secret = input.password ?? ''
       if (secret) writeSecret(`account-${account.id}`, secret)
+      if (account.sync === 'ews' && input.password) {
+        try {
+          await testEwsConnection(account)
+        } catch (error) {
+          if (secret) writeSecret(`account-${account.id}`, undefined)
+          throw new Error(mainT('account.verifyFailed', { error: error instanceof Error ? error.message : String(error) }))
+        }
+      }
       if (account.sync === 'imap' && input.password) {
         try {
           await testImap(account)
@@ -349,6 +360,18 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
         return { ok: true, message: account.sync === 'graph' ? mainT('oauth.graphOk') : mainT('oauth.gmailOk') }
       } catch (error) {
         return { ok: false, message: error instanceof Error ? error.message : String(error) }
+      }
+    }
+    if (account.sync === 'ews') {
+      const temporarySecret = input.password
+      if (temporarySecret) writeSecret(`account-${account.id}`, temporarySecret)
+      try {
+        await testEwsConnection(account)
+        return { ok: true, message: 'Exchange EWS ✓' }
+      } catch (error) {
+        return { ok: false, message: `EWS · ${error instanceof Error ? error.message : String(error)}` }
+      } finally {
+        if (temporarySecret && !getAccount(account.id)) writeSecret(`account-${account.id}`, undefined)
       }
     }
     const temporarySecret = input.password
@@ -433,6 +456,10 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
       const { searchGraph } = await import('./graph')
       return await searchGraph(account, text)
     }
+    if (account.sync === 'ews') {
+      const { searchEws } = await import('./ews')
+      return await searchEws(account, text)
+    }
     if (account.imap.host === 'demo.invalid') return []
     return await searchImap(account, text)
   })
@@ -455,6 +482,10 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
     if (account.sync === 'graph') {
       const { syncGraphFolder } = await import('./graph')
       return await syncGraphFolder(account, folderPath)
+    }
+    if (account.sync === 'ews') {
+      const { syncEwsFolder } = await import('./ews')
+      return await syncEwsFolder(account, folderPath)
     }
     const { syncFolder } = await import('./imap')
     return await syncFolder(account, folderPath)
@@ -617,6 +648,9 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
     } else if (account.sync === 'graph' && detail.remoteId) {
       const { graphRawMessage } = await import('./graph')
       raw = await graphRawMessage(account, detail.remoteId)
+    } else if (account.sync === 'ews' && detail.remoteId) {
+      const { ewsRawMessage } = await import('./ews')
+      raw = await ewsRawMessage(account, detail.remoteId)
     } else {
       const parsed = parseMessageKey(messageId)
       if (!parsed) throw new Error(mainT('mail.invalidId'))
@@ -647,6 +681,9 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
       } else if (account.sync === 'graph' && detail.remoteId) {
         const { graphRawMessage } = await import('./graph')
         raw = await graphRawMessage(account, detail.remoteId)
+      } else if (account.sync === 'ews' && detail.remoteId) {
+        const { ewsRawMessage } = await import('./ews')
+        raw = await ewsRawMessage(account, detail.remoteId)
       } else {
         const parsed = parseMessageKey(messageId)
         if (!parsed) throw new Error(mainT('mail.invalidId'))
@@ -752,9 +789,6 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
   ipcMain.handle('sync:lan-info', () => lanSyncInfo())
   ipcMain.handle('sync:lan-join', async (_event, link: string) => await lanSyncJoin(link))
   ipcMain.handle('sync:lan-regenerate', () => lanSyncRegenerate())
-  ipcMain.handle('license:status', async () => await validateLicense())
-  ipcMain.handle('license:activate', async (_event, key: string) => await activateLicense(key))
-  ipcMain.handle('license:deactivate', async () => await deactivateLicense())
   ipcMain.handle('folder:list', (_event, accountId: string) => getFolders(accountId))
   ipcMain.handle('folder:create', async (_event, accountId: string, folderPath: string) => {
     const account = getAccount(accountId)
@@ -766,11 +800,14 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
     } else if (account.sync === 'graph' && (account.oauth || account.sharedMailboxOwnerId)) {
       const { graphCreateFolder } = await import('./graph')
       await graphCreateFolder(account, folderPath)
+    } else if (account.sync === 'ews') {
+      const { ewsCreateFolder } = await import('./ews')
+      await ewsCreateFolder(account, folderPath)
     } else if (account.sync === 'gmail' && account.oauth) {
       const { gmailCreateLabel } = await import('./gmail')
       await gmailCreateLabel(account, folderPath)
     }
-    const list = account.sync === 'graph' ? await listGraphFolders(account) : account.sync === 'gmail' ? await listGmailFolders(account) : foldersForAccount(accountId)
+    const list = account.sync === 'graph' ? await listGraphFolders(account) : account.sync === 'gmail' ? await listGmailFolders(account) : account.sync === 'ews' ? await listEwsFolders(account) : foldersForAccount(accountId)
     saveFolders(accountId, list)
     const created = list.find((folder) => folder.path === folderPath || folder.name === folderPath) ?? list[list.length - 1]
     emit({ type: 'folders', payload: getFolders() })
@@ -785,6 +822,9 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
     } else if (account?.sync === 'graph' && (account.oauth || account.sharedMailboxOwnerId)) {
       const { graphRenameFolder } = await import('./graph')
       await graphRenameFolder(account, folderPath, newName)
+    } else if (account?.sync === 'ews') {
+      const { ewsRenameFolder } = await import('./ews')
+      await ewsRenameFolder(account, folderPath, newName)
     } else if (account?.sync === 'gmail' && account.oauth) {
       const { gmailRenameLabel } = await import('./gmail')
       await gmailRenameLabel(account, folderPath, newName)
@@ -799,6 +839,9 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
     } else if (account?.sync === 'graph' && (account.oauth || account.sharedMailboxOwnerId)) {
       const { graphDeleteFolder } = await import('./graph')
       await graphDeleteFolder(account, folderPath)
+    } else if (account?.sync === 'ews') {
+      const { ewsDeleteFolder } = await import('./ews')
+      await ewsDeleteFolder(account, folderPath)
     } else if (account?.sync === 'gmail' && account.oauth) {
       const { gmailDeleteLabel } = await import('./gmail')
       await gmailDeleteLabel(account, folderPath)

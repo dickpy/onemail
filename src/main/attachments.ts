@@ -6,6 +6,7 @@ import { getAccount } from './accounts'
 import { getMessage } from './db'
 import { gmailDownloadAttachment } from './gmail'
 import { graphDownloadAttachment } from './graph'
+import { ewsDownloadAttachment } from './ews'
 import { downloadPart, fetchMessage } from './imap'
 import { cachedAttachment } from './attachmentText'
 import { previewOfficeDocument } from './documentPreview'
@@ -36,6 +37,7 @@ export async function prepare(id: string, part: string) {
   else if (account.sync==='imap' && part.startsWith('part:')) data=await downloadPart(account,mail,part)
   else if (account.sync === 'gmail' && mail.remoteId) data = await gmailDownloadAttachment(account,mail.remoteId,part)
   else if (account.sync === 'graph' && mail.remoteId) data = await graphDownloadAttachment(account,mail.remoteId,part)
+  else if (account.sync === 'ews' && part) data = await ewsDownloadAttachment(account, part)
   if (!data) throw new Error(mainT('err.attachmentUnreadable'))
   const temp = `${file}.${crypto.randomUUID()}.tmp`
   await fs.promises.writeFile(temp,data)

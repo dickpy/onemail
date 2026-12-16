@@ -5,7 +5,6 @@ import type { Account, Label, Rule, Settings } from '../shared/types'
 import { mainT } from './i18n'
 
 export const DEFAULT_MICROSOFT_CLIENT_ID = 'd3590ed6-52b3-4102-aeff-aad2292ab01c'
-const LEGACY_MICROSOFT_CLIENT_ID = 'e7783645-4cbd-45a8-b0bd-efda5475e34a'
 
 const dataDir = () => {
   const dir = path.join(app.getPath('userData'), 'data')
@@ -220,10 +219,13 @@ export function getSettings(): Settings {
     if (settingsCache.appearance.listWidth === 390) settingsCache.appearance.listWidth = 320
     if (settingsCache.appearance.sidebarWidth === 268) settingsCache.appearance.sidebarWidth = 252
     if (settingsCache.appearance.accent.toLowerCase() === '#4b6bfb') settingsCache.appearance.accent = '#0f81fe'
-    if (settingsCache.oauth.microsoftClientId === LEGACY_MICROSOFT_CLIENT_ID) {
+    const migrations = readJson<{ oauthBrandReset?: boolean }>('migrations', {})
+    if (!migrations.oauthBrandReset) {
       settingsCache.oauth.microsoftClientId = DEFAULT_MICROSOFT_CLIENT_ID
+      settingsCache.oauth.googleClientId = ''
       settingsCache.oauth.tenant = settingsCache.oauth.tenant || 'common'
       writeJson('settings', settingsCache)
+      writeJson('migrations', { ...migrations, oauthBrandReset: true })
     }
     const ai = settingsCache.ai
     if ((!Array.isArray(ai.channels) || ai.channels.length === 0) && (ai.baseUrl || ai.model)) {

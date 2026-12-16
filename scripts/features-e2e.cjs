@@ -165,7 +165,7 @@ async function checkCardSwitching(application,page) {
 }
 
 async function exerciseRules(application, page, folder, screenshot) {
-  await page.locator('.sidebar [title="设置"]').click()
+  await page.locator('.account-rail [title="设置"]').click()
   await page.locator('.settings-nav button').filter({hasText:'规则'}).click()
   await page.getByRole('button',{name:'用自然语言生成'}).click()
   await page.locator('.mini-modal textarea').fill('保存发票附件并标记已读')

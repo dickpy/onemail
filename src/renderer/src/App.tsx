@@ -39,6 +39,7 @@ export default function App() {
   const setView = useApp((state) => state.setView)
   const openComposer = useApp((state) => state.openComposer)
   const openSettings = useApp((state) => state.openSettings)
+  const settingsTab = useApp((state) => state.settingsTab)
   const openPalette = useApp((state) => state.openPalette)
   const selectedMessage = useApp((state) => state.selectedMessage)
   const selectedIds = useApp((state) => state.selectedIds)
@@ -67,7 +68,9 @@ export default function App() {
   useEffect(() => {
     const offMessage = window.onemail.onOpenMessage((id) => void useApp.getState().openMessage(id))
     const offSync = window.onemail.onSyncAll(() => void useApp.getState().syncAll())
-    const offPalette = window.onemail.onPalette(() => openPalette(true))
+    const offPalette = window.onemail.onPalette(() => {
+      if (!useApp.getState().settingsTab) openPalette(true)
+    })
     const offAttach = window.onemail.onAttachFiles((attachments) => {
       const current=useApp.getState()
       if (current.composer) {
@@ -100,6 +103,7 @@ export default function App() {
     const drag = (event: DragEvent) => {
       if (event.dataTransfer?.types.includes('Files')) {
         event.preventDefault()
+        if (useApp.getState().settingsTab) return
         setDragOver(true)
       }
     }
@@ -107,6 +111,7 @@ export default function App() {
       if (!event.dataTransfer?.types.includes('Files')) return
       event.preventDefault()
       setDragOver(false)
+      if (useApp.getState().settingsTab) return
       const files = [...(event.dataTransfer?.files ?? [])]
       const attachments: DraftAttachment[] = files.map((file) => {
         const path = window.onemail.filePath(file)
@@ -158,12 +163,7 @@ export default function App() {
       const state = useApp.getState()
       const shortcuts = settings?.shortcuts
       if (state.mcpApproval || state.composer || document.querySelector('.context-menu,.prompt-dialog,.file-preview,dialog[open]')) return
-      if (state.paletteOpen) return
-      if (state.view === 'settings') {
-        if (event.key === 'Escape') setView('mail')
-        return
-      }
-      if (state.view === 'add-account') return
+      if (state.paletteOpen || state.settingsTab || state.view === 'add-account') return
       if (event.key === 'Escape') {
         if (state.aiOpen) state.setAiOpen(false)
         else if (state.selectedIds.length) state.setSelectedIds([])
@@ -257,8 +257,7 @@ export default function App() {
 
   if (standaloneId) return <StandaloneConversation messageId={standaloneId} />
 
-  const underlying = view === 'settings' ? 'mail' : view
-  const railApp = ['contacts', 'calendar', 'notes', 'ai-monitor'].includes(underlying)
+  const railApp = ['contacts', 'calendar', 'notes', 'ai-monitor'].includes(view)
 
   return (
     <div className="app-shell">
@@ -268,27 +267,27 @@ export default function App() {
       {view === 'add-account' ? (
         <AddAccount />
       ) : (
-        <div className={cn(
+        <div inert={!!settingsTab} className={cn(
           'workspace',
           sidebarCollapsed && 'sidebar-collapsed',
-          underlying === 'mail' && agentOpen && 'agent-open',
+          view === 'mail' && agentOpen && 'agent-open',
           railApp && 'app-content-mode'
         )}>
           <AccountRail />
           {!railApp ? <Sidebar /> : null}
-          {underlying === 'mail' ? <MailView /> : null}
-          {underlying === 'today' ? <TodayView /> : null}
-          {underlying === 'attachments' ? <AttachmentCenterView /> : null}
-          {underlying === 'outbox' ? <OutboxView /> : null}
-          {underlying === 'cleanup' ? <CleanupView /> : null}
-          {underlying === 'mail' && agentOpen ? <AgentPanel key={contextKey} /> : null}
-          {underlying === 'contacts' ? <ContactsView /> : null}
-          {underlying === 'calendar' ? <CalendarView /> : null}
-          {underlying === 'notes' ? <NotesView /> : null}
-          {underlying === 'ai-monitor' ? <AIMonitorView /> : null}
+          {view === 'mail' ? <MailView /> : null}
+          {view === 'today' ? <TodayView /> : null}
+          {view === 'attachments' ? <AttachmentCenterView /> : null}
+          {view === 'outbox' ? <OutboxView /> : null}
+          {view === 'cleanup' ? <CleanupView /> : null}
+          {view === 'mail' && agentOpen ? <AgentPanel key={contextKey} /> : null}
+          {view === 'contacts' ? <ContactsView /> : null}
+          {view === 'calendar' ? <CalendarView /> : null}
+          {view === 'notes' ? <NotesView /> : null}
+          {view === 'ai-monitor' ? <AIMonitorView /> : null}
         </div>
       )}
-      {view === 'settings' ? <SettingsModal /> : null}
+      {settingsTab ? <SettingsModal tab={settingsTab} /> : null}
       {composer ? <Composer key={composer.id} /> : null}
       <CommandPalette />
       <McpApprovalModal />

@@ -44,4 +44,48 @@ assert.equal(result.imap.secure,true)
 assert.equal(result.smtp.host,'smtp.contoso.example')
 assert.equal(result.smtp.port,587)
 assert.equal(result.smtp.starttls,true)
-console.log('OK Exchange Autodiscover maps IMAP and SMTP settings')
+assert.equal(result.sync,'imap')
+
+const ewsXml = `<?xml version="1.0" encoding="utf-8"?>
+<Autodiscover xmlns="http://schemas.microsoft.com/exchange/autodiscover/responseschema/2006">
+  <Response>
+    <Account>
+      <Protocol>
+        <Type>EXCH</Type>
+        <Server>mail.contoso.example</Server>
+        <MailStore>
+          <InternalUrl>https://mail.contoso.example/EWS/Exchange.asmx</InternalUrl>
+          <ExternalUrl>https://mail.contoso.example/EWS/Exchange.asmx</ExternalUrl>
+        </MailStore>
+      </Protocol>
+      <Protocol>
+        <Type>IMAP</Type>
+        <Server>mail.contoso.example</Server>
+        <Port>993</Port>
+      </Protocol>
+    </Account>
+  </Response>
+</Autodiscover>`
+const ews = loadedModule.exports.parseAutodiscoverXml(ewsXml,'user@contoso.example')
+assert(ews)
+assert.equal(ews.sync,'ews')
+assert.equal(ews.ews.url,'https://mail.contoso.example/EWS/Exchange.asmx')
+
+const exprXml = `<?xml version="1.0" encoding="utf-8"?>
+<Autodiscover xmlns="http://schemas.microsoft.com/exchange/autodiscover/responseschema/2006">
+  <Response>
+    <Account>
+      <Protocol>
+        <Type>EXPR</Type>
+        <Server>owa.contoso.example</Server>
+        <SSL>On</SSL>
+        <AuthPackage>NTLM</AuthPackage>
+      </Protocol>
+    </Account>
+  </Response>
+</Autodiscover>`
+const expr = loadedModule.exports.parseAutodiscoverXml(exprXml,'user@contoso.example')
+assert(expr)
+assert.equal(expr.sync,'ews')
+assert.equal(expr.ews.url,'https://owa.contoso.example/EWS/Exchange.asmx')
+console.log('OK Exchange Autodiscover maps EWS and IMAP/SMTP settings')

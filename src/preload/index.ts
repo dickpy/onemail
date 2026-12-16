@@ -215,10 +215,7 @@ const api: OnemailAPI = {
   lanSyncPull: () => ipcRenderer.invoke('sync:lan-pull'),
   lanSyncInfo: () => ipcRenderer.invoke('sync:lan-info'),
   lanSyncJoin: (link: string) => ipcRenderer.invoke('sync:lan-join', link),
-  lanSyncRegenerate: () => ipcRenderer.invoke('sync:lan-regenerate'),
-  licenseStatus: () => ipcRenderer.invoke('license:status'),
-  activateLicense: (key: string) => ipcRenderer.invoke('license:activate', key),
-  deactivateLicense: () => ipcRenderer.invoke('license:deactivate')
+  lanSyncRegenerate: () => ipcRenderer.invoke('sync:lan-regenerate')
 }
 
 contextBridge.exposeInMainWorld('onemail', api)

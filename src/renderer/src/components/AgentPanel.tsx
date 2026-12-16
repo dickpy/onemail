@@ -5,11 +5,13 @@ import {
   ArrowUp,
   Check,
   ChevronDown,
+  Gauge,
   History,
   Loader2,
   Mail,
   Plus,
   Settings2,
+  SlidersHorizontal,
   Square,
   Terminal,
   Wrench,
@@ -35,6 +37,17 @@ type FeedItem =
   | { id: string; kind: 'note'; text: string }
 
 type ToolItem = Extract<FeedItem, { kind: 'tool' }>
+
+interface AgentRunUsage {
+  model: string
+  provider: string
+  promptTokens: number
+  completionTokens: number
+  totalTokens: number
+  estimated: boolean
+  durationMs: number
+  effort: AgentEffort
+}
 
 function renderInline(text: string) {
   return text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).filter(Boolean).map((part, index) => {
@@ -179,6 +192,11 @@ function compactTokens(value: number): string {
   return `${thousands >= 100 ? Math.round(thousands) : thousands.toFixed(1)}k`
 }
 
+function formatDuration(durationMs: number): string {
+  if (durationMs < 60000) return `${(durationMs / 1000).toFixed(1)}s`
+  return `${Math.floor(durationMs / 60000)}m ${Math.round((durationMs % 60000) / 1000)}s`
+}
+
 export function AgentPanel() {
   const { t } = useTranslation()
   const open = useApp((state) => state.aiOpen)
@@ -204,11 +222,11 @@ export function AgentPanel() {
   const [catalog, setCatalog] = useState<AgentModelCatalog | null>(null)
   const [model, setModel] = useState('')
   const [effort, setEffort] = useState<AgentEffort>('medium')
-  const [menuOpen, setMenuOpen] = useState(false)
+  const [menuOpen, setMenuOpen] = useState<'model' | 'effort' | 'usage' | null>(null)
   const [feed, setFeed] = useState<FeedItem[]>([{ id: 'greeting', kind: 'note', text: '' }])
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
-  const [usage, setUsage] = useState<string | null>(null)
+  const [usage, setUsage] = useState<AgentRunUsage | null>(null)
   const [sessions, setSessions] = useState<AgentSession[]>([])
   const [historyOpen, setHistoryOpen] = useState(false)
   const [sources, setSources] = useState<{ id: string; subject: string }[]>([])
@@ -222,6 +240,7 @@ export function AgentPanel() {
   const dockRef = useRef<HTMLDivElement>(null)
   const panelRef = useRef<HTMLElement>(null)
   const agentWidthRef = useRef(agentWidth)
+  const runEffortRef = useRef<AgentEffort>(effort)
 
   useLayoutEffect(() => {
     agentWidthRef.current = agentWidth
@@ -283,11 +302,24 @@ export function AgentPanel() {
     const handler = (event: MouseEvent) => {
       const target = event.target as Node
       if (historyOpen && historyRef.current && !historyRef.current.contains(target)) setHistoryOpen(false)
-      if (menuOpen && dockRef.current && !dockRef.current.contains(target)) setMenuOpen(false)
+      if (menuOpen && dockRef.current && !dockRef.current.contains(target)) setMenuOpen(null)
     }
     setTimeout(() => document.addEventListener('mousedown', handler), 0)
     return () => document.removeEventListener('mousedown', handler)
   }, [historyOpen, menuOpen])
+
+  useEffect(() => {
+    if (!menuOpen && !historyOpen) return
+    const handler = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return
+      event.preventDefault()
+      event.stopPropagation()
+      if (menuOpen) setMenuOpen(null)
+      else setHistoryOpen(false)
+    }
+    document.addEventListener('keydown', handler)
+    return () => document.removeEventListener('keydown', handler)
+  }, [menuOpen, historyOpen])
 
   useEffect(() => {
     let cancelled = false
@@ -349,7 +381,16 @@ export function AgentPanel() {
       if (payload.type === 'done') {
         setStatus('done')
         setBusy(false)
-        setUsage(`${payload.estimated ? '≈' : ''}${compactTokens(payload.totalTokens)} tokens · ${(payload.durationMs / 1000).toFixed(1)}s`)
+        setUsage({
+          model: payload.model,
+          provider: payload.provider,
+          promptTokens: payload.promptTokens,
+          completionTokens: payload.completionTokens,
+          totalTokens: payload.totalTokens,
+          estimated: payload.estimated,
+          durationMs: payload.durationMs,
+          effort: runEffortRef.current
+        })
         loadSessions()
         return
       }
@@ -387,7 +428,8 @@ export function AgentPanel() {
     setSources([])
     setStatus('analyzing')
     setInput('')
-    setMenuOpen(false)
+    runEffortRef.current = effort
+    setMenuOpen(null)
     setBusy(true)
     setUsage(null)
     setFeed((prev) => [...prev.filter((item) => item.kind !== 'note'), {
@@ -432,7 +474,7 @@ export function AgentPanel() {
     setUsage(null)
     setBusy(false)
     setHistoryOpen(false)
-    setMenuOpen(false)
+    setMenuOpen(null)
     setStatus('')
     setTimeout(() => inputRef.current?.focus(), 30)
   }
@@ -462,11 +504,13 @@ export function AgentPanel() {
           : efforts[efforts.length - 1] ?? 'medium'
     setEffort(next)
     writeStore(`${EFFORT_KEY}.${engine}`, next)
+    setMenuOpen(null)
   }
 
   const chooseEffort = (value: AgentEffort) => {
     setEffort(value)
     writeStore(`${EFFORT_KEY}.${engine}`, value)
+    setMenuOpen(null)
   }
 
   const saveAgentWidth = (value: number) => {
@@ -513,9 +557,16 @@ export function AgentPanel() {
   const agent = AGENTS.find((item) => item.id === engine) ?? AGENTS[0]
   const AgentIcon = agent.Icon
   const effortOptions = effortList(catalog?.models, catalog, model)
+  const catalogLoading = !catalog || catalog.engine !== engine
   const modelLabel = catalog?.models.find((item) => item.id === model)?.label
     || model
     || (catalog ? t('workspace.agent.model.default') : t('workspace.agent.model.unconfigured'))
+  const effortLabel = (value: AgentEffort) =>
+    EFFORT_META[value] ? t(EFFORT_META[value].labelKey) : value
+  const effortHint = (value: AgentEffort) =>
+    EFFORT_META[value] ? t(EFFORT_META[value].descKey) : ''
+  const currentEffortLabel = effortLabel(effort)
+  const activeUsage = usage && !busy ? usage : null
   const waiting = approval?.sessionId === sessionId
   const statusLabel = waiting
     ? t('workspace.agent.status.waiting')
@@ -695,7 +746,7 @@ export function AgentPanel() {
             onKeyDown={(event) => {
               if (event.key === 'Escape' && menuOpen) {
                 event.preventDefault()
-                setMenuOpen(false)
+                setMenuOpen(null)
                 return
               }
               if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -705,81 +756,153 @@ export function AgentPanel() {
             }}
           />
           <div className="agent-composer-bar">
-            <button className={cn('agent-model', menuOpen && 'open')} title={modelLabel} onClick={() => setMenuOpen((value) => !value)}>
+            <button type="button" className={cn('agent-model', menuOpen === 'model' && 'open')}
+              title={`${t('workspace.agent.modelMenu')}: ${modelLabel}`} aria-haspopup="dialog" aria-expanded={menuOpen === 'model'}
+              onClick={() => setMenuOpen((value) => value === 'model' ? null : 'model')}>
               <AgentIcon size={12} />
               <span>{modelLabel}</span>
               <ChevronDown size={11} />
             </button>
-            {usage && !busy ? <span className="agent-usage" title={t('workspace.agent.usageHint')}>{usage}</span> : null}
+            {effortOptions.length > 1 ? (
+              <button type="button" className={cn('agent-effort', menuOpen === 'effort' && 'open')}
+                title={`${t('workspace.agent.effortHead')}: ${currentEffortLabel} · ${effortHint(effort)}`}
+                aria-label={`${t('workspace.agent.effortHead')}: ${currentEffortLabel}`}
+                aria-haspopup="dialog" aria-expanded={menuOpen === 'effort'}
+                onClick={() => setMenuOpen((value) => value === 'effort' ? null : 'effort')}>
+                <SlidersHorizontal size={12} />
+                <span>{currentEffortLabel}</span>
+                <ChevronDown size={11} />
+              </button>
+            ) : null}
             <span className="agent-bar-spacer" />
+            {activeUsage ? (
+              <button type="button" className={cn('agent-usage-trigger', menuOpen === 'usage' && 'open')}
+                title={`${t('workspace.agent.usageHint')} · ${activeUsage.estimated ? '≈' : ''}${compactTokens(activeUsage.totalTokens)} tokens · ${formatDuration(activeUsage.durationMs)}`}
+                aria-label={t('workspace.agent.usage.title')} aria-haspopup="dialog" aria-expanded={menuOpen === 'usage'}
+                onClick={() => setMenuOpen((value) => value === 'usage' ? null : 'usage')}>
+                <Gauge size={14} />
+              </button>
+            ) : null}
             {busy
-              ? <button className="agent-send stop" title={t('workspace.agent.stop')} onClick={stop}><Square size={12} /></button>
-              : <button className={cn('agent-send', !input.trim() && 'idle')} title={t('workspace.agent.send')} onClick={() => void send(input)}><ArrowUp size={15} /></button>}
+              ? <button type="button" className="agent-send stop" title={t('workspace.agent.stop')} onClick={stop}><Square size={12} /></button>
+              : <button type="button" className={cn('agent-send', !input.trim() && 'idle')} title={t('workspace.agent.send')} onClick={() => void send(input)}><ArrowUp size={15} /></button>}
           </div>
         </div>
 
-        {menuOpen ? (
-          <div className="agent-pop">
-            <div className="agent-pop-head">{t('workspace.agent.modelMenu')}</div>
+        {menuOpen === 'model' ? (
+          <div className="agent-pop" role="dialog" aria-label={t('workspace.agent.modelMenu')}>
+            <div className="agent-pop-head">
+              <span>{t('workspace.agent.modelMenu')}</span>
+              <button type="button" className="agent-pop-close" aria-label={t('workspace.common.close')} onClick={() => setMenuOpen(null)}><X size={13}/></button>
+            </div>
             <div className="agent-pop-label">{t('workspace.agent.engineLabel')}</div>
-            <div className="agent-chips">
-              {AGENTS.map((item) => (
+            <div className="agent-engine-options">
+              {AGENTS.map((item) => {
+                const EngineIcon = item.Icon
+                const unavailable = item.id !== 'builtin' && !!localOnly
+                return (
                 <button
                   key={item.id}
-                  className={cn('agent-chip', engine === item.id && 'on')}
+                  type="button"
+                  className={cn('agent-engine-option', engine === item.id && 'on')}
                   title={item.id !== 'builtin' && localOnly ? t('workspace.agent.localOnlyEngine') : t(item.descKey)}
-                  disabled={item.id !== 'builtin' && !!localOnly}
+                  aria-pressed={engine === item.id}
+                  disabled={unavailable}
                   onClick={() => chooseEngine(item.id)}
                 >
-                  {item.name}
+                  <EngineIcon size={14} />
+                  <span>{item.name}</span>
                 </button>
-              ))}
+                )
+              })}
             </div>
+            <p className="agent-pop-hint">{t(agent.descKey)}</p>
             <div className="agent-pop-label">
               {t('workspace.agent.modelsTitle', { name: agent.name })}
             </div>
-            {catalog?.models.length ? (
-              <div className="agent-pop-scroll">
+            {catalogLoading ? (
+              <div className="agent-pop-loading"><Loader2 size={14} className="spin" /><span>{t('workspace.agent.modelsLoading')}</span></div>
+            ) : catalog?.models.length ? (
+              <div className="agent-pop-scroll" role="listbox" aria-label={t('workspace.agent.modelsTitle', { name: agent.name })}>
                 {catalog.models.map((item) => (
                   <button
                     key={item.id}
+                    type="button"
+                    role="option"
+                    aria-selected={model === item.id}
                     className={cn('agent-row', model === item.id && 'active')}
                     onClick={() => chooseModel(item.id)}
                   >
                     <span className="agent-row-body">
                       <b>{item.label}</b>
-                      {item.label !== item.id ? <small>{item.id}</small> : null}
+                      {item.hint || item.label !== item.id ? <small>{item.hint || item.id}</small> : null}
                     </span>
                     {model === item.id ? <Check size={13} /> : null}
                   </button>
                 ))}
               </div>
             ) : (
-              <button className="agent-empty-action" onClick={() => { openSettings('ai'); setMenuOpen(false) }}>
+              <button type="button" className="agent-empty-action" onClick={() => { openSettings('ai'); setMenuOpen(null) }}>
                 {catalog?.hint || t('workspace.agent.modelsEmpty')}
               </button>
             )}
-            {effortOptions.length > 1 ? (
-              <>
-                <div className="agent-pop-label">{t('workspace.agent.effortHead')}</div>
-                <div className="agent-chips">
-                  {effortOptions.map((value) => (
-                    <button
-                      key={value}
-                      className={cn('agent-chip', effort === value && 'on')}
-                      title={EFFORT_META[value] ? t(EFFORT_META[value].descKey) : ''}
-                      onClick={() => chooseEffort(value)}
-                    >
-                      {EFFORT_META[value] ? t(EFFORT_META[value].labelKey) : value}
-                    </button>
-                  ))}
-                </div>
-              </>
-            ) : null}
-            <button className="agent-pop-link" onClick={() => { openSettings('ai'); setMenuOpen(false) }}>
+            <button type="button" className="agent-pop-link" onClick={() => { openSettings('ai'); setMenuOpen(null) }}>
               <Settings2 size={13} />
               {t('workspace.agent.settings')}
             </button>
+          </div>
+        ) : null}
+
+        {menuOpen === 'effort' ? (
+          <div className="agent-pop agent-effort-pop" role="dialog" aria-label={t('workspace.agent.effortHead')}>
+            <div className="agent-pop-head">
+              <span>{t('workspace.agent.effortHead')}</span>
+              <button type="button" className="agent-pop-close" aria-label={t('workspace.common.close')} onClick={() => setMenuOpen(null)}><X size={13}/></button>
+            </div>
+            <div className="agent-pop-scroll agent-effort-list" role="listbox" aria-label={t('workspace.agent.effortHead')}>
+              {effortOptions.map((value) => (
+                <button key={value} type="button" role="option" aria-selected={effort === value}
+                  className={cn('agent-effort-option', effort === value && 'active')}
+                  onClick={() => chooseEffort(value)}>
+                  <span className="agent-effort-option-copy">
+                    <b>{effortLabel(value)}</b>
+                    <small>{effortHint(value)}</small>
+                  </span>
+                  {effort === value ? <Check size={14} /> : null}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
+
+        {menuOpen === 'usage' && activeUsage ? (
+          <div className="agent-pop agent-usage-pop" role="dialog" aria-label={t('workspace.agent.usage.title')}>
+            <div className="agent-pop-head">
+              <span>{t('workspace.agent.usage.title')}</span>
+              <button type="button" className="agent-pop-close" aria-label={t('workspace.common.close')} onClick={() => setMenuOpen(null)}><X size={13}/></button>
+            </div>
+            <div className="agent-usage-summary">
+              <div className="agent-usage-total">
+                <span>{t('workspace.agent.usage.total')}</span>
+                <b>{activeUsage.estimated ? '≈' : ''}{activeUsage.totalTokens.toLocaleString()}</b>
+                <small>tokens</small>
+              </div>
+              <div className="agent-usage-bar" aria-hidden="true">
+                <i style={{ width: `${activeUsage.totalTokens ? activeUsage.promptTokens / activeUsage.totalTokens * 100 : 0}%` }} />
+                <i style={{ width: `${activeUsage.totalTokens ? activeUsage.completionTokens / activeUsage.totalTokens * 100 : 0}%` }} />
+              </div>
+              <div className="agent-usage-split">
+                <div><span>{t('workspace.agent.usage.input')}</span><b>{activeUsage.promptTokens.toLocaleString()}</b></div>
+                <div><span>{t('workspace.agent.usage.output')}</span><b>{activeUsage.completionTokens.toLocaleString()}</b></div>
+                <div><span>{t('workspace.agent.usage.duration')}</span><b>{formatDuration(activeUsage.durationMs)}</b></div>
+              </div>
+            </div>
+            <dl className="agent-usage-details">
+              <div><dt>{t('workspace.agent.usage.provider')}</dt><dd>{activeUsage.provider || agent.name}</dd></div>
+              <div><dt>{t('workspace.agent.usage.model')}</dt><dd title={activeUsage.model || modelLabel}>{activeUsage.model || modelLabel}</dd></div>
+              <div><dt>{t('workspace.agent.usage.effort')}</dt><dd>{effortLabel(activeUsage.effort)}</dd></div>
+            </dl>
+            {activeUsage.estimated ? <p className="agent-pop-hint">{t('workspace.agent.usage.estimated')}</p> : null}
           </div>
         ) : null}
       </div>

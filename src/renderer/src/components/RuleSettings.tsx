@@ -225,11 +225,11 @@ export function RuleSettings() {
         <>
           <p className="settings-sub">{t('settings.rules.subtitle')}</p>
           <div className="rule-buttons">
-            <button className="btn primary" onClick={() => edit(create())}>
+            <button data-setting="rules.create" className="btn primary" onClick={() => edit(create())}>
               <Plus size={14} />
               {t('settings.rules.create')}
             </button>
-            <button className="btn" onClick={() => setPrompt(true)}>
+            <button data-setting="rules.generate" className="btn" onClick={() => setPrompt(true)}>
               <Sparkles size={14} />
               {t('settings.rules.generate')}
             </button>

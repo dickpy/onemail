@@ -83,7 +83,6 @@ node scripts/i18n-smoke.cjs
 5. 设置 → OAuth 中可填写自己的 Microsoft / Google Client ID；
 6. 设置 → AI 中填写 API 密钥后启用邮件要点、动态回复、草稿、翻译、每日简报和智能分类；
    可以分别指定分类、摘要、分析、起草模型，并设置每日 Token 预算与最大并发。
-7. 设置 → 授权中可以用 Polar 授权码激活 Windows 版。
 
 安装版会在 Windows 的“发送到”菜单创建 `onemail` 快捷方式；选中文件后可直接新建带附件的邮件。
 
