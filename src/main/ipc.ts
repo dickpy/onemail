@@ -163,6 +163,9 @@ function contentTypeFor(filePath: string): string {
     '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     '.xls': 'application/vnd.ms-excel',
     '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    '.ppt': 'application/vnd.ms-powerpoint',
+    '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    '.bmp': 'image/bmp',
     '.ics': 'text/calendar'
   }
   return map[ext] ?? 'application/octet-stream'
@@ -757,7 +760,8 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
     }
   })
   ipcMain.handle('shell:open-path', async (_event, filePath: string) => {
-    if (filePath) await shell.openPath(filePath)
+    if (!filePath) return ''
+    return await shell.openPath(filePath)
   })
   ipcMain.handle('app:check-update', async () => {
     const current = app.getVersion()

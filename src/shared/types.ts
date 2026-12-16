@@ -1012,7 +1012,8 @@ export interface OnemailAPI {
   forwardAsAttachments(messageIds: string[]): Promise<DraftAttachment[]>
   pickAttachments(): Promise<DraftAttachment[]>
   saveInlineImage(dataUrl: string, filename: string): Promise<DraftAttachment>
-  openPath(path: string): Promise<void>
+  previewLocalFile(path: string): Promise<AttachmentPreview>
+  openPath(path: string): Promise<string>
   listFolders(accountId: string): Promise<Folder[]>
   createFolder(accountId: string, path: string): Promise<Folder>
   renameFolder(accountId: string, path: string, newName: string): Promise<void>

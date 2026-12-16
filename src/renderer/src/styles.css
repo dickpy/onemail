@@ -1257,6 +1257,47 @@ button {
   font-size: 10.5px;
 }
 
+.compose-attachment-grid {
+  padding: 0 16px 12px;
+  margin-top: 0;
+}
+
+.compose-attachment-chip {
+  padding: 4px 6px;
+  gap: 4px;
+  align-items: center;
+}
+
+.compose-attachment-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  padding: 5px 6px;
+  border-radius: 8px;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+
+.compose-attachment-open:hover {
+  background: var(--content-soft);
+}
+
+.attachment-thumb {
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  border-radius: 7px;
+  object-fit: cover;
+  background: var(--content-soft);
+  border: 1px solid var(--border);
+}
+
 .empty-state {
   height: 100%;
   display: grid;
@@ -2022,6 +2063,10 @@ button {
 .composer-editor:empty::before {
   content: attr(data-placeholder);
   color: var(--faint);
+}
+
+.composer-editor img[data-onemail-cid] {
+  cursor: zoom-in;
 }
 
 .format-bar {

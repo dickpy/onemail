@@ -101,6 +101,7 @@ const api: OnemailAPI = {
   forwardAsAttachments: (messageIds: string[]) => ipcRenderer.invoke('mail:forward-attachments', messageIds),
   pickAttachments: () => ipcRenderer.invoke('files:pick'),
   saveInlineImage: (dataUrl: string, filename: string) => ipcRenderer.invoke('files:save-inline', dataUrl, filename),
+  previewLocalFile: (filePath: string) => ipcRenderer.invoke('files:preview', filePath),
   openPath: (filePath: string) => ipcRenderer.invoke('shell:open-path', filePath),
   listFolders: (accountId: string) => ipcRenderer.invoke('folder:list', accountId),
   createFolder: (accountId: string, path: string) => ipcRenderer.invoke('folder:create', accountId, path),

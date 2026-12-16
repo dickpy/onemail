@@ -45,14 +45,14 @@ export async function prepare(id: string, part: string) {
   return file
 }
 
-async function preview(id:string, part:string): Promise<AttachmentPreview> {
-  const file = await prepare(id,part)
+async function previewFile(file: string): Promise<AttachmentPreview> {
   const ext = path.extname(file).toLowerCase()
   const size = (await fs.promises.stat(file)).size
   if (size <= 24 * 1024 * 1024) {
     if (/\.(jpg|jpeg|png|gif|webp|bmp)$/.test(ext)) {
       const data = await fs.promises.readFile(file)
-      return { kind:'image', content:`data:image/${ext.slice(1)};base64,${data.toString('base64')}` }
+      const mime = ext === '.jpg' ? 'jpeg' : ext.slice(1)
+      return { kind:'image', content:`data:image/${mime};base64,${data.toString('base64')}` }
     }
     if (ext === '.pdf') {
       const data = await fs.promises.readFile(file)
@@ -65,6 +65,14 @@ async function preview(id:string, part:string): Promise<AttachmentPreview> {
     }
   }
   return {kind:'other',content:''}
+}
+
+async function preview(id:string, part:string): Promise<AttachmentPreview> {
+  return previewFile(await prepare(id,part))
+}
+
+export async function previewLocalFile(filePath: string): Promise<AttachmentPreview> {
+  return previewFile(filePath)
 }
 
 export function availableDestination(directory:string, filename:string, reserved = new Set<string>()) {
@@ -108,6 +116,7 @@ export function registerAttachments() {
   })
   ipcMain.handle('mail:attachment',(_event,id:string,part:string) => prepare(id,part))
   ipcMain.handle('attachment:preview',(_event,id:string,part:string) => preview(id,part))
+  ipcMain.handle('files:preview',(_event,filePath:string) => previewLocalFile(filePath))
   ipcMain.handle('attachment:download',async (_event,id:string,parts:string[]) => {
     const result = await dialog.showOpenDialog({title: mainT('dialog.attachmentDir'), properties:['openDirectory','createDirectory']})
     if (result.canceled || !result.filePaths.length) return 0

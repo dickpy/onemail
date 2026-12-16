@@ -25,7 +25,10 @@ export default {
     discardConfirm: '确定要丢弃这封草稿吗？'
   },
   attach: {
-    add: '添加附件'
+    add: '添加附件',
+    preview: '点击预览 {{filename}}',
+    remove: '移除附件',
+    openFailed: '无法用系统软件打开：{{error}}'
   },
   formatting: {
     bold: '粗体',

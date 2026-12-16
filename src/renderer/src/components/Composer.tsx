@@ -2,6 +2,7 @@ import {
   Bold,
   Check,
   ChevronDown,
+  ExternalLink,
   FileText,
   ImagePlus,
   Italic,
@@ -22,7 +23,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { Address, Contact, Draft, DraftAttachment, MessageSummary } from '../../../shared/types'
+import type { Address, AttachmentPreview, Contact, Draft, DraftAttachment, MessageSummary } from '../../../shared/types'
 import { useApp } from '../store'
 import { addressLine, cn, escapeHtml, fileToDataUrl, formatBytes, parseAddresses } from '../utils'
 import { RevisionPreview, styles, useWriting, WritingBar, type Revision } from './WritingTools'
@@ -32,6 +33,26 @@ import { WhenPicker } from './WhenPicker'
 import { QuickPhrases } from './QuickPhrases'
 import { Avatar } from './Avatar'
 import { PromptDialog } from './PromptDialog'
+import { AttachmentPreviewContent } from './ui/AttachmentPreviewContent'
+
+const OFFICE_EXTENSION = /\.(docx?|xlsx?|pptx?|docm|xlsm|pptm|odt|ods|odp)$/i
+const IMAGE_EXTENSION = /\.(png|jpe?g|gif|webp|bmp)$/i
+
+function isImageAttachment(attachment: DraftAttachment): boolean {
+  return attachment.contentType.startsWith('image/') || IMAGE_EXTENSION.test(attachment.filename)
+}
+
+function isOfficeAttachment(attachment: DraftAttachment): boolean {
+  return OFFICE_EXTENSION.test(attachment.filename) ||
+    /(msword|wordprocessingml|ms-excel|spreadsheetml|ms-powerpoint|presentationml|opendocument\.(text|spreadsheet|presentation))/i.test(attachment.contentType)
+}
+
+function attachmentCid(image: HTMLImageElement): string | undefined {
+  const stored = image.getAttribute('data-onemail-cid')
+  if (stored) return stored
+  const source = image.getAttribute('src') || ''
+  return source.startsWith('cid:') ? source.slice(4) : undefined
+}
 
 function contactAddress(contact: Pick<Contact, 'name' | 'email'>): string {
   return contact.name && contact.name.trim() && contact.name !== contact.email
@@ -148,6 +169,55 @@ function RecipientField({
   )
 }
 
+function ComposeAttachmentChip({
+  attachment,
+  onOpen,
+  onRemove
+}: {
+  attachment: DraftAttachment
+  onOpen: () => void
+  onRemove: () => void
+}) {
+  const { t } = useTranslation()
+  const [thumbnail, setThumbnail] = useState<string>()
+  useEffect(() => {
+    let active = true
+    setThumbnail(undefined)
+    if (!attachment.path || !isImageAttachment(attachment)) return
+    void window.onemail.previewLocalFile(attachment.path).then((preview) => {
+      if (active && preview.kind === 'image') setThumbnail(preview.content)
+    }).catch(() => {})
+    return () => { active = false }
+  }, [attachment.id, attachment.path, attachment.contentType])
+  return (
+    <div className="attachment-chip compose-attachment-chip">
+      <button
+        type="button"
+        className="compose-attachment-open"
+        onClick={onOpen}
+        title={t('compose.attach.preview', { filename: attachment.filename })}
+      >
+        {thumbnail
+          ? <img className="attachment-thumb" src={thumbnail} alt="" draggable={false} />
+          : <FileText size={17} />}
+        <span style={{ minWidth: 0 }}>
+          <span className="name">{attachment.filename}</span>
+          <span className="size">{formatBytes(attachment.size)}</span>
+        </span>
+      </button>
+      <button
+        type="button"
+        className="icon-button"
+        style={{ width: 24, height: 24 }}
+        title={t('compose.attach.remove')}
+        onClick={onRemove}
+      >
+        <X size={13} />
+      </button>
+    </div>
+  )
+}
+
 export function Composer() {
   const { t, i18n } = useTranslation()
   const draft = useApp((state) => state.composer)
@@ -200,7 +270,24 @@ export function Composer() {
   const imageInputRef = useRef<HTMLInputElement>(null)
   const dictationRef = useRef<{ stop: () => void } | null>(null)
   const lastSaved = useRef('')
+  const attachmentsRef = useRef(attachments)
+  const [attachmentPreview, setAttachmentPreview] = useState<{
+    attachment: DraftAttachment
+    preview: AttachmentPreview
+    objectUrl?: string
+  }>()
   const account = accounts.find((item) => item.id === accountId)
+
+  useEffect(() => {
+    attachmentsRef.current = attachments
+  }, [attachments])
+
+  useEffect(() => {
+    const objectUrl = attachmentPreview?.objectUrl
+    return () => {
+      if (objectUrl) URL.revokeObjectURL(objectUrl)
+    }
+  }, [attachmentPreview])
 
   useEffect(() => {
     const next = accounts.find((item) => item.id === accountId)
@@ -225,6 +312,61 @@ export function Composer() {
     || rankedSignatures[0]
   const signatureHtml = (profile: typeof signatureProfile) => `<div data-onemail-signature="${profile?.id || 'legacy'}"><br>--<br>${escapeHtml(profile?.text || '').replace(/\n/g, '<br>')}</div>`
 
+  const hydrateInlineImages = async (): Promise<void> => {
+    const editor = editorRef.current
+    if (!editor) return
+    for (const image of Array.from(editor.querySelectorAll<HTMLImageElement>('img'))) {
+      const cid = attachmentCid(image)
+      if (!cid) continue
+      image.setAttribute('data-onemail-cid', cid)
+      const attachment = attachmentsRef.current.find((item) => item.contentId === cid)
+      if (!attachment?.path) continue
+      try {
+        const preview = await window.onemail.previewLocalFile(attachment.path)
+        if (preview.kind === 'image') image.setAttribute('src', preview.content)
+      } catch {
+        // The temporary inline image may already be gone.
+      }
+    }
+  }
+
+  const closeAttachmentPreview = () => setAttachmentPreview(undefined)
+
+  const openAttachment = async (attachment: DraftAttachment) => {
+    if (!attachment.path) return
+    const office = isOfficeAttachment(attachment)
+    let officeError = ''
+    if (office) {
+      try {
+        officeError = await window.onemail.openPath(attachment.path)
+      } catch (error) {
+        officeError = error instanceof Error ? error.message : String(error)
+      }
+      if (!officeError) return
+    }
+    try {
+      const preview = await window.onemail.previewLocalFile(attachment.path)
+      if (preview.kind === 'other') {
+        if (office) {
+          toast('error', t('compose.attach.openFailed', { error: officeError }))
+          return
+        }
+        const error = await window.onemail.openPath(attachment.path)
+        if (error) toast('error', t('compose.attach.openFailed', { error }))
+        return
+      }
+      if (preview.kind === 'pdf') {
+        const bytes = Uint8Array.from(atob(preview.content), (char) => char.charCodeAt(0))
+        const objectUrl = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }))
+        setAttachmentPreview({ attachment, preview: { ...preview, content: objectUrl }, objectUrl })
+        return
+      }
+      setAttachmentPreview({ attachment, preview })
+    } catch (error) {
+      report(error)
+    }
+  }
+
   useEffect(() => {
     if (!editorRef.current) return
     const initialHtml = draft?.html || (draft?.text ? escapeHtml(draft.text).replace(/\n/g, '<br>') : '')
@@ -236,6 +378,7 @@ export function Composer() {
       else editorRef.current.insertAdjacentHTML('beforeend', markup)
     }
     if (!initialHtml) editorRef.current.focus()
+    void hydrateInlineImages()
     const append = (event:Event) => setAttachments(items => [...items,...(event as CustomEvent<DraftAttachment[]>).detail])
     window.addEventListener('onemail:append-files',append)
     return () => window.removeEventListener('onemail:append-files',append)
@@ -303,7 +446,17 @@ export function Composer() {
     )
   }, [contactOptions, pickerQuery])
 
-  const html = () => editorRef.current?.innerHTML ?? ''
+  const html = () => {
+    const editor = editorRef.current
+    if (!editor) return ''
+    const clone = editor.cloneNode(true) as HTMLDivElement
+    clone.querySelectorAll<HTMLImageElement>('img[data-onemail-cid]').forEach((image) => {
+      const cid = image.getAttribute('data-onemail-cid')
+      if (cid) image.setAttribute('src', `cid:${cid}`)
+      image.removeAttribute('data-onemail-cid')
+    })
+    return clone.innerHTML
+  }
   const text = () => editorRef.current?.innerText ?? ''
 
   const runChecks = () => {
@@ -349,6 +502,7 @@ export function Composer() {
     if (!revision || !editor) return
     setRevision(undefined)
     if (revision.html !== html()) return toast('info', t('compose.ai.stale'))
+    const previousDisplay = editor.innerHTML
     if (revision.range) {
       const selection = window.getSelection()
       editor.focus()
@@ -385,7 +539,7 @@ export function Composer() {
         })
       } else editor.textContent = revision.next
     }
-    setBeforeAI(revision.html)
+    setBeforeAI(previousDisplay)
   }
 
   const openPicker = (field: 'to' | 'cc' | 'bcc') => {
@@ -580,7 +734,7 @@ export function Composer() {
           selection?.removeAllRanges()
           selection?.addRange(range)
         }
-        document.execCommand('insertHTML', false, `<img src="cid:${attachment.contentId}" alt="${escapeHtml(file.name || t('compose.image.alt'))}" style="max-width:100%;height:auto">`)
+        document.execCommand('insertHTML', false, `<img src="${dataUrl}" data-onemail-cid="${escapeHtml(attachment.contentId || '')}" alt="${escapeHtml(file.name || t('compose.image.alt'))}" style="max-width:100%;height:auto">`)
       } catch (error) { report(error) }
     }
   }
@@ -616,7 +770,8 @@ export function Composer() {
       if (event.defaultPrevented || event.isComposing || pickerField || dialog) return
       if (event.key === 'Escape') {
         event.preventDefault()
-        if (templateMenu) setTemplateMenu(false)
+        if (attachmentPreview) closeAttachmentPreview()
+        else if (templateMenu) setTemplateMenu(false)
         else if (preview) backToEditor()
         else if (revision) setRevision(undefined)
         else closeSaved()
@@ -775,6 +930,21 @@ export function Composer() {
               const range = selection?.rangeCount ? selection.getRangeAt(0).cloneRange() : undefined
               void insertInlineFiles(files, range)
             }}
+            onClick={event => {
+              if (!(event.target instanceof HTMLImageElement)) return
+              const cid = attachmentCid(event.target)
+              if (!cid) return
+              event.preventDefault()
+              const attachment = attachmentsRef.current.find((item) => item.contentId === cid) ?? {
+                id: `inline-${cid}`,
+                filename: event.target.alt || t('compose.image.alt'),
+                contentType: 'image/*',
+                size: 0,
+                path: '',
+                contentId: cid
+              }
+              setAttachmentPreview({ attachment, preview: { kind: 'image', content: event.target.src } })
+            }}
             onDrop={event => {
               const files = [...(event.dataTransfer?.files || [])]
               if (!files.some(file => file.type.startsWith('image/'))) return
@@ -806,18 +976,14 @@ export function Composer() {
             }}
           />
           {attachments.some(item => !item.contentId) ? (
-            <div className="attachment-grid" style={{ padding: '0 16px 12px', marginTop: 0 }}>
+            <div className="attachment-grid compose-attachment-grid">
               {attachments.filter(item => !item.contentId).map((attachment) => (
-                <div className="attachment-chip" key={attachment.id}>
-                  <FileText size={17} />
-                  <span style={{ minWidth: 0 }}>
-                    <span className="name">{attachment.filename}</span>
-                    <span className="size">{formatBytes(attachment.size)}</span>
-                  </span>
-                  <button className="icon-button" style={{ width: 24, height: 24 }} onClick={() => setAttachments((current) => current.filter((item) => item.id !== attachment.id))}>
-                    <X size={13} />
-                  </button>
-                </div>
+                <ComposeAttachmentChip
+                  key={attachment.id}
+                  attachment={attachment}
+                  onOpen={() => void openAttachment(attachment)}
+                  onRemove={() => setAttachments((current) => current.filter((item) => item.id !== attachment.id))}
+                />
               ))}
             </div>
           ) : null}
@@ -934,6 +1100,30 @@ export function Composer() {
           </div><div className="modal-foot"><button className="btn" disabled={sending} onClick={() => backToEditor()}>{t('compose.preview.back')}</button>
           <button className="btn primary" disabled={sending} onClick={() => void send()}>{t('compose.preview.confirm')}</button></div>
         </div></div>}
+        {attachmentPreview ? (
+          <div className="modal-backdrop file-preview compose-file-preview" onMouseDown={event => {
+            event.stopPropagation()
+            if (event.target === event.currentTarget) closeAttachmentPreview()
+          }}>
+            <div className="modal">
+              <div className="modal-head">
+                <b>{attachmentPreview.attachment.filename}</b>
+                <span className="spacer" />
+                {attachmentPreview.attachment.path ? (
+                  <button className="btn" onClick={() => void window.onemail.openPath(attachmentPreview.attachment.path).then(error => {
+                    if (error) toast('error', t('compose.attach.openFailed', { error }))
+                  }).catch(report)}>
+                    <ExternalLink size={14} />{t('mail.attachments.open')}
+                  </button>
+                ) : null}
+                <button className="icon-button" title={t('mail.attachments.closePreview')} onClick={closeAttachmentPreview}>
+                  <X size={16} />
+                </button>
+              </div>
+              <AttachmentPreviewContent preview={attachmentPreview.preview} title={attachmentPreview.attachment.filename} />
+            </div>
+          </div>
+        ) : null}
         {dialog === 'ai' ? (
           <PromptDialog
             title={t('compose.aiDraft.title')}

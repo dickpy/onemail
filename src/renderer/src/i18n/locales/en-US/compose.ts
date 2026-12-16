@@ -25,7 +25,10 @@ export default {
     discardConfirm: 'Discard this draft?'
   },
   attach: {
-    add: 'Add attachment'
+    add: 'Add attachment',
+    preview: 'Click to preview {{filename}}',
+    remove: 'Remove attachment',
+    openFailed: 'Could not open with a system app: {{error}}'
   },
   formatting: {
     bold: 'Bold',
