@@ -29,6 +29,7 @@ export default {
   privacyShort: 'Credentials stay on this computer, protected by Windows credential encryption.',
   calloutCodeTitle: 'Client authorization code required',
   calloutExchangeTitle: 'Connect corporate or self-hosted Exchange',
+  calloutIntegratedTitle: 'Using Windows integrated authentication',
   oauthDescribe: 'Authorize in your browser. No password to type.',
   brief: {
     inboxTitle: 'One inbox',
@@ -91,6 +92,7 @@ export default {
   passwordPlaceholderEdit: 'Leave blank to keep unchanged',
   hints: {
     exchange: 'Self-hosted Exchange connects over EWS by default: enter the EWS URL under server settings or let Autodiscover find it. Microsoft 365 uses Microsoft Graph; switch the connection mode if the server only allows IMAP / SMTP.',
+    integrated: 'Uses your current Windows sign-in to access Exchange without an email password. Make sure the signed-in Windows account can access this mailbox.',
     netease: 'For NetEase Mail, enter the client authorization code and enable IMAP / SMTP in the web settings first.',
     qq: 'For QQ Mail, enter the client authorization code and enable IMAP / SMTP in the web settings first.',
     other: 'Gmail, iCloud, Yahoo, and Fastmail require an app password, not your account password.'
@@ -116,6 +118,7 @@ export default {
     port: 'Port',
     ewsUrl: 'EWS URL',
     ewsAuth: 'Authentication',
+    ewsAuthIntegrated: 'Windows integrated (current user)',
     ewsAuthBasic: 'Basic',
     ewsAuthNtlm: 'NTLM',
     ewsUsername: 'Username (optional)',

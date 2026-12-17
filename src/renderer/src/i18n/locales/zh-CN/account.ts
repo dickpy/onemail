@@ -29,6 +29,7 @@ export default {
   privacyShort: '凭据仅保存在本机，由 Windows 凭据保护加密。',
   calloutCodeTitle: '需要客户端授权码',
   calloutExchangeTitle: '连接本地或企业 Exchange',
+  calloutIntegratedTitle: '使用 Windows 集成认证',
   oauthDescribe: '在浏览器中完成授权，无需填写密码。',
   brief: {
     inboxTitle: '统一收件箱',
@@ -91,6 +92,7 @@ export default {
   passwordPlaceholderEdit: '留空则不修改',
   hints: {
     exchange: '本地或自建 Exchange 默认通过 EWS 连接：可在服务器设置中填写 EWS 地址，或由 Autodiscover 自动发现。Microsoft 365 请使用 Microsoft Graph；若服务器仅开放 IMAP / SMTP，可切换连接方式。',
+    integrated: '将使用当前 Windows 登录账号访问 Exchange，无需填写邮箱密码；请确保登录 Windows 的账号拥有该邮箱访问权限。',
     netease: '网易邮箱请填写客户端授权码，并先在网页版开启 IMAP / SMTP 服务。',
     qq: 'QQ 邮箱请填写客户端授权码，并先在网页版开启 IMAP / SMTP 服务。',
     other: 'Gmail、iCloud、Yahoo、Fastmail 需要 App 专用密码，而不是账户密码。'
@@ -116,6 +118,7 @@ export default {
     port: '端口',
     ewsUrl: 'EWS 地址',
     ewsAuth: '认证方式',
+    ewsAuthIntegrated: 'Windows 集成认证（当前用户）',
     ewsAuthBasic: '基本认证',
     ewsAuthNtlm: 'NTLM',
     ewsUsername: '用户名（可选）',

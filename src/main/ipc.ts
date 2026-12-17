@@ -106,7 +106,7 @@ import { showFloatingMail } from './notch'
 import { createFlowTask, listFlow, setFlowStatus } from './flow'
 import { inviteStatus } from './invitations'
 import { flowTab, redactCodes } from '../shared/mailTasks'
-import { execFile } from 'node:child_process'
+import { runWindowsHello } from './windowsHelper'
 
 let locked = false
 let lockInitialized = false
@@ -122,28 +122,6 @@ const DEFAULT_LABELS = [
   { name: 'Newsletters', color: '#7c5cff' },
   { name: 'Receipts', color: '#f59e0b' }
 ]
-
-async function runHelloHelper(mode: 'check' | 'verify'): Promise<{ ok: boolean; result: string }> {
-  const helper = app.isPackaged
-    ? path.join(process.resourcesPath, 'hello', 'HelloHelper.dll')
-    : path.join(app.getAppPath(), 'hello-helper', 'bin', 'Release', 'net8.0-windows10.0.26100.0', 'HelloHelper.dll')
-  const dotnet = fs.existsSync('C:\\Program Files\\dotnet\\dotnet.exe')
-    ? 'C:\\Program Files\\dotnet\\dotnet.exe'
-    : 'dotnet'
-  return await new Promise((resolve) => {
-    execFile(dotnet, [helper, mode], { timeout: 130_000, windowsHide: true }, (error, stdout) => {
-      if (error) {
-        resolve({ ok: false, result: error.message })
-        return
-      }
-      try {
-        resolve(JSON.parse(stdout.trim()) as { ok: boolean; result: string })
-      } catch {
-        resolve({ ok: false, result: stdout.trim() || 'Windows Hello helper failed' })
-      }
-    })
-  })
-}
 
 function contentTypeFor(filePath: string): string {
   const ext = path.extname(filePath).toLowerCase()
@@ -322,30 +300,23 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
   ipcMain.handle('account:detect', (_event, email: string) => detectAccount(email))
   ipcMain.handle('account:add', async (_event, input: AccountInput) => {
     const { account } = await buildAccount(input)
-    if (input.password || input.oauth) {
-      const secret = input.password ?? ''
-      if (secret) writeSecret(`account-${account.id}`, secret)
-      if (account.sync === 'ews' && input.password) {
-        try {
+    const integratedEws = account.sync === 'ews' && account.ews?.auth === 'integrated'
+    const secret = integratedEws ? '' : input.password ?? ''
+    if (secret) writeSecret(`account-${account.id}`, secret)
+    if (integratedEws || (account.sync === 'ews' && secret) || (account.sync === 'imap' && secret)) {
+      try {
+        if (account.sync === 'ews') {
           await testEwsConnection(account)
-        } catch (error) {
-          if (secret) writeSecret(`account-${account.id}`, undefined)
-          throw new Error(mainT('account.verifyFailed', { error: error instanceof Error ? error.message : String(error) }))
-        }
-      }
-      if (account.sync === 'imap' && input.password) {
-        try {
+        } else {
           await testImap(account)
           await testSmtp(account)
-        } catch (error) {
-          if (secret) writeSecret(`account-${account.id}`, undefined)
-          throw new Error(mainT('account.verifyFailed', { error: error instanceof Error ? error.message : String(error) }))
         }
+      } catch (error) {
+        if (secret) writeSecret(`account-${account.id}`, undefined)
+        throw new Error(mainT('account.verifyFailed', { error: error instanceof Error ? error.message : String(error) }))
       }
-      persistAccount(account, secret)
-    } else {
-      persistAccount(account)
     }
+    persistAccount(account, secret || undefined)
     ensureLabels(account)
     emit({ type: 'accounts', payload: getAccounts() })
     void syncAccount(account)
@@ -366,7 +337,7 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
       }
     }
     if (account.sync === 'ews') {
-      const temporarySecret = input.password
+      const temporarySecret = account.ews?.auth === 'integrated' ? undefined : input.password
       if (temporarySecret) writeSecret(`account-${account.id}`, temporarySecret)
       try {
         await testEwsConnection(account)
@@ -950,9 +921,9 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
     }
     writeSecret('app-pin', crypto.createHash('sha256').update(pin).digest('hex'))
   })
-  ipcMain.handle('security:hello-status', async () => await runHelloHelper('check'))
+  ipcMain.handle('security:hello-status', async () => await runWindowsHello('check'))
   ipcMain.handle('security:hello-verify', async () => {
-    const result=await runHelloHelper('verify')
+    const result=await runWindowsHello('verify')
     if (result.ok && result.result==='Verified') locked=false
     return result
   })

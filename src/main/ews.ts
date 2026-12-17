@@ -17,6 +17,7 @@ import { upsertMessage } from './db'
 import { getFolders } from './folders'
 import { messageKey } from './imap'
 import { syncInvitation } from './invitations'
+import { postWithWindowsAuth } from './windowsHelper'
 
 const SOAP_ENVELOPE_OPEN =
   '<?xml version="1.0" encoding="utf-8"?>' +
@@ -482,6 +483,12 @@ function parseSoapResponse(response: HttpResponse): XmlNode {
 }
 
 function authFailure(status: number, username: string, mode: string): EwsError {
+  if (mode === 'Windows integrated') {
+    return new EwsError(
+      `EWS Windows integrated authentication failed (HTTP ${status}): the current Windows user cannot access this mailbox. Sign in as the mailbox owner in Windows or choose Basic/NTLM and provide explicit credentials.`,
+      'ErrorAuthentication'
+    )
+  }
   return new EwsError(
     `EWS ${mode} authentication failed (HTTP ${status}) for "${username}": check username/password (用户名或密码错误，请检查用户名/密码).`,
     'ErrorAuthentication'
@@ -500,11 +507,24 @@ function requireHttpSuccess(response: HttpResponse, username: string, mode: stri
 interface EwsContext {
   username: string
   password: string
-  auth: 'basic' | 'ntlm'
+  auth: 'integrated' | 'basic' | 'ntlm'
   insecureTls: boolean
 }
 
 function ewsContext(account: Account): EwsContext {
+  const auth = account.ews?.auth === 'integrated'
+    ? 'integrated'
+    : account.ews?.auth === 'ntlm'
+      ? 'ntlm'
+      : 'basic'
+  if (auth === 'integrated') {
+    return {
+      username: (account.ews?.username?.trim() || account.email).trim(),
+      password: '',
+      auth,
+      insecureTls: account.ews?.insecureTls === true
+    }
+  }
   const secret = accountSecret(account)
   if (typeof secret !== 'string') {
     throw new EwsError(
@@ -515,7 +535,7 @@ function ewsContext(account: Account): EwsContext {
   return {
     username: (account.ews?.username?.trim() || account.email).trim(),
     password: secret,
-    auth: account.ews?.auth === 'ntlm' ? 'ntlm' : 'basic',
+    auth,
     insecureTls: account.ews?.insecureTls === true
   }
 }
@@ -837,6 +857,20 @@ async function postNtlm(
   throw lastError instanceof Error ? lastError : new Error(String(lastError))
 }
 
+async function postWindowsIntegrated(
+  urlString: string,
+  payload: Buffer,
+  context: EwsContext
+): Promise<HttpResponse> {
+  try {
+    const response = await postWithWindowsAuth(urlString, payload, context.insecureTls, REQUEST_TIMEOUT_MS)
+    return requireHttpSuccess(response, context.username, 'Windows integrated')
+  } catch (error) {
+    if (errorCodeOf(error) === 'TLSError') throw tlsCertificateError(error)
+    throw error
+  }
+}
+
 async function postEwsRequest(
   context: EwsContext,
   urlString: string,
@@ -850,6 +884,9 @@ async function postEwsRequest(
     'User-Agent': 'onemail-ews/1.0'
   }
   const rejectUnauthorized = !context.insecureTls
+  if (context.auth === 'integrated') {
+    return postWindowsIntegrated(urlString, payload, context)
+  }
   if (context.auth === 'ntlm') {
     return postNtlm(urlString, payload, baseHeaders, context, rejectUnauthorized)
   }

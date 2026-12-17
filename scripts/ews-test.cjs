@@ -1246,6 +1246,30 @@ async function main() {
   await new Promise((resolve) => ntlmServer.close(resolve))
   console.log('OK NTLMv2 handshake (Type1 -> Type2 -> Type3, keep-alive socket reuse, 401 auth error)')
 
+  currentHandler = ({ op }) => {
+    if (op === 'GetFolder') {
+      return {
+        status: 200,
+        xml: soap(
+          singleResponse(
+            'GetFolder',
+            'GetFolderResponseMessage',
+            `<m:Folders>${folderXml({ id: 'inbox-id', name: 'Inbox' })}</m:Folders>`
+          )
+        )
+      }
+    }
+    return null
+  }
+  requests.length = 0
+  const integratedAccount = {
+    ...account,
+    ews: { url: baseUrl, auth: 'integrated' }
+  }
+  await ews.testEwsConnection(integratedAccount)
+  assert.equal(lastRequest('GetFolder')?.op, 'GetFolder')
+  console.log('OK Windows integrated auth proxies EWS through the current-user helper')
+
   console.log('ALL EWS TESTS PASSED')
 }
 

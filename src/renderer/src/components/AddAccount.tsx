@@ -17,7 +17,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { DetectedConfig, OAuthDeviceCode, ProviderId } from '../../../shared/types'
+import type { DetectedConfig, EwsAuth, OAuthDeviceCode, ProviderId } from '../../../shared/types'
 import { useApp } from '../store'
 import { cn } from '../utils'
 import { BrandMark } from './Brand'
@@ -96,7 +96,7 @@ export function AddAccount() {
   const [smtpPort, setSmtpPort] = useState(editing?.smtp.port ?? 465)
   const [smtpSecure, setSmtpSecure] = useState(editing?.smtp.secure ?? true)
   const [ewsUrl, setEwsUrl] = useState(editing?.ews?.url ?? '')
-  const [ewsAuth, setEwsAuth] = useState<'basic' | 'ntlm'>(editing?.ews?.auth ?? 'basic')
+  const [ewsAuth, setEwsAuth] = useState<EwsAuth>(editing ? editing.ews?.auth ?? 'basic' : 'integrated')
   const [ewsUsername, setEwsUsername] = useState(editing?.ews?.username ?? '')
   const [ewsInsecure, setEwsInsecure] = useState(editing?.ews?.insecureTls ?? false)
   const [busy, setBusy] = useState(false)
@@ -161,6 +161,7 @@ export function AddAccount() {
       setCustomServers(detected.sync === 'ews')
       if (detected.sync === 'ews') {
         setEwsUrl(detected.ews?.url ?? '')
+        setEwsAuth(detected.ews?.auth ?? 'integrated')
         if (!editing) setSyncMode('ews')
       } else if (!editing) {
         setSyncMode(detected.sync)
@@ -228,6 +229,7 @@ export function AddAccount() {
           ? 'ews'
           : 'imap'
   )
+  const usesIntegratedEws = effectiveSyncMode() === 'ews' && ewsAuth === 'integrated'
 
   const ewsPayload = () => ({
     url: ewsUrl.trim(),
@@ -273,11 +275,12 @@ export function AddAccount() {
       return
     }
     const effectiveSync = effectiveSyncMode()
+    const integratedEws = effectiveSync === 'ews' && ewsAuth === 'integrated'
     if (effectiveSync === 'ews' && !ewsUrl.trim()) {
       toast('error', t('account.errors.ewsUrlRequired'))
       return
     }
-    if (!editing && !password && !oauthTokens) {
+    if (!editing && !password && !oauthTokens && !usesIntegratedEws) {
       toast('error', t(isCodeAccount?'work.required':oauthCapable||isExchangeAccount?'account.errors.needCredential':'account.errors.imapNeedsPassword'))
       return
     }
@@ -306,14 +309,14 @@ export function AddAccount() {
           aliases: aliases.split(/\n|,/).map((item) => item.trim()).filter(Boolean),
           signature,
           sync: effectiveSync
-        }, password || undefined)
+        }, integratedEws ? undefined : password || undefined)
         toast('success', t('account.toast.updated'))
       } else {
         await window.onemail.addAccount({
           email: cleanEmail,
           displayName: displayName || email,
           fullName,
-          password: password || undefined,
+          password: integratedEws ? undefined : password || undefined,
           provider: resolvedProvider,
           oauth: effectiveOAuth,
           imap: { host: imapHost.trim(), port: imapPort, secure: imapSecure, username: cleanEmail },
@@ -558,6 +561,15 @@ export function AddAccount() {
                 ) : null}
 
                 {syncMode === 'imap' || syncMode === 'ews' ? (
+                  usesIntegratedEws ? (
+                    <div className="acct-callout">
+                      <span className="acct-callout-icon"><ShieldCheck size={14} /></span>
+                      <span className="acct-callout-copy">
+                        <b>{t('account.calloutIntegratedTitle')}</b>
+                        <small>{t('account.hints.integrated')}</small>
+                      </span>
+                    </div>
+                  ) : (
                   <div className="field acct-field">
                     <label htmlFor="acct-secret">{t(isCodeAccount ? 'work.credential' : 'account.password')}</label>
                     <div className="acct-inputwrap">
@@ -603,6 +615,7 @@ export function AddAccount() {
                       <p className="acct-hint">{t('account.hints.other')}</p>
                     )}
                   </div>
+                  )
                 ) : (
                   <button type="button" className="acct-oauth" onClick={() => void oauth(isGmailAccount ? 'google' : 'microsoft')} disabled={busy}>
                     <span className="acct-oauth-logo">
@@ -672,8 +685,13 @@ export function AddAccount() {
                               id="acct-ews-auth"
                               className="select"
                               value={ewsAuth}
-                              onChange={(event) => setEwsAuth(event.target.value === 'ntlm' ? 'ntlm' : 'basic')}
+                              onChange={(event) => {
+                                const value = event.target.value
+                                setEwsAuth(value === 'ntlm' ? 'ntlm' : value === 'integrated' ? 'integrated' : 'basic')
+                                setTestResult(undefined)
+                              }}
                             >
+                              <option value="integrated">{t('account.servers.ewsAuthIntegrated')}</option>
                               <option value="basic">{t('account.servers.ewsAuthBasic')}</option>
                               <option value="ntlm">{t('account.servers.ewsAuthNtlm')}</option>
                             </select>
@@ -686,6 +704,7 @@ export function AddAccount() {
                               value={ewsUsername}
                               onChange={(event) => setEwsUsername(event.target.value)}
                               placeholder={t('account.servers.ewsUsernamePlaceholder')}
+                              disabled={ewsAuth === 'integrated'}
                             />
                           </div>
                         </div>

@@ -88,4 +88,5 @@ const expr = loadedModule.exports.parseAutodiscoverXml(exprXml,'user@contoso.exa
 assert(expr)
 assert.equal(expr.sync,'ews')
 assert.equal(expr.ews.url,'https://owa.contoso.example/EWS/Exchange.asmx')
+assert.equal(expr.ews.auth,'integrated')
 console.log('OK Exchange Autodiscover maps EWS and IMAP/SMTP settings')

@@ -15,6 +15,7 @@ export type ProviderId =
 
 export type AuthKind = 'password' | 'oauth'
 export type SyncKind = 'imap' | 'gmail' | 'graph' | 'ews'
+export type EwsAuth = 'integrated' | 'basic' | 'ntlm'
 export type FolderKind = 'inbox' | 'sent' | 'drafts' | 'trash' | 'spam' | 'archive' | 'all' | 'flagged' | 'custom'
 
 export interface ServerSettings {
@@ -28,7 +29,7 @@ export interface ServerSettings {
 export interface EwsSettings {
   url: string
   fallbackUrls?: string[]
-  auth?: 'basic' | 'ntlm'
+  auth?: EwsAuth
   username?: string
   insecureTls?: boolean
 }

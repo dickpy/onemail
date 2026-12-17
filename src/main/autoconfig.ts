@@ -253,6 +253,14 @@ export function parseAutodiscoverXml(xml: string, email: string): DetectedConfig
     : { host: `smtp.${domain}`, port: 587, secure: false, starttls: true, username: email }
   const ewsUrls: string[] = []
   const derivedEwsUrls: string[] = []
+  const authPackages = protocols
+    .map(block => tagValue(block, 'AuthPackage'))
+    .filter((value): value is string => Boolean(value))
+  const ewsAuth = authPackages.some(value => /ntlm|negotiate/i.test(value))
+    ? 'integrated' as const
+    : authPackages.some(value => /basic/i.test(value))
+      ? 'basic' as const
+      : undefined
   const addEws = (value: string | undefined, derived = false) => {
     const url = value?.trim()
     const list = derived ? derivedEwsUrls : ewsUrls
@@ -283,7 +291,8 @@ export function parseAutodiscoverXml(xml: string, email: string): DetectedConfig
       smtp: smtpSettings,
       ews: {
         url: ewsUrls[0],
-        fallbackUrls: ewsUrls.length > 1 ? ewsUrls.slice(1) : undefined
+        fallbackUrls: ewsUrls.length > 1 ? ewsUrls.slice(1) : undefined,
+        auth: ewsAuth
       },
       auth: 'password',
       sync: 'ews',

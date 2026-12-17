@@ -13,7 +13,7 @@
     "build": "electron-vite build",
     "test:inbox": "npm run build && node scripts/inbox-e2e.cjs",
     "test:features": "npm run build && node scripts/features-e2e.cjs",
-    "build:hello": "dotnet build hello-helper -c Release",
+    "build:hello": "dotnet publish hello-helper -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false",
     "dist": "npm run build:hello && electron-vite build && electron-builder --win nsis portable",
     "dist:dir": "npm run build:hello && electron-vite build && electron-builder --win dir"
   },
@@ -71,7 +71,7 @@
         "to": "sql-wasm.wasm"
       },
       {
-        "from": "hello-helper/bin/Release/net8.0-windows10.0.26100.0",
+        "from": "hello-helper/bin/Release/net8.0-windows10.0.26100.0/win-x64/publish",
         "to": "hello"
       }
     ],
