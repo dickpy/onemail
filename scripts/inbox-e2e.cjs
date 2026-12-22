@@ -307,6 +307,35 @@ async function main() {
     await hit(mail(0))
     await waitTitle('发布会')
     await screenshot('inbox')
+    await hit('.account-rail [data-account-id="studio"]')
+    await page.locator('.account-rail [data-account-id="studio"][aria-pressed="true"]').waitFor()
+    await page.locator(mail(8)).scrollIntoViewIfNeeded()
+    await hit(mail(8))
+    await waitTitle('合同附件')
+    await page.waitForTimeout(260)
+    const firstTabScroll = await page.locator('.list-scroll').evaluate(node => node.scrollTop)
+    assert(firstTabScroll > 0)
+    await hit('.mail-tab-new')
+    await page.locator('.account-rail .rail-all-mail[aria-pressed="true"]').waitFor()
+    await hit('.account-rail [data-account-id="home"]')
+    await page.locator('.message-row[data-mail="home|INBOX|150"]').waitFor()
+    await hit('.message-row[data-mail="home|INBOX|150"]')
+    await waitTitle('周末见')
+    assert.equal(await page.locator('.mail-tab').count(), 2)
+    await page.locator('.mail-tab-main').first().click()
+    await page.locator('.account-rail [data-account-id="studio"][aria-pressed="true"]').waitFor()
+    await waitTitle('合同附件')
+    await page.waitForTimeout(320)
+    const restoredScroll = await page.locator('.list-scroll').evaluate(node => node.scrollTop)
+    check('Each tab keeps its own account, selected message and list position',
+      Math.abs(restoredScroll - firstTabScroll) < 4 &&
+      await page.locator('.account-rail .rail-all-mail').getAttribute('aria-pressed') === 'false')
+    await page.locator('.mail-tab').nth(1).locator('.mail-tab-close').click()
+    await page.locator('.mail-tab').first().waitFor()
+    await hit('.account-rail .rail-all-mail')
+    await page.locator('.message-row[data-mail="studio|INBOX|0"]').waitFor()
+    await hit(mail(0))
+    await waitTitle('发布会')
     const chromeLayout = await page.evaluate(() => {
       const top = document.querySelector('.inbox-top')?.getBoundingClientRect()
       const tabs = document.querySelector('.top-tabs .mail-tab-bar')?.getBoundingClientRect()
@@ -357,6 +386,18 @@ async function main() {
     await page.locator('.settings-screen').waitFor()
     const dialog = await page.locator('.settings-screen').boundingBox()
     assert(dialog && dialog.x > 0 && dialog.y > 0)
+    await resize(1180,800)
+    const compactSettings = await page.locator('.settings-screen').boundingBox()
+    await resize(1600,950)
+    const wideSettings = await page.locator('.settings-screen').boundingBox()
+    await resize(1480,920)
+    const navSelection = await page.locator('.settings-nav [aria-current="page"]').evaluate(node => {
+      const style = getComputedStyle(node)
+      return { background: style.backgroundColor, shadow: style.boxShadow }
+    })
+    check('Settings dialog grows with the window and keeps a flat navigation selection',
+      compactSettings && wideSettings && wideSettings.width > compactSettings.width + 250 &&
+      navSelection.background === 'rgba(0, 0, 0, 0)' && navSelection.shadow === 'none')
     assert(await page.locator('.workspace').evaluate(node => node.inert))
     for (const id of ['appearance','accounts','folders','signatures','rules','ai','mcp','privacy']) {
       assert.equal(await page.locator(`.settings-nav [data-tab="${id}"]`).count(),1)
@@ -445,27 +486,71 @@ async function main() {
     await hit('.reply-actions .primary')
     const inline = page.locator('.inline-compose textarea')
     await inline.waitFor()
-    await hit('.inline-compose .composer-ai-bar button')
+    await hit('.reply-attach-trigger')
     await page.locator('.reply-files b').filter({hasText:'合同说明.txt'}).waitFor()
+    await hit('.reply-file-open')
+    await page.locator('.reply-file-preview pre').filter({hasText:'合同说明'}).waitFor()
+    await hit('.reply-file-preview .icon-button')
+    const pdfFixture = path.join(root,'scripts','fixtures','searchable.pdf')
+    await app.evaluate(({dialog}, file) => {
+      dialog.showOpenDialog = async () => ({canceled:false,filePaths:[file]})
+    },pdfFixture)
+    await app.evaluate(({shell}) => {
+      globalThis.__onemailOpenedLocation = ''
+      shell.openPath = async location => {
+        globalThis.__onemailOpenedLocation = location
+        return ''
+      }
+    })
+    await hit('.reply-attach-trigger')
+    const pdfRow = page.locator('.reply-file').filter({hasText:'searchable.pdf'})
+    await pdfRow.waitFor()
+    await pdfRow.locator('.reply-file-open').click()
+    await page.waitForTimeout(200)
+    check('PDF attachments open with the Windows default application',
+      await app.evaluate(() => globalThis.__onemailOpenedLocation) === pdfFixture &&
+      await page.locator('.reply-file-preview').count() === 0)
+    await pdfRow.locator('.reply-file-remove').click()
+    const ccField = page.locator('.inline-compose [aria-label="抄送"]')
+    await ccField.fill('cc@example.test')
+    await page.locator('.reply-style-trigger').click()
+    const fontSizeBefore = await inline.evaluate(node => Number.parseFloat(getComputedStyle(node).fontSize))
+    await page.locator('.reply-style-panel button[aria-label="A+"]').click()
+    await page.locator('.reply-style-panel button[aria-label="居中"]').click()
+    const styleChanged = await inline.evaluate((node, before) => {
+      const style = getComputedStyle(node)
+      return Number.parseFloat(style.fontSize) === before + 1 && style.textAlign === 'center'
+    }, fontSizeBefore)
+    check('Reply body formatting updates font size and alignment', styleChanged)
+    await hit('.reply-style-trigger')
     const originalBox = await page.locator('.reader-scroll').boundingBox()
     const replyBox = await page.locator('.inline-compose').boundingBox()
     check('Reply keeps the original beside the editor and hides both navigation columns',
       originalBox && replyBox && originalBox.x + originalBox.width <= replyBox.x + 1 &&
       !await page.locator('.inbox-nav').isVisible() && !await page.locator('.list-pane').isVisible())
+    const attachBox = await page.locator('.reply-attach-trigger').boundingBox()
+    const aiBox = await page.locator('.reply-ai-trigger').boundingBox()
+    const saveBox = await page.locator('.reply-save-draft').boundingBox()
+    const previewBox = await page.locator('.reply-preview').boundingBox()
+    check('Attach sits above the editor while AI, save and preview share the footer row',
+      attachBox && aiBox && saveBox && previewBox && attachBox.y + attachBox.height < aiBox.y &&
+      Math.abs((aiBox.y + aiBox.height / 2) - (saveBox.y + saveBox.height / 2)) < 2 &&
+      Math.abs((saveBox.y + saveBox.height / 2) - (previewBox.y + previewBox.height / 2)) < 2)
     await inline.fill('你好，我们已经仔细看过两版主视觉方案，最终决定采用 A 版，并会按约定时间完成后续工作，非常感谢。')
     const initial = await inline.inputValue()
-    await button('更短')
+    await hit('.reply-ai-trigger')
+    await clickText('.reply-ai-popover button','更短')
     await page.locator('.revision-preview').waitFor()
     await screenshot('rewrite')
     await button('采用修改')
     check('Shorter reply', (await inline.inputValue()).length < initial.length)
-    await button('还原')
+    await hit('.reply-ai-undo')
     assert.equal(await inline.inputValue(),initial)
-    await button('发送预览')
+    await button('预览')
     await page.locator('.inline-review').waitFor()
     assert.equal(await page.locator('.reply-files b').innerText(), '合同说明.txt')
     await button('返回编辑')
-    await hit('.reply-files button')
+    await hit('.reply-file-remove')
     check('Reply drawer retains attachments through preview and allows removal',await page.locator('.reply-files').count()===0)
     await inline.fill('草稿一，保留这个内容。')
     await hit('.inline-compose [title="收起并保存"]')
@@ -481,6 +566,7 @@ async function main() {
     await waitTitle('发布会')
     await button('继续编辑')
     assert.equal(await inline.inputValue(),'草稿一，保留这个内容。')
+    assert.equal(await ccField.inputValue(), 'cc@example.test')
     await hit('[title="打开完整撰写窗口"]')
     const editor = page.locator('.composer-editor')
     await editor.waitFor()

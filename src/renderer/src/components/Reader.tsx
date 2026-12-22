@@ -95,6 +95,8 @@ export function Reader({
   const [labelPromptOpen, setLabelPromptOpen] = useState(false)
   const frameRef = useRef<HTMLIFrameElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
+  const readerScrollSaveTimer = useRef<number | undefined>(undefined)
+  const pendingReaderScroll = useRef<{ tabId: string; top: number } | undefined>(undefined)
   const lastScroll = useRef(0)
   const labelMenuRef = useRef<HTMLDivElement>(null)
   const allLabels = useApp((state) => state.labels)
@@ -350,6 +352,26 @@ export function Reader({
       content.disconnect()
     }
   }, [translationMode, srcDoc])
+
+  useEffect(() => {
+    const node = scrollRef.current
+    if (!node) return
+    const state = useApp.getState()
+    const saved = state.tabs.find(tab => tab.id === state.activeTabId)?.readerScrollTop ?? 0
+    const frame = window.requestAnimationFrame(() => {
+      if (scrollRef.current !== node) return
+      node.scrollTop = Math.min(saved, Math.max(0, node.scrollHeight - node.clientHeight))
+      lastScroll.current = node.scrollTop
+      setTucked(node.scrollTop > 70)
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [message.id, loading])
+
+  useEffect(() => () => {
+    if (readerScrollSaveTimer.current) window.clearTimeout(readerScrollSaveTimer.current)
+    const pending = pendingReaderScroll.current
+    if (pending) useApp.getState().updateTab(pending.tabId, { readerScrollTop: pending.top })
+  }, [])
 
   useEffect(() => {
     let active = true
@@ -640,6 +662,14 @@ export function Reader({
         const top = event.currentTarget.scrollTop
         const previous = lastScroll.current
         lastScroll.current = top
+        const tabId = useApp.getState().activeTabId
+        pendingReaderScroll.current = { tabId, top }
+        if (readerScrollSaveTimer.current) window.clearTimeout(readerScrollSaveTimer.current)
+        readerScrollSaveTimer.current = window.setTimeout(() => {
+          const pending = pendingReaderScroll.current
+          pendingReaderScroll.current = undefined
+          if (pending) useApp.getState().updateTab(pending.tabId, { readerScrollTop: pending.top })
+        }, 160)
         if (top > previous + 2 && top > 70) setTucked(true)
         else if (top < 28 || top < previous - 12) setTucked(false)
       }}>

@@ -36,10 +36,10 @@ html[data-theme="dark"] .settings-backdrop { background: rgba(0, 0, 0, .46); }
   --settings-font: calc(13px * var(--ui-scale));
   position: relative;
   display: grid;
-  grid-template-columns: 228px minmax(0, 1fr);
+  grid-template-columns: clamp(204px, 16vw, 248px) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
-  width: min(1060px, 100vw - 72px);
-  height: min(860px, 100vh - 72px);
+  width: min(1680px, calc(100vw - 64px));
+  height: min(900px, calc(100vh - 48px));
   overflow: hidden;
   border-radius: calc(var(--corner-base) + 10px);
   box-shadow: 0 0 0 1px #121f3514, 0 24px 80px -16px #0e1c3747, 0 6px 20px #10213e14;
@@ -123,13 +123,20 @@ html[data-theme="dark"] .settings-screen { box-shadow: 0 0 0 1px var(--border-st
 }
 .settings-nav nav button svg { color: var(--muted); stroke-width: 1.75; }
 .settings-nav nav button:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
-.settings-nav nav :is(button[aria-current], button[aria-selected="true"]) {
-  color: var(--settings-accent);
-  background: var(--settings-tint);
-  box-shadow: inset 3px 0 0 var(--settings-accent);
-  font-weight: 620;
+.settings-nav nav button[aria-current] {
+  color: var(--text);
+  background: transparent;
+  box-shadow: none;
+  font-weight: 650;
 }
-.settings-nav nav :is(button[aria-current], button[aria-selected="true"]) svg { color: inherit; }
+.settings-nav nav button[aria-current] svg { color: var(--settings-accent); }
+.settings-nav .settings-nav-results button[aria-selected="true"] {
+  color: var(--text);
+  background: var(--settings-canvas);
+  box-shadow: none;
+  font-weight: 600;
+}
+.settings-nav .settings-nav-results button[aria-selected="true"] svg { color: var(--settings-accent); }
 .settings-nav .settings-nav-results button { padding-block: 9px; }
 .settings-nav-results small { display: block; margin-top: 2px; color: var(--muted); font-size: 11px; font-weight: 400; }
 .settings-nav-empty { color: var(--muted); font-size: 12px; padding: 12px; text-align: center; }

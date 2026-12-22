@@ -98,7 +98,4 @@ html[data-style]:not([data-style="mist"]) .acct-primary { background: var(--tone
 .sample-list i:nth-child(2) { background: color-mix(in srgb, var(--tone) 48%, transparent); }
 .sample-letter i:first-child { background: var(--tone); width: 59%; margin-bottom: 4px; }
 .sample-letter i:last-child { width: 73%; }
-.inline-compose .composer-ai-bar .composer-ai-label { color: var(--tone); }
-.inline-compose .composer-ai-bar button:not(:hover) { background: transparent; border-color: transparent; }
-.inline-compose .composer-ai-bar button:hover { color: var(--tone); }
 html[data-style]:not([data-style="mist"]) .agent-panel .agent-send:not(:disabled) { background: var(--tone); color: var(--chrome-inverse); }

@@ -302,6 +302,13 @@ export interface DraftAttachment {
   contentId?: string
 }
 
+export interface MailBodyStyle {
+  fontSize: number
+  lineHeight: number
+  fontFamily: 'sans' | 'serif' | 'mono'
+  textAlign: 'left' | 'center' | 'right'
+}
+
 export interface Draft {
   id: string
   accountId: string
@@ -316,6 +323,7 @@ export interface Draft {
   inReplyTo?: string
   references: string[]
   attachments: DraftAttachment[]
+  bodyStyle?: MailBodyStyle
   updatedAt: number
   sendAt?: number
   remoteDraftUid?: number

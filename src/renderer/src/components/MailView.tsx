@@ -69,7 +69,7 @@ export function MailView() {
   const state = useApp()
   const {scope,accounts,messages,selectedMessage,loadingMessages,loadingMore,hasMore,loadingMessage,
     selectedIds,settings,sidebarCollapsed,openMessage,loadMoreMail,closeMessage,syncAll,openComposer,openAccountForm,
-    toggleSelected,setSelectedIds,toast,category,onlyUnread,counts,briefOpen} = state
+    toggleSelected,setSelectedIds,toast,category,onlyUnread,counts,briefOpen,activeTabId} = state
   const [context,setContext] = useState<{x:number;y:number;id:string}|null>(null)
   const [toolbarMenu,setToolbarMenu] = useState(false)
   const toolbarRef = useRef<HTMLDivElement>(null)
@@ -84,6 +84,8 @@ export function MailView() {
   const [listWidth,setListWidth] = useState(settings?.appearance.listWidth ?? 320)
   const [scrollTop,setScrollTop] = useState(0)
   const scrollRef = useRef<HTMLDivElement>(null)
+  const scrollSaveTimer = useRef<number | undefined>(undefined)
+  const pendingScroll = useRef<{ tabId: string; top: number } | undefined>(undefined)
   const autoSelectedKey = useRef('')
   const key = positionKey(state)
   const rows = useMemo(visibleRows,[messages,state.hiddenIds,settings?.reading.conversationView])
@@ -116,11 +118,23 @@ export function MailView() {
     return () => { window.clearTimeout(focusTimer); window.removeEventListener('click',close) }
   },[toolbarMenu])
   useLayoutEffect(() => {
-    if (scrollRef.current) scrollRef.current.scrollTop = 0
-    setScrollTop(0)
     autoSelectedKey.current = ''
     setContext(null)
-  },[key])
+  },[key, activeTabId])
+  useLayoutEffect(() => {
+    const node = scrollRef.current
+    if (!node || !rows.length) return
+    const saved = useApp.getState().tabs.find(tab => tab.id === activeTabId)?.listScrollTop ?? 0
+    const max = Math.max(0, node.scrollHeight - node.clientHeight)
+    const next = Math.min(saved, max)
+    node.scrollTop = next
+    setScrollTop(next)
+  }, [key, activeTabId, rows.length])
+  useEffect(() => () => {
+    if (scrollSaveTimer.current) window.clearTimeout(scrollSaveTimer.current)
+    const pending = pendingScroll.current
+    if (pending) useApp.getState().updateTab(pending.tabId, { listScrollTop: pending.top })
+  }, [])
   useEffect(() => {
     if (!quickPreview) { setPreviewData(undefined); return }
     let active = true
@@ -485,6 +499,14 @@ export function MailView() {
         <div className="list-scroll" ref={scrollRef} tabIndex={-1} onScroll={event => {
           const node = event.currentTarget
           setScrollTop(node.scrollTop)
+          const tabId = activeTabId
+          pendingScroll.current = { tabId, top: node.scrollTop }
+          if (scrollSaveTimer.current) window.clearTimeout(scrollSaveTimer.current)
+          scrollSaveTimer.current = window.setTimeout(() => {
+            const pending = pendingScroll.current
+            pendingScroll.current = undefined
+            if (pending) useApp.getState().updateTab(pending.tabId, { listScrollTop: pending.top })
+          }, 160)
           if (node.scrollHeight - node.scrollTop - node.clientHeight < 450) void loadMoreMail()
         }}>
           {loadingMessages && !rows.length ? <div className="list-skeleton" aria-label={t('mail.list.row.loadingMore')}>
