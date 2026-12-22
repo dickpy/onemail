@@ -14,6 +14,8 @@ export default {
     newSession: 'New session',
     unnamedSession: 'Untitled session',
     noHistory: 'No session history yet',
+    searchSessions: 'Search conversations', noMatches: 'No matches', latest: 'Jump to latest',
+    detach: 'Remove mail context', attach: 'Attach selected mail',
     blank: 'What needs handling?',
     placeholder: 'Ask something, or let me handle this email…',
     modelMenu: 'Model',

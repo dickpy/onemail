@@ -2,7 +2,10 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   Aperture,
+  ArrowDown,
   ArrowUp,
+  Search,
+  Sparkles,
   Check,
   ChevronDown,
   Gauge,
@@ -228,6 +231,10 @@ export function AgentPanel() {
   const [busy, setBusy] = useState(false)
   const [usage, setUsage] = useState<AgentRunUsage | null>(null)
   const [sessions, setSessions] = useState<AgentSession[]>([])
+  const [sessionFilter, setSessionFilter] = useState('')
+  const [useSelection, setUseSelection] = useState(true)
+  const [showLatest, setShowLatest] = useState(false)
+  const followFeed = useRef(true)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [sources, setSources] = useState<{ id: string; subject: string }[]>([])
   const [status, setStatus] = useState('')
@@ -254,6 +261,10 @@ export function AgentPanel() {
   }, [])
 
   useEffect(() => {
+    followFeed.current = true
+    setShowLatest(false)
+    setSessionFilter('')
+    setUseSelection(true)
     writeStore(sessionKey, sessionId)
     setSources([])
     return () => { void window.onemail.agentCancel(sessionId) }
@@ -304,7 +315,7 @@ export function AgentPanel() {
       if (historyOpen && historyRef.current && !historyRef.current.contains(target)) setHistoryOpen(false)
       if (menuOpen && dockRef.current && !dockRef.current.contains(target)) setMenuOpen(null)
     }
-    setTimeout(() => document.addEventListener('mousedown', handler), 0)
+    document.addEventListener('mousedown', handler)
     return () => document.removeEventListener('mousedown', handler)
   }, [historyOpen, menuOpen])
 
@@ -405,7 +416,7 @@ export function AgentPanel() {
 
   useEffect(() => {
     const node = feedRef.current
-    if (node) node.scrollTop = node.scrollHeight
+    if (node && followFeed.current) node.scrollTop = node.scrollHeight
   }, [feed, busy])
 
   useEffect(() => {
@@ -424,6 +435,8 @@ export function AgentPanel() {
   const send = async (text: string) => {
     const prompt = text.trim()
     if (!prompt || busy) return
+    followFeed.current = true
+    setShowLatest(false)
     lastPrompt.current = prompt
     setSources([])
     setStatus('analyzing')
@@ -447,7 +460,7 @@ export function AgentPanel() {
         context: {
           ...range,
           scopeLabel: scope,
-          messageIds: selectedIds.length ? selectedIds : selected ? [selected.id] : []
+          messageIds: useSelection ? contextIds : []
         }
       })
     } catch (error) {
@@ -573,9 +586,12 @@ export function AgentPanel() {
     : busy
       ? t(`workspace.agent.status.${status || 'working'}`)
       : ''
+  const contextIds = selectedIds.length ? selectedIds : selected ? [selected.id] : []
+  const matchingSessions = sessions.filter(item => (item.title || t('workspace.agent.unnamedSession'))
+    .toLocaleLowerCase().includes(sessionFilter.trim().toLocaleLowerCase()))
   const contextLabel = selectedIds.length
     ? t('workspace.agent.contextCount', { count: selectedIds.length })
-    : selected?.subject || ''
+    : selected ? selected.subject || t('mail.common.noSubject') : ''
   const tools = feed.filter((item): item is ToolItem => item.kind === 'tool')
   const firstTool = feed.findIndex((item) => item.kind === 'tool')
 
@@ -625,7 +641,7 @@ export function AgentPanel() {
             </span>
           ) : null}
         </div>
-        <button className="agent-icon" title={t('workspace.agent.history')} onClick={() => setHistoryOpen((value) => !value)}>
+        <button className="agent-icon" title={t('workspace.agent.history')} onClick={() => { setSessionFilter(''); setHistoryOpen(value => !value) }}>
           <History size={15} />
         </button>
         <button className="agent-icon" title={t('workspace.agent.newSession')} onClick={startNew}><Plus size={15} /></button>
@@ -636,7 +652,11 @@ export function AgentPanel() {
               <span>{t('workspace.agent.history')}</span>
               <span>{sessions.length}</span>
             </div>
-            {sessions.map((session) => (
+            <label className="agent-session-search">
+              <Search size={15}/><input autoFocus value={sessionFilter} placeholder={t('workspace.agent.searchSessions')}
+                onChange={event => setSessionFilter(event.target.value)}/>
+            </label>
+            {matchingSessions.map((session) => (
               <button
                 key={session.id}
                 className={cn('agent-session', session.id === sessionId && 'active')}
@@ -657,14 +677,19 @@ export function AgentPanel() {
                 </span>
               </button>
             ))}
-            {!sessions.length ? <div className="as-empty">{t('workspace.agent.noHistory')}</div> : null}
+            {!matchingSessions.length && <div className="as-empty">{t(sessions.length ? 'workspace.agent.noMatches' : 'workspace.agent.noHistory')}</div>}
           </div>
         ) : null}
       </div>
 
-      <div className="agent-feed" ref={feedRef}>
+      <div className="agent-feed" ref={feedRef} onScroll={event => {
+        const node = event.currentTarget
+        followFeed.current = node.scrollHeight - node.clientHeight - node.scrollTop < 52
+        setShowLatest(!followFeed.current)
+      }}>
         {welcome ? (
           <div className="agent-blank">
+            <Sparkles size={26} strokeWidth={1.5}/>
             <p>{t('workspace.agent.blank')}</p>
           </div>
         ) : (
@@ -730,12 +755,20 @@ export function AgentPanel() {
       </div>
 
       <div className="agent-dock" ref={dockRef}>
+        {showLatest && <button className="agent-latest" title={t('workspace.agent.latest')} onClick={() => {
+          followFeed.current = true
+          setShowLatest(false)
+          const node = feedRef.current
+          if (node) node.scrollTop = node.scrollHeight
+        }}><ArrowDown size={15}/>{t('workspace.agent.latest')}</button>}
         <div className="agent-composer">
           {contextLabel ? (
-            <div className="agent-context-chip" title={contextLabel}>
-              <Mail size={12} />
-              <span>{contextLabel}</span>
-            </div>
+            <button type="button" className="agent-context-chip" aria-pressed={useSelection}
+              title={useSelection ? t('workspace.agent.detach') : contextLabel}
+              onClick={() => { setUseSelection(value => !value); inputRef.current?.focus() }}>
+              <Mail size={14}/><span>{useSelection ? contextLabel : t('workspace.agent.attach')}</span>
+              {useSelection ? <X size={14}/> : <Plus size={14}/>}
+            </button>
           ) : null}
           <textarea
             ref={inputRef}

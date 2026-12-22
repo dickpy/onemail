@@ -1,5 +1,5 @@
-import { Archive, ArrowLeft, ArrowRight, Check, Clock3, Contrast, Forward, Languages, Maximize2, MoreHorizontal, Plus, Reply, Search, ShieldAlert, Sparkles, Star, Tag, Trash2, X, ChevronDown, ZoomIn, ZoomOut } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Archive, ArrowLeft, ArrowRight, Check, Clock3, Contrast, Forward, Languages, Maximize2, MoreHorizontal, Type, Reply, Search, ShieldAlert, Sparkles, Star, Tag, Trash2, X, ChevronDown, ZoomIn, ZoomOut } from 'lucide-react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { MessageDetail, MessageSummary, Draft, Attachment } from '../../../shared/types'
 import { oneTimeCode, mailText, redactCodes } from '../../../shared/mailTasks'
@@ -78,6 +78,7 @@ export function Reader({
   const [findQuery, setFindQuery] = useState('')
   const [findPosition, setFindPosition] = useState(0)
   const [findCount, setFindCount] = useState(0)
+  const displayId = useId()
   const [zoom, setZoom] = useState(100)
   const [originalColors, setOriginalColors] = useState(false)
   const [thread, setThread] = useState<MessageSummary[]>(threadMessages?.length ? threadMessages : [message])
@@ -300,8 +301,8 @@ export function Reader({
         layoutFrame()
       }
     }
-    frame.style.height = '1px'
-    frame.style.height = `${Math.max(120,doc.documentElement.scrollHeight+6)}px`
+    const height = Math.ceil(doc.body.getBoundingClientRect().height)
+    frame.style.height = `${Math.max(60, height, doc.body.scrollHeight) + 4}px`
     if (source || quote) highlightQuote(frame,source || quote)
     doc.onmouseup = () => {
       window.setTimeout(() => {
@@ -334,9 +335,21 @@ export function Reader({
         layoutFrame()
       }
     })
+    const content = new ResizeObserver(() => layoutFrame())
+    const observeBody = () => {
+      content.disconnect()
+      const body = frame.contentDocument?.body
+      if (body) content.observe(body)
+    }
     observer.observe(frame)
-    return () => observer.disconnect()
-  },[translationMode])
+    observeBody()
+    frame.addEventListener('load', observeBody)
+    return () => {
+      frame.removeEventListener('load', observeBody)
+      observer.disconnect()
+      content.disconnect()
+    }
+  }, [translationMode, srcDoc])
 
   useEffect(() => {
     let active = true
@@ -507,15 +520,21 @@ export function Reader({
           </button>
           <button className="icon-button" onClick={()=>moveOut([message.id],'snooze',Date.now()+3600000)} title={t('mail.core.remindHour')}><Clock3 size={16}/></button>
           <button className={cn('icon-button', findOpen && 'active')} title={t('mail.reader.find')} onClick={() => setFindOpen(value => !value)}><Search size={16}/></button>
-          <button className={cn('icon-button', originalColors && 'active')} title={t('mail.reader.originalColors')} aria-pressed={originalColors} onClick={() => setOriginalColors(value => !value)}><Contrast size={16}/></button>
-          <span className="reader-zoom">
-            <button className="icon-button" title={t('mail.reader.zoomOut')} onClick={() => setZoom(value => Math.max(60, value - 10))}><ZoomOut size={15}/></button>
-            <button className="reader-zoom-value" title={t('mail.reader.zoomReset')} onClick={() => setZoom(100)}>{zoom}%</button>
-            <button className="icon-button" title={t('mail.reader.zoomIn')} onClick={() => setZoom(value => Math.min(180, value + 10))}><ZoomIn size={15}/></button>
-          </span>
+          <button className="icon-button reader-display-trigger" popoverTarget={displayId} title={t('mail.reader.display')}>
+            <Type size={17} />
+          </button>
+          <div id={displayId} className="reader-display" popover="auto" aria-label={t('mail.reader.display')}>
+            <div className="reader-zoom">
+              <button className="icon-button" title={t('mail.reader.zoomOut')} disabled={zoom <= 60} onClick={() => setZoom(value => value - 10)}><ZoomOut size={16}/></button>
+              <button className="reader-zoom-value" title={t('mail.reader.zoomReset')} onClick={() => setZoom(100)}>{zoom}%</button>
+              <button className="icon-button" title={t('mail.reader.zoomIn')} disabled={zoom >= 180} onClick={() => setZoom(value => value + 10)}><ZoomIn size={16}/></button>
+            </div>
+            <button className="reader-colors" aria-pressed={originalColors} onClick={() => setOriginalColors(value => !value)}>
+              <Contrast size={16}/>{t('mail.reader.originalColors')}{originalColors && <Check size={15}/>}
+            </button>
+          </div>
           <span className="toolbar-sep" />
           <div className="reader-label-tools" ref={labelMenuRef}>
-            <Tag size={14} className="reader-label-tools-icon" />
             {message.labels.slice(0, 2).map((label) => (
               <span
                 key={label}
@@ -535,14 +554,14 @@ export function Reader({
               </button>
             ) : null}
             <button
-              className={cn('reader-label-add', labelMenuOpen && 'active')}
+              className={cn('icon-button reader-label-add', labelMenuOpen && 'active')}
               title={message.labels.length ? t('mail.reader.addOrManageLabels') : t('mail.reader.addLabel')}
               onClick={(event) => {
                 event.stopPropagation()
                 setLabelMenuOpen((value) => !value)
               }}
             >
-              <Plus size={12} /> {t('mail.reader.labels')}
+              <Tag size={16} />
             </button>
             {labelMenuOpen ? (
               <div className="label-popover" onClick={(event) => event.stopPropagation()}>
@@ -735,7 +754,7 @@ export function Reader({
         </div>
         <Attachments message={message} part={part} setPart={setPart} covered={infoCard?.attachmentIds.length===1 ? infoCard.attachmentIds:[]}/>
       </div>
-      <InlineReply message={message} />
+      <InlineReply key={message.id} message={message} />
       {selectionAsk ? <div className="selection-ask" style={{ left: selectionAsk.x, top: selectionAsk.y }}>
         <button onMouseDown={event => event.preventDefault()} onClick={() => { void askSelection(selectionAsk.text, t('mail.reader.askExplain')); setSelectionAsk(null) }}><Sparkles size={12}/>{t('mail.reader.askExplain')}</button>
         <button onMouseDown={event => event.preventDefault()} onClick={() => { void askSelection(selectionAsk.text, t('mail.reader.askTranslate')); setSelectionAsk(null) }}><Languages size={12}/>{t('mail.reader.askTranslate')}</button>

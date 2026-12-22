@@ -1,5 +1,14 @@
 export default {
   back: '返回',
+  setup: {
+    title: '添加邮箱', address: '输入邮箱地址', continue: '继续', choose: '或选择邮箱服务商',
+    more: '更多邮箱与手动配置', others: '更多邮箱', manual: '手动配置',
+    connect: '连接{{provider}}', account: '账户信息', server: '服务器', profile: '发件信息',
+    verify: '验证并添加', add: '添加邮箱', password: '密码', code: '授权码',
+    detect: '正在查找服务器…', missing: '请填写收发服务器地址和有效端口',
+    integrated: '使用当前 Windows 账户登录。可在服务器中切换认证方式。',
+    close: '关闭', collapse: '收起', reveal: '显示密码', hide: '隐藏密码'
+  },
   titleAdd: '添加账户',
   titleEdit: '编辑账户',
   subtitleAdd: '选择一个提供商，onemail 会自动找到服务器设置。',

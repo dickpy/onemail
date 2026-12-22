@@ -507,7 +507,10 @@ export interface NotificationSettings {
   floatingPosition: 'top-right' | 'bottom-right'
 }
 
+export const desktopStyles = ['mist', 'paper', 'carbon', 'forest', 'iris', 'sand'] as const
+
 export interface AppearanceSettings {
+  desktopStyle?: (typeof desktopStyles)[number]
   theme: 'system' | 'light' | 'dark'
   accent: string
   density: 'comfortable' | 'standard' | 'compact'

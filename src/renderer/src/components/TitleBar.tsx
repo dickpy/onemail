@@ -1,4 +1,4 @@
-import { Bell, Minus, Square, X } from 'lucide-react'
+import { Bell, Minus, Sparkles, Square, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { BrandMark, PRODUCT_NAME } from './Brand'
 import { useApp } from '../store'
@@ -29,7 +29,7 @@ export function TitleBar() {
   return (
     <div className="titlebar inbox-top">
       <div className="top-brand" title={PRODUCT_NAME}>
-        <BrandMark size={27} />
+        <BrandMark size={24} />
         <span>{PRODUCT_NAME}</span>
       </div>
       {canNavigate && !standalone ? <div className="top-tabs" inert={settingsOpen}><TabBar /></div> : <div className="top-tabs-spacer" />}
@@ -39,7 +39,7 @@ export function TitleBar() {
           <button className="assistant-toggle" aria-pressed={aiOpen} title={t('common.titlebar.aiTitle')} onClick={() => {
             if (view !== 'mail') state.setView('mail')
             state.setAiOpen(!aiOpen)
-          }}><BrandMark size={16} /><span>{t('common.titlebar.assistant')}</span></button>
+          }}><Sparkles size={16} /><span>{t('common.titlebar.assistant')}</span></button>
         </div>
       }
       {controls}

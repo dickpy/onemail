@@ -1,3 +1,4 @@
+import { BrandMark } from './Brand'
 import { Search, X } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -47,6 +48,7 @@ export function SettingsNav({ tab, onSelect }: {
       input.current?.focus()
     }
   }}>
+    <div className="settings-identity"><BrandMark size={24}/>{t('common.nav.settings')}</div>
     <div className="settings-search">
       <Search size={15} />
       <input ref={input} value={search} aria-label={t('settings.nav.search')} placeholder={t('settings.nav.search')}

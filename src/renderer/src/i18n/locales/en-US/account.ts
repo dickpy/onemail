@@ -1,5 +1,14 @@
 export default {
   back: 'Back',
+  setup: {
+    title: 'Add mailbox', address: 'Enter your email address', continue: 'Continue', choose: 'Or choose a provider',
+    more: 'More providers and manual setup', others: 'More providers', manual: 'Manual setup',
+    connect: 'Connect {{provider}}', account: 'Account', server: 'Servers', profile: 'Sender details',
+    verify: 'Verify and add', add: 'Add mailbox', password: 'Password', code: 'Authorization code',
+    detect: 'Looking up servers…', missing: 'Enter both server addresses and valid ports.',
+    integrated: 'Sign in with your Windows account. Change authentication under Servers.',
+    close: 'Close', collapse: 'Show less', reveal: 'Show password', hide: 'Hide password'
+  },
   titleAdd: 'Add account',
   titleEdit: 'Edit account',
   subtitleAdd: 'Choose a provider and onemail will find the server settings automatically.',

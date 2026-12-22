@@ -9,5 +9,6 @@ import './agent.css'
 import './writing.css'
 import './settings.css'
 import './refresh.css'
+import './themes.css'
 
 ReactDOM.createRoot(document.getElementById('root')!).render(<App />)

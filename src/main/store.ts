@@ -1,7 +1,7 @@
 import { app, safeStorage } from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
-import type { Account, Label, Rule, Settings } from '../shared/types'
+import { desktopStyles, type Account, type Label, type Rule, type Settings } from '../shared/types'
 import { mainT } from './i18n'
 
 export const DEFAULT_MICROSOFT_CLIENT_ID = 'd3590ed6-52b3-4102-aeff-aad2292ab01c'
@@ -212,10 +212,17 @@ function providerLabel(provider?: string): string {
   }[provider ?? ''] ?? mainT('provider.aiChannel')
 }
 
+function normalizeSettings(input: Partial<Settings>): Settings {
+  const settings = mergeSettings(defaultSettings, input)
+  const style = settings.appearance.desktopStyle
+  if (style && !desktopStyles.includes(style)) settings.appearance.desktopStyle = 'mist'
+  return settings
+}
+
 export function getSettings(): Settings {
   if (!settingsCache) {
     const loaded = readJson<Partial<Settings>>('settings', {})
-    settingsCache = mergeSettings(defaultSettings, loaded)
+    settingsCache = normalizeSettings(loaded)
     if (settingsCache.appearance.listWidth === 390) settingsCache.appearance.listWidth = 320
     if (settingsCache.appearance.sidebarWidth === 268) settingsCache.appearance.sidebarWidth = 252
     if (settingsCache.appearance.accent.toLowerCase() === '#4b6bfb') settingsCache.appearance.accent = '#0f81fe'
@@ -250,7 +257,7 @@ export function getSettings(): Settings {
 }
 
 export function saveSettings(settings: Settings): Settings {
-  settingsCache = mergeSettings(defaultSettings, settings)
+  settingsCache = normalizeSettings(settings)
   writeJson('settings', settingsCache)
   return settingsCache
 }

@@ -40,10 +40,10 @@ export function initials(name: string, email = ''): string {
 
 const palette = ['#4b6bfb', '#8b5cf6', '#ec4899', '#f59e0b', '#10b981', '#06b6d4', '#ef4444', '#6366f1']
 
-export function colorFor(value: string): string {
+export function colorFor(value: string, colors = palette): string {
   let hash = 0
   for (let index = 0; index < value.length; index += 1) hash = (hash * 31 + value.charCodeAt(index)) | 0
-  return palette[Math.abs(hash) % palette.length]
+  return colors[Math.abs(hash) % colors.length]
 }
 
 export function addressLine(address: Address): string {
@@ -120,20 +120,27 @@ export function htmlDocument(html: string, options: { dark: boolean; blockImages
   <style>
     :root { color-scheme: ${options.dark ? 'dark' : 'light'}; }
     * { box-sizing: border-box; }
-    :root, html, body { margin: 0; padding: 0; min-height: 100%; background: ${options.dark ? '#1c1e23' : '#ffffff'} !important; }
-    body { font: ${options.fontSize}px/1.7 "Segoe UI Variable","Segoe UI","Microsoft YaHei UI",sans-serif;
-      color: ${options.dark ? '#e8e8ec' : '#202024'}; overflow-wrap:anywhere; word-break:break-word;
+    html, body { margin: 0; padding: 0; min-width: 0; background: ${options.preserveColors ? '#fff' : 'transparent'} !important; }
+    body { display: flow-root; }
+    body { font: ${options.fontSize}px/1.82 "Segoe UI Variable","Segoe UI","Microsoft YaHei UI",sans-serif;
+      color: ${options.dark && !options.preserveColors ? '#e8e8ec' : '#202024'}; overflow-wrap:anywhere; word-break:break-word;
       text-rendering:optimizeLegibility; -webkit-font-smoothing:antialiased; }
-    :is(body, p, div, td, span)[style*="font-size"] { font-size:${options.fontSize}px !important; }
+    :is(body, p, div, td, span)[style*="font-size"] { font-size: ${options.fontSize}px !important; line-height: 1.7 !important; }
+    body > :is(div, section, article, main, p, pre, figure), td > div { max-width: 100% !important; min-width: 0 !important; }
+    body > :is(p, ul, ol, blockquote, pre) { max-width: 76ch !important; }
+    figure { margin-inline: 0; }
+    img { vertical-align: middle; }
+    pre { tab-size: 4; margin-inline: 0; max-width: 100%; }
     ${options.dark && !options.preserveColors ? 'body,body :is(div,p,span,td,th,table,tr,li,blockquote,font,h1,h2,h3) { background-color:transparent !important; color:#e2e6ef !important; }' : ''}
     p { margin:0 0 .82em; } p:last-child { margin-bottom:0; }
     h1,h2,h3,h4 { color:${options.preserveColors ? 'inherit' : options.dark ? '#f2f5fb' : '#182235'}; line-height:1.35; margin:1.2em 0 .55em; }
     h1 { font-size:1.65em; } h2 { font-size:1.4em; } h3 { font-size:1.18em; }
     a { color:${options.dark ? '#9fb1ff' : '#3158e8'}; text-decoration-thickness:1px; text-underline-offset:2px; }
     img,svg,video { max-width:100% !important; height:auto !important; }
-    table { max-width:100% !important; width:auto !important; border-collapse:collapse; }
+    table { min-width:0 !important; max-width:100% !important; border-collapse:collapse; }
     table[width],td[width],th[width] { max-width:100% !important; }
-    td,th { min-width:0; overflow-wrap:anywhere; vertical-align:top; }
+    td,th { min-width:0 !important; overflow-wrap:anywhere; vertical-align:top; }
+    td[nowrap], th[nowrap] { white-space:normal; }
     img[style*="width"],table[style*="width"] { max-width:100% !important; }
     ul,ol { padding-left:1.55em; } li+li { margin-top:.25em; }
     blockquote { border-left:3px solid ${options.dark ? '#414757' : '#d7deea'}; margin:1em 0; padding:2px 0 2px 14px; color:${options.dark ? '#aab2c2' : '#5e6a7d'}; }

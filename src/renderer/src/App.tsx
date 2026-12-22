@@ -144,6 +144,7 @@ export default function App() {
       ? (systemDark ? 'dark' : 'light')
       : settings.appearance.theme
     document.documentElement.dataset.theme = effective
+    document.documentElement.dataset.style = settings.appearance.desktopStyle ?? 'mist'
     document.documentElement.style.setProperty('--accent', settings.appearance.accent)
     document.documentElement.style.setProperty('--reading-size', `${settings.reading.textSize}px`)
     document.documentElement.style.setProperty('--sidebar-width', `${settings.appearance.sidebarWidth}px`)
@@ -162,12 +163,12 @@ export default function App() {
       const target = event.target as HTMLElement | null
       const state = useApp.getState()
       const shortcuts = settings?.shortcuts
-      if (state.mcpApproval || state.composer || document.querySelector('.context-menu,.prompt-dialog,.file-preview,dialog[open]')) return
+      if (state.mcpApproval || state.composer || document.querySelector('.context-menu,.prompt-dialog,.file-preview,dialog[open],:popover-open')) return
       if (state.paletteOpen || state.settingsTab || state.view === 'add-account') return
       if (event.key === 'Escape') {
-        if (state.aiOpen) state.setAiOpen(false)
+        if (state.replyId) useApp.setState({replyId:''})
+        else if (state.aiOpen) state.setAiOpen(false)
         else if (state.selectedIds.length) state.setSelectedIds([])
-        else if (state.replyId) useApp.setState({replyId:''})
         else if (state.briefOpen) useApp.setState({briefOpen:false})
         else if (state.view === 'mail') closeMessage()
         else setView('mail')

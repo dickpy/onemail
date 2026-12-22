@@ -1,4 +1,4 @@
-import { Activity, CalendarDays, Inbox, NotebookPen, Plus, Settings, Users } from 'lucide-react'
+import { Activity, CalendarDays, Mails, NotebookPen, Plus, Settings, Users } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useApp } from '../store'
 import { cn } from '../utils'
@@ -31,37 +31,37 @@ export function AccountRail() {
   const syncAll = useApp(state => state.syncAll)
   const visible = accounts.filter(account => account.enabled && !account.hidden)
   const allUnread = visible.reduce((sum, account) => sum + (unreadByAccount[account.id] ?? 0), 0)
-  const chooseAll = () => {
-    setAccountFilter('')
-    setView('mail')
-  }
+  const showingMail = !destinations.some(([key]) => key === view)
   const chooseAccount = (id: string) => {
     setAccountFilter(id)
     setView('mail')
   }
   return <aside className="account-rail" aria-label={t('common.rail.label')}>
-    <div className="account-rail-scroll">
+    <div className="rail-unified">
       <button
-        className={cn('rail-scope-button rail-all-mail', !accountFilter && 'active')}
-        aria-pressed={!accountFilter}
+        className={cn('rail-scope-button rail-all-mail', showingMail && !accountFilter && 'active')}
+        aria-pressed={showingMail && !accountFilter}
+        aria-label={t('common.rail.allMailboxes', { count: allUnread })}
         title={t('common.rail.allMailboxes', { count: allUnread })}
-        onClick={chooseAll}
+        onClick={() => chooseAccount('')}
       >
-        <span className="rail-all-icon" aria-hidden="true"><Inbox size={18} /></span>
+        <span className="rail-all-icon" aria-hidden="true"><Mails size={22} strokeWidth={1.8} /></span>
         {badge(allUnread, t('common.rail.unread', { count: allUnread }))}
       </button>
-      <div className="rail-separator" />
+    </div>
+    <div className="account-rail-scroll">
       {visible.map(account => {
         const unread = unreadByAccount[account.id] ?? 0
         return <div className="rail-account" key={account.id}>
           <button
-            className={cn('rail-scope-button', accountFilter === account.id && 'active')}
+            className={cn('rail-scope-button', showingMail && accountFilter === account.id && 'active')}
             data-account-id={account.id}
-            aria-pressed={accountFilter === account.id}
+            aria-pressed={showingMail && accountFilter === account.id}
+            aria-label={account.displayName || account.email}
             title={`${account.displayName || account.email}${unread ? ` · ${t('common.rail.unread', { count: unread })}` : ''}`}
             onClick={() => chooseAccount(account.id)}
           >
-            <ProviderLogo email={account.email} provider={account.provider} size={33}/>
+            <ProviderLogo email={account.email} provider={account.provider} size={30}/>
             {badge(unread, t('common.rail.unread', { count: unread }))}
           </button>
           {account.lastError && <button className="rail-error-button" aria-label={t('common.rail.syncError', { email: account.email })} title={account.lastError}
@@ -78,9 +78,9 @@ export function AccountRail() {
         title={t(`common.nav.${key === 'ai-monitor' ? 'aiMonitor' : key}`)}
         aria-label={t(`common.nav.${key === 'ai-monitor' ? 'aiMonitor' : key}`)}
         aria-pressed={view === key}
-        onClick={() => setView(view === key ? 'mail' : key)}><Icon size={17}/></button>)}
+        onClick={() => setView(view === key ? 'mail' : key)}><Icon size={18}/></button>)}
       <button className={cn('rail-app-button', settingsOpen && 'active')} title={t('common.nav.settings')} aria-haspopup="dialog"
-        aria-label={t('common.nav.settings')} onClick={() => openSettings('general')}><Settings size={17}/></button>
+        aria-label={t('common.nav.settings')} onClick={() => openSettings('general')}><Settings size={18}/></button>
     </div>
   </aside>
 }

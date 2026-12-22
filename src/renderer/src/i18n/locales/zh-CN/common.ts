@@ -11,6 +11,7 @@ export default {
   titlebar: {
     toggleSidebar: '展开或收起侧边栏',
     showSidebar: '展开侧边栏', hideSidebar: '收起侧边栏',
+    searchMail: '搜索邮件',
     searchPlaceholder: '搜索当前邮箱或执行命令',
     notifications: '通知',
     assistant: '邮件助手',

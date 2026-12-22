@@ -420,7 +420,7 @@ export function MailView() {
           </button>
           <div className="list-search-box">
             <button className="global-search" onClick={() => state.openPalette(true)} title={t('common.titlebar.searchPlaceholder')}>
-              <Search size={16} /><span>{scope.kind === 'search' && scope.text ? scope.text : t('common.titlebar.searchPlaceholder')}</span>
+              <Search size={16} /><span>{scope.kind === 'search' && scope.text ? scope.text : t('common.titlebar.searchMail')}</span>
               <kbd>{state.settings?.shortcuts.search}</kbd>
             </button>
             <button className={cn('icon-button list-filter-button',onlyUnread && 'active')} title={t('mail.list.toolbar.onlyUnread')} aria-pressed={onlyUnread}
@@ -609,7 +609,7 @@ export function MailView() {
         onNext={index >= 0 && index+1 < rows.length ? () => void openMessage(rows[index+1].id) : undefined}
         threadMessages={selectedMessage.threadId ? messages.filter(item => item.accountId === selectedMessage.accountId && item.threadId === selectedMessage.threadId) : []}
         onOpenThread={id => void openMessage(id)}/> : <div className="reader-placeholder">
-          <Inbox size={30}/><span>{loadingMessage ? t('mail.list.row.opening') : activeDraft ? t('mail.list.row.selectDraft') : t('mail.list.row.selectMessage')}</span>
+          <MailOpen size={34} strokeWidth={1.5}/><span>{loadingMessage ? t('mail.list.row.opening') : activeDraft ? t('mail.list.row.selectDraft') : t('mail.list.row.selectMessage')}</span>
         </div>}
     </div>
     {context && contextMessage && <MailContextMenu x={context.x} y={context.y}

@@ -11,6 +11,7 @@ export default {
   titlebar: {
     toggleSidebar: 'Show or hide sidebar',
     showSidebar: 'Show sidebar', hideSidebar: 'Hide sidebar',
+    searchMail: 'Search mail',
     searchPlaceholder: 'Search this mailbox or run a command',
     notifications: 'Notifications',
     assistant: 'Mail assistant',

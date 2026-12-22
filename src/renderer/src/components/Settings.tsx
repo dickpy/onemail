@@ -1,3 +1,4 @@
+import { desktopStyles } from '../../../shared/types'
 import { RuleSettings } from './RuleSettings'
 import {
   ArrowDownToLine,
@@ -320,6 +321,20 @@ export function SettingsModal({ tab }: { tab: string }) {
                 {t('settings.nav.appearance')}<ChevronRight size={14}/>
               </button>
             )}>
+              {tab === 'appearance' && <div className="style-picker" role="group" aria-label={t('settings.appearance.styleName')}>
+                {desktopStyles.map(style => {
+                  const selected = (local.appearance.desktopStyle ?? 'mist') === style
+                  return <button key={style} type="button" data-style={style} aria-pressed={selected}
+                    onClick={() => applyNested('appearance', { desktopStyle: style })}>
+                    <span className="style-sample" aria-hidden="true">
+                      <span className="sample-nav"><i/><i/><i/></span>
+                      <span className="sample-list"><i/><i/><i/></span>
+                      <span className="sample-letter"><i/><i/><i/></span>
+                    </span>
+                    <span>{t('settings.appearance.styles.' + style)}{selected && <Check size={14}/>}</span>
+                  </button>
+                })}
+              </div>}
               <div className="theme-choices">
                 {([
                   ['light', t('settings.appearance.themeLight'), Sun],
@@ -328,12 +343,7 @@ export function SettingsModal({ tab }: { tab: string }) {
                 ] as const).map(([value, label, Icon]) => <button key={value}
                   className="theme-choice" aria-pressed={local.appearance.theme === value}
                   onClick={() => applyNested('appearance', { theme: value })}>
-                  <div className={cn('theme-preview', value)} aria-hidden="true">
-                    <div className="preview-nav"><i/><i/><i/><i/></div>
-                    <div className="preview-list"><i/><i/><i/></div>
-                    <div className="preview-reader"><i/><i/><i/></div>
-                  </div>
-                  <span><Icon size={14}/>{label}{local.appearance.theme === value && <Check size={15}/>}</span>
+                  <span className={cn('theme-preview', value)}><Icon size={16}/>{label}</span>
                 </button>)}
               </div>
             </SettingsCard>
@@ -570,16 +580,24 @@ export function SettingsModal({ tab }: { tab: string }) {
               <SwitchRow setting="notifications.showPreview" value={local.notifications.showPreview} onChange={(value) => applyNested('notifications', { showPreview: value })} />
               <SwitchRow setting="notifications.sound" value={local.notifications.sound} onChange={(value) => applyNested('notifications', { sound: value })} />
               <SwitchRow setting="notifications.badge" value={local.notifications.badge} onChange={(value) => applyNested('notifications', { badge: value })} />
-              <SwitchRow setting="notifications.floatingPanel" description={t('settings.notifications.floatingPanelDescription')} value={local.notifications.floatingPanel} onChange={(value) => applyNested('notifications', { floatingPanel: value })} />
-              <SettingsRow setting="notifications.position" control={<>
-                <select className="select" aria-label={t('settings.notifications.position')} disabled={!local.notifications.floatingPanel}
-                  value={local.notifications.floatingPosition}
-                  onChange={(event) => applyNested('notifications', { floatingPosition: event.target.value as 'top-right' | 'bottom-right' })}>
-                  <option value="top-right">{t('settings.notifications.positionTopRight')}</option>
-                  <option value="bottom-right">{t('settings.notifications.positionBottomRight')}</option>
-                </select>
-                <button className="btn" onClick={() => void window.onemail.previewFloatingPanel()}>{t('settings.notifications.preview')}</button>
-              </>} />
+            </SettingsCard>
+            <SettingsCard icon={Monitor} title={t('settings.notifications.panelHeading')} description={t('settings.notifications.floatingPanelDescription')}
+              actions={<button className="btn preview-notification" onClick={() => void window.onemail.previewFloatingPanel()}>
+                <Bell size={14}/>{t('settings.notifications.preview')}
+              </button>}>
+              <SwitchRow setting="notifications.floatingPanel" title={t('settings.notifications.enableFloating')} value={local.notifications.floatingPanel} onChange={(value) => applyNested('notifications', { floatingPanel: value })} />
+              <SettingsRow setting="notifications.position" control={
+                <div className="panel-position" role="group" aria-label={t('settings.notifications.position')}>
+                  {(['top-right', 'bottom-right'] as const).map(position => (
+                    <button type="button" key={position} disabled={!local.notifications.floatingPanel}
+                      aria-pressed={local.notifications.floatingPosition === position}
+                      onClick={() => applyNested('notifications', { floatingPosition: position })}>
+                      <span aria-hidden="true" className={position}/>
+                      {t(position === 'top-right' ? 'settings.notifications.positionTopRight' : 'settings.notifications.positionBottomRight')}
+                    </button>
+                  ))}
+                </div>
+              } />
             </SettingsCard>
             <SettingsCard icon={Mail} setting="center.perAccount">
               {accounts.map(account => <SwitchRow key={account.id} title={account.email}

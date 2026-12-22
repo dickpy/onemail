@@ -14,6 +14,8 @@ export default {
     newSession: '新会话',
     unnamedSession: '未命名会话',
     noHistory: '还没有历史会话',
+    searchSessions: '搜索历史会话', noMatches: '没有匹配的会话', latest: '回到最新',
+    detach: '移除邮件引用', attach: '引用选中邮件',
     blank: '有什么要处理的？',
     placeholder: '问点什么，或让我处理这封邮件…',
     modelMenu: '模型',
