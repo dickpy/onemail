@@ -276,6 +276,8 @@ export default {
     senderLabel: 'From',
     recipientLabel: 'To',
     ccLabel: 'Cc',
+    removeRecipient: 'Remove {{recipient}}',
+    resizeHint: 'Drag to resize the reply pane',
     subjectLabel: 'Subject',
     removeFile: 'Remove attachment', saved: 'Saved',
     attach: 'Add attachment',

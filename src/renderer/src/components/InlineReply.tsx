@@ -1,12 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  AlignCenter, AlignLeft, AlignRight, BriefcaseBusiness, Check, ChevronDown, Eye, FileText,
-  Languages, Maximize2, Minimize2, Paperclip, PenLine, Reply, Send, SlidersHorizontal, Sparkles,
-  Trash2, Undo2, X
+  useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent
+} from 'react'
+import {
+  AlignCenter, AlignJustify, AlignLeft, AlignRight, Baseline, Bold, BriefcaseBusiness, Check,
+  ChevronDown, Eye, FileText, Highlighter, IndentDecrease, IndentIncrease, Italic, Languages,
+  List, ListOrdered, Maximize2, Minimize2, Paperclip, PenLine, Redo2, RemoveFormatting, Reply,
+  Send, Sparkles, Strikethrough, Trash2, Underline, Undo2, Users, X
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type {
-  AttachmentPreview, Contact, Draft, DraftAttachment, MailBodyStyle, MessageDetail, MessageSummary
+  Address, AttachmentPreview, Contact, Draft, DraftAttachment, MailBodyStyle, MessageDetail, MessageSummary
 } from '../../../shared/types'
 import { useApp } from '../store'
 import { deliveryWarnings, replyDraft, report, submitMessage } from '../mailActions'
@@ -28,63 +31,84 @@ const BODY_FONTS: Record<MailBodyStyle['fontFamily'], string> = {
   mono: 'Cascadia Mono, Consolas, monospace'
 }
 
+const FONT_OPTIONS = [
+  ['Microsoft YaHei', '微软雅黑'],
+  ['DengXian', '等线'],
+  ['SimSun', '宋体'],
+  ['KaiTi', '楷体'],
+  ['Arial', 'Arial'],
+  ['Calibri', 'Calibri'],
+  ['Georgia', 'Georgia'],
+  ['Times New Roman', 'Times New Roman'],
+  ['Consolas', 'Consolas']
+] as const
+
+const FONT_SIZES = [10, 11, 12, 14, 16, 18, 20, 24, 28, 32]
+const TEXT_COLORS = ['#111827', '#374151', '#dc2626', '#ea580c', '#d97706', '#16a34a', '#2563eb', '#7c3aed', '#db2777', '#ffffff']
+const HIGHLIGHT_COLORS = ['transparent', '#fef08a', '#bbf7d0', '#bfdbfe', '#fbcfe8', '#fed7aa', '#e9d5ff']
 const SYSTEM_OPEN_EXTENSION = /\.(docx?|docm|dotx|xlsx?|xlsm|xltx|pptx?|pptm|potx|pdf|odt|ods|odp)$/i
 const SYSTEM_OPEN_TYPE = /msword|wordprocessingml|ms-excel|spreadsheetml|ms-powerpoint|presentationml|opendocument|application\/pdf/i
 const VALID_EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
 
-function messageBodyHtml(text: string, style: MailBodyStyle): string {
-  const fontFamily = BODY_FONTS[style.fontFamily]
-  return `<div style="font-family:${fontFamily};font-size:${style.fontSize}px;line-height:${style.lineHeight};text-align:${style.textAlign}">${escapeHtml(text).replace(/\n/g, '<br>')}</div>`
+function plainTextFragment(text: string): string {
+  return escapeHtml(text).replace(/\n/g, '<br>')
 }
 
-function contactAddress(contact: Pick<Contact, 'name' | 'email'>): string {
-  return contact.name?.trim() && contact.name !== contact.email
-    ? `${contact.name} <${contact.email}>`
-    : contact.email
+function composeReplyHtml(fragment: string, plainText: string, style: MailBodyStyle): string {
+  const content = fragment.trim() ? fragment : plainTextFragment(plainText)
+  return `<div data-onemail-reply-body="true" style="font-family:${BODY_FONTS[style.fontFamily]};font-size:${style.fontSize}px;line-height:${style.lineHeight};text-align:${style.textAlign}">${content || '<br>'}</div>`
 }
 
-function recipientQuery(value: string): string {
-  const separator = Math.max(value.lastIndexOf(','), value.lastIndexOf(';'))
-  return (separator >= 0 ? value.slice(separator + 1) : value).trim()
-}
-
-function appendRecipient(value: string, contact: Pick<Contact, 'name' | 'email'>): string {
-  if (parseAddresses(value).some(address => address.email.toLowerCase() === contact.email.toLowerCase())) return value
-  const formatted = contactAddress(contact)
-  const separator = Math.max(value.lastIndexOf(','), value.lastIndexOf(';'))
-  const prefix = separator >= 0 ? value.slice(0, separator + 1) : ''
-  const tail = (separator >= 0 ? value.slice(separator + 1) : value).trim()
-  if (!tail) {
-    const base = value.replace(/[\s,;]*$/, '')
-    return base ? `${base}, ${formatted}, ` : `${formatted}, `
+function unwrapReplyBodyHtml(html: string): string {
+  if (!html) return ''
+  const template = document.createElement('template')
+  template.innerHTML = html
+  const first = template.content.firstElementChild
+  if (template.content.children.length !== 1 || !(first instanceof HTMLElement) || first.tagName !== 'DIV') return html
+  const style = first.getAttribute('style') || ''
+  if (first.dataset.onemailReplyBody === 'true' || (/font-family\s*:/.test(style) && /line-height\s*:/.test(style))) {
+    return first.innerHTML
   }
-  if (/^[^<]*<[^>]+>$/.test(tail) || VALID_EMAIL.test(tail)) {
-    return `${prefix}${prefix ? ' ' : ''}${tail}, ${formatted}, `
-  }
-  return `${prefix}${prefix ? ' ' : ''}${formatted}, `
+  return html
+}
+
+function editorPlainText(node: HTMLElement | null): string {
+  return (node?.innerText || '').replace(/\u00a0/g, ' ').replace(/\n{3,}/g, '\n\n').trimEnd()
+}
+
+function sameAddressList(left: Address[], right: Address[]): boolean {
+  return left.map(item => item.email.trim().toLowerCase()).join('|') === right.map(item => item.email.trim().toLowerCase()).join('|')
+}
+
+function displayAddress(address: Address): string {
+  return address.name?.trim() && address.name !== address.email ? address.name : address.email
 }
 
 function ReplyRecipientField({
   label,
-  value,
-  onChange,
+  addresses,
+  query,
+  onQueryChange,
+  onAdd,
+  onRemove,
   contacts,
   placeholder,
-  readOnly,
-  autoFocus,
-  className
+  readOnly
 }: {
   label: string
-  value: string
-  onChange: (value: string) => void
+  addresses: Address[]
+  query: string
+  onQueryChange: (value: string) => void
+  onAdd: (addresses: Address[]) => void
+  onRemove: (index: number) => void
   contacts: Contact[]
   placeholder?: string
   readOnly?: boolean
-  autoFocus?: boolean
-  className?: string
 }) {
+  const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const wrapRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     if (!open) return
@@ -95,36 +119,83 @@ function ReplyRecipientField({
     return () => document.removeEventListener('mousedown', close)
   }, [open])
 
-  const query = recipientQuery(value).toLowerCase()
-  const selected = new Set(parseAddresses(value).map(address => address.email.toLowerCase()))
+  const selected = new Set(addresses.map(address => address.email.toLowerCase()))
+  const needle = query.trim().toLowerCase()
   const suggestions = readOnly ? [] : contacts
     .filter(contact => !selected.has(contact.email.toLowerCase()))
-    .filter(contact => !query || contact.name.toLowerCase().includes(query) || contact.email.toLowerCase().includes(query))
-    .slice(0, 6)
+    .filter(contact => !needle || contact.name.toLowerCase().includes(needle) || contact.email.toLowerCase().includes(needle))
+    .slice(0, 7)
 
-  return <div className={`reply-address-field${className ? ` ${className}` : ''}`} ref={wrapRef}>
+  const commit = (value = query) => {
+    const parsed = parseAddresses(value).filter(address => VALID_EMAIL.test(address.email.trim()))
+    if (parsed.length) onAdd(parsed)
+    if (parsed.length && value === query) onQueryChange('')
+  }
+
+  const choose = (contact: Contact) => {
+    onAdd([{ name: contact.name && contact.name !== contact.email ? contact.name : '', email: contact.email }])
+    onQueryChange('')
+    setOpen(false)
+    inputRef.current?.focus()
+  }
+
+  return <div className="reply-address-field" ref={wrapRef}>
     <label>{label}</label>
     <div className="reply-address-control">
-      <input
-        value={value}
-        readOnly={readOnly}
-        autoFocus={autoFocus}
-        aria-label={label}
-        placeholder={placeholder}
-        onChange={event => {
-          onChange(event.target.value)
-          setOpen(true)
-        }}
-        onFocus={() => { if (!readOnly) setOpen(true) }}
-        onKeyDown={event => {
-          if (event.nativeEvent.isComposing) return
-          if (open && suggestions[0] && (event.key === 'Enter' || event.key === 'Tab')) {
-            event.preventDefault()
-            onChange(appendRecipient(value, suggestions[0]))
-            setOpen(false)
-          }
-        }}
-      />
+      <div className="reply-recipient-chips" onClick={() => { if (!readOnly) inputRef.current?.focus() }}>
+        {addresses.map((address, index) => <span className="reply-recipient-chip" key={`${address.email}-${index}`} title={addressLine(address)}>
+          <span className="reply-contact-avatar" aria-hidden="true">{displayAddress(address).slice(0, 1).toUpperCase()}</span>
+          <span>{displayAddress(address)}</span>
+          {!readOnly && <button type="button" aria-label={t('mail.reply.removeRecipient', { recipient: address.email })}
+            onClick={event => { event.stopPropagation(); onRemove(index) }}>
+            <X size={12} />
+          </button>}
+        </span>)}
+        {readOnly && !addresses.length && <span className="reply-empty-address">—</span>}
+        {!readOnly && <input
+          ref={inputRef}
+          value={query}
+          aria-label={label}
+          placeholder={addresses.length ? '' : placeholder}
+          onChange={event => {
+            const value = event.target.value
+            const separator = Math.max(value.lastIndexOf(','), value.lastIndexOf(';'))
+            if (separator >= 0) {
+              commit(value.slice(0, separator))
+              onQueryChange(value.slice(separator + 1).trimStart())
+            } else {
+              onQueryChange(value)
+            }
+            setOpen(true)
+          }}
+          onFocus={() => setOpen(true)}
+          onBlur={() => {
+            window.setTimeout(() => {
+              if (document.activeElement !== inputRef.current) setOpen(false)
+            }, 80)
+            commit()
+          }}
+          onKeyDown={event => {
+            if (event.nativeEvent.isComposing) return
+            if ((event.key === 'Enter' || event.key === 'Tab') && query.trim()) {
+              event.preventDefault()
+              if (suggestions[0]) choose(suggestions[0])
+              else commit()
+            } else if (event.key === 'Backspace' && !query && addresses.length) {
+              onRemove(addresses.length - 1)
+            }
+          }}
+        />}
+      </div>
+      {!readOnly && <button type="button" className="reply-contact-button" title={t('compose.contactPickerTitle')}
+        aria-label={t('compose.contactPickerTitle')}
+        onMouseDown={event => event.preventDefault()}
+        onClick={() => {
+          setOpen(value => !value)
+          inputRef.current?.focus()
+        }}>
+        <Users size={15} />
+      </button>}
     </div>
     {open && suggestions.length ? <div className="recipient-suggestions reply-recipient-suggestions">
       {suggestions.map(contact => <button
@@ -132,10 +203,7 @@ function ReplyRecipientField({
         key={contact.email}
         className="recipient-suggestion"
         onMouseDown={event => event.preventDefault()}
-        onClick={() => {
-          onChange(appendRecipient(value, contact))
-          setOpen(false)
-        }}
+        onClick={() => choose(contact)}
       >
         <span className="reply-contact-avatar" aria-hidden="true">{(contact.name || contact.email).slice(0, 1).toUpperCase()}</span>
         <span>
@@ -157,10 +225,13 @@ export function InlineReply({ message }: { message: MessageDetail }) {
   const { openComposer, toast } = useApp.getState()
   const [draft, setDraft] = useState<Draft>()
   const [text, setText] = useState('')
-  const [toText, setToText] = useState('')
-  const [ccText, setCcText] = useState('')
+  const [toAddresses, setToAddresses] = useState<Address[]>([])
+  const [ccAddresses, setCcAddresses] = useState<Address[]>([])
+  const [toQuery, setToQuery] = useState('')
+  const [ccQuery, setCcQuery] = useState('')
+  const [subjectText, setSubjectText] = useState('')
   const [bodyStyle, setBodyStyle] = useState<MailBodyStyle>(DEFAULT_BODY_STYLE)
-  const [stylePanelOpen, setStylePanelOpen] = useState(false)
+  const [formatMenu, setFormatMenu] = useState<'color' | 'highlight' | null>(null)
   const [aiMenuOpen, setAiMenuOpen] = useState(false)
   const [review, setReview] = useState(false)
   const [sending, setSending] = useState(false)
@@ -176,7 +247,18 @@ export function InlineReply({ message }: { message: MessageDetail }) {
   const [attachmentPreview, setAttachmentPreview] = useState<{ attachment: DraftAttachment; preview: AttachmentPreview }>()
   const [savedContacts, setSavedContacts] = useState<Contact[]>([])
   const [contactMessages, setContactMessages] = useState<MessageSummary[]>([])
-  const editor = useRef<HTMLTextAreaElement>(null)
+  const [editorRevision, setEditorRevision] = useState(0)
+  const [replyWidth, setReplyWidth] = useState<number | undefined>(() => {
+    try {
+      const saved = Number(localStorage.getItem('onemail.reply.width'))
+      return Number.isFinite(saved) && saved > 0 ? saved : undefined
+    } catch { return undefined }
+  })
+  const replyRef = useRef<HTMLElement>(null)
+  const replyWidthRef = useRef(replyWidth)
+  const editor = useRef<HTMLDivElement>(null)
+  const formatBarRef = useRef<HTMLDivElement>(null)
+  const savedSelection = useRef<Range | null>(null)
   const aiMenuRef = useRef<HTMLDivElement>(null)
   const dirty = useRef(false)
   const latest = useRef<Draft | undefined>(undefined)
@@ -242,28 +324,92 @@ export function InlineReply({ message }: { message: MessageDetail }) {
     )
   }, [accounts, contactMessages, savedContacts])
 
-  const makeDraft = (body: string): Draft => ({
-    to: [],
-    cc: [],
-    bcc: [],
-    subject: '',
-    attachments: [],
-    references: [],
-    text: body,
-    html: messageBodyHtml(body, bodyStyle),
-    bodyStyle,
-    ...replyDraft(message, 'reply', body),
-    id: latest.current?.id || draft?.id || crypto.randomUUID(),
-    accountId: message.accountId,
-    mode: 'reply',
-    updatedAt: Date.now()
-  })
+  useLayoutEffect(() => {
+    if (!editing) return
+    const aside = replyRef.current
+    const pane = aside?.parentElement
+    if (!aside || !pane) return
+    const apply = (preferred: number) => {
+      const maximum = Math.max(360, pane.clientWidth - 440)
+      const next = Math.max(360, Math.min(preferred, maximum))
+      pane.style.setProperty('--reply-width', `${next}px`)
+      replyWidthRef.current = next
+      setReplyWidth(next)
+    }
+    apply(replyWidthRef.current ?? Math.round(pane.clientWidth * 0.49))
+    const onResize = () => apply(replyWidthRef.current ?? Math.round(pane.clientWidth * 0.49))
+    window.addEventListener('resize', onResize)
+    return () => {
+      window.removeEventListener('resize', onResize)
+      pane.style.removeProperty('--reply-width')
+    }
+  }, [editing])
+
+  const startReplyResize = (event: ReactPointerEvent<HTMLDivElement>) => {
+    event.preventDefault()
+    event.stopPropagation()
+    const aside = replyRef.current
+    const pane = aside?.parentElement
+    if (!aside || !pane) return
+    const startX = event.clientX
+    const startWidth = aside.getBoundingClientRect().width
+    const maximum = Math.max(360, pane.clientWidth - 440)
+    const move = (moveEvent: PointerEvent) => {
+      const next = Math.max(360, Math.min(maximum, startWidth + startX - moveEvent.clientX))
+      pane.style.setProperty('--reply-width', `${next}px`)
+      replyWidthRef.current = next
+      setReplyWidth(next)
+    }
+    const finish = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', finish)
+      window.removeEventListener('pointercancel', finish)
+      document.body.classList.remove('resizing-columns')
+      localStorage.setItem('onemail.reply.width', String(replyWidthRef.current || startWidth))
+    }
+    document.body.classList.add('resizing-columns')
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', finish, { once: true })
+    window.addEventListener('pointercancel', finish, { once: true })
+  }
+
+  const nudgeReplyWidth = (delta: number) => {
+    const aside = replyRef.current
+    const pane = aside?.parentElement
+    if (!aside || !pane) return
+    const maximum = Math.max(360, pane.clientWidth - 440)
+    const next = Math.max(360, Math.min(maximum, (replyWidthRef.current ?? aside.getBoundingClientRect().width) + delta))
+    pane.style.setProperty('--reply-width', `${next}px`)
+    replyWidthRef.current = next
+    setReplyWidth(next)
+    localStorage.setItem('onemail.reply.width', String(next))
+  }
+
+  const makeDraft = (body: string): Draft => {
+    const base = replyDraft(message, 'reply', body)
+    return {
+      bcc: [],
+      attachments: [],
+      references: [],
+      ...base,
+      to: [...toAddresses],
+      cc: [...ccAddresses],
+      subject: subjectText,
+      text: body,
+      html: composeReplyHtml(plainTextFragment(body), body, bodyStyle),
+      bodyStyle,
+      id: latest.current?.id || draft?.id || crypto.randomUUID(),
+      accountId: message.accountId,
+      mode: 'reply',
+      updatedAt: Date.now()
+    }
+  }
 
   const finish = () => {
     setReview(false)
     setRevision(undefined)
     setOriginal(undefined)
-    setStylePanelOpen(false)
+    setFormatMenu(null)
     setAiMenuOpen(false)
     setAttachmentPreview(undefined)
     if (useApp.getState().replyId === message.id) useApp.setState({ replyId: '' })
@@ -275,11 +421,9 @@ export function InlineReply({ message }: { message: MessageDetail }) {
     dirty.current = false
     setSaving(true)
     pending.current = pending.current.then(async () => {
-      const recipientEmails = (payload.to ?? []).map(item => item.email.toLowerCase()).join(',')
-      const defaultEmails = (reply.to ?? []).map(item => item.email.toLowerCase()).join(',')
-      const ccEmails = (payload.cc ?? []).map(item => item.email.toLowerCase()).join(',')
-      const defaultCc = (reply.cc ?? []).map(item => item.email.toLowerCase()).join(',')
-      const empty = !payload.text.trim() && !payload.attachments.length && recipientEmails === defaultEmails && ccEmails === defaultCc
+      const empty = !payload.text.trim() && !payload.attachments.length &&
+        sameAddressList(payload.to, reply.to ?? []) && sameAddressList(payload.cc, reply.cc ?? []) &&
+        payload.subject === (reply.subject || '')
       if (empty) await window.onemail.deleteDraft(payload.id)
       else await window.onemail.saveDraft(payload)
       if (latest.current === payload) setDraft(empty ? undefined : payload)
@@ -295,6 +439,26 @@ export function InlineReply({ message }: { message: MessageDetail }) {
   function patchDraft(patch: Partial<Draft>) {
     latest.current = { ...(latest.current ?? makeDraft(text)), ...patch, updatedAt: Date.now() }
     dirty.current = true
+  }
+
+  function syncEditorDraft() {
+    const node = editor.current
+    if (!node) return
+    const plain = editorPlainText(node)
+    const next = {
+      ...(latest.current ?? makeDraft(plain)),
+      text: plain,
+      html: composeReplyHtml(node.innerHTML, plain, bodyStyle),
+      bodyStyle,
+      updatedAt: Date.now()
+    }
+    latest.current = next
+    dirty.current = true
+    setText(plain)
+    setEditorRevision(value => value + 1)
+    setReview(false)
+    setRevision(undefined)
+    setOriginal(undefined)
   }
 
   function updateFiles(files: DraftAttachment[]) {
@@ -342,7 +506,7 @@ export function InlineReply({ message }: { message: MessageDetail }) {
     const next = {
       ...(latest.current || makeDraft(body)),
       text: body,
-      html: messageBodyHtml(body, bodyStyle),
+      html: composeReplyHtml(plainTextFragment(body), body, bodyStyle),
       bodyStyle,
       updatedAt: Date.now()
     }
@@ -352,19 +516,123 @@ export function InlineReply({ message }: { message: MessageDetail }) {
     setReview(false)
     setRevision(undefined)
     setOriginal(undefined)
+    if (editor.current) editor.current.innerHTML = plainTextFragment(body)
   }
 
-  function changeRecipients(field: 'to' | 'cc', value: string) {
-    if (field === 'to') setToText(value)
-    else setCcText(value)
-    patchDraft({ [field]: parseAddresses(value) })
+  function updateAddresses(field: 'to' | 'cc', next: Address[]) {
+    if (field === 'to') setToAddresses(next)
+    else setCcAddresses(next)
+    patchDraft({ [field]: next })
+  }
+
+  function addRecipients(field: 'to' | 'cc', incoming: Address[]) {
+    const current = field === 'to' ? toAddresses : ccAddresses
+    const next = [...current]
+    for (const item of incoming) {
+      const email = item.email.trim()
+      if (!VALID_EMAIL.test(email) || next.some(address => address.email.toLowerCase() === email.toLowerCase())) continue
+      next.push({ name: item.name?.trim() || '', email })
+    }
+    if (next.length !== current.length) updateAddresses(field, next)
+  }
+
+  function removeRecipient(field: 'to' | 'cc', index: number) {
+    const current = field === 'to' ? toAddresses : ccAddresses
+    updateAddresses(field, current.filter((_, itemIndex) => itemIndex !== index))
+  }
+
+  function changeSubject(value: string) {
+    setSubjectText(value)
+    patchDraft({ subject: value })
   }
 
   function changeBodyStyle(patch: Partial<MailBodyStyle>) {
     const next = { ...bodyStyle, ...patch }
     setBodyStyle(next)
-    if (latest.current || text.trim()) patchDraft({ bodyStyle: next, html: messageBodyHtml(text, next) })
+    const fragment = editor.current?.innerHTML || unwrapReplyBodyHtml(latest.current?.html || '') || plainTextFragment(text)
+    if (latest.current || text.trim()) patchDraft({ bodyStyle: next, html: composeReplyHtml(fragment, text, next) })
   }
+
+  const saveEditorSelection = () => {
+    const selection = window.getSelection()
+    if (!selection?.rangeCount || !editor.current) return
+    const range = selection.getRangeAt(0)
+    if (editor.current.contains(range.commonAncestorContainer)) savedSelection.current = range.cloneRange()
+  }
+
+  const restoreEditorSelection = () => {
+    const node = editor.current
+    if (!node) return
+    node.focus()
+    const range = savedSelection.current
+    if (!range || !node.contains(range.commonAncestorContainer)) return
+    const selection = window.getSelection()
+    selection?.removeAllRanges()
+    selection?.addRange(range)
+  }
+
+  const exec = (command: string, value?: string) => {
+    if (!editor.current) return
+    saveEditorSelection()
+    restoreEditorSelection()
+    if (!['undo', 'redo', 'insertText'].includes(command)) document.execCommand('styleWithCSS', false, 'true')
+    document.execCommand(command, false, value)
+    saveEditorSelection()
+    syncEditorDraft()
+  }
+
+  const applyFontSize = (size: number) => {
+    if (!editor.current) return
+    saveEditorSelection()
+    restoreEditorSelection()
+    document.execCommand('styleWithCSS', false, 'false')
+    document.execCommand('fontSize', false, '7')
+    editor.current.querySelectorAll('font[size="7"]').forEach(font => {
+      const span = document.createElement('span')
+      span.style.fontSize = `${size}px`
+      while (font.firstChild) span.appendChild(font.firstChild)
+      font.replaceWith(span)
+    })
+    saveEditorSelection()
+    syncEditorDraft()
+  }
+
+  const clearFormatting = () => {
+    if (!editor.current) return
+    saveEditorSelection()
+    restoreEditorSelection()
+    editor.current.focus()
+    document.execCommand('removeFormat')
+    document.execCommand('formatBlock', false, 'p')
+    document.execCommand('unlink')
+    saveEditorSelection()
+    syncEditorDraft()
+  }
+
+  useEffect(() => {
+    if (!editing || !loaded || !editor.current || review || revision) return
+    const source = latest.current?.html || composeReplyHtml('', text, bodyStyle)
+    editor.current.innerHTML = unwrapReplyBodyHtml(source)
+    const frame = window.requestAnimationFrame(() => {
+      const node = editor.current
+      if (!node) return
+      node.focus()
+      const selection = window.getSelection()
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      range.collapse(false)
+      selection?.removeAllRanges()
+      selection?.addRange(range)
+      savedSelection.current = range.cloneRange()
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [editing, loaded, review, revision])
+
+  useEffect(() => {
+    const onSelectionChange = () => saveEditorSelection()
+    document.addEventListener('selectionchange', onSelectionChange)
+    return () => document.removeEventListener('selectionchange', onSelectionChange)
+  }, [])
 
   useEffect(() => {
     if (composer) return
@@ -377,8 +645,11 @@ export function InlineReply({ message }: { message: MessageDetail }) {
       latest.current = found
       setText(found?.text || '')
       setAttachments(found?.attachments ?? [])
-      setToText((found?.to ?? reply.to ?? []).map(addressLine).join(', '))
-      setCcText((found?.cc ?? reply.cc ?? []).map(addressLine).join(', '))
+      setToAddresses(found?.to ?? reply.to ?? [])
+      setCcAddresses(found?.cc ?? reply.cc ?? [])
+      setToQuery('')
+      setCcQuery('')
+      setSubjectText(found?.subject ?? reply.subject ?? '')
       setBodyStyle(found?.bodyStyle ?? defaultStyle())
     }).catch(report).finally(() => { if (active) setLoaded(true) })
     return () => { active = false }
@@ -388,12 +659,12 @@ export function InlineReply({ message }: { message: MessageDetail }) {
     if (!editing) return
     const timer = setTimeout(save, 650)
     return () => clearTimeout(timer)
-  }, [editing, text, attachments, toText, ccText, bodyStyle])
+  }, [editing, text, attachments, toAddresses, ccAddresses, subjectText, bodyStyle, editorRevision])
 
   useEffect(() => {
     if (!editing) {
       setReview(false)
-      setStylePanelOpen(false)
+      setFormatMenu(null)
       setAiMenuOpen(false)
       setAttachmentPreview(undefined)
       setRevision(undefined)
@@ -405,28 +676,27 @@ export function InlineReply({ message }: { message: MessageDetail }) {
       draft.calendarReply || draft.html.includes('<blockquote') || draft.attachments.some(item => item.contentId))) {
       openComposer(draft)
       finish()
-      return
     }
-    editor.current?.focus()
   }, [editing, loaded])
 
   useEffect(() => {
-    if (!aiMenuOpen) return
+    if (!formatMenu && !aiMenuOpen) return
     const close = (event: MouseEvent) => {
-      if (!aiMenuRef.current?.contains(event.target as Node)) setAiMenuOpen(false)
+      if (formatMenu && !formatBarRef.current?.contains(event.target as Node)) setFormatMenu(null)
+      if (aiMenuOpen && !aiMenuRef.current?.contains(event.target as Node)) setAiMenuOpen(false)
     }
     document.addEventListener('mousedown', close)
     return () => document.removeEventListener('mousedown', close)
-  }, [aiMenuOpen])
+  }, [formatMenu, aiMenuOpen])
 
   useEffect(() => () => { void save() }, [])
 
   const revise = async (mode: keyof typeof styles) => {
-    if (!editor.current || !text.trim()) return
+    if (!text.trim()) return
     setAiMenuOpen(false)
-    const { selectionStart, selectionEnd } = editor.current
-    const selected = selectionEnd > selectionStart
-    const source = selected ? text.slice(selectionStart, selectionEnd) : text
+    const selection = window.getSelection()
+    const selected = selection && !selection.isCollapsed && editor.current?.contains(selection.anchorNode)
+    const source = selected ? selection.toString() : text
     const next = await request({
       kind: mode === 'translate' ? 'translate' : 'rewrite',
       text: source,
@@ -434,7 +704,7 @@ export function InlineReply({ message }: { message: MessageDetail }) {
       language: settings?.reading.translationTarget
     })
     if (next && latest.current?.text === text) {
-      setRevision({ original: text, next: selected ? text.slice(0, selectionStart) + next + text.slice(selectionEnd) : next })
+      setRevision({ original: text, next: selected ? text.replace(source, next) : next })
     }
   }
 
@@ -453,8 +723,11 @@ export function InlineReply({ message }: { message: MessageDetail }) {
       await submitMessage({ ...payload, followUpDays, followUpAt, keepTask }, payload.id)
       latest.current = undefined
       setText('')
-      setToText('')
-      setCcText('')
+      setToAddresses(reply.to ?? [])
+      setCcAddresses(reply.cc ?? [])
+      setToQuery('')
+      setCcQuery('')
+      setSubjectText(reply.subject || '')
       setBodyStyle(defaultStyle())
       setAttachments([])
       setDraft(undefined)
@@ -482,8 +755,11 @@ export function InlineReply({ message }: { message: MessageDetail }) {
       setDraft(undefined)
       setText('')
       setAttachments([])
-      setToText((reply.to ?? []).map(addressLine).join(', '))
-      setCcText((reply.cc ?? []).map(addressLine).join(', '))
+      setToAddresses(reply.to ?? [])
+      setCcAddresses(reply.cc ?? [])
+      setToQuery('')
+      setCcQuery('')
+      setSubjectText(reply.subject || '')
       setBodyStyle(defaultStyle())
       finish()
       if (old) toast('info', t('mail.toast.draftDiscarded'), () => {
@@ -494,8 +770,9 @@ export function InlineReply({ message }: { message: MessageDetail }) {
           setDraft(old)
           setText(old.text)
           setAttachments(old.attachments)
-          setToText(old.to.map(addressLine).join(', '))
-          setCcText(old.cc.map(addressLine).join(', '))
+          setToAddresses(old.to)
+          setCcAddresses(old.cc)
+          setSubjectText(old.subject)
           setBodyStyle(old.bodyStyle ?? defaultStyle())
         }).catch(report)
       })
@@ -515,25 +792,25 @@ export function InlineReply({ message }: { message: MessageDetail }) {
   </div>
 
   const sender = latest.current?.from || reply.from || account?.email || ''
-  const subject = latest.current?.subject || reply.subject || ''
-  const recipients = parseAddresses(toText).filter(address => VALID_EMAIL.test(address.email.trim()))
+  const recipients = [...toAddresses, ...parseAddresses(toQuery)].filter(address => VALID_EMAIL.test(address.email.trim()))
   const primaryRecipient = recipients[0]
   const previewLabel = review
     ? t('mail.reply.sendPreview')
     : primaryRecipient
       ? t('mail.reply.replyTo', { recipient: primaryRecipient.name || primaryRecipient.email })
       : t('mail.reply.reply')
+  const previewHtml = latest.current?.html || composeReplyHtml(editor.current?.innerHTML || '', text, bodyStyle)
   const openReview = () => {
     if (!recipients.length) {
       toast('error', t('mail.reply.recipientInvalid'))
       return
     }
     if (!text.trim() || busy) return
+    syncEditorDraft()
     setAiMenuOpen(false)
-    setStylePanelOpen(false)
+    setFormatMenu(null)
     setReview(true)
   }
-  const fontFamily = BODY_FONTS[bodyStyle.fontFamily]
   const aiActions = [
     { mode: 'rewrite' as const, label: t('mail.writing.rewrite'), Icon: PenLine },
     { mode: 'shorter' as const, label: t('mail.writing.shorter'), Icon: Minimize2 },
@@ -541,22 +818,35 @@ export function InlineReply({ message }: { message: MessageDetail }) {
     { mode: 'translate' as const, label: t('mail.writing.translate'), Icon: Languages }
   ]
 
-  return <aside className="inline-compose" inert={discarding} aria-label={previewLabel} onKeyDown={event => {
+  return <aside ref={replyRef} className="inline-compose" inert={discarding} aria-label={previewLabel} onKeyDown={event => {
     if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
     event.preventDefault()
     event.stopPropagation()
     if (sending) return
     if (attachmentPreview) setAttachmentPreview(undefined)
+    else if (formatMenu) setFormatMenu(null)
     else if (aiMenuOpen) setAiMenuOpen(false)
-    else if (stylePanelOpen) setStylePanelOpen(false)
     else if (review) setReview(false)
     else if (revision) setRevision(undefined)
     else void close()
   }}>
+    <div className="reply-resize-handle" role="separator" aria-orientation="vertical"
+      aria-label={t('mail.reply.resizeHint')} aria-valuemin={360} aria-valuemax={1200}
+      aria-valuenow={Math.round(replyWidth ?? 520)} tabIndex={0} title={t('mail.reply.resizeHint')}
+      onPointerDown={startReplyResize}
+      onDoubleClick={() => nudgeReplyWidth(-(replyWidthRef.current ?? 520) + Math.round((replyRef.current?.parentElement?.clientWidth ?? 1040) * 0.49))}
+      onKeyDown={event => {
+        if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+          event.preventDefault()
+          event.stopPropagation()
+          nudgeReplyWidth(event.key === 'ArrowRight' ? -24 : 24)
+        }
+      }} />
     <header>
       {review ? <Eye size={18} /> : <Reply size={18} />}
       <b>{previewLabel}</b><span className="spacer" />
       <button className="icon-button" title={t('mail.reply.openFullComposer')} disabled={sending} onClick={async () => {
+        if (editor.current) syncEditorDraft()
         await save()
         if (dirty.current || useApp.getState().replyId !== message.id) return
         finish()
@@ -573,38 +863,102 @@ export function InlineReply({ message }: { message: MessageDetail }) {
       </div>
       <ReplyRecipientField
         label={t('mail.reply.recipientLabel')}
-        value={toText}
-        onChange={value => changeRecipients('to', value)}
+        addresses={toAddresses}
+        query={toQuery}
+        onQueryChange={setToQuery}
+        onAdd={items => addRecipients('to', items)}
+        onRemove={index => removeRecipient('to', index)}
         contacts={contactOptions}
         placeholder={t('mail.reply.recipientPlaceholder')}
         readOnly={review || sending}
-        autoFocus={!review}
       />
       <ReplyRecipientField
         label={t('mail.reply.ccLabel')}
-        value={ccText}
-        onChange={value => changeRecipients('cc', value)}
+        addresses={ccAddresses}
+        query={ccQuery}
+        onQueryChange={setCcQuery}
+        onAdd={items => addRecipients('cc', items)}
+        onRemove={index => removeRecipient('cc', index)}
         contacts={contactOptions}
         placeholder={t('mail.reply.ccPlaceholder')}
         readOnly={review || sending}
       />
-      <div className="reply-address-row">
-        <span>{t('mail.reply.subjectLabel')}</span>
-        <b title={subject}>{subject}</b>
+      <div className="reply-address-row reply-subject-row">
+        <label htmlFor="reply-subject">{t('mail.reply.subjectLabel')}</label>
+        <input id="reply-subject" className="reply-subject-input" value={subjectText}
+          readOnly={review || sending} aria-label={t('mail.reply.subjectLabel')}
+          onChange={event => changeSubject(event.target.value)} />
       </div>
     </div>
 
-    {!review && <div className="reply-editor-tools">
-      <button type="button" className="reply-tool reply-attach-trigger" title={t('mail.reply.attach')} onClick={() => void attach()}>
-        <Paperclip size={16} /><span>{t('mail.reply.attach')}</span>
-      </button>
-      <button type="button" className="reply-tool reply-style-trigger" title={t('mail.reply.bodySettings')}
-        aria-expanded={stylePanelOpen} onClick={() => setStylePanelOpen(value => !value)}>
-        <SlidersHorizontal size={16} /><span>{t('mail.reply.bodySettings')}</span><ChevronDown size={13} />
-      </button>
-      <span className="spacer" />
-      {draft && !dirty.current && !saving && <small className="reply-saved"><Check size={13} />{t('mail.reply.saved')}</small>}
-      {saving && <small className="reply-saved">…</small>}
+    {!review && <div className="reply-format-bar" ref={formatBarRef} onMouseDown={event => {
+      if ((event.target as HTMLElement).closest('select,input')) return
+      event.preventDefault()
+    }}>
+      <button type="button" className="reply-format-attach reply-attach-trigger" title={t('mail.reply.attach')}
+        onClick={() => void attach()}><Paperclip size={15} /><span>{t('mail.reply.attach')}</span></button>
+      <span className="reply-format-sep" />
+      <button type="button" className="reply-format-icon" title={t('compose.editor.undo')} onClick={() => exec('undo')}><Undo2 size={15} /></button>
+      <button type="button" className="reply-format-icon" title={t('compose.editor.redo')} onClick={() => exec('redo')}><Redo2 size={15} /></button>
+      <span className="reply-format-sep" />
+      <select className="reply-format-select reply-font-select" aria-label={t('compose.editor.font')} title={t('compose.editor.font')} value=""
+        onChange={event => {
+          const value = event.target.value
+          event.target.value = ''
+          if (!value) return
+          if (editorPlainText(editor.current)) exec('fontName', value)
+          else changeBodyStyle({ fontFamily: /SimSun|Georgia|Times/.test(value) ? 'serif' : value === 'Consolas' ? 'mono' : 'sans' })
+        }}>
+        <option value="">{t('compose.editor.font')}</option>
+        {FONT_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+      </select>
+      <select className="reply-format-select reply-size-select" aria-label={t('compose.editor.fontSize')} title={t('compose.editor.fontSize')} value=""
+        onChange={event => {
+          const value = Number(event.target.value)
+          event.target.value = ''
+          if (!value) return
+          if (editorPlainText(editor.current)) applyFontSize(value)
+          else changeBodyStyle({ fontSize: value })
+        }}>
+        <option value="">{t('compose.editor.fontSize')}</option>
+        {FONT_SIZES.map(size => <option key={size} value={size}>{size}</option>)}
+      </select>
+      <select className="reply-format-select reply-spacing-select" aria-label={t('mail.reply.lineSpacing')} title={t('mail.reply.lineSpacing')}
+        value={bodyStyle.lineHeight} onChange={event => changeBodyStyle({ lineHeight: Number(event.target.value) })}>
+        <option value={1.55}>{t('mail.reply.spacingCompact')}</option>
+        <option value={1.85}>{t('mail.reply.spacingNormal')}</option>
+        <option value={2.2}>{t('mail.reply.spacingRelaxed')}</option>
+      </select>
+      <span className="reply-format-sep" />
+      <button type="button" className="reply-format-icon" title={t('compose.formatting.bold')} onClick={() => exec('bold')}><Bold size={15} /></button>
+      <button type="button" className="reply-format-icon" title={t('compose.formatting.italic')} onClick={() => exec('italic')}><Italic size={15} /></button>
+      <button type="button" className="reply-format-icon" title={t('compose.formatting.underline')} onClick={() => exec('underline')}><Underline size={15} /></button>
+      <button type="button" className="reply-format-icon" title={t('compose.editor.strikethrough')} onClick={() => exec('strikeThrough')}><Strikethrough size={15} /></button>
+      <button type="button" className="reply-format-icon" title={t('compose.editor.textColor')} aria-label={t('compose.editor.textColor')}
+        aria-expanded={formatMenu === 'color'} onClick={() => setFormatMenu(formatMenu === 'color' ? null : 'color')}><Baseline size={15} /></button>
+      <button type="button" className="reply-format-icon" title={t('compose.editor.highlight')} aria-label={t('compose.editor.highlight')}
+        aria-expanded={formatMenu === 'highlight'} onClick={() => setFormatMenu(formatMenu === 'highlight' ? null : 'highlight')}><Highlighter size={15} /></button>
+      <span className="reply-format-sep" />
+      <button type="button" className="reply-format-icon" title={t('compose.formatting.bulletList')} onClick={() => exec('insertUnorderedList')}><List size={15} /></button>
+      <button type="button" className="reply-format-icon" title={t('compose.formatting.numberedList')} onClick={() => exec('insertOrderedList')}><ListOrdered size={15} /></button>
+      <button type="button" className="reply-format-icon" title={t('compose.editor.outdent')} onClick={() => exec('outdent')}><IndentDecrease size={15} /></button>
+      <button type="button" className="reply-format-icon" title={t('compose.editor.indent')} onClick={() => exec('indent')}><IndentIncrease size={15} /></button>
+      <button type="button" className="reply-format-icon" title={t('compose.editor.alignLeft')} onClick={() => exec('justifyLeft')}><AlignLeft size={15} /></button>
+      <button type="button" className="reply-format-icon" title={t('compose.editor.alignCenter')} onClick={() => exec('justifyCenter')}><AlignCenter size={15} /></button>
+      <button type="button" className="reply-format-icon" title={t('compose.editor.alignRight')} onClick={() => exec('justifyRight')}><AlignRight size={15} /></button>
+      <button type="button" className="reply-format-icon" title={t('compose.editor.alignJustify')} onClick={() => exec('justifyFull')}><AlignJustify size={15} /></button>
+      <button type="button" className="reply-format-icon" title={t('compose.editor.clear')} onClick={clearFormatting}><RemoveFormatting size={15} /></button>
+      {formatMenu === 'color' ? <div className="reply-format-popover reply-color-popover" role="menu" aria-label={t('compose.editor.textColor')}>
+        {TEXT_COLORS.map(color => <button type="button" key={color} className="reply-color-swatch" style={{ background: color }}
+          title={color} aria-label={color} onClick={() => { exec('foreColor', color); setFormatMenu(null) }} />)}
+      </div> : null}
+      {formatMenu === 'highlight' ? <div className="reply-format-popover reply-color-popover" role="menu" aria-label={t('compose.editor.highlight')}>
+        {HIGHLIGHT_COLORS.map(color => <button type="button" key={color} className={`reply-color-swatch${color === 'transparent' ? ' none' : ''}`}
+          style={color === 'transparent' ? undefined : { background: color }}
+          title={color === 'transparent' ? t('compose.editor.highlightNone') : color}
+          aria-label={color === 'transparent' ? t('compose.editor.highlightNone') : color}
+          onClick={() => { exec('hiliteColor', color); setFormatMenu(null) }} />)}
+      </div> : null}
     </div>}
 
     {attachments.length > 0 && <div className="reply-files">
@@ -621,65 +975,18 @@ export function InlineReply({ message }: { message: MessageDetail }) {
       </div>)}
     </div>}
 
-    {!review && stylePanelOpen && <div className="reply-style-panel" role="group" aria-label={t('mail.reply.bodySettings')}>
-      <div className="reply-style-row">
-        <span>{t('mail.reply.fontSize')}</span>
-        <div className="reply-style-stepper">
-          <button type="button" aria-label="A-" onClick={() => changeBodyStyle({ fontSize: Math.max(12, bodyStyle.fontSize - 1) })}>A-</button>
-          <b>{bodyStyle.fontSize}px</b>
-          <button type="button" aria-label="A+" onClick={() => changeBodyStyle({ fontSize: Math.min(24, bodyStyle.fontSize + 1) })}>A+</button>
-        </div>
-      </div>
-      <div className="reply-style-row">
-        <span>{t('mail.reply.lineSpacing')}</span>
-        <div className="reply-style-options">
-          {([
-            [1.55, t('mail.reply.spacingCompact')],
-            [1.85, t('mail.reply.spacingNormal')],
-            [2.2, t('mail.reply.spacingRelaxed')]
-          ] as const).map(([value, label]) => <button type="button" key={value}
-            aria-pressed={Math.abs(bodyStyle.lineHeight - value) < 0.01}
-            onClick={() => changeBodyStyle({ lineHeight: value })}>{label}</button>)}
-        </div>
-      </div>
-      <div className="reply-style-row">
-        <span>{t('mail.reply.fontFamily')}</span>
-        <div className="reply-style-options">
-          {([
-            ['sans', t('mail.reply.fontSans')],
-            ['serif', t('mail.reply.fontSerif')],
-            ['mono', t('mail.reply.fontMono')]
-          ] as const).map(([value, label]) => <button type="button" key={value}
-            aria-pressed={bodyStyle.fontFamily === value}
-            onClick={() => changeBodyStyle({ fontFamily: value })}>{label}</button>)}
-        </div>
-      </div>
-      <div className="reply-style-row">
-        <span>{t('mail.reply.alignment')}</span>
-        <div className="reply-style-options reply-style-align">
-          {([
-            ['left', t('mail.reply.alignLeft'), AlignLeft],
-            ['center', t('mail.reply.alignCenter'), AlignCenter],
-            ['right', t('mail.reply.alignRight'), AlignRight]
-          ] as const).map(([value, label, Icon]) => <button type="button" key={value}
-            title={label} aria-label={label} aria-pressed={bodyStyle.textAlign === value}
-            onClick={() => changeBodyStyle({ textAlign: value })}><Icon size={15} /></button>)}
-        </div>
-      </div>
-    </div>}
-
     {review ? <div className="inline-review">
       <div className="reply-review-body">
-        <p style={{ fontFamily, fontSize: bodyStyle.fontSize, lineHeight: bodyStyle.lineHeight, textAlign: bodyStyle.textAlign }}>{text}</p>
+        <div className="reply-rendered-body" dangerouslySetInnerHTML={{ __html: previewHtml }} />
         <FollowUpOptions days={followUpDays} setDays={setFollowUpDays} at={followUpAt} setAt={setFollowUpAt} keep={keepTask} setKeep={setKeepTask} body={text} />
         {!attachments.length && /附件|attach/i.test(text) && <span className="deadline">{t('mail.reply.attachmentHint')}</span>}
-        {deliveryWarnings(message.accountId, sender, latest.current?.to || [], subject, text, message.id)
+        {deliveryWarnings(message.accountId, sender, latest.current?.to || [], subjectText, text, message.id)
           .map(warning => <p className="deadline" key={warning}>{warning}</p>)}
       </div>
       <footer>
-        <button className="btn" disabled={sending} onClick={() => setReview(false)}>{t('mail.reply.backToEdit')}</button>
+        <button type="button" className="btn" disabled={sending} onClick={() => setReview(false)}>{t('mail.reply.backToEdit')}</button>
         <span className="spacer" />
-        <button className="btn primary" disabled={sending} onClick={() => void send()}>
+        <button type="button" className="btn primary" disabled={sending} onClick={() => void send()}>
           <Send size={14} />{sending ? t('mail.reply.sending') : t('mail.reply.confirmSend')}
         </button>
       </footer>
@@ -687,13 +994,20 @@ export function InlineReply({ message }: { message: MessageDetail }) {
       {revision ? <RevisionPreview revision={revision} cancel={() => setRevision(undefined)} apply={() => {
         write(revision.next)
         setOriginal(revision.original)
-      }} /> : <textarea
+      }} /> : <div
         ref={editor}
-        value={text}
+        className="reply-rich-editor"
+        contentEditable={!sending}
+        suppressContentEditableWarning
+        role="textbox"
+        aria-multiline="true"
         aria-label={t('mail.reply.bodyAria')}
-        placeholder={t('mail.reply.placeholder')}
-        style={{ fontFamily, fontSize: bodyStyle.fontSize, lineHeight: bodyStyle.lineHeight, textAlign: bodyStyle.textAlign }}
-        onChange={event => write(event.target.value)}
+        data-placeholder={t('mail.reply.placeholder')}
+        style={{ fontFamily: BODY_FONTS[bodyStyle.fontFamily], fontSize: bodyStyle.fontSize, lineHeight: bodyStyle.lineHeight, textAlign: bodyStyle.textAlign }}
+        onInput={syncEditorDraft}
+        onKeyUp={saveEditorSelection}
+        onMouseUp={saveEditorSelection}
+        onBlur={saveEditorSelection}
         onKeyDown={event => {
           if (event.ctrlKey && event.key === 'Enter' && !event.nativeEvent.isComposing && text.trim() && !busy) {
             event.preventDefault()
@@ -729,6 +1043,7 @@ export function InlineReply({ message }: { message: MessageDetail }) {
           </>}
         </div>
         <span className="spacer" />
+        {draft && !dirty.current && !saving && <small className="reply-saved"><Check size={12} />{t('mail.reply.saved')}</small>}
         <button type="button" className="btn reply-save-draft" onClick={() => void close()}>{t('mail.reply.saveDraft')}</button>
         <button type="button" className="btn primary reply-preview" disabled={!text.trim() || busy} onClick={openReview}>
           <Eye size={15} />{t('mail.reply.preview')}

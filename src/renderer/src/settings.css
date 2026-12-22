@@ -38,8 +38,8 @@ html[data-theme="dark"] .settings-backdrop { background: rgba(0, 0, 0, .46); }
   display: grid;
   grid-template-columns: clamp(204px, 16vw, 248px) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
-  width: min(1680px, calc(100vw - 64px));
-  height: min(900px, calc(100vh - 48px));
+  width: min(1180px, 76vw, calc(100vw - 64px));
+  height: min(860px, calc(100vh - 48px));
   overflow: hidden;
   border-radius: calc(var(--corner-base) + 10px);
   box-shadow: 0 0 0 1px #121f3514, 0 24px 80px -16px #0e1c3747, 0 6px 20px #10213e14;

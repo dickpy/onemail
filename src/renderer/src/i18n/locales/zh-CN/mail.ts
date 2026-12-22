@@ -276,6 +276,8 @@ export default {
     senderLabel: '发件人',
     recipientLabel: '收件人',
     ccLabel: '抄送',
+    removeRecipient: '移除 {{recipient}}',
+    resizeHint: '拖动调整回复区域宽度',
     subjectLabel: '主题',
     removeFile: '移除附件', saved: '已保存',
     attach: '添加附件',
