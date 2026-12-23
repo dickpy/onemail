@@ -429,25 +429,43 @@ html[data-theme="dark"] .settings-screen { box-shadow: 0 0 0 1px var(--border-st
 .about-card span { color: var(--muted); font-size: 12px; }
 .about-card small { color: var(--faint); font-size: 11px; }
 
-.ai-channel-list { display: grid; gap: 10px; padding: 10px 0 2px; }
-.ai-channel-card {
-  display: grid;
-  gap: 4px;
-  padding: 12px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--content-soft) 55%, var(--card-bg));
+.model-channel { padding: 3px 0 8px; }
+.model-toolbar { display: flex; gap: 8px; align-items: center; }
+.model-toolbar .icon-button { flex: none; }
+.model-toolbar .select { flex: 1; font-weight: 600; }
+.model-actions { flex-wrap: wrap; margin-top: 4px; }
+.model-actions > span { margin-left: auto; color: var(--muted); font-size: 12px; }
+.model-channel .field-error { margin-top: 10px; overflow-wrap: anywhere; }
+.model-create { display: grid; gap: 14px; }
+.model-create .model-toolbar { justify-content: flex-end; }
+.model-create label { font-size: var(--settings-font); }
+.model-role, .model-role > span, .model-choice { display: flex; align-items: center; gap: 9px; }
+.model-role { min-height: 44px; justify-content: space-between; border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
+.model-role:last-child { border-bottom: 0; }
+.model-role > span { min-width: 132px; font-weight: 500; }
+.model-role svg { flex: none; color: var(--muted); }
+.model-role:first-child > span svg { color: var(--link); }
+.model-choice { padding: 8px; justify-content: flex-end; min-width: 0; border-radius: var(--control-radius); }
+.model-choice small { color: var(--muted); flex: none; font-size: 11px; }
+.model-choice > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.model-role:first-child .model-choice { background: var(--selection); color: var(--link); font-weight: 600; }
+.model-choice:hover, .model-role:first-child .model-choice:hover { background: var(--content-soft); color: var(--link); }
+.model-picker.mini-modal { width: min(480px, 90%); padding: 18px; max-height: 85%; display: flex; flex-direction: column; }
+.model-picker .model-toolbar { justify-content: space-between; }
+.model-picker h3 { margin: 0; font-size: 15px; }
+.model-search { margin: 12px 0 8px; display: flex; align-items: center; padding: 0 10px; gap: 8px; border-radius: var(--control-radius); background: var(--content-soft); color: var(--muted); }
+.model-search:focus-within { box-shadow: inset 0 0 0 1px var(--accent); }
+.model-search input { flex: 1; height: 36px; border: 0; background: transparent; outline: none; color: var(--text); min-width: 0; }
+.model-results { overflow-y: auto; max-height: 320px; }
+.model-results button { display: grid; width: 100%; grid-template-columns: 16px minmax(0, 1fr); align-items: center; gap: 8px; padding: 9px; text-align: left; overflow-wrap: anywhere; border-radius: var(--control-radius); }
+.model-results button[aria-pressed=true] { color: var(--link); font-weight: 600; }
+.model-results .highlight, .model-results button:hover { background: var(--content-soft); }
+@media (max-width: 900px) {
+  .model-channel .sc-grid-2 { grid-template-columns: minmax(0, 1fr); }
+  .model-role { align-items: stretch; flex-direction: column; gap: 0; padding-top: 9px; }
+  .model-choice { justify-content: flex-start; }
+  .model-choice svg { margin-left: auto; }
 }
-.ai-channel-card.active {
-  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
-  background: color-mix(in srgb, var(--accent) 4%, var(--card-bg));
-}
-.ai-channel-head { display: flex; align-items: center; gap: 8px; padding-bottom: 4px; }
-.ai-channel-head > svg { color: var(--muted); flex: 0 0 auto; }
-.ai-channel-name { flex: 1; font-weight: 600; }
-.ai-channel-foot { display: flex; align-items: center; gap: 10px; padding-top: 4px; }
-.ai-channel-foot .faint { font-size: 11px; }
-.ai-channel-card .sc-field { padding: 8px 0; }
 
 .writing-profile-list { display: grid; gap: 10px; padding: 10px 0 2px; }
 .writing-profile {

@@ -169,7 +169,6 @@ export default function App() {
         if (state.replyId) useApp.setState({replyId:''})
         else if (state.aiOpen) state.setAiOpen(false)
         else if (state.selectedIds.length) state.setSelectedIds([])
-        else if (state.briefOpen) useApp.setState({briefOpen:false})
         else if (state.view === 'mail') closeMessage()
         else setView('mail')
         return
@@ -231,7 +230,7 @@ export default function App() {
       else if (matches('star') && ids.length) void changeFlags(ids,{flagged:!selectedMessage?.starred}).catch(report)
       else if (matches('unread') && ids.length) void changeFlags(ids,{seen:false}).catch(report)
       else if (matches('pin') && ids.length) void changePinned(ids,!selectedMessage?.pinned).catch(report)
-      else if (matches('reply') && selectedMessage) useApp.setState({replyId:selectedMessage.id,briefOpen:false})
+      else if (matches('reply') && selectedMessage) useApp.setState({replyId:selectedMessage.id})
       else if (matches('replyAll') && selectedMessage) openComposer(replyDraft(selectedMessage,'replyAll'))
       else if (matches('forward') && selectedMessage) openComposer(replyDraft(selectedMessage,'forward'))
       else if (!event.ctrlKey && !event.altKey && ['j','k'].includes(event.key)) navigate(event.key === 'j' ? 1 : -1)

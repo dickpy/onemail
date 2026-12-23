@@ -28,8 +28,8 @@ import { cn, displayCategory, displayLabel } from '../utils'
 import { dragType, handleDrop } from '../mailActions'
 
 const links = {
-  inbox: Inbox,
   today: Sun,
+  inbox: Inbox,
   starred: Star,
   vip: ContactRound,
   sent: Send,
@@ -76,7 +76,6 @@ export function Sidebar() {
   const [savedCounts, setSavedCounts] = useState<Record<string, number>>({})
   const folderHold = useRef<number | undefined>(undefined)
   const visible = visibleAccounts({ accounts, accountFilter })
-  const todayTab = useApp(state => state.todayTab)
   const ids = new Set(visible.map(account => account.id))
   const searches = savedSearches.filter(saved =>
     (!saved.query?.accountId || ids.has(saved.query.accountId)) &&
@@ -168,7 +167,7 @@ export function Sidebar() {
       className={cn('nav-link', secondary && 'secondary-nav', selected && 'active')} data-view={key}
       onClick={() => {
         if (key === 'today') {
-          useApp.setState({ todayTab: 'open' })
+          useApp.setState({ todayTab: 'overview' })
           setView('today')
         } else if (page) setView(key as 'attachments' | 'cleanup')
         else setScope(targetScope(key as Parameters<typeof targetScope>[0]))

@@ -471,12 +471,16 @@ export type AIProvider = 'openai' | 'anthropic' | 'groq' | 'openrouter' | 'local
 export type MailCategory = 'Primary' | 'Updates' | 'Promotions' | 'Social' | 'Newsletters' | 'Receipts' | 'Forums'
 export type CategorySource = 'rule' | 'llm' | 'user'
 
+export type ModelAssignments = Pick<AISettings, 'model' | 'summaryModel' | 'draftModel' | 'classificationModel' | 'analysisModel'>
+
 export interface AIChannel {
   id: string
   name: string
   baseUrl: string
   apiKey: string
   models: string[]
+  assignments?: ModelAssignments
+  manualModels?: string[]
 }
 
 export interface AISettings {

@@ -395,16 +395,22 @@ export function mailCounts(range: MailRange) {
     sent: folderFilter(['sent'], params),
     drafts: folderFilter(['drafts'], params)
   }
+  const start = new Date()
+  start.setHours(0, 0, 0, 0)
+  const end = new Date(start)
+  end.setDate(end.getDate() + 1)
+  params.push(start.getTime(), end.getTime())
   const grouped = rows(`SELECT ${filters.inbox} AS in_inbox, ${filters.vip} AS vip, ${filters.sent} AS sent,
     ${filters.drafts} AS in_drafts, category, COUNT(*) AS total, SUM(unread) AS unread, SUM(starred) AS starred,
     SUM(needs_reply AND NOT answered AND NOT completed) AS reply, SUM(needs_action AND NOT needs_reply AND NOT answered AND NOT completed) AS actions,
-    SUM(priority OR pinned OR starred) AS important
+    SUM(date >= ? AND date < ?) AS received_today, SUM(priority OR pinned OR starred) AS important
     FROM messages WHERE account_id IN (${ids.map(() => '?')}) AND (snoozed_until IS NULL OR snoozed_until<=?)
     GROUP BY in_inbox,vip,sent,in_drafts,category`, [...params,...ids,Date.now()])
   function add(key: string, value: SqlValue) { counts[key] = (counts[key] || 0) + Number(value) }
   for (const row of grouped) {
     if (row.in_inbox) {
       add('inbox',row.unread)
+      add('receivedToday',row.received_today)
       add('all',row.total)
       add('needsReply',row.reply)
       add('action',row.actions)

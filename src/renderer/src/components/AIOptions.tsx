@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Bot, Gauge, PenLine } from 'lucide-react'
+import { Gauge, PenLine } from 'lucide-react'
 import type { AISettings } from '../../../shared/types'
 import { useApp } from '../store'
 import { ProviderLogo } from './ProviderLogo'
 import { SettingsCard, SettingsField, SettingsRow, Toggle } from './settings/SettingsUI'
+import { ModelSettings } from './ModelSettings'
 import { report } from '../mailActions'
 
 interface OptionsProps {
@@ -15,7 +16,6 @@ interface OptionsProps {
 export function ModelOptions({ ai, change }: OptionsProps) {
   const { t } = useTranslation()
   const [tokens, setTokens] = useState(0)
-  const models = ai.channels.find(item => item.id === ai.activeChannelId)?.models ?? []
   useEffect(() => {
     void window.onemail.aiUsage(5000).then(data => {
       const today = new Date().setHours(0, 0, 0, 0)
@@ -23,26 +23,7 @@ export function ModelOptions({ ai, change }: OptionsProps) {
     }).catch(report)
   }, [])
   return <>
-    <SettingsCard icon={Bot} setting="ai.models">
-      <div className="sc-grid-2">
-        {([
-          ['model', 'ai.defaultModel'], ['summaryModel', 'ai.summaryModel'], ['draftModel', 'ai.draftModel'],
-          ['classificationModel', 'ai.options.classificationModel'], ['analysisModel', 'ai.options.analysisModel']
-        ] as const).map(([key, setting]) => {
-          const value = ai[key]
-          const options = value && !models.includes(value) ? [value, ...models] : models
-          const optional = key === 'classificationModel' || key === 'analysisModel'
-          return <SettingsField key={key} setting={setting}>
-            <select className="select" aria-label={t(`settings.${setting}`)} value={value} disabled={!options.length}
-              onChange={event => change({ [key]: event.target.value })}>
-              {optional && <option value="">{t('settings.ai.options.followDefault')}</option>}
-              {!optional && !options.length && <option value="">{t('settings.ai.loadModelsFirst')}</option>}
-              {options.map(model => <option key={model}>{model}</option>)}
-            </select>
-          </SettingsField>
-        })}
-      </div>
-    </SettingsCard>
+    <ModelSettings ai={ai} change={change} />
     <SettingsCard icon={Gauge} title={t('settings.ai.options.usageSummary', { tokens: tokens.toLocaleString() })}>
       <div className="sc-grid-2">
         <SettingsField setting="ai.options.dailyBudget">

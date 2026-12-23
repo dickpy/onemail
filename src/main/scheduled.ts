@@ -2,12 +2,11 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import type { Draft, ScheduledSend, SendRequest } from '../shared/types'
 import { getAccount } from './accounts'
-import { getSettings, readJson, writeJson } from './store'
+import { readJson, writeJson } from './store'
 import { buildRaw, sendMail } from './smtp'
 import { calendarResponse } from './invitations'
 import { emit } from './events'
 import { getFolders } from './folders'
-import { getDailyBrief, localDateKey } from './intelligence'
 import { activeAccountIds, dueReminders, markAnswered, persistNow, saveDraftRow } from './db'
 import { mainT } from './i18n'
 import { graphSend, graphSendMime } from './graph'
@@ -15,8 +14,6 @@ import { ewsSend, ewsSendMime } from './ews'
 import { recordDelivery, remindFollowUps } from './flow'
 
 let timer: NodeJS.Timeout | null = null
-let lastBriefRun = ''
-let lastBriefAttempt = 0
 let delivering = false
 
 function load(): ScheduledSend[] {
@@ -184,31 +181,6 @@ async function tick(): Promise<void> {
   }
 }
 
-function briefDue(time: string, now: Date): boolean {
-  const [hours, minutes] = time.split(':').map(Number)
-  if (!Number.isFinite(hours) || !Number.isFinite(minutes)) return false
-  const due = new Date(now)
-  due.setHours(hours, minutes, 0, 0)
-  return now.getTime() >= due.getTime()
-}
-
-async function tickBrief(): Promise<void> {
-  const settings = getSettings()
-  const config = settings.ai.dailyBrief
-  if (!config?.enabled || !settings.ai.allowMailContent || !settings.ai.channels.length) return
-  const date = localDateKey()
-  if (lastBriefRun === date) return
-  if (!briefDue(config.time, new Date())) return
-  if (Date.now() - lastBriefAttempt < 10 * 60 * 1000) return
-  lastBriefAttempt = Date.now()
-  try {
-    await getDailyBrief(false)
-    lastBriefRun = date
-  } catch (error) {
-    console.error('[brief]', error)
-  }
-}
-
 export function startScheduler(): void {
   if (timer) return
   const items = load()
@@ -227,7 +199,6 @@ export function startScheduler(): void {
     nextCheck = Date.now() + 15000
     remindFollowUps(Date.now())
     for (const mail of dueReminders(Date.now())) emit({ type: 'new-mail', payload: mail })
-    void tickBrief()
   }, 1000)
 }
 

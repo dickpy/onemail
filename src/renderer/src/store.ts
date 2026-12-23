@@ -67,7 +67,7 @@ interface State {
   contactsFilter: 'all' | 'vip' | 'blocked'
   view: AppView
   scope: MailScope
-  todayTab: 'open'|'waiting'|'done'|'snoozed'
+  todayTab: 'overview'|'open'|'waiting'|'done'|'snoozed'
   loadingMessages: boolean
   loadingMore: boolean
   hasMore: boolean
@@ -80,7 +80,6 @@ interface State {
   category: string
   onlyUnread: boolean
   newestFirst: boolean
-  briefOpen: boolean
   replyId: string
   sourceQuote: string
   agentPrompt: string
@@ -222,8 +221,7 @@ function restoredTabView(tab: MailTab): Partial<State> {
     searchText,
     aiOpen: false,
     loadingMessages: true,
-    loadingMessage: Boolean(tab.messageId),
-    briefOpen: false
+    loadingMessage: Boolean(tab.messageId)
   }
 }
 
@@ -243,7 +241,7 @@ export function cancelMarkRead() {
 function resetSelection() {
   readerVersion++
   cancelMarkRead()
-  return { selectedMessage:null, selectedIds:[], loadingMessage:false, replyId:'', sourceQuote:'', briefOpen:false }
+  return { selectedMessage:null, selectedIds:[], loadingMessage:false, replyId:'', sourceQuote:'' }
 }
 
 async function queryMail(state: State, scope:MailScope, offset = 0) {
@@ -316,7 +314,7 @@ export const useApp = create<State>((set, get) => ({
   contactsFilter: 'all',
   view: 'mail',
   scope: { kind: 'unified', unified: 'inbox' },
-  todayTab:'open',
+  todayTab:'overview',
   loadingMessages: false,
   loadingMore: false,
   hasMore: false,
@@ -329,7 +327,6 @@ export const useApp = create<State>((set, get) => ({
   category:'',
   onlyUnread:false,
   newestFirst: localStorage.getItem('onemail.newestFirst') !== '0',
-  briefOpen:false,
   replyId:'',
   sourceQuote:'',
   agentPrompt:'',
@@ -379,18 +376,13 @@ export const useApp = create<State>((set, get) => ({
       category: activeTab?.category || '',
       onlyUnread: activeTab?.onlyUnread || false,
       searchText: initialScope.kind === 'search' ? initialScope.text : '',
-      loadingMessage: Boolean(activeTab?.messageId),
+      loadingMessage: false,
       settings: snapshot.settings,
-      view: snapshot.accounts.length === 0 ? 'add-account' : 'mail'
+      view: snapshot.accounts.length === 0 ? 'add-account' : 'today'
     })
     if (activeTab) get().updateTab(activeTab.id, { accountFilter, scope: initialScope }, false)
     await get().loadMail(initialScope)
     if (activeTab) void get().syncScope(initialScope)
-    if (activeTab?.messageId && get().activeTabId === activeTab.id) {
-      await get().openMessage(activeTab.messageId, true)
-    } else if (activeTab && get().activeTabId === activeTab.id) {
-      set({ loadingMessage: false })
-    }
     window.onemail.onEvent((event: AppEvent) => {
       if (event.type === 'snapshot') {
         const { messages, selectedMessage, ...rest } = event.payload
@@ -464,7 +456,11 @@ export const useApp = create<State>((set, get) => ({
   },
 
   setView(view) {
-    set({ view, aiOpen: false })
+    if (view === 'today') {
+      readerVersion++
+      cancelMarkRead()
+    }
+    set({ view, aiOpen: false, ...(view === 'today' && { loadingMessage: false }) })
     if (view === 'mail') void get().loadMail(get().scope)
   },
 
@@ -560,7 +556,7 @@ export const useApp = create<State>((set, get) => ({
       if (draft && version === readerVersion) get().openComposer(draft)
       return
     }
-    set({ loadingMessage:true, briefOpen:false, replyId:'', sourceQuote:'', selectedIds:[] })
+    set({ loadingMessage:true, replyId:'', sourceQuote:'', selectedIds:[] })
     try {
       const message = await window.onemail.getMessage(id)
       if (version !== readerVersion) return
@@ -580,7 +576,7 @@ export const useApp = create<State>((set, get) => ({
       get().syncActiveTab({ messageId: id, title: (message.subject || i18n.t('mail.common.noSubject')).slice(0, 42), readerScrollTop: 0 })
       if (!silent && get().settings?.reading.markReadOnOpen && message.unread) {
         readDelay = window.setTimeout(async () => {
-          if (get().selectedMessage?.id !== id || version !== readerVersion || get().briefOpen || get().view !== 'mail') return
+          if (get().selectedMessage?.id !== id || version !== readerVersion || get().view !== 'mail') return
           try {
             await window.onemail.setFlags([id],{seen:true})
             if (version !== readerVersion) return
@@ -752,7 +748,7 @@ export const useApp = create<State>((set, get) => ({
   newTab() {
     const state = get()
     readerVersion++
-    state.syncActiveTab(activeTabSnapshot(state))
+    if (state.view === 'mail') state.syncActiveTab(activeTabSnapshot(state))
     const tab = freshTab()
     localStorage.removeItem('onemail.accountFilter')
     set({
@@ -769,7 +765,7 @@ export const useApp = create<State>((set, get) => ({
     const summary = state.messages.find(item => item.id === messageId) || (state.selectedMessage?.id === messageId ? state.selectedMessage : undefined)
     if (foreground) {
       readerVersion++
-      state.syncActiveTab(activeTabSnapshot(state))
+      if (state.view === 'mail') state.syncActiveTab(activeTabSnapshot(state))
     }
     const tab: MailTab = {
       ...freshTab(state.scope, messageId || undefined, summary?.subject ? summary.subject.slice(0, 42) : tabScopeTitle(state.scope)),
@@ -792,18 +788,18 @@ export const useApp = create<State>((set, get) => ({
     })
     persistTabs(get())
     await get().loadMail(tab.scope)
-    if (get().activeTabId !== tab.id) return
+    if (get().activeTabId !== tab.id || get().view !== 'mail') return
     if (messageId) await get().openMessage(messageId, true)
     else set({ loadingMessage: false })
   },
 
   async activateTab(id) {
     const state = get()
-    if (id === state.activeTabId) return
+    if (id === state.activeTabId && state.view === 'mail') return
     const target = state.tabs.find(tab => tab.id === id)
     if (!target) return
     readerVersion++
-    state.syncActiveTab(activeTabSnapshot(state))
+    if (state.view === 'mail') state.syncActiveTab(activeTabSnapshot(state))
     const accountFilter = target.accountFilter ?? ''
     if (accountFilter) localStorage.setItem('onemail.accountFilter', accountFilter)
     else localStorage.removeItem('onemail.accountFilter')
@@ -811,7 +807,7 @@ export const useApp = create<State>((set, get) => ({
     persistTabs(get())
     void get().syncScope(target.scope)
     await get().loadMail(target.scope)
-    if (get().activeTabId !== id) return
+    if (get().activeTabId !== id || get().view !== 'mail') return
     if (target.messageId) await get().openMessage(target.messageId, true)
     else set({ loadingMessage: false })
   },
@@ -822,7 +818,7 @@ export const useApp = create<State>((set, get) => ({
       get().toast('info', i18n.t('common.tabs.lastTab'))
       return
     }
-    state.syncActiveTab(activeTabSnapshot(state))
+    if (state.view === 'mail') state.syncActiveTab(activeTabSnapshot(state))
     const current = get()
     const index = current.tabs.findIndex(tab => tab.id === id)
     if (index < 0) return
@@ -842,7 +838,7 @@ export const useApp = create<State>((set, get) => ({
     set({ tabs, closedTabs, ...restoredTabView(target) })
     persistTabs(get())
     void get().loadMail(target.scope).then(() => {
-      if (get().activeTabId !== target.id) return
+      if (get().activeTabId !== target.id || get().view !== 'mail') return
       if (target.messageId) return get().openMessage(target.messageId, true)
       set({ loadingMessage: false })
     }).catch(report => get().toast('error', String(report)))

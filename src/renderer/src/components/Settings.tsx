@@ -82,9 +82,6 @@ export function SettingsModal({ tab }: { tab: string }) {
   const folders = useApp((state) => state.folders)
   const [sharedAccount, setSharedAccount] = useState<Account | null>(null)
   const [local, setLocal] = useState<SettingsType | null>(settings)
-  const [modelBusy, setModelBusy] = useState('')
-  const [channelErrors, setChannelErrors] = useState<Record<string, string>>({})
-  const [channelKeys, setChannelKeys] = useState<Record<string, string>>({})
   const [mcp, setMcp] = useState<{ running: boolean; port: number; url: string }>({ running: false, port: 8765, url: 'http://127.0.0.1:8765/mcp' })
   const [mcpBusy, setMcpBusy] = useState(false)
   const [codexConfiguredPath, setCodexConfiguredPath] = useState('')
@@ -233,63 +230,6 @@ export function SettingsModal({ tab }: { tab: string }) {
     }
   }
 
-  const updateChannel = (channelId: string, patch: Partial<SettingsType['ai']['channels'][number]>) => {
-    const channels = local.ai.channels.map((channel) => channel.id === channelId ? { ...channel, ...patch } : channel)
-    applyNested('ai', { channels })
-  }
-
-  const addChannel = () => {
-    const channel = {
-      id: crypto.randomUUID(),
-      name: t('settings.ai.defaultChannelName', { n: local.ai.channels.length + 1 }),
-      baseUrl: 'https://api.openai.com/v1',
-      apiKey: '',
-      models: []
-    }
-    applyNested('ai', {
-      channels: [...local.ai.channels, channel],
-      activeChannelId: local.ai.activeChannelId || channel.id
-    })
-  }
-
-  const removeChannel = (channelId: string) => {
-    const channels = local.ai.channels.filter((channel) => channel.id !== channelId)
-    applyNested('ai', {
-      channels,
-      activeChannelId: local.ai.activeChannelId === channelId ? channels[0]?.id ?? '' : local.ai.activeChannelId
-    })
-  }
-
-  const readModels = async (channel: SettingsType['ai']['channels'][number]) => {
-    setModelBusy(channel.id)
-    setChannelErrors((current) => ({ ...current, [channel.id]: '' }))
-    try {
-      const result = await window.onemail.listAIModels({
-        channelId: channel.id,
-        baseUrl: channel.baseUrl,
-        apiKey: channelKeys[channel.id] ?? channel.apiKey
-      })
-      const channels = local.ai.channels.map((item) => item.id === channel.id ? { ...item, models: result.models } : item)
-      const fallback = result.models[0] ?? ''
-      const active = local.ai.activeChannelId === channel.id
-      applyNested('ai', {
-        channels,
-        ...(active ? {
-          model: result.models.includes(local.ai.model) ? local.ai.model : fallback,
-          summaryModel: result.models.includes(local.ai.summaryModel) ? local.ai.summaryModel : fallback,
-          draftModel: result.models.includes(local.ai.draftModel) ? local.ai.draftModel : fallback
-        } : {})
-      })
-      toast('success', t('settings.toast.modelsLoaded', { count: result.models.length }))
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
-      setChannelErrors((current) => ({ ...current, [channel.id]: message }))
-      toast('error', message)
-    } finally {
-      setModelBusy('')
-    }
-  }
-
   const refreshLan = async () => setLanInfo(await window.onemail.lanSyncInfo())
 
   const updateAccount = async (account: Account, patch: Partial<Account>) => {
@@ -311,7 +251,6 @@ export function SettingsModal({ tab }: { tab: string }) {
   const replyAccounts = accounts.filter(account =>
     account.sync === 'graph' && (account.oauth || account.sharedMailboxOwnerId) || account.sync === 'gmail' && account.oauth || account.sync === 'ews'
   )
-  const activeChannel = local.ai.channels.find(item => item.id === local.ai.activeChannelId)
 
   return (
     <SettingsFrame tab={tab}>
@@ -1023,72 +962,13 @@ export function SettingsModal({ tab }: { tab: string }) {
             </SettingsCard>
           </> : null}
 
-          {tab === 'ai' ? <>
-            <SettingsCard icon={Server} setting="ai.channels"
-              actions={<>
-                {activeChannel && <button className="btn" onClick={async () => {
-                  const channels = local.ai.channels.map(channel => ({ ...channel, apiKey: channelKeys[channel.id] ?? channel.apiKey }))
-                  await window.onemail.saveSettings({ ...local, ai: { ...local.ai, channels } })
-                  const result = await window.onemail.testAI()
-                  toast(result.ok ? 'success' : 'error', result.message)
-                }}>{t('settings.ai.testConnection')}</button>}
-                <button className="btn primary" onClick={addChannel}><Plus size={14} /> {t('settings.ai.addChannel')}</button>
-              </>}>
-              {local.ai.channels.length ? <div className="ai-channel-list">
-                {local.ai.channels.map((channel) => {
-                  const active = local.ai.activeChannelId === channel.id
-                  return <div className={cn('ai-channel-card', active && 'active')} key={channel.id}>
-                    <div className="ai-channel-head">
-                      <Server size={16} />
-                      <input className="input ai-channel-name" value={channel.name} placeholder={t('settings.ai.channelNamePlaceholder')}
-                        onChange={(event) => updateChannel(channel.id, { name: event.target.value })} />
-                      <button className={cn('chip-button', active && 'active')} onClick={() => applyNested('ai', { activeChannelId: channel.id })}>
-                        {active ? t('settings.ai.currentChannel') : t('settings.ai.makeCurrent')}
-                      </button>
-                      <button className="icon-button danger" title={t('settings.ai.deleteChannel')} onClick={() => removeChannel(channel.id)}><Trash2 size={15} /></button>
-                    </div>
-                    <div className="sc-grid-2">
-                      <SettingsField setting="ai.baseUrl">
-                        <input className="input" value={channel.baseUrl} placeholder="https://api.openai.com/v1"
-                          onChange={(event) => updateChannel(channel.id, { baseUrl: event.target.value })} />
-                      </SettingsField>
-                      <SettingsField setting="ai.apiKey">
-                        <input className="input" type="password" value={channelKeys[channel.id] ?? channel.apiKey}
-                          placeholder={t('settings.ai.apiKeyPlaceholder')}
-                          onChange={(event) => setChannelKeys((current) => ({ ...current, [channel.id]: event.target.value }))}
-                          onBlur={() => {
-                            const key = channelKeys[channel.id]
-                            if (key !== undefined) updateChannel(channel.id, { apiKey: key })
-                          }} />
-                      </SettingsField>
-                    </div>
-                    <div className="ai-channel-foot">
-                      <button className="btn" disabled={modelBusy === channel.id} onClick={() => void readModels(channel)}>
-                        {modelBusy === channel.id ? <span className="spinner" /> : <RefreshCw size={14} />}
-                        {t('settings.ai.loadModels')}
-                      </button>
-                      <span className="faint">{channel.models.length ? t('settings.ai.modelsLoaded', { count: channel.models.length }) : t('settings.ai.modelsNotLoaded')}</span>
-                    </div>
-                    {channelErrors[channel.id] ? <div className="field-error">{channelErrors[channel.id]}</div> : null}
-                  </div>
-                })}
-              </div> : <p className="sc-note">{t('settings.ai.noChannels')}</p>}
-            </SettingsCard>
-            {local.ai.channels.length ? <ModelOptions ai={local.ai} change={patch => applyNested('ai', patch)} /> : null}
-          </> : null}
+          {tab === 'ai' && <ModelOptions ai={local.ai} change={patch => applyNested('ai', patch)} />}
 
           {tab === 'assistant' ? <>
             <SettingsCard icon={Bot} setting="center.aiOptions">
               <SwitchRow setting="ai.options.autoInsights" value={local.ai.autoInsights} onChange={value => applyNested('ai', { autoInsights: value })} />
               <SwitchRow setting="ai.allowMailContent" description={t('settings.ai.allowMailContentDescription')} value={local.ai.allowMailContent} onChange={(value) => applyNested('ai', { allowMailContent: value })} />
               <SwitchRow setting="ai.localOnly" description={t('settings.ai.localOnlyDescription')} value={local.ai.localOnly} onChange={(value) => applyNested('ai', { localOnly: value })} />
-            </SettingsCard>
-            <SettingsCard>
-              <SwitchRow setting="ai.dailyBrief" description={t('settings.ai.dailyBriefDescription')} value={local.ai.dailyBrief.enabled} onChange={(value) => applyNested('ai', { dailyBrief: { ...local.ai.dailyBrief, enabled: value } })} />
-              <SettingsField setting="ai.briefTime">
-                <input className="input" type="time" value={local.ai.dailyBrief.time} disabled={!local.ai.dailyBrief.enabled}
-                  onChange={(event) => applyNested('ai', { dailyBrief: { ...local.ai.dailyBrief, time: event.target.value } })} />
-              </SettingsField>
             </SettingsCard>
             <WritingPreferences ai={local.ai} change={patch => applyNested('ai', patch)} />
           </> : null}

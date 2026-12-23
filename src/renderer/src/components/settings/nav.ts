@@ -70,8 +70,7 @@ export const settingsGroups: SettingsGroup[] = [
         'ai.options.classificationModel', 'ai.options.analysisModel', 'ai.options.dailyBudget', 'ai.options.maxConcurrency'
       ] },
       { id: 'assistant', icon: Bot, fields: [
-        'ai.options.autoInsights', 'ai.allowMailContent', 'ai.localOnly', 'ai.dailyBrief',
-        'ai.briefTime', 'ai.options.privacyAndStyle', 'ai.options.tone', 'ai.options.learnSnippets'
+        'ai.options.autoInsights', 'ai.allowMailContent', 'ai.localOnly', 'ai.options.privacyAndStyle', 'ai.options.tone', 'ai.options.learnSnippets'
       ] },
       { id: 'smart-inbox', icon: Inbox, fields: ['smartInbox.enabled', 'smartInbox.vipOnly', 'ai.smartCategory', 'center.categories'] },
       { id: 'mcp', icon: Plug, fields: [

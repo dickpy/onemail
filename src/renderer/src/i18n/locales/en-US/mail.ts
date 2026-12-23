@@ -74,11 +74,6 @@ export default {
     bulk: {
       count: 'Selected: {{count}}'
     },
-    brief: {
-      title: 'Daily brief',
-      pending: 'Awaiting reply: {{count}}',
-      viewHighlights: 'View highlights'
-    },
     attachmentPreview: {
       title: 'Attachment preview',
       loading: 'Preparing preview…',
@@ -242,6 +237,26 @@ export default {
     pdfPreview: 'PDF preview'
   },
   today: {
+    home: 'Back to Today',
+    morning: 'Good morning',
+    noon: 'Good afternoon',
+    afternoon: 'Good afternoon',
+    evening: 'Good evening',
+    night: 'Good night',
+    summary: 'Unread messages: {{unread}} · Open tasks: {{tasks}}',
+    overview: 'Overview',
+    inbox: 'Unread',
+    needsReply: 'Needs reply',
+    receivedToday: 'Received today',
+    reload: 'Refresh Today',
+    viewInbox: 'View inbox',
+    all: 'All',
+    empty_inbox: 'You’re all caught up.',
+    empty_needsReply: 'No messages need a reply.',
+    empty_receivedToday: 'No messages received today.',
+    more: 'Show more',
+    tasks: 'Today’s tasks',
+    add: 'New task',
     title: 'Today',
     subtitle: 'Connect messages, commitments and reminders',
     open: 'To do',
@@ -422,30 +437,6 @@ export default {
     collapse: 'Collapse summary',
     expand: 'Expand summary',
     viewSource: 'View source · {{quote}}'
-  },
-  brief: {
-    sectionReply: 'Needs reply',
-    sectionAction: 'Action needed',
-    sectionOther: 'Other mail',
-    allAccounts: 'All accounts',
-    calendarName: 'Mail reminder',
-    title: 'Daily brief',
-    stop: 'Stop',
-    regenerate: 'Regenerate',
-    backToMail: 'Back to mail',
-    accounts: 'Accounts: {{count}}',
-    past24h: 'Past 24 hours',
-    range: '{{start}} – {{end}}',
-    latest: 'Latest ',
-    messageCount: 'Messages: {{count}}',
-    unreadCount: 'Unread: {{count}}',
-    updated: 'Updated {{time}}',
-    empty: 'No new mail in the past 24 hours.',
-    retry: 'Retry',
-    reply: 'Reply to this email',
-    addToCalendar: 'Add to calendar',
-    remindHour: 'Remind in 1 hour',
-    addEvent: 'Add event'
   },
   writing: {
     before: 'Before',

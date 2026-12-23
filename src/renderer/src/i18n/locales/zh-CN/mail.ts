@@ -74,11 +74,6 @@ export default {
     bulk: {
       count: '{{count}} 封'
     },
-    brief: {
-      title: '今日简报',
-      pending: '{{count}} 封待回复',
-      viewHighlights: '查看要点'
-    },
     attachmentPreview: {
       title: '附件预览',
       loading: '正在准备预览…',
@@ -242,6 +237,26 @@ export default {
     pdfPreview: 'PDF 预览'
   },
   today: {
+    home: '返回今日',
+    morning: '早上好',
+    noon: '中午好',
+    afternoon: '下午好',
+    evening: '晚上好',
+    night: '夜深了',
+    summary: '你有 {{unread}} 封未读邮件，今天还有 {{tasks}} 项待办。',
+    overview: '邮箱概览',
+    inbox: '未读邮件',
+    needsReply: '待回复',
+    receivedToday: '今日收到',
+    reload: '刷新今日',
+    viewInbox: '查看收件箱',
+    all: '全部',
+    empty_inbox: '邮件已读完，暂时没有新邮件。',
+    empty_needsReply: '没有待回复的邮件',
+    empty_receivedToday: '今天还没有收到邮件',
+    more: '显示更多',
+    tasks: '今日待办',
+    add: '新建待办',
     title: '今日',
     subtitle: '连接邮件、承诺和提醒',
     open: '待办',
@@ -422,30 +437,6 @@ export default {
     collapse: '收起摘要',
     expand: '展开摘要',
     viewSource: '查看原文 · {{quote}}'
-  },
-  brief: {
-    sectionReply: '待回复',
-    sectionAction: '待处理',
-    sectionOther: '其他邮件',
-    allAccounts: '所有账户',
-    calendarName: '邮件提醒',
-    title: '今日简报',
-    stop: '停止',
-    regenerate: '重新生成',
-    backToMail: '返回邮件',
-    accounts: '{{count}} 个账户',
-    past24h: '过去 24 小时',
-    range: '{{start}} 至 {{end}}',
-    latest: '最近 ',
-    messageCount: '{{count}} 封',
-    unreadCount: '{{count}} 未读',
-    updated: '{{time}} 更新',
-    empty: '过去 24 小时没有新邮件。',
-    retry: '重试',
-    reply: '回复这封邮件',
-    addToCalendar: '添加到日历',
-    remindHour: '1 小时后提醒',
-    addEvent: '添加日程'
   },
   writing: {
     before: '修改前',

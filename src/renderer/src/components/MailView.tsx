@@ -1,14 +1,13 @@
-import { Archive, CalendarClock, Clock3, Copy, ListFilter, MailOpen, MoreHorizontal, Paperclip, PanelLeftClose, PanelLeftOpen, Pin, RefreshCw, Search, Star, Trash2, X, TriangleAlert, Inbox, Sparkles, ChevronDown } from 'lucide-react'
+import { Archive, Clock3, Copy, ListFilter, MailOpen, MoreHorizontal, Paperclip, PanelLeftClose, PanelLeftOpen, Pin, RefreshCw, Search, Star, Trash2, X, TriangleAlert, Inbox, Sparkles, ChevronDown } from 'lucide-react'
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { MailCategory, MessageSummary } from '../../../shared/types'
 import i18n from '../i18n'
 import { openMessageAttachment } from '../attachmentActions'
-import { useApp, mailRange, positionKey, visibleAccounts } from '../store'
+import { useApp, positionKey, visibleAccounts } from '../store'
 import { changeFlags, changePinned, dragType, moveOut, report, visibleRows, replyDraft } from '../mailActions'
 import { Avatar } from './Avatar'
 import { MailContextMenu, type MailContextAction } from './MailContextMenu'
-import { DailyBriefCard } from './DailyBrief'
 import { Reader } from './Reader'
 import { SearchFilters } from './SearchFilters'
 import { addressLine, cn, displayCategory, displayLabel, formatFullDate, formatMessageDate } from '../utils'
@@ -68,11 +67,10 @@ export function MailView() {
   const state = useApp()
   const {scope,accounts,messages,selectedMessage,loadingMessages,loadingMore,hasMore,loadingMessage,
     selectedIds,settings,sidebarCollapsed,openMessage,loadMoreMail,closeMessage,syncAll,openComposer,openAccountForm,
-    toggleSelected,setSelectedIds,toast,category,onlyUnread,counts,briefOpen,activeTabId} = state
+    toggleSelected,setSelectedIds,toast,category,onlyUnread,counts,activeTabId} = state
   const [context,setContext] = useState<{x:number;y:number;id:string}|null>(null)
   const [toolbarMenu,setToolbarMenu] = useState(false)
   const toolbarRef = useRef<HTMLDivElement>(null)
-  const [briefReplyCount,setBriefReplyCount] = useState(0)
   const [remoteBusy,setRemoteBusy] = useState(false)
   const [collapsedGroups,setCollapsedGroups] = useState<Set<DateGroupKey>>(() => {
     try { return new Set(JSON.parse(localStorage.getItem('onemail.collapsedGroups') || '[]') as DateGroupKey[]) } catch { return new Set() }
@@ -95,17 +93,6 @@ export function MailView() {
   const readingPane = settings?.appearance.readingPane
   const bulkIds = selectedIds.length ? selectedIds : selectedMessage ? [selectedMessage.id] : []
   useEffect(() => { setListWidth(settings?.appearance.listWidth || 320) },[settings?.appearance.listWidth])
-  useEffect(() => {
-    let active = true
-    const after = Date.now() - 24 * 60 * 60_000
-    void window.onemail.listMessages({ ...mailRange(state), unified: 'inbox', after,before:Date.now()+1, limit: 80, newestFirst: true })
-      .then((items) => {
-        if (active) setBriefReplyCount(items.filter((mail) => mail.task === 'reply' && !mail.answered).length)
-      }).catch(() => {
-        if (active) setBriefReplyCount(counts.needsReply || 0)
-      })
-    return () => { active = false }
-  }, [key, counts.needsReply, messages])
   useEffect(() => {
     if (!toolbarMenu) return
     const focusTimer = window.setTimeout(() => toolbarRef.current?.querySelector<HTMLButtonElement>('button')?.focus(), 0)
@@ -132,13 +119,13 @@ export function MailView() {
     if (pending) useApp.getState().updateTab(pending.tabId, { listScrollTop: pending.top })
   }, [])
   useEffect(() => {
-    if (selectedMessage || loadingMessage || loadingMessages || !rows.length || briefOpen || autoSelectedKey.current === key ||
+    if (selectedMessage || loadingMessage || loadingMessages || !rows.length || autoSelectedKey.current === key ||
         readingPane === 'off' || window.innerWidth < 840 || (scope.kind === 'unified' && scope.unified === 'drafts')) return
     autoSelectedKey.current = key
     const saved = scope.kind === 'search' ? null : localStorage.getItem(key)
     const first = saved ? rows.find(mail => mail.id === saved) : undefined
     void openMessage(first?.id ?? rows[0].id,true)
-  },[rows,key,loadingMessages,loadingMessage,briefOpen,readingPane,selectedMessage,scope,openMessage])
+  },[rows,key,loadingMessages,loadingMessage,readingPane,selectedMessage,scope,openMessage])
   useEffect(() => {
     const node = scrollRef.current
     if (!node || index < 0) return
@@ -396,7 +383,7 @@ export function MailView() {
   const flowEnd = visibleFlow.length ? visibleFlow[visibleFlow.length - 1].offset + visibleFlow[visibleFlow.length - 1].height : 0
   return <div className="content mail-content">
     {!sidebarCollapsed && <div className="column-resizer sidebar-resizer" onPointerDown={event => startColumnResize(event,'sidebar')}/>}
-    <div className={cn('mail-body',!selectedMessage && !briefOpen && 'no-reader',state.aiOpen && 'agent-collapsed',`pane-${readingPane}`)}
+    <div className={cn('mail-body',!selectedMessage && 'no-reader',state.aiOpen && 'agent-collapsed',`pane-${readingPane}`)}
       style={{'--list-width':`${listWidth}px`,'--mail-height':`${rowHeight}px`} as React.CSSProperties}>
       <section className="list-pane">
         <div className="list-header">
@@ -460,11 +447,6 @@ export function MailView() {
               {item ? displayCategory(item) : t('mail.common.all')}{(counts[item || 'all'] || 0) > 0 && <small>{counts[item || 'all']}</small>}
             </button>)}
         </div> : null}
-        {inboxLike && settings?.ai.dailyBrief.enabled && !selectedIds.length && <button
-          className={cn('brief-button',briefOpen && 'active')} onClick={() => useApp.setState({briefOpen:!briefOpen})}>
-          <CalendarClock size={15}/><b>{t('mail.list.brief.title')}</b><span className="spacer"/><span>{briefReplyCount ? t('mail.list.brief.pending', { count: briefReplyCount }) : t('mail.list.brief.viewHighlights')}</span>
-          <ChevronDown size={14}/>
-        </button>}
         {scope.kind==='search' && scope.query && !selectedIds.length && <SearchFilters query={scope.query} original={scope.text}/>}
         {loadingMessages && <div className="loading-bar"/>}
         {busy && !!rows.length && <span className="inline-refresh" title={t('mail.list.toolbar.refreshHint')} />}
@@ -507,7 +489,7 @@ export function MailView() {
               const rowIndex = rows.indexOf(item)
               const account = accounts.find(account => account.id === item.accountId)
               const checked = selected.has(item.id)
-              const active = !briefOpen && (selectedIds.length ? checked : selectedMessage?.id === item.id)
+              const active = (selectedIds.length ? checked : selectedMessage?.id === item.id)
               const later = item.snoozedUntil && item.snoozedUntil > Date.now()
               const due = item.deadline && item.task !== 'other' && !item.answered && (!item.cardPreference || item.cardPreference==='request')
               const detected = coreInfo(item)
@@ -596,7 +578,7 @@ export function MailView() {
         </div>
       </section>
       <div className="column-resizer list-resizer" onPointerDown={event => startColumnResize(event,'list')}/>
-      {briefOpen ? <DailyBriefCard key={key}/> : selectedMessage ? <Reader
+      {selectedMessage ? <Reader
         key={selectedMessage.id} message={selectedMessage} loading={loadingMessage}
         onClose={() => {autoSelectedKey.current = key; closeMessage()}}
         onArchive={() => moveOut([selectedMessage.id],'archive')} onDelete={() => moveOut([selectedMessage.id],'delete')}

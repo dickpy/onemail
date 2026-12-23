@@ -276,7 +276,7 @@ button svg { flex-shrink: 0; }
 .workspace.agent-open .mail-body.agent-collapsed .list-resizer { display:none; }
 .mail-content .sidebar-resizer { top:0; bottom:0; left:-5px; width:10px; }
 .reader-placeholder,.empty-state { display:flex; align-items:center; justify-content:center; flex-direction:column; gap:12px; color:var(--muted); }
-.list-header,.bulk-actions,.inbox-tabs,.reply-actions,.brief-button,.brief-heading,.brief-line,.file-head,.insight-head,.inline-compose header {
+.list-header,.bulk-actions,.inbox-tabs,.reply-actions,.file-head,.insight-head,.inline-compose header {
   display:flex;
   align-items:center;
   gap:7px;
@@ -292,9 +292,6 @@ button svg { flex-shrink: 0; }
 @container list (max-width: 345px) {
   .inbox-tabs .category-tab small { display:none; }
 }
-.brief-button { margin:0 12px 10px; padding:9px 11px; font-size:12px; background:var(--ai-paper); border-radius:7px; color:var(--link); }
-.brief-button b { font-size:13px; }
-.brief-button.active,.brief-button:hover { background:var(--selection); }
 .message-row {
   height:var(--mail-height);
   grid-template-columns:34px minmax(0,1fr);
@@ -859,16 +856,6 @@ html[data-theme="dark"] .account-onboarding { --setup-accent: #ff696e; }
 .reader-pane .reader-sender-row .sender-email { font-size:12px; }
 .inbox-nav .nav-link small { font-size:12px; }
 .nav-apps .icon-button { flex:none; }
-.mail-body .brief-view { padding:24px 28px; overflow:auto; display:block; }
-.brief-heading { color:var(--link); }
-.brief-heading h2 { font-size:21px; color:var(--text); margin:0; }
-.brief-view h3 { font-size:13px; margin:24px 0 6px; color:var(--muted); }
-.brief-meta { font-size:12px; color:var(--muted); margin-top:8px; }
-.brief-line { border-bottom:1px solid var(--border); padding:11px 0; flex-wrap:wrap; gap:3px; }
-.brief-source { display:grid; gap:5px; flex:1; min-width:0; text-align:left; color:var(--text); overflow-wrap:anywhere; }
-.brief-source:hover { color:var(--link); }
-.brief-source span { color:var(--muted); font-size:12px; }
-.brief-calendar { width:100%; display:flex; gap:6px; }
 .mail-content .mail-body.pane-bottom { grid-template-columns:1fr; grid-template-rows:minmax(160px,36%) minmax(0,1fr); }
 .pane-bottom .list-pane { border-bottom:1px solid var(--border); }
 .pane-bottom .list-resizer,.pane-off .list-resizer,.pane-off .reader-placeholder { display:none; }

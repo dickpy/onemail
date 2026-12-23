@@ -1,4 +1,4 @@
-import { Check, Clock3, Hourglass, MailOpen, Plus, RefreshCw, Reply, RotateCcw, Sun, TimerReset } from 'lucide-react'
+import { ArrowLeft, Check, Clock3, Hourglass, MailOpen, Plus, RefreshCw, Reply, RotateCcw, Sun, TimerReset } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { FlowItem, FlowItemStatus, FlowList } from '../../../shared/types'
@@ -7,6 +7,7 @@ import { cn, formatFullDate, formatMessageDate } from '../utils'
 import { replyDraft, report } from '../mailActions'
 import { flowTab } from '../../../shared/mailTasks'
 import { PromptDialog } from './PromptDialog'
+import { TodayHome } from './TodayHome'
 
 const empty: FlowList = { items: [], counts: { open: 0, snoozed: 0, done: 0 } }
 
@@ -14,7 +15,9 @@ export function TodayView() {
   const { t, i18n } = useTranslation()
   const state = useApp()
   const [data, setData] = useState<FlowList>(empty)
-  const tab = state.todayTab
+  const { todayTab } = state
+  const overview = todayTab === 'overview'
+  const tab = overview ? 'open' : todayTab
   const [selectedId, setSelectedId] = useState('')
   const [busy, setBusy] = useState(false)
   const request = useRef(0)
@@ -28,7 +31,7 @@ export function TodayView() {
     const version = ++request.current
     setBusy(true)
     try {
-      const next = await window.onemail.listFlow(mailRange(state))
+      const next = await window.onemail.listFlow(mailRange(useApp.getState()))
       if (request.current === version) {
         setNow(Date.now())
         setData(next)
@@ -56,7 +59,7 @@ export function TodayView() {
       off()
       window.clearInterval(timer)
     }
-  }, [state.accountFilter])
+  }, [state.accountFilter, state.accounts])
 
   const groups = useMemo(() => {
     const result: Record<typeof tab, FlowItem[]> = { open: [], waiting: [], snoozed: [], done: [] }
@@ -99,12 +102,12 @@ export function TodayView() {
     const title = value.trim()
     if (!title) return
     const accounts = visibleAccounts(useApp.getState())
-    const accountId = selected?.accountId || accounts[0]?.id
+    const accountId = (!overview && selected?.accountId) || accounts[0]?.id
     if (!accountId) return
     try {
       const item = await window.onemail.createFlowTask(accountId, title)
       setAdding(false)
-      useApp.setState({ todayTab: 'open' })
+      if (!overview) useApp.setState({ todayTab: 'open' })
       await load()
       setSelectedId(item.id)
     } catch (error) {
@@ -141,7 +144,25 @@ export function TodayView() {
 
   return (
     <div className="today-view">
+      {overview ? (
+        <TodayHome
+          tasks={groups.open}
+          now={now}
+          busy={busy}
+          refresh={() => { void load(); void state.loadMail() }}
+          add={() => setAdding(true)}
+          complete={item => void setStatus(item, 'done')}
+          dueLabel={dueLabel}
+          showTasks={item => {
+            setSelectedId(item?.id ?? '')
+            useApp.setState({ todayTab: 'open' })
+          }}
+        />
+      ) : <>
       <header className="today-header">
+        <button className="icon-button" title={t('mail.today.home')} onClick={() => useApp.setState({ todayTab: 'overview' })}>
+          <ArrowLeft size={17} />
+        </button>
         <span className="today-sun">
           <Sun size={20} />
         </span>
@@ -317,6 +338,7 @@ export function TodayView() {
           )}
         </section>
       </div>
+      </>}
       {adding && (
         <PromptDialog
           title={t('work.addTask')}

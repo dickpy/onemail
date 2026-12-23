@@ -420,7 +420,7 @@ export function CoreInfoCard({
         )}
         {kind === 'request' && (
           <>
-            <button className="btn primary" onClick={() => useApp.setState({ replyId: message.id, briefOpen: false })}>
+            <button className="btn primary" onClick={() => useApp.setState({ replyId: message.id })}>
               <Reply size={14} />
               {t('work.reply')}
             </button>

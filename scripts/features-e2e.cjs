@@ -358,6 +358,8 @@ async function main() {
       globalThis.__openedPaths = []
       shell.openPath = async filePath => { globalThis.__openedPaths.push(filePath); return '' }
     },exportsDir)
+    await page.locator('.today-home').waitFor()
+    await page.locator('.nav-link[data-view="inbox"]').click()
     await page.locator('.message-row').first().waitFor()
     await page.waitForTimeout(1200)
     check('Automatic preview keeps unread state', await page.evaluate(async () => (await window.onemail.getMessage('studio|INBOX|0')).unread))
@@ -511,7 +513,7 @@ async function main() {
     await page.locator('.inline-compose [title="收起并保存"]').click()
 
     await page.locator('.nav-link[title="今日"]').click()
-    await page.locator('.today-view').waitFor()
+    await page.locator('.day-all-tasks').first().click()
     await page.locator('.today-item').first().waitFor()
     const completedSubject = await page.locator('.today-item').first().locator('b').innerText()
     await page.locator('.today-item').first().click()
@@ -654,7 +656,9 @@ async function main() {
       await window.onemail.saveSettings({...settings,general:{...settings.general,language:'en'},appearance:{...settings.appearance,theme:'dark'}})
     })
     await page.reload()
-    await page.locator('html[data-theme="dark"] .sidebar [data-view="inbox"][title="Inbox"]').waitFor()
+    await page.locator('html[data-theme="dark"] .today-home').waitFor()
+    await screenshot('today-dark')
+    await page.locator('.sidebar [data-view="inbox"][title="Inbox"]').click()
     await row('11 月电子发票已开具').click()
     await page.locator('.core-info-card[data-kind="invoice"]').waitFor()
     await screenshot('english-dark')

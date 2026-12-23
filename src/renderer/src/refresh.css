@@ -44,7 +44,6 @@ button, input, select, textarea { font-size: max(12px, calc(14px * var(--ui-scal
 .inbox-tabs { margin: 0 9px 6px; gap: 2px; padding: 2px; background: var(--content-soft); border-radius: var(--control-radius); }
 .inbox-tabs .category-tab { height: 28px; border-radius: calc(var(--control-radius) - 2px); }
 .inbox-tabs .category-tab.active { background: var(--card-bg); box-shadow: 0 1px 3px #162d4a20; font-weight: 600; }
-.brief-button { margin: 2px 11px 8px; border-radius: var(--control-radius); }
 .message-row {
   gap: 10px; padding-inline: 12px; border-bottom: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
   position: relative;
@@ -681,26 +680,6 @@ html[data-theme="dark"] .app-shell {
   box-shadow: none;
   color: var(--link);
 }
-
-.brief-button {
-  margin: 0 10px 2px;
-  padding: 7px;
-  border: 0;
-  border-radius: 9px;
-  background: var(--card-bg);
-  color: var(--text);
-  box-shadow: none;
-}
-.brief-button b { color: var(--text); font-weight: 550; font-size: 13px; }
-.brief-button span { color: var(--muted); }
-.brief-button svg { color: var(--muted); }
-.brief-button:hover,
-.brief-button.active {
-  border-color: var(--border);
-  background: var(--content-soft);
-  color: var(--text);
-}
-.brief-button.active svg { color: var(--link); }
 
 .message-row {
   margin-inline: 8px;
