@@ -13,6 +13,7 @@ import { InlineReply } from './InlineReply'
 import { highlightQuote } from './MailInsights'
 import { CoreInfoCard } from './CoreInfoCard'
 import { cardCandidates } from '../../../shared/mailInfo'
+import { imageSources } from '../../../shared/inlineImages'
 
 function guessLanguage(text: string): string {
   const sample = text.slice(0, 5000)
@@ -139,6 +140,8 @@ export function Reader({
     return [...message.html.matchAll(/<img\b[^>]*\bsrc\s*=\s*(["'])(.*?)\1[^>]*>/gi)]
       .filter((match) => tracker.test(match[2])).length
   }, [message.html])
+  const remoteImageCount = useMemo(() => imageSources(message.html)
+    .filter((src) => !/^(?:data:|cid:|blob:)/i.test(src)).length, [message.html])
   const srcDoc = useMemo(
     () => htmlDocument(message.html || `<div style="white-space:pre-wrap">${escapeHtml(message.text || '')}</div>`, {
       dark: Boolean(dark),
@@ -711,12 +714,12 @@ export function Reader({
             </div>
           })}
         </div> : null}
-        {(blockImages && /<img/i.test(message.html)) || message.listUnsubscribe ? (
+        {(blockImages && remoteImageCount > 0) || message.listUnsubscribe ? (
           <div className="banner reader-status">
             <ShieldAlert size={15} />
-            <span>{trackerCount ? t('mail.reader.trackersBlocked', { count: trackerCount }) : blockImages && /<img/i.test(message.html) ? t('mail.reader.remoteImagesBlocked') : t('mail.reader.newsletter')}</span>
+            <span>{trackerCount ? t('mail.reader.trackersBlocked', { count: trackerCount }) : blockImages && remoteImageCount > 0 ? t('mail.reader.remoteImagesBlocked') : t('mail.reader.newsletter')}</span>
             <span className="spacer" />
-            {blockImages && /<img/i.test(message.html) ? <button onClick={() => setRemoteImages(true)}>{t('mail.reader.showImages')}</button> : null}
+            {blockImages && remoteImageCount > 0 ? <button onClick={() => setRemoteImages(true)}>{t('mail.reader.showImages')}</button> : null}
             {message.listUnsubscribe ? (
               <button onClick={async () => {
                 const result = await window.onemail.unsubscribe(message.id)

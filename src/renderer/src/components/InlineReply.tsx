@@ -13,8 +13,9 @@ import type {
 } from '../../../shared/types'
 import { useApp } from '../store'
 import { deliveryWarnings, replyDraft, report, submitMessage } from '../mailActions'
-import { addressLine, escapeHtml, formatBytes, parseAddresses } from '../utils'
+import { addressLine, escapeHtml, formatBytes, htmlDocument, parseAddresses } from '../utils'
 import { AttachmentPreviewContent } from './ui/AttachmentPreviewContent'
+import { RichPreviewFrame } from './ui/RichPreviewFrame'
 import { FollowUpOptions } from './FollowUpOptions'
 import { RevisionPreview, styles, useWriting, type Revision } from './WritingTools'
 
@@ -977,7 +978,20 @@ export function InlineReply({ message }: { message: MessageDetail }) {
 
     {review ? <div className="inline-review">
       <div className="reply-review-body">
-        <div className="reply-rendered-body" dangerouslySetInnerHTML={{ __html: previewHtml }} />
+        <div className="reply-rendered-body">
+          <RichPreviewFrame
+            className="reply-preview-frame"
+            srcDoc={htmlDocument(previewHtml, {
+              dark: false,
+              blockImages: false,
+              blockTrackers: false,
+              fontSize: bodyStyle.fontSize,
+              preserveColors: true,
+              foldQuotes: false
+            })}
+            title={t('mail.reply.sendPreview')}
+          />
+        </div>
         <FollowUpOptions days={followUpDays} setDays={setFollowUpDays} at={followUpAt} setAt={setFollowUpAt} keep={keepTask} setKeep={setKeepTask} body={text} />
         {!attachments.length && /附件|attach/i.test(text) && <span className="deadline">{t('mail.reply.attachmentHint')}</span>}
         {deliveryWarnings(message.accountId, sender, latest.current?.to || [], subjectText, text, message.id)

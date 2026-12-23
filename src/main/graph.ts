@@ -131,7 +131,7 @@ export async function syncGraphFolder(account: Account, folderId: string, limit 
   const params = new URLSearchParams({
     '$top': String(limit),
     '$select': SUMMARY_SELECT,
-    '$expand': 'attachments($select=id,name,contentType,size,isInline)',
+    '$expand': 'attachments($select=id,name,contentType,size,isInline,contentId)',
     '$orderby': 'receivedDateTime desc'
   })
   const json = await api(account, `/me/mailFolders/${encodeURIComponent(folderId)}/messages?${params}`)
@@ -209,7 +209,7 @@ function graphAttachments(items:Record<string,unknown>[]): Attachment[] {
 export async function fetchGraphMessage(account: Account, folderPath: string, id: string): Promise<MessageDetail> {
   const params = new URLSearchParams({
     '$select': `${SUMMARY_SELECT},body,internetMessageHeaders`,
-    '$expand': 'attachments($select=id,name,contentType,size,isInline)'
+    '$expand': 'attachments($select=id,name,contentType,size,isInline,contentId)'
   })
   const item = await api(account, `/me/messages/${encodeURIComponent(id)}?${params}`)
   const summary = summaryFromGraph(account, folderPath, item)

@@ -41,8 +41,9 @@ import {
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Address, AttachmentPreview, Contact, Draft, DraftAttachment, MessageSummary } from '../../../shared/types'
+import { contentIdReferences, normalizeContentId } from '../../../shared/inlineImages'
 import { useApp } from '../store'
-import { addressLine, cn, escapeHtml, fileToDataUrl, formatBytes, parseAddresses } from '../utils'
+import { addressLine, cn, escapeHtml, fileToDataUrl, formatBytes, htmlDocument, parseAddresses } from '../utils'
 import { RevisionPreview, styles, useWriting, WritingBar, type Revision } from './WritingTools'
 import { deliveryWarnings, report, submitMessage } from '../mailActions'
 import { FollowUpOptions } from './FollowUpOptions'
@@ -51,6 +52,7 @@ import { QuickPhrases } from './QuickPhrases'
 import { Avatar } from './Avatar'
 import { PromptDialog } from './PromptDialog'
 import { AttachmentPreviewContent } from './ui/AttachmentPreviewContent'
+import { RichPreviewFrame } from './ui/RichPreviewFrame'
 
 const OFFICE_EXTENSION = /\.(docx?|xlsx?|pptx?|docm|xlsm|pptm|odt|ods|odp)$/i
 const IMAGE_EXTENSION = /\.(png|jpe?g|gif|webp|bmp)$/i
@@ -661,6 +663,20 @@ export function Composer() {
   }
   const text = () => editorRef.current?.innerText ?? ''
 
+  const liveAttachments = (markup = html()) => {
+    const inlineIds = new Set(contentIdReferences(markup))
+    return attachments.filter((attachment) => !attachment.contentId ||
+      inlineIds.has(normalizeContentId(attachment.contentId)))
+  }
+
+  const previewBody = () => {
+    const editor = editorRef.current
+    if (!editor) return escapeHtml(text()).replace(/\n/g, '<br>')
+    const clone = editor.cloneNode(true) as HTMLDivElement
+    clone.querySelectorAll<HTMLImageElement>('img[data-onemail-cid]').forEach(image => image.removeAttribute('data-onemail-cid'))
+    return clone.innerHTML
+  }
+
   const runChecks = () => {
     const editor=editorRef.current?.cloneNode(true) as HTMLDivElement | undefined
     editor?.querySelectorAll('blockquote').forEach(quote=>quote.remove())
@@ -774,6 +790,8 @@ export function Composer() {
 
   const save = async (silent = true, remote = false) => {
     if (!accountId || sendingNow.current || publishing.current) return
+    const markup = html()
+    const outgoingAttachments = liveAttachments(markup)
     const payload: Draft = {
       id: draftId,
       sendAt: scheduledAt,
@@ -787,14 +805,18 @@ export function Composer() {
       from,
       subject,
       text: text(),
-      html: html(),
+      html: markup,
       inReplyTo: draft?.inReplyTo,
       references: draft?.references ?? [],
-      attachments,
+      attachments: outgoingAttachments,
       updatedAt: Date.now(),
       ...remoteDraft
     }
-    if (!draft?.updatedAt && !to.trim() && !subject.trim() && !payload.text.trim() && !attachments.length) return
+    if (!draft?.updatedAt && !to.trim() && !subject.trim() && !payload.text.trim() && !outgoingAttachments.length) return
+    if (outgoingAttachments.length !== attachments.length) {
+      attachmentsRef.current = outgoingAttachments
+      setAttachments(outgoingAttachments)
+    }
     if (remote) publishing.current = true
     try { await window.onemail.saveDraft(payload) } catch (error) {
       publishing.current = false
@@ -858,6 +880,8 @@ export function Composer() {
     sendingNow.current = true
     setSending(true)
     try {
+      const markup = html()
+      const outgoingAttachments = liveAttachments(markup)
       await submitMessage({
         accountId,
         from, mode:draft?.mode, sourceId:draft?.sourceId, calendarReply:draft?.calendarReply,
@@ -867,10 +891,10 @@ export function Composer() {
         bcc: parseAddresses(bcc),
         subject,
         text: text(),
-        html: html(),
+        html: markup,
         inReplyTo: draft?.inReplyTo,
         references: draft?.references ?? [],
-        attachments,
+        attachments: outgoingAttachments,
         trackOpens: true
       },draftId)
       close()
@@ -1409,7 +1433,19 @@ export function Composer() {
             {draft.calendarReply && <div className="banner">{t('work.inviteReview',{address:from,organizer:to,
               choice:t(`work.${draft.calendarReply.response==='ACCEPTED'?'accept':draft.calendarReply.response==='DECLINED'?'decline':'maybe'}`)})}</div>}
             {cc && <p>{t('compose.preview.cc')}　{cc}</p>}{bcc && <p>{t('compose.preview.bcc')}　{bcc}</p>}
-            <h3>{subject || t('compose.preview.noSubject')}</h3><p style={{whiteSpace:'pre-wrap'}}>{text()}</p>
+            <h3>{subject || t('compose.preview.noSubject')}</h3>
+            <RichPreviewFrame
+              className="send-preview-frame"
+              srcDoc={htmlDocument(previewBody(), {
+                dark: false,
+                blockImages: false,
+                blockTrackers: false,
+                fontSize: settings?.reading.textSize || 15,
+                preserveColors: true,
+                foldQuotes: false
+              })}
+              title={t('compose.preview.title')}
+            />
             {attachments.filter(file => !file.contentId).map(file => <div key={file.id}>{file.filename} · {formatBytes(file.size)}</div>)}
             {checkItems.filter(item => !item.ok).map(item => <p key={item.text} className="deadline">{item.text}</p>)}
             {scheduledAt && <p className="deadline">{t('compose.send.scheduled',{date:new Date(scheduledAt).toLocaleString(i18n.language)})}</p>}

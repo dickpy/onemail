@@ -368,7 +368,7 @@ html[data-theme="dark"] .app-shell {
   height: 100%;
   display: flex;
   align-items: flex-end;
-  -webkit-app-region: no-drag;
+  -webkit-app-region: drag;
 }
 .top-tabs-spacer { flex: 1 1 auto; height: 100%; -webkit-app-region: drag; }
 .mail-tab-bar {
@@ -376,6 +376,7 @@ html[data-theme="dark"] .app-shell {
   min-width: 0;
   height: 100%;
   display: flex;
+  -webkit-app-region: drag;
 }
 .mail-tab-track {
   flex: 1;
@@ -387,6 +388,7 @@ html[data-theme="dark"] .app-shell {
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
+  -webkit-app-region: drag;
 }
 .mail-tab {
   display: flex;
@@ -398,6 +400,7 @@ html[data-theme="dark"] .app-shell {
   border: 1px solid transparent;
   border-radius: 9px;
   color: var(--muted);
+  -webkit-app-region: no-drag;
 }
 .mail-tab:hover { background: color-mix(in srgb, var(--card-bg) 34%, transparent); color: var(--text); }
 .mail-tab.active {
@@ -429,7 +432,7 @@ html[data-theme="dark"] .app-shell {
   justify-content: flex-end;
   gap: 4px;
   padding: 0 5px 0 8px;
-  -webkit-app-region: no-drag;
+  -webkit-app-region: drag;
 }
 .top-actions .icon-button { width: 32px; height: 32px; border-radius: 8px; color: var(--muted); }
 .top-actions .icon-button:hover { background: color-mix(in srgb, var(--text) 6%, transparent); color: var(--text); }

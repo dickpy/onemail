@@ -99,7 +99,14 @@ function foldQuotedReplies(body: string): string {
   })
 }
 
-export function htmlDocument(html: string, options: { dark: boolean; blockImages: boolean; blockTrackers?: boolean; fontSize: number; preserveColors?: boolean }): string {
+export function htmlDocument(html: string, options: {
+  dark: boolean
+  blockImages: boolean
+  blockTrackers?: boolean
+  fontSize: number
+  preserveColors?: boolean
+  foldQuotes?: boolean
+}): string {
   let body = emailBody(html)
   if (options.blockTrackers) {
     const tracker = /(\/open\.(gif|png|php|aspx|jsp)|pixel\.|mailtrack\.io|gmass\.co|lemlist\.com|mixmax\.com|sidekickopen|\/track\/open|\/tracking\/pixel|\/trk\/open)/i
@@ -113,7 +120,7 @@ export function htmlDocument(html: string, options: { dark: boolean; blockImages
       return `<img${attrs}data-onemail-src="${src.replace(/"/g, '&quot;')}" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs="`
     })
   }
-  body = foldQuotedReplies(body)
+  if (options.foldQuotes !== false) body = foldQuotedReplies(body)
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'; style-src 'unsafe-inline'; img-src data: cid: ${options.blockImages ? '' : 'https: http:'}">
   <base target="_blank">

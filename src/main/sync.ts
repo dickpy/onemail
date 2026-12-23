@@ -88,6 +88,8 @@ export async function syncAccount(account: Account): Promise<void> {
       if (inbox) await syncEwsFolder(account, inbox.path, 100)
       const sent = folders.find((folder) => folder.kind === 'sent')
       if (sent) await syncEwsFolder(account, sent.path, 80)
+      const archive = folders.find((folder) => folder.kind === 'archive')
+      if (archive) await syncEwsFolder(account, archive.path, 100)
       if (inbox) {
         const arrivals = listMessages({ accountId: account.id, folderPath: inbox.path, limit: 100 })
           .filter((mail) => !before.has(mail.id))

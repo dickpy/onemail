@@ -1,7 +1,8 @@
 import { dialog, ipcMain, nativeImage } from 'electron'
 import path from 'node:path'
 import fs from 'node:fs'
-import type { AttachmentPreview } from '../shared/types'
+import type { Attachment, AttachmentPreview, MessageDetail } from '../shared/types'
+import { contentIdReferences, normalizeContentId, replaceContentIdImages } from '../shared/inlineImages'
 import { getAccount } from './accounts'
 import { getMessage } from './db'
 import { gmailDownloadAttachment } from './gmail'
@@ -12,6 +13,17 @@ import { cachedAttachment } from './attachmentText'
 import { previewOfficeDocument } from './documentPreview'
 import { emit } from './events'
 import { mainT } from './i18n'
+
+const MAX_INLINE_IMAGE_BYTES = 24 * 1024 * 1024
+const IMAGE_MIME_BY_EXTENSION: Record<string, string> = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp',
+  '.bmp': 'image/bmp',
+  '.svg': 'image/svg+xml'
+}
 
 export function fileName(name: string) {
   const safe = path.basename(name).replace(/[<>:"/\\|?*\u0000-\u001f]/g,'_').replace(/[. ]+$/,'').slice(0,150)
@@ -43,6 +55,38 @@ export async function prepare(id: string, part: string) {
   await fs.promises.writeFile(temp,data)
   await fs.promises.rename(temp,file)
   return file
+}
+
+function inlineImageMime(attachment: Attachment): string | undefined {
+  const declared = attachment.contentType.split(';', 1)[0].trim().toLowerCase()
+  if (declared.startsWith('image/')) return declared
+  return IMAGE_MIME_BY_EXTENSION[path.extname(attachment.filename).toLowerCase()]
+}
+
+export async function resolveInlineImages(message: MessageDetail): Promise<MessageDetail> {
+  const references = contentIdReferences(message.html)
+  if (!references.length || !message.attachments?.length) return message
+  const byContentId = new Map<string, Attachment>()
+  for (const attachment of message.attachments) {
+    const contentId = attachment.contentId ? normalizeContentId(attachment.contentId) : ''
+    if (contentId && !byContentId.has(contentId)) byContentId.set(contentId, attachment)
+  }
+  const images = new Map<string, string>()
+  await Promise.all(references.map(async (contentId) => {
+    const attachment = byContentId.get(contentId)
+    const mime = attachment ? inlineImageMime(attachment) : undefined
+    if (!attachment || !mime || attachment.size > MAX_INLINE_IMAGE_BYTES) return
+    try {
+      const file = await prepare(message.id, attachment.id)
+      const data = await fs.promises.readFile(file)
+      if (data.length > MAX_INLINE_IMAGE_BYTES) return
+      images.set(contentId, `data:${mime};base64,${data.toString('base64')}`)
+    } catch (error) {
+      console.warn('[inline image]', attachment.filename, error instanceof Error ? error.message : String(error))
+    }
+  }))
+  if (!images.size) return message
+  return { ...message, html: replaceContentIdImages(message.html, images) }
 }
 
 async function previewFile(file: string): Promise<AttachmentPreview> {

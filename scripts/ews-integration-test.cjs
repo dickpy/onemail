@@ -102,6 +102,7 @@ const app = loaded.exports
 
 const inboxMessages = []
 const sentMessages = []
+const archiveMessages = []
 const opsSeen = []
 
 const messageXml = (folderId, { id, subject, from, date, unread, body }) =>
@@ -135,7 +136,8 @@ const server = http.createServer((request, response) => {
         inbox: { id: 'inbox-id', name: 'Inbox', total: 2, unread: 1 },
         sentitems: { id: 'sent-id', name: 'Sent Items', total: 1, unread: 0 },
         drafts: { id: 'drafts-id', name: 'Drafts', total: 0, unread: 0 },
-        deleteditems: { id: 'trash-id', name: 'Deleted Items', total: 0, unread: 0 }
+        deleteditems: { id: 'trash-id', name: 'Deleted Items', total: 0, unread: 0 },
+        archive: { id: 'archive-id', name: 'Archive', total: 1, unread: 0 }
       }
       const info = map[id]
       if (!info) {
@@ -160,7 +162,9 @@ const server = http.createServer((request, response) => {
     }
     if (op === 'FindItem') {
       const target = /ParentFolderIds><t:FolderId Id="([^"]+)"/.exec(raw)?.[1]
-      const list = target === 'inbox-id' ? inboxMessages : target === 'sent-id' ? sentMessages : []
+      const list = target === 'inbox-id' ? inboxMessages
+        : target === 'sent-id' ? sentMessages
+          : target === 'archive-id' ? archiveMessages : []
       const items = list.map((item) => messageXml(target, item)).join('')
       return reply(
         singleResponse(
@@ -257,11 +261,20 @@ async function main() {
     body: 'Sent body'
   })
 
+  archiveMessages.push({
+    id: 'AA-A1',
+    subject: 'Archived receipt',
+    from: { name: 'Finance', email: 'finance@corp.example' },
+    date: '2026-12-13T08:00:00Z',
+    unread: false,
+    body: 'Archived body'
+  })
+
   await app.syncAccount(account)
   const statuses = app.getSyncStatuses()
   assert.equal(statuses.find((item) => item.accountId === account.id)?.state, 'idle')
   const folders = app.getFolders(account.id)
-  assert.deepEqual(folders.map((folder) => folder.kind).sort(), ['drafts', 'inbox', 'sent', 'trash'])
+  assert.deepEqual(folders.map((folder) => folder.kind).sort(), ['archive', 'drafts', 'inbox', 'sent', 'trash'])
   const inbox = app.listMessages({ accountId: account.id, folderPath: 'inbox-id', limit: 20 })
   assert.equal(inbox.length, 1)
   assert.equal(inbox[0].subject, '欢迎加入 Exchange')
@@ -270,11 +283,14 @@ async function main() {
   const sent = app.listMessages({ accountId: account.id, folderPath: 'sent-id', limit: 20 })
   assert.equal(sent.length, 1)
   assert.equal(sent[0].subject, '已发送测试')
+  const archive = app.listMessages({ accountId: account.id, folderPath: 'archive-id', limit: 20 })
+  assert.equal(archive.length, 1)
+  assert.equal(archive[0].subject, 'Archived receipt')
   assert.equal(events.filter((event) => event.type === 'new-mail').length, 1)
   const saved = app.getAccount(account.id)
   assert.equal(saved?.sync, 'ews')
   assert(saved?.lastSyncAt > 0)
-  console.log('OK syncAccount discovers folders, syncs inbox/sent into the database and emits new-mail')
+  console.log('OK syncAccount discovers folders, syncs inbox/sent/archive into the database and emits new-mail')
 
   events.length = 0
   await app.syncAccount(account)

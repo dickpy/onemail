@@ -99,6 +99,7 @@ interface State {
   init(): Promise<void>
   setView(view: AppView): void
   setScope(scope: MailScope): void
+  syncScope(scope: MailScope): Promise<void>
   filter(category: string, onlyUnread: boolean): void
   loadMail(scope?: MailScope): Promise<void>
   loadMoreMail(): Promise<void>
@@ -265,6 +266,29 @@ async function queryMail(state: State, scope:MailScope, offset = 0) {
   return window.onemail.listMessages({...query,task:scope.kind})
 }
 
+export function scopeFolderSyncTargets(
+  state: Pick<State, 'accounts' | 'accountFilter' | 'folders'>,
+  scope: MailScope
+): { accountId: string; folderPath: string }[] {
+  const visibleIds = new Set(visibleAccounts(state).map(account => account.id))
+  if (scope.kind === 'folder') {
+    if (!visibleIds.has(scope.accountId)) return []
+    const folder = state.folders.find(item => item.accountId === scope.accountId && item.path === scope.folderPath)
+    return folder ? [{ accountId: folder.accountId, folderPath: folder.path }] : []
+  }
+  if (scope.kind === 'unified' && scope.unified === 'archive') {
+    const seen = new Set<string>()
+    return state.folders.flatMap(folder => {
+      if (folder.kind !== 'archive' || !visibleIds.has(folder.accountId)) return []
+      const key = `${folder.accountId}:${folder.path}`
+      if (seen.has(key)) return []
+      seen.add(key)
+      return [{ accountId: folder.accountId, folderPath: folder.path }]
+    })
+  }
+  return []
+}
+
 function draftSummary(draft: Draft): MessageSummary {
   return {
     id:`draft:${draft.id}`, localDraftId:draft.id, accountId:draft.accountId, folderPath:'', uid:0,
@@ -359,6 +383,7 @@ export const useApp = create<State>((set, get) => ({
     })
     if (activeTab) get().updateTab(activeTab.id, { accountFilter, scope: initialScope }, false)
     await get().loadMail(initialScope)
+    if (activeTab) void get().syncScope(initialScope)
     if (activeTab?.messageId && get().activeTabId === activeTab.id) {
       await get().openMessage(activeTab.messageId, true)
     } else if (activeTab && get().activeTabId === activeTab.id) {
@@ -450,6 +475,23 @@ export const useApp = create<State>((set, get) => ({
     set({ ...resetSelection(), view:'mail', scope, messages:[], category:'', onlyUnread:false,
       searchText:scope.kind === 'search' ? scope.text : '', aiOpen:false })
     void get().loadMail(scope)
+    void get().syncScope(scope)
+  },
+
+  async syncScope(scope) {
+    const targets = scopeFolderSyncTargets(get(), scope)
+    if (!targets.length) return
+    const key = JSON.stringify(scope)
+    const results = await Promise.allSettled(targets.map(target =>
+      window.onemail.syncFolder(target.accountId, target.folderPath)))
+    const failed = results.find((result): result is PromiseRejectedResult => result.status === 'rejected')
+    if (failed) {
+      const error = failed.reason
+      get().toast('error', error instanceof Error ? error.message : String(error))
+    }
+    if (JSON.stringify(get().scope) === key && results.some(result => result.status === 'fulfilled')) {
+      await get().loadMail(scope)
+    }
   },
 
   filter(category,onlyUnread) {
@@ -765,6 +807,7 @@ export const useApp = create<State>((set, get) => ({
     else localStorage.removeItem('onemail.accountFilter')
     set(restoredTabView(target))
     persistTabs(get())
+    void get().syncScope(target.scope)
     await get().loadMail(target.scope)
     if (get().activeTabId !== id) return
     if (target.messageId) await get().openMessage(target.messageId, true)

@@ -12,6 +12,8 @@ const profile = fs.mkdtempSync(path.join(os.tmpdir(),'onemail-inbox-'))
 const data = path.join(profile,'data')
 fs.mkdirSync(data)
 const image = file => path.join(profile,file+'.png')
+const inlineBodyFile = path.join(profile,'inline-body.png')
+const inlineBodyCid = 'inline-body@onemail'
 const save = (name,value) => fs.writeFileSync(path.join(data,name+'.json'),JSON.stringify(value))
 const fixture = path.join(profile,'合同说明.txt')
 fs.writeFileSync(fixture,'附件预览测试 · 合同说明')
@@ -95,6 +97,7 @@ const server = http.createServer(async (req,res) => {
 
 async function seed() {
   const officeFixtures = await createOfficeFixtures()
+  fs.writeFileSync(inlineBodyFile,Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64'))
   const SQL = await sql()
   const db = new SQL.Database()
   db.run(`CREATE TABLE messages (id TEXT PRIMARY KEY,account_id TEXT,folder_path TEXT,uid INTEGER,remote_id TEXT,date INTEGER,
@@ -133,7 +136,7 @@ async function seed() {
   const now = Date.now()
   function add(i,account,folder,name,subject,text,category,time,threadId) {
     const id = `${account}|${folder}|${i}`
-    const attachments = i === 0 || i === 8
+    const attachments = i === 10 ? [{id:'inline-image',path:inlineBodyFile,filename:'inline-body.png',contentType:'image/png',size:fs.statSync(inlineBodyFile).size,contentId:inlineBodyCid,inline:true}] : i === 0 || i === 8
       ? [{id:'part',path:fixture,filename:'合同说明.txt',contentType:'text/plain',size:36}]
       : i === 9 ? officeFixtures : []
     const file = attachments.length > 0
@@ -147,6 +150,7 @@ async function seed() {
       snippet:text.slice(0,100),text,html:quoted,rawHeaders:{},references:[],
       unread:i%3 === 1,starred:i===3,answered:false,draft:false,hasAttachments:file,labels:[],category,
       attachments}
+    if (i === 10) mail.html = mail.html.replace('<blockquote',`<p><img src="cid:${inlineBodyCid}" alt="inline-body.png"></p><blockquote`)
     db.run('INSERT INTO messages VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
       [id,account,folder,i,null,time,subject,name,sender,mail.snippet,Number(mail.unread),Number(mail.starred),0,Number(file),'[]',category,0,null,500,JSON.stringify(mail)])
   }
@@ -281,6 +285,14 @@ async function main() {
     assert.equal(await quoteFrame.locator('.onemail-quoted.open').count(),1)
     const bodyBreak = await quoteFrame.locator('body').evaluate(node => getComputedStyle(node).overflowWrap)
     assert.equal(bodyBreak,'anywhere')
+    const bodyImage = quoteFrame.locator('img[alt="inline-body.png"]')
+    await bodyImage.waitFor()
+    await page.waitForFunction(() => {
+      const img=document.querySelector('.html-frame')?.contentDocument?.querySelector('img[alt="inline-body.png"]')
+      return Boolean(img && img.complete && img.naturalWidth > 0 && img.src.startsWith('data:image/png;base64,'))
+    })
+    assert.equal(await page.locator('.reader-status').count(),0)
+    check('Inline CID images render in the mail body without being treated as remote content',true)
     check('Mail body normalization and quote folding work',true)
     await hit('.rail-add-button')
     await page.locator('.account-onboarding').waitFor()
@@ -347,6 +359,12 @@ async function main() {
       const activeRect = activeTab?.getBoundingClientRect()
       const activeStyle = activeTab ? getComputedStyle(activeTab) : null
       const topStyle = document.querySelector('.inbox-top') ? getComputedStyle(document.querySelector('.inbox-top')) : null
+      const appRegion = selector => {
+        const node = document.querySelector(selector)
+        if (!node) return ''
+        const style = getComputedStyle(node)
+        return (style.getPropertyValue('-webkit-app-region') || style.webkitAppRegion || '').trim()
+      }
       return {
         tabsInTop: !!top && !!tabs && tabs.top >= top.top - 1 && tabs.bottom <= top.bottom + 1,
         searchInListTop: !!list && !!search && search.top >= list.top && search.bottom <= list.top + 62,
@@ -354,11 +372,22 @@ async function main() {
         topSearchRemoved: !document.querySelector('.top-search-center'),
         plusAligned: !!plusButton && !!activeRect && Math.abs((activeRect.top + activeRect.bottom) / 2 - (plusButton.top + plusButton.bottom) / 2) <= 1.1,
         activeDistinct: !!activeStyle && !!topStyle && activeStyle.backgroundColor !== topStyle.backgroundColor &&
-          activeStyle.boxShadow !== 'none' && Number(getComputedStyle(activeTab.querySelector('.mail-tab-main')).fontWeight) >= 600
+          activeStyle.boxShadow !== 'none' && Number(getComputedStyle(activeTab.querySelector('.mail-tab-main')).fontWeight) >= 600,
+        dragRegions: {
+          tabs: appRegion('.top-tabs'),
+          track: appRegion('.mail-tab-track'),
+          tab: appRegion('.mail-tab'),
+          actions: appRegion('.top-actions'),
+          actionButton: appRegion('.top-actions button')
+        }
       }
     })
     check('Tabs integrated in top bar', chromeLayout.tabsInTop)
     check('Selected tab stands out and the plus button aligns with the tab row', chromeLayout.activeDistinct && chromeLayout.plusAligned)
+    check('Top bar blank areas are draggable while tabs and buttons stay interactive',
+      chromeLayout.dragRegions.tabs === 'drag' && chromeLayout.dragRegions.track === 'drag' &&
+      chromeLayout.dragRegions.actions === 'drag' && chromeLayout.dragRegions.tab === 'no-drag' &&
+      chromeLayout.dragRegions.actionButton === 'no-drag')
     check('Search and sidebar toggle live in list-pane top', chromeLayout.searchInListTop && chromeLayout.toggleInListTop && chromeLayout.topSearchRemoved)
     const allMailStyle = await page.locator('.rail-all-mail').evaluate(node => {
       const button = getComputedStyle(node)
@@ -890,6 +919,18 @@ async function main() {
     await page.keyboard.press('Escape')
     await previewModal.waitFor({state:'detached'})
     check('Inline image renders, resizes and previews inside the editor',true)
+    await page.locator('.composer-foot .send-wrap > .btn.primary:not(.send-caret)').click()
+    await page.locator('.send-preview').waitFor()
+    const sendPreview = page.frameLocator('.send-preview-frame')
+    const sendPreviewImage = sendPreview.locator('img').first()
+    await sendPreviewImage.waitFor()
+    await page.waitForFunction(() => {
+      const img=document.querySelector('.send-preview-frame')?.contentDocument?.querySelector('img')
+      return Boolean(img && img.complete && img.naturalWidth > 0)
+    })
+    check('Send preview renders rich content and inline images',true)
+    await page.locator('.send-preview .modal-foot .btn').first().click()
+    await page.locator('.send-preview').waitFor({state:'hidden'})
     await page.waitForTimeout(2200)
     const savedDraft=await page.evaluate(async()=> (await window.onemail.listDrafts()).find(item=>item.subject==='草稿附件预览'))
     assert(savedDraft && savedDraft.html.includes('src="cid:') && !savedDraft.html.includes('data:image/'))

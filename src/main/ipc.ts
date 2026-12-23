@@ -95,7 +95,7 @@ import { listAIModels, runAI, testAI } from './ai'
 import { cancelAgent, classifyMail, listAgentModels, startAgent, suggestReplies } from './agent'
 import { getDailyBrief, insights, interpretSearch } from './intelligence'
 import { cancelAI, resetAI } from './aiRuntime'
-import { registerAttachments } from './attachments'
+import { registerAttachments, resolveInlineImages } from './attachments'
 import { clearAttachmentIndex } from './attachmentText'
 import { attachmentExport } from './attachmentExport'
 import { listAIUsage } from './aiUsage'
@@ -207,17 +207,15 @@ async function getDetail(id: string): Promise<MessageDetail> {
   if (!base) throw new Error(mainT('mail.notFound'))
   const account = getAccount(base.accountId)
   if (!account) throw new Error(mainT('account.removed'))
+  let detail: MessageDetail
   if (account.sync === 'graph' && base.remoteId) {
-    return await fetchGraphMessage(account, base.folderPath, base.remoteId)
-  }
-  if (account.sync === 'ews' && base.remoteId) {
-    return await fetchEwsMessage(account, base.folderPath, base.remoteId)
-  }
-  if (account.sync === 'gmail' && base.remoteId) {
-    return await fetchGmailMessage(account, base.folderPath, base.remoteId)
-  }
-  if (cached && typeof cached.html === 'string') {
-    return summary
+    detail = await fetchGraphMessage(account, base.folderPath, base.remoteId)
+  } else if (account.sync === 'ews' && base.remoteId) {
+    detail = await fetchEwsMessage(account, base.folderPath, base.remoteId)
+  } else if (account.sync === 'gmail' && base.remoteId) {
+    detail = await fetchGmailMessage(account, base.folderPath, base.remoteId)
+  } else if (cached && typeof cached.html === 'string') {
+    detail = summary
       ? {
           ...cached,
           date: summary.date,
@@ -230,10 +228,12 @@ async function getDetail(id: string): Promise<MessageDetail> {
           labels: summary.labels
         }
       : cached
+  } else {
+    const parsed = parseMessageKey(id)
+    if (!parsed) throw new Error(mainT('mail.invalidId'))
+    detail = await fetchMessage(account, parsed.folderPath, parsed.uid)
   }
-  const parsed = parseMessageKey(id)
-  if (!parsed) throw new Error(mainT('mail.invalidId'))
-  return await fetchMessage(account, parsed.folderPath, parsed.uid)
+  return await resolveInlineImages(detail)
 }
 
 function groupMessageIds(ids: string[]): Map<string, { account: Account; folderPath: string; uids: number[]; remoteIds: string[] }> {
