@@ -55,7 +55,20 @@ html[data-style]:not([data-style="mist"]) .sidebar .new-message {
   justify-content: center;
 }
 html[data-style]:not([data-style="mist"]) .sidebar .new-message:hover { filter: brightness(1.1); }
-html[data-style]:not([data-style="mist"]) .mail-body .message-row.selected { background: var(--selection); box-shadow: inset 3px 0 var(--tone); }
+html[data-style]:not([data-style="mist"]) .mail-body .message-row {
+  margin-inline: 0;
+  border-radius: 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
+}
+html[data-style]:not([data-style="mist"]) .mail-body .message-row:hover {
+  background: var(--content-soft);
+}
+html[data-style]:not([data-style="mist"]) .mail-body .message-row.selected,
+html[data-style]:not([data-style="mist"]) .mail-body .message-row.selected.unread,
+html[data-style]:not([data-style="mist"]) .mail-body .message-row.selected:hover {
+  background: var(--selection);
+  box-shadow: none;
+}
 html[data-style]:not([data-style="mist"]) .mail-body .category-tab.active { color: var(--tone); }
 html[data-style="paper"] :is(.reader-subject, .top-brand, .acct-setup-sheet h1) { font-family: Georgia, 'Noto Serif SC', SimSun, serif; }
 html[data-style="paper"] .mail-tab.active { box-shadow: inset 0 -2px var(--tone); border-radius: 5px 5px 0 0; }

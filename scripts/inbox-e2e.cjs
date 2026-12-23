@@ -894,6 +894,18 @@ async function main() {
     await config({appearance:{theme:'dark',density:'compact'},ai:{autoInsights:false}})
     await screenshot('dark')
     assert.equal(await page.locator('.message-row').first().evaluate(node => node.offsetHeight),60)
+    await page.locator('.message-row').first().click()
+    await page.locator('.message-row.selected').first().waitFor()
+    await config({appearance:{desktopStyle:'paper'}})
+    const paperSelection = await page.locator('.message-row.selected').first().evaluate(node => {
+      const style = getComputedStyle(node)
+      return { shadow: style.boxShadow, radius: style.borderTopLeftRadius, marginLeft: style.marginLeft, before: getComputedStyle(node,'::before').display }
+    })
+    check('Non-mist themes use a flat traditional mail selection',
+      paperSelection.shadow === 'none' && paperSelection.radius === '0px' && paperSelection.marginLeft === '0px' && paperSelection.before === 'none')
+    await config({appearance:{desktopStyle:'mist'}})
+    const mistSelection = await page.locator('.message-row.selected').first().evaluate(node => getComputedStyle(node).borderTopLeftRadius)
+    check('Mist theme keeps its rounded mail selection', mistSelection !== '0px')
     await config({appearance:{theme:'light',density:'comfortable'}})
     assert.equal(await page.locator('.message-row').first().evaluate(node => node.offsetHeight),98)
     await hit('.account-rail [title="设置"]')
