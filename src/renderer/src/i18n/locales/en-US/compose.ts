@@ -26,7 +26,7 @@ export default {
   },
   attach: {
     add: 'Add attachment',
-    preview: 'Click to preview {{filename}}',
+    preview: 'Click to open {{filename}}',
     remove: 'Remove attachment',
     openFailed: 'Could not open with a system app: {{error}}'
   },
@@ -161,11 +161,19 @@ export default {
     invalid: 'Enter an http:// or https:// link'
   },
   picker: {
+    scope: 'Name · Email · Company',
+    results: '{{count}} contacts',
+    alreadyAdded: 'Added',
+    clearSearch: 'Clear search',
+    clearSelection: 'Clear selection',
+    emptyHint: 'Try another keyword. Search covers name, email and company.',
+    keyboardHint: '↑↓ move · Enter toggle · Ctrl+Enter add · Esc close',
+    addCount: 'Add {{count}}',
     title: 'Choose from contacts',
     to: 'To',
     cc: 'Cc',
     bcc: 'Bcc',
-    search: 'Search by name or email',
+    search: 'Search name, email or company',
     empty: 'No matching contacts',
     selected: '{{count}} selected',
     cancel: 'Cancel',

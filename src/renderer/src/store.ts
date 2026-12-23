@@ -270,7 +270,9 @@ export function scopeFolderSyncTargets(
   state: Pick<State, 'accounts' | 'accountFilter' | 'folders'>,
   scope: MailScope
 ): { accountId: string; folderPath: string }[] {
-  const visibleIds = new Set(visibleAccounts(state).map(account => account.id))
+  const visibleIds = new Set(visibleAccounts(state)
+    .filter(account => account.imap.host !== 'demo.invalid')
+    .map(account => account.id))
   if (scope.kind === 'folder') {
     if (!visibleIds.has(scope.accountId)) return []
     const folder = state.folders.find(item => item.accountId === scope.accountId && item.path === scope.folderPath)
@@ -816,7 +818,10 @@ export const useApp = create<State>((set, get) => ({
 
   closeTab(id) {
     const state = get()
-    if (state.tabs.length <= 1) { get().newTab(); return }
+    if (state.tabs.length <= 1) {
+      get().toast('info', i18n.t('common.tabs.lastTab'))
+      return
+    }
     state.syncActiveTab(activeTabSnapshot(state))
     const current = get()
     const index = current.tabs.findIndex(tab => tab.id === id)

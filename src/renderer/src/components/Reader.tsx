@@ -1,11 +1,11 @@
 import { Archive, ArrowLeft, ArrowRight, Check, Clock3, Contrast, Forward, Languages, Maximize2, MoreHorizontal, Type, Reply, Search, ShieldAlert, Sparkles, Star, Tag, Trash2, X, ChevronDown, ZoomIn, ZoomOut } from 'lucide-react'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { MessageDetail, MessageSummary, Draft, Attachment } from '../../../shared/types'
-import { oneTimeCode, mailText, redactCodes } from '../../../shared/mailTasks'
+import type { MessageDetail, MessageSummary, Draft } from '../../../shared/types'
+import { oneTimeCode, mailText } from '../../../shared/mailTasks'
 import { useApp } from '../store'
 import { changeFlags, moveOut, replyDraft as buildReply, report } from '../mailActions'
-import { addressLine, cn, colorFor, displayLabel, escapeHtml, formatFullDate, formatMessageDate, htmlDocument } from '../utils'
+import { addressLine, cn, colorFor, displayLabel, escapeHtml, formatFullDate, htmlDocument } from '../utils'
 import { Avatar } from './Avatar'
 import { PromptDialog } from './PromptDialog'
 import { Attachments } from './Attachments'
@@ -35,8 +35,6 @@ export function Reader({
   onCompose,
   toast,
   onMore,
-  threadMessages,
-  onOpenThread,
   onNext
 }: {
   message: MessageDetail
@@ -48,8 +46,6 @@ export function Reader({
   onCompose: (draft: Partial<Draft>) => void
   toast: (kind: 'info' | 'success' | 'error', text: string) => void
   onMore?: (x: number, y: number) => void
-  threadMessages?: MessageSummary[]
-  onOpenThread?: (id: string) => void
   onNext?: () => void
 }) {
   const { t, i18n } = useTranslation()
@@ -82,13 +78,9 @@ export function Reader({
   const displayId = useId()
   const [zoom, setZoom] = useState(100)
   const [originalColors, setOriginalColors] = useState(false)
-  const [thread, setThread] = useState<MessageSummary[]>(threadMessages?.length ? threadMessages : [message])
-  const [threadDetails, setThreadDetails] = useState<Record<string, MessageDetail>>({})
-  const [expandedThread, setExpandedThread] = useState<Set<string>>(new Set())
   const [tucked, setTucked] = useState(false)
   const [selectionAsk, setSelectionAsk] = useState<{ x: number; y: number; text: string } | null>(null)
   const [selectionAnswer, setSelectionAnswer] = useState<{ text: string; busy: boolean; title: string } | null>(null)
-  const [threadSummary, setThreadSummary] = useState<{ text: string; busy: boolean; count: number } | null>(null)
   const [linkWarning, setLinkWarning] = useState<{ url: string; label: string } | null>(null)
   const askRequest = useRef('')
   const autoTranslateTried = useRef('')
@@ -109,7 +101,6 @@ export function Reader({
   const sourceLanguage = useMemo(() => guessLanguage(`${message.subject} ${message.text}`), [message.subject, message.text])
   const translationPref = settings?.translationPreferences?.[sourceLanguage]
   const loginCode = oneTimeCode(message,mailText(message))
-  const [part,setPart]=useState<Attachment>()
   const [fixedWidth,setFixedWidth]=useState(0)
   const [bodyWidth,setBodyWidth]=useState(0)
   const bodyRef=useRef<HTMLDivElement>(null)
@@ -377,14 +368,6 @@ export function Reader({
   }, [])
 
   useEffect(() => {
-    let active = true
-    void window.onemail.listThread(message.id).then(items => {
-      if (active && items.length) setThread(items)
-    }).catch(() => {})
-    return () => { active = false }
-  }, [message.id, message.threadId])
-
-  useEffect(() => {
     const close = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && linkWarning) { event.preventDefault(); setLinkWarning(null) }
     }
@@ -486,36 +469,6 @@ export function Reader({
         setSelectionAnswer(null)
         report(error)
       }
-    }
-  }
-
-  const toggleThreadMessage = async (id: string) => {
-    if (id === message.id) return
-    setExpandedThread(current => {
-      const next = new Set(current)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
-    if (!threadDetails[id]) {
-      try {
-        const detail = await window.onemail.getMessage(id)
-        setThreadDetails(current => ({ ...current, [id]: detail }))
-      } catch (error) { report(error) }
-    }
-  }
-
-  const summarizeThread = async () => {
-    setThreadSummary({ text: '', busy: true, count: Math.min(thread.length, 20) })
-    try {
-      const result = await window.onemail.ai({
-        kind: 'summary', thread: true, requestId: crypto.randomUUID(),
-        messageIds: thread.slice(-20).map(item => item.id)
-      })
-      setThreadSummary({ text: result.text, busy: false, count: Math.min(thread.length, 20) })
-    } catch (error) {
-      setThreadSummary(null)
-      report(error)
     }
   }
 
@@ -688,32 +641,7 @@ export function Reader({
           <button className="icon-button" title={t('mail.reader.findNext')} disabled={!findCount} onClick={() => applyFind(findPosition + 1)}><ArrowRight size={14}/></button>
           <button className="icon-button" onClick={() => { setFindOpen(false); setFindQuery(''); applyFind(0) }}><X size={14}/></button>
         </div> : null}
-        {thread.length > 1 ? <div className="thread-timeline">
-          <div className="thread-summary-head"><span className="faint">{t('mail.reader.conversationCount', { count: thread.length })}</span>
-            <span className="spacer"/><button className="pill-button" onClick={() => void summarizeThread()}><Sparkles size={12}/>{t('mail.reader.summarizeThread')}</button></div>
-          {threadSummary ? <div className="thread-summary-card">
-            <div><Sparkles size={13}/><b>{t('mail.reader.summaryScope', { count: threadSummary.count })}</b><span className="spacer"/>
-              <button className="icon-button" onClick={() => setThreadSummary(null)}><X size={13}/></button></div>
-            {threadSummary.busy ? <span className="spinner"/> : <p>{threadSummary.text}</p>}
-          </div> : null}
-          {thread.map(item => {
-            const current = item.id === message.id
-            const open = current || expandedThread.has(item.id)
-            const detail = threadDetails[item.id]
-            return <div className={cn('thread-item', current && 'current')} key={item.id}>
-              <button className="thread-item-head" onClick={() => void toggleThreadMessage(item.id)}>
-                <span className="thread-who">{item.from.name || item.from.email}</span>
-                <span className="thread-summary">{current ? t('mail.reader.currentMessage') : redactCodes(item.snippet || '')}</span>
-                <span className="thread-time">{formatMessageDate(item.date)}</span>
-                {current ? <Check size={13}/> : <ChevronDown size={13} style={{ transform: open ? 'rotate(180deg)' : undefined }}/>}
-              </button>
-              {!current ? <button className="thread-open" onClick={() => onOpenThread?.(item.id)} title={t('mail.reader.openInstead')}>{t('mail.reader.openInstead')}</button> : null}
-              {open && !current ? <div className="thread-item-body">
-                {detail ? <ThreadBody detail={detail} dark={dark} fontSize={settings?.reading.textSize || 15} blockImages={blockImages} /> : <span className="spinner"/>}
-              </div> : null}
-            </div>
-          })}
-        </div> : null}
+        <Attachments message={message} covered={infoCard?.attachmentIds.length===1 ? infoCard.attachmentIds:[]}/>
         {(blockImages && remoteImageCount > 0) || message.listUnsubscribe ? (
           <div className="banner reader-status">
             <ShieldAlert size={15} />
@@ -781,11 +709,10 @@ export function Reader({
               </div>
             ) : null}
           </div>
-          {infoCard && <CoreInfoCard key={infoCard.kind} message={message} info={infoCard} hide={toggleCard} preview={setPart}
+          {infoCard && <CoreInfoCard key={infoCard.kind} message={message} info={infoCard} hide={toggleCard}
             alternatives={[]} choose={chooseCard}
             locate={locate} translate={()=>void translateMail()} translating={translationBusy} insight={null}/>}
         </div>
-        <Attachments message={message} part={part} setPart={setPart} covered={infoCard?.attachmentIds.length===1 ? infoCard.attachmentIds:[]}/>
       </div>
       <InlineReply key={message.id} message={message} />
       {selectionAsk ? <div className="selection-ask" style={{ left: selectionAsk.x, top: selectionAsk.y }}>
@@ -822,12 +749,4 @@ export function Reader({
       ) : null}
     </section>
   )
-}
-
-function ThreadBody({ detail, dark, fontSize, blockImages }: { detail: MessageDetail; dark: boolean; fontSize: number; blockImages: boolean }) {
-  const doc = useMemo(() => htmlDocument(detail.html || escapeHtml(detail.text || ''), { dark, fontSize, blockImages, blockTrackers: true }), [detail, dark, fontSize, blockImages])
-  return <iframe title={detail.subject} sandbox="allow-same-origin" srcDoc={doc} onLoad={event => {
-    const frame = event.currentTarget
-    frame.style.height = `${Math.max(120, frame.contentDocument?.documentElement.scrollHeight || 120)}px`
-  }} />
 }

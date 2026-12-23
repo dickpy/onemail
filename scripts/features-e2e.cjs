@@ -340,12 +340,23 @@ async function main() {
     await page.waitForTimeout(180)
     await page.screenshot({ path: path.join(profile, `${name}.png`) })
   }
+  const waitOpened = async suffix => {
+    const deadline = Date.now() + 12000
+    while (Date.now() < deadline) {
+      const paths = await application.evaluate(() => globalThis.__openedPaths || [])
+      if (paths.some(file => file.toLowerCase().endsWith(suffix))) return paths
+      await page.waitForTimeout(100)
+    }
+    throw new Error(`Expected ${suffix} to open with the system app`)
+  }
   try {
     const exportsDir = path.join(profile,'exports')
     fs.mkdirSync(exportsDir)
-    await application.evaluate(({dialog}, folder)=>{
+    await application.evaluate(({dialog,shell}, folder)=>{
       dialog.showOpenDialog = async()=>({canceled:false,filePaths:[folder]})
       dialog.showSaveDialog = async()=>({canceled:false,filePath:`${folder}/invoice.xlsx`})
+      globalThis.__openedPaths = []
+      shell.openPath = async filePath => { globalThis.__openedPaths.push(filePath); return '' }
     },exportsDir)
     await page.locator('.message-row').first().waitFor()
     await page.waitForTimeout(1200)
@@ -380,12 +391,9 @@ async function main() {
     const wide = await geometry()
     check('Wide card sits alongside readable body',wide.width===216 && wide.body>=388 && wide.gap>=19 && !wide.overflow)
     await screenshot('invoice-card')
-    await page.locator('.core-info-actions button').filter({hasText:'预览'}).click()
-    await page.locator('.file-preview iframe[src^="blob:"]').waitFor()
-    await page.waitForFunction(()=>[...document.querySelectorAll('.file-preview iframe')].some(frame=>frame.contentWindow.location.href.startsWith('blob:')))
-    await screenshot('pdf-preview')
-    await page.keyboard.press('Escape')
-    await page.locator('.file-preview').waitFor({state:'hidden'})
+    await page.locator('.core-info-actions button').filter({hasText:'打开'}).first().click()
+    await waitOpened('.pdf')
+    check('Invoice attachment opens with the system PDF app',await page.locator('.file-preview').count()===0)
     await page.locator('.core-info-actions .primary').click()
     await page.locator('.toast').filter({hasText:'已保存'}).waitFor()
     check('Invoice download is byte-identical',fs.readFileSync(path.join(exportsDir,'发票.pdf')).equals(fs.readFileSync(path.join(profile,'发票.pdf'))))
@@ -520,8 +528,10 @@ async function main() {
     await page.locator('.attachment-center').waitFor()
     await page.locator('.attachment-search input').fill('ZZPDF2026')
     await page.locator('.attachment-match').filter({hasText:'ZZPDF2026'}).waitFor()
-    await page.locator('.attachment-preview-area iframe[src$="#page=1"]').waitFor()
-    check('Attachment preview opens the matching PDF page',true)
+    await application.evaluate(() => { globalThis.__openedPaths = [] })
+    await page.locator('.attachment-center-row').first().click()
+    await waitOpened('.pdf')
+    check('Attachment center opens the matched file with the default app',await page.locator('.attachment-preview-area').count()===0)
     await page.locator('.attachment-search input').clear()
     await page.locator('.attachment-kinds button').filter({ hasText: '发票' }).click()
     await page.locator('.attachment-center-row').filter({ hasText: '发票.pdf' }).waitFor()

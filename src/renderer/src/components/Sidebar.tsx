@@ -8,6 +8,7 @@ import {
   Folder,
   Inbox,
   Paperclip,
+  Pin,
   Plus,
   Search,
   Send,
@@ -83,11 +84,21 @@ export function Sidebar() {
   const accountName = (id: string) => visible.find(item => item.id === id)?.displayName
   const normalizedQuery = sidebarQuery.trim().toLowerCase()
   const folderVisibility = settings?.folderVisibility || {}
+  const folderPins = settings?.folderPins ?? []
   const folderList = folders.filter(folder => {
     if (!ids.has(folder.accountId) || folder.kind !== 'custom') return false
     const visibility = folderVisibility[`${folder.accountId}:${folder.path}`]
     if (visibility === 'hidden' || (visibility === 'nonempty' && folder.total === 0)) return false
     return !normalizedQuery || `${folder.name} ${accountName(folder.accountId) || ''} ${folder.path}`.toLowerCase().includes(normalizedQuery)
+  })
+  const pinOrder = new Map(folderPins.map((key, index) => [key, index]))
+  const orderedFolderList = [...folderList].sort((left, right) => {
+    const leftOrder = pinOrder.get(`${left.accountId}:${left.path}`)
+    const rightOrder = pinOrder.get(`${right.accountId}:${right.path}`)
+    if (leftOrder === undefined && rightOrder === undefined) return 0
+    if (leftOrder === undefined) return 1
+    if (rightOrder === undefined) return -1
+    return leftOrder - rightOrder
   })
   const labelList = labels.filter(label => ids.has(label.accountId) && (
     !normalizedQuery || `${label.name} ${displayLabel(label.name)} ${accountName(label.accountId) || ''}`.toLowerCase().includes(normalizedQuery)
@@ -97,12 +108,22 @@ export function Sidebar() {
   const hasSmart = smartCategories.length > 0 || searches.length > 0
   const targetAccount = accountFilter || (scope.kind === 'folder' || scope.kind === 'label' ? scope.accountId : '') || visible[0]?.id
   const activeFolderKey = scope.kind === 'folder' ? `${scope.accountId}:${scope.folderPath}` : ''
-  const pinnedFolders = folderList.filter(folder => {
+  const pinnedFolders = orderedFolderList.filter(folder => {
     const key = `${folder.accountId}:${folder.path}`
-    return key === activeFolderKey || folderVisibility[key] === 'always' || folderVisibility[key] === 'nonempty'
+    return folderVisibility[key] === 'always' || folderVisibility[key] === 'nonempty'
   })
-  const remainingFolders = folderList.filter(folder => !pinnedFolders.includes(folder) && folderVisibility[`${folder.accountId}:${folder.path}`] !== 'more')
-  const shownFolders = normalizedQuery || foldersOpen ? folderList : [...pinnedFolders, ...remainingFolders].slice(0, Math.max(3, pinnedFolders.length))
+  const defaultFolders = orderedFolderList
+    .filter(folder => folderVisibility[`${folder.accountId}:${folder.path}`] !== 'more')
+    .slice(0, Math.max(3, pinnedFolders.length))
+  const shownFolderKeys = new Set([
+    ...folderPins,
+    ...pinnedFolders.map(folder => `${folder.accountId}:${folder.path}`),
+    ...defaultFolders.map(folder => `${folder.accountId}:${folder.path}`),
+    ...(activeFolderKey ? [activeFolderKey] : [])
+  ])
+  const shownFolders = normalizedQuery || foldersOpen
+    ? orderedFolderList
+    : orderedFolderList.filter(folder => shownFolderKeys.has(`${folder.accountId}:${folder.path}`))
   const shownLabels = normalizedQuery || labelsOpen ? labelList : labelList.slice(0, 3)
 
   useEffect(() => {
@@ -215,6 +236,19 @@ export function Sidebar() {
     </form>
   }
 
+  const toggleFolderPin = (key: string) => {
+    const current = useApp.getState().settings
+    if (!current) return
+    const pins = current.folderPins ?? []
+    const nextPins = pins.includes(key) ? pins.filter(item => item !== key) : [...pins, key]
+    const next = { ...current, folderPins: nextPins }
+    useApp.setState({ settings: next })
+    void window.onemail.saveSettings(next).catch(error => {
+      useApp.setState({ settings: current })
+      toast('error', error instanceof Error ? error.message : String(error))
+    })
+  }
+
   return <aside className="sidebar inbox-nav" tabIndex={-1}>
     <button className="new-message" title={t('common.nav.newMessage')} onClick={() => visible.length ? openComposer({ mode: 'new' }) : openAccountForm('add')}>
       <SquarePen size={16}/><span>{t('common.nav.compose')}</span>
@@ -234,13 +268,27 @@ export function Sidebar() {
         <button className="nav-section-action" title={t('common.nav.newFolder')} onClick={() => openCreator('folder')}><Plus size={13}/></button>
       </div>
       {creatorForm('folder')}
-      {shownFolders.map(folder => <button className={cn('nav-link', 'secondary-nav', scope.kind === 'folder' && scope.folderPath === folder.path &&
-        scope.accountId === folder.accountId && 'active')} key={`${folder.accountId}:${folder.path}`}
+      {shownFolders.map(folder => {
+        const key = `${folder.accountId}:${folder.path}`
+        const pinned = folderPins.includes(key)
+        return <div className="folder-nav-row" key={key} data-folder-row={key}>
+        <button className={cn('nav-link', 'secondary-nav', scope.kind === 'folder' && scope.folderPath === folder.path &&
+        scope.accountId === folder.accountId && 'active')}
+        data-folder-key={`${folder.accountId}:${folder.path}`}
+        aria-current={scope.kind === 'folder' && scope.folderPath === folder.path && scope.accountId === folder.accountId ? 'page' : undefined}
         title={`${accountName(folder.accountId)} · ${folder.name}`}
         {...dropProps('folder', folder.path, folder.accountId)}
         onClick={() => setScope({ kind: 'folder', accountId: folder.accountId, folderPath: folder.path, name: folder.name })}>
         <Folder size={15}/><span>{folder.name}</span>{visible.length > 1 && <small>{accountName(folder.accountId)}</small>}
-      </button>)}
+        </button>
+        <button type="button" className={cn('folder-pin-button', pinned && 'active')} aria-pressed={pinned}
+          title={pinned ? t('common.nav.unpinFolder') : t('common.nav.pinFolder')}
+          aria-label={pinned ? t('common.nav.unpinFolder') : t('common.nav.pinFolder')}
+          onClick={event => { event.stopPropagation(); toggleFolderPin(key) }}>
+          <Pin size={13} fill={pinned ? 'currentColor' : 'none'}/>
+        </button>
+        </div>
+      })}
       {(folderList.length > shownFolders.length || foldersOpen) && <button className="nav-link subtle secondary-nav" onClick={() => setFoldersOpen(!foldersOpen)} aria-expanded={foldersOpen}
         onDragOver={event => {
           if (!event.dataTransfer.types.includes(dragType)) return

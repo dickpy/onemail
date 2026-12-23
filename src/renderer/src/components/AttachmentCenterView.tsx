@@ -1,12 +1,12 @@
 import { Archive, Download, ExternalLink, FileText, Image, Inbox, ReceiptText, Search } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { AttachmentPreview, MailAttachmentItem, AttachmentQuery } from '../../../shared/types'
+import type { MailAttachmentItem, AttachmentQuery } from '../../../shared/types'
 import { mailRange, useApp, visibleAccounts } from '../store'
 import { cn, formatBytes, formatFullDate } from '../utils'
 import { report } from '../mailActions'
+import { openMessageAttachment } from '../attachmentActions'
 import { displayAmount } from '../../../shared/mailInfo'
-import { AttachmentPreviewContent } from './ui/AttachmentPreviewContent'
 
 type Kind = NonNullable<AttachmentQuery['kind']>
 const fileKey = (item: MailAttachmentItem) => JSON.stringify([item.messageId, item.attachment.id])
@@ -18,7 +18,6 @@ export function AttachmentCenterView() {
   const [kind, setKind] = useState<Kind>('all')
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState<MailAttachmentItem>()
-  const [preview, setPreview] = useState<AttachmentPreview>()
   const [busy, setBusy] = useState(false)
   const [limit, setLimit] = useState(100)
   const [more, setMore] = useState(false)
@@ -113,33 +112,6 @@ export function AttachmentCenterView() {
     }
   }, [searchKey, limit, refresh])
 
-  useEffect(() => {
-    if (!selected) {
-      setPreview(undefined)
-      return
-    }
-    let active = true
-    let objectUrl = ''
-    setPreview(undefined)
-    void window.onemail
-      .previewAttachment(selected.messageId, selected.attachment.id)
-      .then((data) => {
-        if (!active) return
-        if (data.kind === 'pdf') {
-          const bytes = Uint8Array.from(atob(data.content), (char) => char.charCodeAt(0))
-          objectUrl = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }))
-          data = { ...data, content: objectUrl + (selected.match?.page ? `#page=${selected.match.page}` : '') }
-        }
-        setPreview(data)
-      })
-      .catch(() => {
-        if (active) setPreview({ kind: 'other', content: '' })
-      })
-    return () => {
-      active = false
-      if (objectUrl) URL.revokeObjectURL(objectUrl)
-    }
-  }, [selected?.messageId, selected?.attachment.id, selected?.match?.page])
 
   const filters = useMemo(
     () =>
@@ -332,7 +304,10 @@ export function AttachmentCenterView() {
                   'attachment-center-row',
                   selected?.messageId === item.messageId && selected.attachment.id === item.attachment.id && 'active'
                 )}
-                onClick={() => setSelected(item)}
+                onClick={() => {
+                  setSelected(item)
+                  void openMessageAttachment(item.messageId, item.attachment.id).catch(report)
+                }}
               >
                 <span className="attachment-file-icon">{attachmentIcon(kindFor(item), 17)}</span>
                 <span className="attachment-row-main">
@@ -451,14 +426,11 @@ export function AttachmentCenterView() {
                   <span>{selected.match.excerpt}</span>
                 </div>
               )}
-              <div className="attachment-preview-area">
-                {!preview ? (
-                  <div className="spinner" />
-                ) : (
-                  <AttachmentPreviewContent preview={preview} title={selected.attachment.filename} />
-                )}
-              </div>
               <div className="attachment-actions">
+                <button className="btn" onClick={() => void openMessageAttachment(selected.messageId, selected.attachment.id).catch(report)}>
+                  <ExternalLink size={15} />
+                  {t('mail.attachments.open')}
+                </button>
                 <button className="btn primary" disabled={saving} onClick={() => void saveSelected([selected])}>
                   <Download size={15} />
                   {t('mail.attachmentCenter.save')}

@@ -40,6 +40,8 @@ export function ContactsView() {
   const [relatedFiles, setRelatedFiles] = useState<MailAttachmentItem[]>([])
   const [query, setQuery] = useState('')
   const [selectedEmail, setSelectedEmail] = useState<string | null>(null)
+  const [sortBy, setSortBy] = useState<'recent' | 'name' | 'count'>('recent')
+  const listRef = useRef<HTMLDivElement>(null)
   const [loading, setLoading] = useState(true)
   const [adding, setAdding] = useState(false)
   const [draftName, setDraftName] = useState('')
@@ -115,13 +117,27 @@ export function ContactsView() {
     return [...map.values()]
       .filter((entry) => (filter === 'vip' ? entry.vip : filter === 'blocked' ? entry.blocked : true))
       .filter((entry) => {
-        const text = query.trim().toLowerCase()
-        return !text || entry.name.toLowerCase().includes(text) || entry.email.toLowerCase().includes(text)
+        const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
+        const haystack = `${entry.name} ${entry.email} ${entry.company || ''} ${entry.notes || ''}`.toLowerCase()
+        return tokens.every(token => haystack.includes(token))
       })
-      .sort((a, b) => (b.lastSeenAt ?? 0) - (a.lastSeenAt ?? 0) || a.name.localeCompare(b.name, i18n.language === 'en' ? 'en' : 'zh-CN'))
-  }, [messages, saved, accounts, key, filter, query])
+      .sort((a, b) => sortBy === 'name'
+        ? a.name.localeCompare(b.name, i18n.language === 'en' ? 'en' : 'zh-CN')
+        : sortBy === 'count'
+          ? b.messageCount - a.messageCount || a.name.localeCompare(b.name, i18n.language === 'en' ? 'en' : 'zh-CN')
+          : (b.lastSeenAt ?? 0) - (a.lastSeenAt ?? 0) || a.name.localeCompare(b.name, i18n.language === 'en' ? 'en' : 'zh-CN'))
+  }, [messages, saved, accounts, key, filter, query, sortBy])
 
   const selected = entries.find((entry) => entry.email === selectedEmail) ?? null
+  useEffect(() => {
+    if (!entries.length) {
+      if (selectedEmail) setSelectedEmail(null)
+      return
+    }
+    if (!selectedEmail || !entries.some(entry => entry.email === selectedEmail)) {
+      setSelectedEmail(entries[0].email)
+    }
+  }, [entries, selectedEmail])
   useEffect(()=>{
     setNote(selected?.notes || '')
     setCompany(selected?.company || '')
@@ -256,7 +272,18 @@ export function ContactsView() {
         </div>
         <div className="contacts-search">
           <Search size={16} />
-          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t('workspace.contacts.searchPlaceholder')} />
+          <input value={query} onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={event => {
+              if (event.key === 'Escape') { setQuery(''); return }
+              if (event.key === 'ArrowDown' && entries.length) {
+                event.preventDefault()
+                setSelectedEmail(entries[0].email)
+                requestAnimationFrame(() => listRef.current?.querySelector<HTMLElement>('.contact-row')?.focus())
+              }
+            }}
+            placeholder={t('workspace.contacts.searchPlaceholder')} aria-label={t('workspace.contacts.searchPlaceholder')} />
+          {query ? <button type="button" className="contact-search-clear" title={t('common.common.clear')} aria-label={t('common.common.clear')}
+            onClick={() => setQuery('')}><X size={13}/></button> : null}
           <button className="icon-button" title={t('workspace.contacts.newContact')} onClick={() => setAdding(true)}>
             <UserPlus size={16} />
           </button>
@@ -296,21 +323,37 @@ export function ContactsView() {
           </button>
         ))}
         <span className="spacer" />
-        <span className="faint">{t('workspace.contacts.sortedByRecent')}</span>
+        <label className="contacts-sort">
+          <span>{t('workspace.contacts.sortLabel')}</span>
+          <select value={sortBy} onChange={event => setSortBy(event.target.value as typeof sortBy)} aria-label={t('workspace.contacts.sortLabel')}>
+            <option value="recent">{t('workspace.contacts.sortedByRecent')}</option>
+            <option value="name">{t('workspace.contacts.sortedByName')}</option>
+            <option value="count">{t('workspace.contacts.sortedByCount')}</option>
+          </select>
+        </label>
       </div>
 
       <div className="contacts-body">
-        <div className="contacts-list">
+        <div className="contacts-list" ref={listRef} onKeyDown={event => {
+          if (!['ArrowDown', 'ArrowUp'].includes(event.key) || !entries.length) return
+          event.preventDefault()
+          const current = Math.max(0, entries.findIndex(entry => entry.email === selectedEmail))
+          const next = entries[Math.min(entries.length - 1, Math.max(0, current + (event.key === 'ArrowDown' ? 1 : -1)))]
+          if (!next) return
+          setSelectedEmail(next.email)
+          requestAnimationFrame(() => listRef.current
+            ?.querySelector<HTMLElement>(`.contact-row[data-contact-email="${CSS.escape(next.email)}"]`)?.focus())
+        }}>
           {loading ? <div className="loading-bar" /> : null}
           {!loading && entries.length === 0 ? (
             <div className="empty-state">
               <div className="inner">
                 <div className="icon-wrap"><UserRound size={26} /></div>
-                <h3>{t('workspace.contacts.empty.title')}</h3>
-                <p>{t('workspace.contacts.empty.text')}</p>
-                <button className="btn primary" style={{ marginTop: 12 }} onClick={() => setAdding(true)}>
+                <h3>{query.trim() ? t('workspace.contacts.noMatches') : t('workspace.contacts.empty.title')}</h3>
+                <p>{query.trim() ? t('workspace.contacts.noMatchesHint') : t('workspace.contacts.empty.text')}</p>
+                {!query.trim() && <button className="btn primary" style={{ marginTop: 12 }} onClick={() => setAdding(true)}>
                   <UserPlus size={14} /> {t('workspace.contacts.empty.action')}
-                </button>
+                </button>}
               </div>
             </div>
           ) : null}
@@ -318,6 +361,8 @@ export function ContactsView() {
             <button
               key={entry.email}
               className={cn('contact-row', selectedEmail === entry.email && 'active')}
+              data-contact-email={entry.email}
+              aria-selected={selectedEmail === entry.email}
               onClick={() => setSelectedEmail(entry.email)}
             >
               <Avatar name={entry.name} email={entry.email} size="small" />
@@ -328,6 +373,7 @@ export function ContactsView() {
                   {entry.blocked ? <Ban size={12} className="blocked-mark" /> : null}
                 </span>
                 <span className="contact-row-mail">{entry.email}</span>
+                {entry.company ? <span className="contact-row-company">{entry.company}</span> : null}
               </span>
               <span className="contact-row-meta">
                 <b>{entry.messageCount}</b>

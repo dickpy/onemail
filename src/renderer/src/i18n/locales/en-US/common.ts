@@ -18,6 +18,8 @@ export default {
     aiTitle: 'onemail AI'
   },
   nav: {
+    pinFolder: 'Pin folder',
+    unpinFolder: 'Unpin folder',
     today: 'Today',
     attachments: 'Attachments',
     outbox: 'Outbox',
@@ -173,6 +175,7 @@ export default {
     threeDays: 'In 3 days', pickCustom: 'Use selected time'
   },
   tabs: {
+    lastTab: 'Keep at least one tab open',
     label: 'Mail tabs', newTab: 'New tab', closeTab: 'Close tab'
   },
   rail: {

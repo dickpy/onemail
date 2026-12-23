@@ -219,6 +219,11 @@ export default {
     emptyOverviewText: '使用摘要、翻译、回复或 AI 对话后，趋势和热力图会自动更新。'
   },
   contacts: {
+    sortLabel: '排序',
+    sortedByName: '按姓名',
+    sortedByCount: '按往来次数',
+    noMatches: '没有匹配的联系人',
+    noMatchesHint: '换个姓名、邮箱、公司或关键词试试。',
     title: '通讯录',
     importVcard: '导入 vCard',
     importSummary: '共读取 {{total}} 位联系人，新增 {{added}} 位，发现 {{duplicates}} 位已有联系人。重复联系人会保留原有资料，只补全空白字段。',
@@ -227,7 +232,7 @@ export default {
     importConfirm: '导入 {{count}} 位',
     importDone: '已导入 {{count}} 位联系人',
     count: '{{count}} 位联系人',
-    searchPlaceholder: '搜索姓名或邮箱',
+    searchPlaceholder: '搜索姓名、邮箱或公司',
     newContact: '新建联系人',
     filters: {
       all: '全部',
@@ -284,9 +289,11 @@ export default {
     backToMail: '返回邮件',
     monthView: '月视图',
     weekView: '周视图',
+    dayView: '日视图',
     agendaView: '日程列表',
     viewMode: '日历视图',
     allDay: '全天',
+    multiDay: '跨天',
     noAgenda: '接下来两个月没有日程',
     openOriginal: '打开原邮件',
     defaultCalendar: '个人',
@@ -300,7 +307,9 @@ export default {
       notes: '备注',
       delete: '删除',
       save: '保存',
-      unnamed: '未命名日程'
+      unnamed: '未命名日程',
+      endBeforeStart: '结束时间必须晚于开始时间',
+      crossDayHint: '跨天事件：{{range}}'
     },
     toasts: {
       saved: '日程已保存',

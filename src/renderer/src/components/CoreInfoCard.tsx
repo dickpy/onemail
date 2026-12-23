@@ -18,7 +18,6 @@ import {
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type {
-  Attachment,
   CalendarReply,
   CoreInfoData,
   CoreInfoKind,
@@ -27,6 +26,7 @@ import type {
   OnemailAPI
 } from '../../../shared/types'
 import { moveOut, replyDraft, report } from '../mailActions'
+import { openMessageAttachment } from '../attachmentActions'
 import { useApp } from '../store'
 import { formatBytes } from '../utils'
 import { parseMailDate } from '../../../shared/mailTasks'
@@ -50,7 +50,6 @@ export function CoreInfoCard({
   alternatives,
   choose,
   hide,
-  preview,
   locate,
   translate,
   translating,
@@ -61,7 +60,6 @@ export function CoreInfoCard({
   alternatives: CoreInfoKind[]
   choose: (kind?: CoreInfoKind | 'none') => Promise<void>
   hide: () => void
-  preview: (file: Attachment) => void
   locate: (quote: string) => void
   translate: () => void
   translating: boolean
@@ -371,14 +369,15 @@ export function CoreInfoCard({
             <button
               className="btn"
               draggable
-              title={t('mail.attachments.previewOrDrag', { filename: file.filename })}
+              title={t('mail.attachments.openOrDrag', { filename: file.filename })}
               onDragStart={(event) => {
                 event.preventDefault()
                 window.onemail.dragAttachment(message.id, file.id)
               }}
-              onClick={() => preview(file)}
+              onClick={() => void openMessageAttachment(message.id, file.id).catch(report)}
             >
-              {t('mail.core.preview')}
+              <ExternalLink size={14} />
+              {t('mail.attachments.open')}
             </button>
           </>
         )}

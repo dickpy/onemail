@@ -1235,18 +1235,61 @@ button {
 .attachment-chip {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 10px;
   border: 1px solid var(--border);
   background: var(--card-bg);
+  border-radius: 12px;
+  padding: 8px 9px 8px 10px;
+  min-width: 0;
+  max-width: 320px;
+  min-height: 58px;
+  text-align: left;
+  box-shadow: 0 1px 2px rgb(24 39 64 / 4%), inset 0 1px 0 rgb(255 255 255 / 45%);
+  transition: border-color .14s ease, box-shadow .14s ease, transform .14s ease, background .14s ease;
+}
+
+.attachment-chip:hover {
+  border-color: color-mix(in srgb, var(--link) 28%, var(--border));
+  background: color-mix(in srgb, var(--link) 3%, var(--card-bg));
+  box-shadow: 0 5px 14px color-mix(in srgb, var(--link) 10%, transparent), inset 0 1px 0 rgb(255 255 255 / 55%);
+  transform: translateY(-1px);
+}
+
+.attachment-type {
+  --attachment-tone: #64748b;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 38px;
+  display: grid;
+  place-items: center;
   border-radius: 10px;
-  padding: 9px 11px;
-  min-width: 180px;
-  max-width: 280px;
+  border: 1px solid color-mix(in srgb, var(--attachment-tone) 22%, var(--border));
+  background: linear-gradient(145deg,
+    color-mix(in srgb, var(--attachment-tone) 16%, var(--card-bg)),
+    color-mix(in srgb, var(--attachment-tone) 7%, var(--card-bg)));
+  color: color-mix(in srgb, var(--attachment-tone) 82%, var(--text));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 60%);
+}
+
+.attachment-type-word { --attachment-tone: #2563eb; }
+.attachment-type-excel { --attachment-tone: #16a34a; }
+.attachment-type-powerpoint { --attachment-tone: #ea580c; }
+.attachment-type-pdf { --attachment-tone: #dc2626; }
+.attachment-type-image { --attachment-tone: #7c3aed; }
+.attachment-type-archive { --attachment-tone: #ca8a04; }
+.attachment-type-text { --attachment-tone: #0f766e; }
+.attachment-type-file { --attachment-tone: #64748b; }
+
+.attachment-copy {
+  min-width: 0;
+  flex: 1;
+  display: grid;
+  gap: 2px;
 }
 
 .attachment-chip .name {
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 12.5px;
+  font-weight: 650;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1254,7 +1297,18 @@ button {
 
 .attachment-chip .size {
   color: var(--muted);
-  font-size: 10.5px;
+  font-size: 11px;
+}
+
+.attachment-open-hint {
+  flex: none;
+  color: var(--faint);
+  transition: color .14s ease, transform .14s ease;
+}
+
+.attachment-chip:hover .attachment-open-hint {
+  color: var(--link);
+  transform: translateX(2px);
 }
 
 .compose-attachment-grid {
@@ -2048,6 +2102,90 @@ button {
   flex: 1;
 }
 
+.contact-picker {
+  width: min(680px, 94vw);
+  max-height: min(700px, 86vh);
+  border-radius: 18px;
+  box-shadow: 0 24px 70px rgb(15 27 48 / 24%), 0 2px 8px rgb(15 27 48 / 10%);
+}
+.contact-picker-head {
+  min-height: 56px;
+  padding: 0 18px;
+  background: color-mix(in srgb, var(--content-soft) 48%, var(--card-bg));
+}
+.contact-picker-head b { font-size: 15px; letter-spacing: -.01em; }
+.contact-picker-search {
+  height: 42px;
+  margin: 14px 18px 6px;
+  padding: 0 10px 0 12px;
+  border-radius: 11px;
+  background: var(--content-soft);
+  transition: border-color .14s ease, box-shadow .14s ease, background .14s ease;
+}
+.contact-picker-search:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  background: var(--card-bg);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.contact-picker-search input { font-size: 13px; }
+.contact-picker-clear {
+  width: 24px; height: 24px; display: grid; place-items: center; border-radius: 6px; color: var(--muted);
+}
+.contact-picker-clear:hover { background: var(--border); color: var(--text); }
+.contact-picker-meta {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 2px 20px 8px; color: var(--muted); font-size: 11px;
+}
+.contact-picker-selected {
+  display: grid; gap: 7px; margin: 0 18px 8px; padding: 10px 11px;
+  border: 1px solid color-mix(in srgb, var(--accent) 18%, var(--border)); border-radius: 11px;
+  background: color-mix(in srgb, var(--accent) 5%, var(--card-bg));
+}
+.contact-picker-selected > span { color: var(--muted); font-size: 10.5px; font-weight: 650; }
+.contact-picker-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; max-height: 92px; overflow: auto; }
+.contact-picker-chip {
+  display: inline-flex; align-items: center; gap: 5px; max-width: 220px; height: 26px; padding: 0 7px 0 9px;
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--border)); border-radius: 999px;
+  background: var(--card-bg); color: var(--text); font-size: 11.5px; font-weight: 600;
+}
+.contact-picker-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.contact-picker-chip:hover { border-color: var(--accent); color: var(--accent); }
+.contact-picker-clear-all { padding: 3px 5px; color: var(--muted); font-size: 11px; }
+.contact-picker-clear-all:hover { color: var(--accent); }
+.contact-picker-list { padding: 6px 12px 10px; }
+.contact-pick-row {
+  min-height: 58px; gap: 11px; padding: 9px 10px; border: 1px solid transparent; border-radius: 11px;
+  transition: background .12s ease, border-color .12s ease, box-shadow .12s ease;
+}
+.contact-pick-row + .contact-pick-row { margin-top: 2px; }
+.contact-pick-row:hover,
+.contact-pick-row.active { background: var(--content-soft); }
+.contact-pick-row.active { border-color: color-mix(in srgb, var(--accent) 24%, var(--border)); box-shadow: inset 3px 0 0 var(--accent); }
+.contact-pick-row.selected { background: color-mix(in srgb, var(--accent) 8%, var(--card-bg)); border-color: color-mix(in srgb, var(--accent) 24%, var(--border)); }
+.contact-pick-row.already-added { opacity: 1; cursor: default; background: color-mix(in srgb, var(--accent) 4%, var(--card-bg)); }
+.contact-pick-row .meta { gap: 1px; }
+.contact-pick-row .meta b { font-size: 13px; font-weight: 670; }
+.contact-pick-row .meta small { font-size: 11px; }
+.contact-pick-row .meta em {
+  max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--faint); font-size: 10.5px; font-style: normal;
+}
+.contact-pick-row .tick {
+  width: 21px; height: 21px; flex: 0 0 21px; display: grid; place-items: center;
+  border: 1.5px solid color-mix(in srgb, var(--muted) 42%, transparent); border-radius: 50%;
+  background: var(--card-bg); color: transparent;
+}
+.contact-pick-row .tick.checked { border-color: var(--accent); background: var(--accent); color: #fff; box-shadow: 0 2px 6px color-mix(in srgb, var(--accent) 30%, transparent); }
+.already-added-label {
+  flex: none; padding: 2px 6px; border-radius: 999px; background: var(--content-soft);
+  color: var(--muted); font-size: 10px; font-weight: 600;
+}
+.contact-picker-empty { min-height: 210px; display: grid; place-content: center; justify-items: center; gap: 7px; color: var(--muted); text-align: center; padding: 24px; }
+.contact-picker-empty b { color: var(--text); font-size: 13px; }
+.contact-picker-empty span { max-width: 330px; font-size: 11.5px; line-height: 1.55; }
+.contact-picker-foot { padding: 11px 18px; background: color-mix(in srgb, var(--content-soft) 38%, var(--card-bg)); }
+.contact-picker-keyboard { color: var(--faint); font-size: 10.5px; }
+
 .composer-body {
   flex: 1;
   min-height: 0;
@@ -2747,6 +2885,9 @@ button {
 }
 
 .calendar-chip {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   font-size: 10.5px;
   padding: 2px 5px;
   border-radius: 4px;
@@ -2756,6 +2897,29 @@ button {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.calendar-chip.multi-day { box-shadow: inset 2px 0 0 rgb(255 255 255 / 72%); }
+.calendar-chip-meta {
+  flex: none;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: rgb(255 255 255 / 18%);
+  font-size: 9px;
+  font-weight: 700;
+}
+.calendar-chip-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.calendar-editor-warning,
+.calendar-cross-day-hint {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.calendar-editor-warning.error { color: var(--red); background: color-mix(in srgb, var(--red) 9%, transparent); }
+.calendar-cross-day-hint { color: var(--link); background: var(--selection); }
 
 .notes-layout {
   height: 100%;
@@ -3174,6 +3338,9 @@ html[data-theme="dark"] .brand-wordmark-dark { display: block; }
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 13%, transparent);
 }
 .contacts-search input { flex: 1; border: 0; outline: 0; background: transparent; font-size: 12.5px; }
+.contact-search-clear,
+.contact-search-clear:hover { color: var(--muted); }
+.contact-search-clear:hover { background: var(--border); color: var(--text); }
 .contacts-accounts {
   flex: 0 0 42px;
   height: 42px;
@@ -3189,6 +3356,12 @@ html[data-theme="dark"] .brand-wordmark-dark { display: block; }
   padding: 2px 22px 10px;
 }
 .contacts-filters .spacer { flex: 1; }
+.contacts-sort { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font-size: 11px; }
+.contacts-sort select {
+  height: 28px; max-width: 140px; padding: 0 24px 0 8px; border: 1px solid var(--border); border-radius: 7px;
+  background: var(--card-bg); color: var(--text); font-size: 11.5px; outline: 0;
+}
+.contacts-sort select:focus { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent); }
 .contacts-body {
   flex: 1;
   min-height: 0;
@@ -3222,6 +3395,7 @@ html[data-theme="dark"] .brand-wordmark-dark { display: block; }
   white-space: nowrap;
 }
 .contact-row-mail { color: var(--faint); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.contact-row-company { color: var(--muted); font-size: 10.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .contact-row-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
 .contact-row-meta b { color: var(--muted); font-size: 10.5px; font-weight: 600; }
 .contact-row-meta small { color: var(--faint); font-size: 9.5px; }

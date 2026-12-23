@@ -54,19 +54,14 @@ import { PromptDialog } from './PromptDialog'
 import { AttachmentPreviewContent } from './ui/AttachmentPreviewContent'
 import { RichPreviewFrame } from './ui/RichPreviewFrame'
 
-const OFFICE_EXTENSION = /\.(docx?|xlsx?|pptx?|docm|xlsm|pptm|odt|ods|odp)$/i
 const IMAGE_EXTENSION = /\.(png|jpe?g|gif|webp|bmp)$/i
+const VALID_EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
 const TEXT_COLORS = ['#111827', '#374151', '#6b7280', '#dc2626', '#ea580c', '#d97706', '#16a34a', '#0d9488', '#2563eb', '#7c3aed', '#db2777', '#ffffff']
 const HIGHLIGHT_COLORS = ['transparent', '#fef08a', '#bbf7d0', '#bfdbfe', '#fbcfe8', '#fed7aa', '#e9d5ff', '#fecaca']
 const EMOJIS = ['😀', '😄', '😊', '😉', '😍', '🤝', '👍', '🙏', '🎉', '✅', '📎', '📅', '⏰', '💡', '❤️', '😂', '🙂', '😅', '🔥', '⭐', '📌', '📝']
 
 function isImageAttachment(attachment: DraftAttachment): boolean {
   return attachment.contentType.startsWith('image/') || IMAGE_EXTENSION.test(attachment.filename)
-}
-
-function isOfficeAttachment(attachment: DraftAttachment): boolean {
-  return OFFICE_EXTENSION.test(attachment.filename) ||
-    /(msword|wordprocessingml|ms-excel|spreadsheetml|ms-powerpoint|presentationml|opendocument\.(text|spreadsheet|presentation))/i.test(attachment.contentType)
 }
 
 function attachmentCid(image: HTMLImageElement): string | undefined {
@@ -136,7 +131,8 @@ function RecipientField({
   const selected = new Set(parseAddresses(value).map((address) => address.email.toLowerCase()))
   const suggestions = contacts
     .filter((contact) => !selected.has(contact.email.toLowerCase()))
-    .filter((contact) => !query || contact.name.toLowerCase().includes(query) || contact.email.toLowerCase().includes(query))
+    .filter((contact) => !query || contact.name.toLowerCase().includes(query) || contact.email.toLowerCase().includes(query) ||
+      contact.company?.toLowerCase().includes(query))
     .slice(0, 6)
 
   return (
@@ -175,7 +171,7 @@ function RecipientField({
                 <Avatar name={contact.name} email={contact.email} size="small" />
                 <span>
                   <b>{contact.name || contact.email}</b>
-                  <small>{contact.email}</small>
+                  <small>{contact.email}{contact.company ? ` · ${contact.company}` : ''}</small>
                 </span>
                 {contact.vip ? <Star size={12} className="vip-star" fill="currentColor" /> : null}
               </button>
@@ -284,6 +280,8 @@ export function Composer() {
   const [pickerField, setPickerField] = useState<'to' | 'cc' | 'bcc' | null>(null)
   const [pickerQuery, setPickerQuery] = useState('')
   const [pickerSelected, setPickerSelected] = useState<Set<string>>(new Set())
+  const [pickerActive, setPickerActive] = useState(0)
+  const pickerListRef = useRef<HTMLDivElement>(null)
   const [dialog, setDialog] = useState<'ai' | 'link' | 'schedule' | null>(null)
   const [dictating, setDictating] = useState(false)
   const [selectedSignatureId, setSelectedSignatureId] = useState<string>()
@@ -296,7 +294,6 @@ export function Composer() {
   const [attachmentPreview, setAttachmentPreview] = useState<{
     attachment: DraftAttachment
     preview: AttachmentPreview
-    objectUrl?: string
   }>()
   const [expanded, setExpanded] = useState(false)
   const [toolbarMenu, setToolbarMenu] = useState<'textColor' | 'highlight' | 'emoji' | null>(null)
@@ -309,13 +306,6 @@ export function Composer() {
   useEffect(() => {
     attachmentsRef.current = attachments
   }, [attachments])
-
-  useEffect(() => {
-    const objectUrl = attachmentPreview?.objectUrl
-    return () => {
-      if (objectUrl) URL.revokeObjectURL(objectUrl)
-    }
-  }, [attachmentPreview])
 
   useEffect(() => {
     if (!toolbarMenu) return
@@ -371,34 +361,9 @@ export function Composer() {
 
   const openAttachment = async (attachment: DraftAttachment) => {
     if (!attachment.path) return
-    const office = isOfficeAttachment(attachment)
-    let officeError = ''
-    if (office) {
-      try {
-        officeError = await window.onemail.openPath(attachment.path)
-      } catch (error) {
-        officeError = error instanceof Error ? error.message : String(error)
-      }
-      if (!officeError) return
-    }
     try {
-      const preview = await window.onemail.previewLocalFile(attachment.path)
-      if (preview.kind === 'other') {
-        if (office) {
-          toast('error', t('compose.attach.openFailed', { error: officeError }))
-          return
-        }
-        const error = await window.onemail.openPath(attachment.path)
-        if (error) toast('error', t('compose.attach.openFailed', { error }))
-        return
-      }
-      if (preview.kind === 'pdf') {
-        const bytes = Uint8Array.from(atob(preview.content), (char) => char.charCodeAt(0))
-        const objectUrl = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }))
-        setAttachmentPreview({ attachment, preview: { ...preview, content: objectUrl }, objectUrl })
-        return
-      }
-      setAttachmentPreview({ attachment, preview })
+      const error = await window.onemail.openPath(attachment.path)
+      if (error) toast('error', t('compose.attach.openFailed', { error }))
     } catch (error) {
       report(error)
     }
@@ -633,22 +598,48 @@ export function Composer() {
         existing.name = contact.name || existing.name
         existing.vip = contact.vip
         existing.messageCount = Math.max(existing.messageCount, contact.messageCount)
+        existing.company = contact.company ?? existing.company
+        existing.notes = contact.notes ?? existing.notes
+        existing.accountIds = contact.accountIds ?? existing.accountIds
         if (!existing.lastSeenAt) existing.lastSeenAt = contact.lastSeenAt
       } else {
         map.set(key, { ...contact })
       }
     }
-    return [...map.values()].sort((left, right) =>
+    return [...map.values()].filter(contact => VALID_EMAIL.test(contact.email)).sort((left, right) =>
       (right.lastSeenAt ?? 0) - (left.lastSeenAt ?? 0) || left.name.localeCompare(right.name, 'zh-CN')
     )
   }, [accounts, contactMessages, savedContacts])
 
+  const pickerExisting = new Set(parseAddresses(
+    pickerField === 'to' ? to : pickerField === 'cc' ? cc : pickerField === 'bcc' ? bcc : ''
+  ).map(address => address.email.toLowerCase()))
+  const pickerSelectedContacts = [...pickerSelected]
+    .map(email => contactOptions.find(contact => contact.email.toLowerCase() === email))
+    .filter((contact): contact is Contact => Boolean(contact))
   const pickerContacts = useMemo(() => {
-    const text = pickerQuery.trim().toLowerCase()
-    return contactOptions.filter((contact) =>
-      !text || contact.name.toLowerCase().includes(text) || contact.email.toLowerCase().includes(text)
-    )
+    const tokens = pickerQuery.trim().toLowerCase().split(/\s+/).filter(Boolean)
+    return contactOptions
+      .map((contact, index) => {
+        const name = contact.name.toLowerCase()
+        const email = contact.email.toLowerCase()
+        const company = contact.company?.toLowerCase() || ''
+        const haystack = `${name} ${email} ${company} ${contact.notes?.toLowerCase() || ''}`
+        if (tokens.some(token => !haystack.includes(token))) return null
+        const exact = tokens.length > 0 && tokens.every(token => token === name || token === email)
+        const prefix = tokens.length > 0 && tokens.every(token => name.startsWith(token) || email.startsWith(token))
+        const score = exact ? 0 : prefix ? 1 : contact.vip ? 2 : company && tokens.some(token => company.includes(token)) ? 3 : 4
+        return { contact, score, index }
+      })
+      .filter((item): item is { contact: Contact; score: number; index: number } => Boolean(item))
+      .sort((left, right) => left.score - right.score || left.index - right.index)
+      .map(item => item.contact)
   }, [contactOptions, pickerQuery])
+
+  useEffect(() => {
+    if (!pickerField) return
+    pickerListRef.current?.querySelector<HTMLElement>('.contact-pick-row.active')?.scrollIntoView({ block: 'nearest' })
+  }, [pickerActive, pickerField, pickerContacts.length])
 
   const html = () => {
     const editor = editorRef.current
@@ -764,6 +755,7 @@ export function Composer() {
     setPickerField(field)
     setPickerQuery('')
     setPickerSelected(new Set())
+    setPickerActive(0)
   }
 
   const togglePicked = (email: string) => {
@@ -777,7 +769,9 @@ export function Composer() {
 
   const addPicked = () => {
     if (!pickerField) return
-    const chosen = contactOptions.filter((contact) => pickerSelected.has(contact.email.toLowerCase()))
+    const chosen = [...pickerSelected]
+      .map(email => contactOptions.find(contact => contact.email.toLowerCase() === email))
+      .filter((contact): contact is Contact => Boolean(contact))
     if (!chosen.length) return
     const current = pickerField === 'to' ? to : pickerField === 'cc' ? cc : bcc
     let next = current
@@ -1519,47 +1513,104 @@ export function Composer() {
           <div className="contact-picker-backdrop" onMouseDown={(event) => {
             if (event.target === event.currentTarget) setPickerField(null)
           }}>
-            <div className="contact-picker" onMouseDown={(event) => event.stopPropagation()}>
+            <div className="contact-picker" role="dialog" aria-modal="true" aria-label={t('compose.picker.title')}
+              onMouseDown={(event) => event.stopPropagation()}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') {
+                  event.preventDefault()
+                  event.stopPropagation()
+                  setPickerField(null)
+                }
+              }}>
               <div className="contact-picker-head">
                 <b>{t('compose.picker.title')} · {pickerField === 'to' ? t('compose.picker.to') : pickerField === 'cc' ? t('compose.picker.cc') : t('compose.picker.bcc')}</b>
-                <button className="icon-button" onClick={() => setPickerField(null)}><X size={15} /></button>
+                <button className="icon-button" aria-label={t('compose.picker.cancel')} onClick={() => setPickerField(null)}><X size={15} /></button>
               </div>
               <div className="contact-picker-search">
                 <Search size={15} />
                 <input
                   autoFocus
                   value={pickerQuery}
-                  onChange={(event) => setPickerQuery(event.target.value)}
+                  onChange={(event) => { setPickerQuery(event.target.value); setPickerActive(0) }}
                   placeholder={t('compose.picker.search')}
+                  onKeyDown={(event) => {
+                    if (event.key === 'ArrowDown') {
+                      event.preventDefault()
+                      setPickerActive(index => Math.min(Math.max(0, pickerContacts.length - 1), index + 1))
+                    } else if (event.key === 'ArrowUp') {
+                      event.preventDefault()
+                      setPickerActive(index => Math.max(0, index - 1))
+                    } else if (event.key === 'Escape') {
+                      event.preventDefault()
+                      setPickerField(null)
+                    } else if (event.key === 'Enter') {
+                      event.preventDefault()
+                      if (event.ctrlKey || event.metaKey) {
+                        if (pickerSelected.size) addPicked()
+                      } else {
+                        const contact = pickerContacts[pickerActive]
+                        const email = contact?.email.toLowerCase()
+                        if (email && !pickerExisting.has(email)) togglePicked(email)
+                      }
+                    }
+                  }}
                 />
+                {pickerQuery ? <button type="button" className="contact-picker-clear" aria-label={t('compose.picker.clearSearch')}
+                  onClick={() => { setPickerQuery(''); setPickerActive(0) }}><X size={13}/></button> : null}
               </div>
-              <div className="contact-picker-list">
-                {pickerContacts.length === 0 ? <p className="faint" style={{ padding: 14 }}>{t('compose.picker.empty')}</p> : null}
-                {pickerContacts.map((contact) => {
-                  const checked = pickerSelected.has(contact.email.toLowerCase())
+              <div className="contact-picker-meta">
+                <span>{t('compose.picker.scope')}</span>
+                <span>{t('compose.picker.results', { count: pickerContacts.length })}</span>
+              </div>
+              {pickerSelectedContacts.length > 0 ? <div className="contact-picker-selected">
+                <span>{t('compose.picker.selected', { count: pickerSelected.size })}</span>
+                <div className="contact-picker-chips">
+                  {pickerSelectedContacts.map(contact => <button type="button" key={contact.email} className="contact-picker-chip"
+                    onClick={() => togglePicked(contact.email.toLowerCase())}>
+                    <span>{contact.name || contact.email}</span><X size={12}/>
+                  </button>)}
+                  <button type="button" className="contact-picker-clear-all" onClick={() => setPickerSelected(new Set())}>{t('compose.picker.clearSelection')}</button>
+                </div>
+              </div> : null}
+              <div className="contact-picker-list" role="listbox" aria-multiselectable="true" ref={pickerListRef}>
+                {pickerContacts.length === 0 ? <div className="contact-picker-empty">
+                  <Search size={22}/><b>{t('compose.picker.empty')}</b><span>{t('compose.picker.emptyHint')}</span>
+                </div> : null}
+                {pickerContacts.map((contact, index) => {
+                  const email = contact.email.toLowerCase()
+                  const alreadyAdded = pickerExisting.has(email)
+                  const checked = pickerSelected.has(email)
                   return (
                     <button
                       type="button"
                       key={contact.email}
-                      className={cn('contact-pick-row', checked && 'selected')}
-                      onClick={() => togglePicked(contact.email.toLowerCase())}
+                      role="option"
+                      aria-selected={checked || alreadyAdded}
+                      disabled={alreadyAdded}
+                      className={cn('contact-pick-row', (checked || alreadyAdded) && 'selected', alreadyAdded && 'already-added', index === pickerActive && 'active')}
+                      onMouseEnter={() => setPickerActive(index)}
+                      onClick={() => togglePicked(email)}
                     >
                       <Avatar name={contact.name} email={contact.email} size="small" />
                       <span className="meta">
                         <b>{contact.name || contact.email}</b>
                         <small>{contact.email}</small>
+                        {contact.company ? <em>{contact.company}</em> : null}
                       </span>
                       {contact.vip ? <Star size={12} className="vip-star" fill="currentColor" /> : null}
-                      <span className="tick">{checked ? <Check size={15} /> : null}</span>
+                      {alreadyAdded ? <span className="already-added-label">{t('compose.picker.alreadyAdded')}</span> : null}
+                      <span className={cn('tick', (checked || alreadyAdded) && 'checked')}>{(checked || alreadyAdded) ? <Check size={13} /> : null}</span>
                     </button>
                   )
                 })}
               </div>
               <div className="contact-picker-foot">
-                <span className="faint">{t('compose.picker.selected', { count: pickerSelected.size })}</span>
+                <span className="contact-picker-keyboard">{t('compose.picker.keyboardHint')}</span>
                 <span className="spacer" />
                 <button className="btn" onClick={() => setPickerField(null)}>{t('compose.picker.cancel')}</button>
-                <button className="btn primary" disabled={!pickerSelected.size} onClick={addPicked}>{t('compose.picker.add')}</button>
+                <button className="btn primary" disabled={!pickerSelected.size} onClick={addPicked}>
+                  {t('compose.picker.addCount', { count: pickerSelected.size })}
+                </button>
               </div>
             </div>
           </div>

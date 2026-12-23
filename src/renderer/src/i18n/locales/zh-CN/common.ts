@@ -18,6 +18,8 @@ export default {
     aiTitle: 'onemail AI'
   },
   nav: {
+    pinFolder: '置顶文件夹',
+    unpinFolder: '取消置顶',
     today: '今日',
     attachments: '附件中心',
     outbox: '发件箱',
@@ -173,6 +175,7 @@ export default {
     threeDays: '3 天后', pickCustom: '使用选定时间'
   },
   tabs: {
+    lastTab: '至少保留一个标签页',
     label: '邮件标签页', newTab: '新建标签页', closeTab: '关闭标签页'
   },
   rail: {

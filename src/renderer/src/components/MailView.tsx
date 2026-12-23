@@ -1,8 +1,9 @@
-import { Archive, CalendarClock, Clock3, Copy, Download, ExternalLink, FileText, ListFilter, MailOpen, MoreHorizontal, Paperclip, PanelLeftClose, PanelLeftOpen, Pin, RefreshCw, Search, Star, Trash2, X, TriangleAlert, Inbox, Sparkles, ChevronDown } from 'lucide-react'
+import { Archive, CalendarClock, Clock3, Copy, ListFilter, MailOpen, MoreHorizontal, Paperclip, PanelLeftClose, PanelLeftOpen, Pin, RefreshCw, Search, Star, Trash2, X, TriangleAlert, Inbox, Sparkles, ChevronDown } from 'lucide-react'
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { Attachment, AttachmentPreview, MailCategory, MessageSummary } from '../../../shared/types'
+import type { MailCategory, MessageSummary } from '../../../shared/types'
 import i18n from '../i18n'
+import { openMessageAttachment } from '../attachmentActions'
 import { useApp, mailRange, positionKey, visibleAccounts } from '../store'
 import { changeFlags, changePinned, dragType, moveOut, report, visibleRows, replyDraft } from '../mailActions'
 import { Avatar } from './Avatar'
@@ -13,8 +14,6 @@ import { SearchFilters } from './SearchFilters'
 import { addressLine, cn, displayCategory, displayLabel, formatFullDate, formatMessageDate } from '../utils'
 import { coreInfo, displayAmount } from '../../../shared/mailInfo'
 import { redactCodes } from '../../../shared/mailTasks'
-import { AttachmentPreviewContent } from './ui/AttachmentPreviewContent'
-import { formatBytes } from '../utils'
 import { startOfDay, startOfWeek, startOfMonth, subDays, subMonths, subWeeks } from 'date-fns'
 
 type DateGroupKey = 'today' | 'yesterday' | 'thisWeek' | 'lastWeek' | 'thisMonth' | 'lastMonth' | 'earlier'
@@ -74,9 +73,6 @@ export function MailView() {
   const [toolbarMenu,setToolbarMenu] = useState(false)
   const toolbarRef = useRef<HTMLDivElement>(null)
   const [briefReplyCount,setBriefReplyCount] = useState(0)
-  const [quickPreview,setQuickPreview] = useState<{part:Attachment; messageId:string; title:string}|null>(null)
-  const [previewData,setPreviewData] = useState<AttachmentPreview>()
-  const [previewBusy,setPreviewBusy] = useState(false)
   const [remoteBusy,setRemoteBusy] = useState(false)
   const [collapsedGroups,setCollapsedGroups] = useState<Set<DateGroupKey>>(() => {
     try { return new Set(JSON.parse(localStorage.getItem('onemail.collapsedGroups') || '[]') as DateGroupKey[]) } catch { return new Set() }
@@ -135,26 +131,6 @@ export function MailView() {
     const pending = pendingScroll.current
     if (pending) useApp.getState().updateTab(pending.tabId, { listScrollTop: pending.top })
   }, [])
-  useEffect(() => {
-    if (!quickPreview) { setPreviewData(undefined); return }
-    let active = true
-    let objectUrl = ''
-    setPreviewBusy(true)
-    setPreviewData(undefined)
-    void window.onemail.previewAttachment(quickPreview.messageId, quickPreview.part.id).then(data => {
-      if (!active) return
-      if (data.kind === 'pdf') {
-        const bytes = Uint8Array.from(atob(data.content), char => char.charCodeAt(0))
-        objectUrl = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }))
-        data.content = objectUrl
-      }
-      setPreviewData(data)
-    }).catch(report).finally(() => { if (active) setPreviewBusy(false) })
-    return () => {
-      active = false
-      if (objectUrl) URL.revokeObjectURL(objectUrl)
-    }
-  }, [quickPreview?.messageId, quickPreview?.part.id])
   useEffect(() => {
     if (selectedMessage || loadingMessage || loadingMessages || !rows.length || briefOpen || autoSelectedKey.current === key ||
         readingPane === 'off' || window.innerWidth < 840 || (scope.kind === 'unified' && scope.unified === 'drafts')) return
@@ -215,10 +191,6 @@ export function MailView() {
       localStorage.setItem('onemail.collapsedGroups', JSON.stringify([...next]))
       return next
     })
-  }
-
-  const openQuickPreview = (messageId: string, part: Attachment) => {
-    setQuickPreview({ messageId, part, title: part.filename })
   }
 
   const searchServers = async () => {
@@ -547,6 +519,7 @@ export function MailView() {
               const dueText = item.dueAt ? `${item.dueAt<Date.now()?t('work.overdue')+' ':''}${new Date(item.dueAt).toLocaleString(i18n.language,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})}`:item.deadline
               const firstFile = item.firstAttachment
               const attachmentTotal = item.attachmentTotal ?? (item.hasAttachments ? 1 : 0)
+              const attachmentLabel = t('mail.attachments.count', { count: Math.max(1, attachmentTotal) })
               const accountLabel = account?.displayName || account?.email?.split('@')[0] || ''
               const labelItems = (item.labels || []).map(name => ({ name, color: state.labels.find(label => label.accountId === item.accountId && label.name === name)?.color || '#4b6bfb' }))
               return <div key={item.id} className={cn('message-row',active && 'selected',item.unread && 'unread',selectedIds.length > 0 && 'bulk',
@@ -584,19 +557,20 @@ export function MailView() {
                     <span className="message-time">{formatMessageDate(item.date)}</span>
                   </div>
                   <div className="message-subject" title={subject}>
-                    {item.pinned && <Pin size={12}/>}<span><Highlight text={subject || t('mail.common.noSubject')} query={scope.kind === 'search' ? scope.query?.text || scope.text : ''} /></span>
-                    {item.hasAttachments && visible.length > 1 && <Paperclip size={13}/>}
+                    {item.pinned && <Pin size={12}/>}<span className="message-subject-text"><Highlight text={subject || t('mail.common.noSubject')} query={scope.kind === 'search' ? scope.query?.text || scope.text : ''} /></span>
                     {!!item.threadCount && item.threadCount > 1 && <small>{item.threadCount}</small>}
+                    {item.hasAttachments ? firstFile
+                      ? <button type="button" className="message-attachment-indicator" title={attachmentLabel} aria-label={attachmentLabel}
+                          onClick={event => { event.stopPropagation(); void openMessageAttachment(item.id, firstFile.id).catch(report) }}><Paperclip size={13} strokeWidth={1.9}/></button>
+                      : <span className="message-attachment-indicator" title={attachmentLabel} aria-label={attachmentLabel}><Paperclip size={13} strokeWidth={1.9}/></span>
+                      : null}
                   </div>
-                  <div className={cn('message-snippet',(due || !!later) && 'deadline', firstFile && !due && !later && 'has-file')}>
+                  <div className={cn('message-snippet',(due || !!later) && 'deadline')}>
                     {later ? t('mail.list.row.reminder', { date: formatFullDate(item.snoozedUntil!) }) : due ? (item.task === 'reply' ? t('mail.list.row.deadlineReply', { date: dueText }) : t('mail.list.row.deadlineAction', { date: dueText })) :
                       core && core.kind!=='request' && core.kind!=='foreign' && core.kind!=='digest' ? <span className="message-core-preview">
                         <b>{t(`mail.core.values.${core.kind}`)}</b>
                         <span>{core.kind === 'otp' ? '••• •••' : (core.value && core.value!==item.subject ? (core.kind==='invoice'?displayAmount(core.value):core.value) : redactCodes(item.snippet))}</span>
-                      </span> : firstFile && firstFile.filename ? <button className="message-file-preview" title={firstFile.filename}
-                        onClick={event => { event.stopPropagation(); openQuickPreview(item.id, firstFile) }}>
-                        <FileText size={12}/><b>{firstFile.filename}</b>{attachmentTotal > 1 && <small>+{attachmentTotal - 1}</small>}
-                      </button> : labelItems.length ? <span className="message-label-preview">
+                      </span> : labelItems.length ? <span className="message-label-preview">
                         {labelItems.slice(0, 2).map(label => <span className="message-label-chip" key={label.name} style={{ '--label-color': label.color } as React.CSSProperties}>{displayLabel(label.name)}</span>)}
                         {labelItems.length > 2 && <small>+{labelItems.length - 2}</small>}
                       </span> : <Highlight text={redactCodes(item.snippet) || account?.email || ''} query={scope.kind === 'search' ? scope.query?.text || scope.text : ''} />}
@@ -628,9 +602,7 @@ export function MailView() {
         onArchive={() => moveOut([selectedMessage.id],'archive')} onDelete={() => moveOut([selectedMessage.id],'delete')}
         onCompose={openComposer} toast={toast} onMore={(x,y) => openContext(selectedMessage.id,x,y)}
         onPrev={index > 0 ? () => void openMessage(rows[index-1].id) : undefined}
-        onNext={index >= 0 && index+1 < rows.length ? () => void openMessage(rows[index+1].id) : undefined}
-        threadMessages={selectedMessage.threadId ? messages.filter(item => item.accountId === selectedMessage.accountId && item.threadId === selectedMessage.threadId) : []}
-        onOpenThread={id => void openMessage(id)}/> : <div className="reader-placeholder">
+        onNext={index >= 0 && index+1 < rows.length ? () => void openMessage(rows[index+1].id) : undefined}/> : <div className="reader-placeholder">
           <MailOpen size={34} strokeWidth={1.5}/><span>{loadingMessage ? t('mail.list.row.opening') : activeDraft ? t('mail.list.row.selectDraft') : t('mail.list.row.selectMessage')}</span>
         </div>}
     </div>
@@ -639,19 +611,5 @@ export function MailView() {
       labels={multiAccount ? [] : state.labels.filter(item => item.accountId === contextMessage.accountId)}
       starred={contextMessage.starred} pinned={!!contextMessage.pinned}
       onAction={action => void handleContextAction(action).catch(report)} onClose={() => setContext(null)}/>}
-    {quickPreview ? <div className="modal-backdrop quick-preview-modal file-preview" onMouseDown={event => { if (event.target === event.currentTarget) setQuickPreview(null) }}>
-      <div className="modal">
-        <div className="modal-head"><FileText size={17} /><b>{quickPreview.title}</b>
-          {quickPreview.part.size ? <span className="faint">{formatBytes(quickPreview.part.size)}</span> : null}<span className="spacer" />
-          <button className="btn" onClick={() => void window.onemail.downloadAttachments(quickPreview.messageId, [quickPreview.part.id]).catch(report)}><Download size={14}/>{t('mail.list.attachmentPreview.download')}</button>
-          <button className="btn" onClick={() => void window.onemail.saveAttachment(quickPreview.messageId, quickPreview.part.id).then(file => file ? window.onemail.openPath(file) : undefined).catch(report)}><ExternalLink size={14}/>{t('mail.attachments.open')}</button>
-          <button className="icon-button" onClick={() => setQuickPreview(null)} aria-label={t('mail.attachments.closePreview')}><X size={16}/></button>
-        </div>
-        <div className="attachment-preview-area">
-          {previewBusy || !previewData ? <div className="preview-unsupported"><span className="spinner" /><span>{t('mail.list.attachmentPreview.loading')}</span></div>
-            : <AttachmentPreviewContent preview={previewData} title={quickPreview.title} />}
-        </div>
-      </div>
-    </div> : null}
   </div>
 }

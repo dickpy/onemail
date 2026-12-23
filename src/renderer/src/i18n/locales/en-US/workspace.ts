@@ -219,6 +219,11 @@ export default {
     emptyOverviewText: 'Trends and the heatmap update automatically after you use summary, translation, reply, or AI chat.'
   },
   contacts: {
+    sortLabel: 'Sort',
+    sortedByName: 'Name',
+    sortedByCount: 'Most messaged',
+    noMatches: 'No matching contacts',
+    noMatchesHint: 'Try another name, email address, company or keyword.',
     title: 'Contacts',
     importVcard: 'Import vCard',
     importSummary: 'Read {{total}} contacts: {{added}} new and {{duplicates}} already present. Existing details are kept and only blank fields are filled.',
@@ -227,7 +232,7 @@ export default {
     importConfirm: 'Import {{count}}',
     importDone: 'Imported {{count}} contacts',
     count: '{{count}} contacts',
-    searchPlaceholder: 'Search name or email',
+    searchPlaceholder: 'Search name, email or company',
     newContact: 'New contact',
     filters: {
       all: 'All',
@@ -284,9 +289,11 @@ export default {
     backToMail: 'Back to mail',
     monthView: 'Month view',
     weekView: 'Week view',
+    dayView: 'Day view',
     agendaView: 'Agenda',
     viewMode: 'Calendar view',
     allDay: 'All day',
+    multiDay: 'Multi-day',
     noAgenda: 'No events in the next two months',
     openOriginal: 'Open original mail',
     defaultCalendar: 'Personal',
@@ -300,7 +307,9 @@ export default {
       notes: 'Notes',
       delete: 'Delete',
       save: 'Save',
-      unnamed: 'Untitled event'
+      unnamed: 'Untitled event',
+      endBeforeStart: 'End time must be later than start time',
+      crossDayHint: 'Multi-day event: {{range}}'
     },
     toasts: {
       saved: 'Event saved',

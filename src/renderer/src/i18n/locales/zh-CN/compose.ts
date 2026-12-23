@@ -26,7 +26,7 @@ export default {
   },
   attach: {
     add: '添加附件',
-    preview: '点击预览 {{filename}}',
+    preview: '点击打开 {{filename}}',
     remove: '移除附件',
     openFailed: '无法用系统软件打开：{{error}}'
   },
@@ -160,11 +160,19 @@ export default {
     invalid: '请输入 http:// 或 https:// 链接'
   },
   picker: {
+    scope: '姓名 · 邮箱 · 公司',
+    results: '{{count}} 位联系人',
+    alreadyAdded: '已添加',
+    clearSearch: '清空搜索',
+    clearSelection: '清空选择',
+    emptyHint: '换个关键词试试，支持同时搜索姓名、邮箱和公司',
+    keyboardHint: '↑↓ 选择 · Enter 勾选 · Ctrl+Enter 添加 · Esc 关闭',
+    addCount: '添加 {{count}} 位',
     title: '从通讯录选择',
     to: '收件人',
     cc: '抄送',
     bcc: '密送',
-    search: '搜索姓名或邮箱',
+    search: '搜索姓名、邮箱或公司',
     empty: '没有匹配的联系人',
     selected: '已选 {{count}} 位',
     cancel: '取消',

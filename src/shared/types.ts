@@ -628,6 +628,7 @@ export interface Settings {
     tenant: string
   }
   folderVisibility?: Record<string, 'auto' | 'always' | 'nonempty' | 'more' | 'hidden'>
+  folderPins?: string[]
   folderSync?: Record<string, boolean>
   translationPreferences?: Record<string, 'always' | 'never'>
   signatureProfiles?: Record<string, SignatureProfile[]>

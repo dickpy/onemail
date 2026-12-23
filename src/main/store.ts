@@ -195,6 +195,7 @@ export const defaultSettings: Settings = {
     tenant: 'common'
   },
   folderVisibility: {},
+  folderPins: [],
   folderSync: {},
   translationPreferences: {}
 }

@@ -9,12 +9,11 @@ import {
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type {
-  Address, AttachmentPreview, Contact, Draft, DraftAttachment, MailBodyStyle, MessageDetail, MessageSummary
+  Address, Contact, Draft, DraftAttachment, MailBodyStyle, MessageDetail, MessageSummary
 } from '../../../shared/types'
 import { useApp } from '../store'
 import { deliveryWarnings, replyDraft, report, submitMessage } from '../mailActions'
 import { addressLine, escapeHtml, formatBytes, htmlDocument, parseAddresses } from '../utils'
-import { AttachmentPreviewContent } from './ui/AttachmentPreviewContent'
 import { RichPreviewFrame } from './ui/RichPreviewFrame'
 import { FollowUpOptions } from './FollowUpOptions'
 import { RevisionPreview, styles, useWriting, type Revision } from './WritingTools'
@@ -47,8 +46,6 @@ const FONT_OPTIONS = [
 const FONT_SIZES = [10, 11, 12, 14, 16, 18, 20, 24, 28, 32]
 const TEXT_COLORS = ['#111827', '#374151', '#dc2626', '#ea580c', '#d97706', '#16a34a', '#2563eb', '#7c3aed', '#db2777', '#ffffff']
 const HIGHLIGHT_COLORS = ['transparent', '#fef08a', '#bbf7d0', '#bfdbfe', '#fbcfe8', '#fed7aa', '#e9d5ff']
-const SYSTEM_OPEN_EXTENSION = /\.(docx?|docm|dotx|xlsx?|xlsm|xltx|pptx?|pptm|potx|pdf|odt|ods|odp)$/i
-const SYSTEM_OPEN_TYPE = /msword|wordprocessingml|ms-excel|spreadsheetml|ms-powerpoint|presentationml|opendocument|application\/pdf/i
 const VALID_EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
 
 function plainTextFragment(text: string): string {
@@ -245,7 +242,6 @@ export function InlineReply({ message }: { message: MessageDetail }) {
   const [revision, setRevision] = useState<Revision>()
   const [original, setOriginal] = useState<string>()
   const [attachments, setAttachments] = useState<DraftAttachment[]>([])
-  const [attachmentPreview, setAttachmentPreview] = useState<{ attachment: DraftAttachment; preview: AttachmentPreview }>()
   const [savedContacts, setSavedContacts] = useState<Contact[]>([])
   const [contactMessages, setContactMessages] = useState<MessageSummary[]>([])
   const [editorRevision, setEditorRevision] = useState(0)
@@ -412,7 +408,6 @@ export function InlineReply({ message }: { message: MessageDetail }) {
     setOriginal(undefined)
     setFormatMenu(null)
     setAiMenuOpen(false)
-    setAttachmentPreview(undefined)
     if (useApp.getState().replyId === message.id) useApp.setState({ replyId: '' })
   }
 
@@ -480,24 +475,9 @@ export function InlineReply({ message }: { message: MessageDetail }) {
 
   async function openAttachment(attachment: DraftAttachment) {
     if (!attachment.path) return
-    const systemOpen = SYSTEM_OPEN_EXTENSION.test(attachment.filename) || SYSTEM_OPEN_TYPE.test(attachment.contentType)
-    if (systemOpen) {
-      try {
-        const error = await window.onemail.openPath(attachment.path)
-        if (error) toast('error', t('compose.attach.openFailed', { error }))
-      } catch (error) {
-        report(error)
-      }
-      return
-    }
     try {
-      const preview = await window.onemail.previewLocalFile(attachment.path)
-      if (preview.kind === 'other' || preview.kind === 'pdf') {
-        const error = await window.onemail.openPath(attachment.path)
-        if (error) toast('error', t('compose.attach.openFailed', { error }))
-        return
-      }
-      setAttachmentPreview({ attachment, preview })
+      const error = await window.onemail.openPath(attachment.path)
+      if (error) toast('error', t('compose.attach.openFailed', { error }))
     } catch (error) {
       report(error)
     }
@@ -667,7 +647,6 @@ export function InlineReply({ message }: { message: MessageDetail }) {
       setReview(false)
       setFormatMenu(null)
       setAiMenuOpen(false)
-      setAttachmentPreview(undefined)
       setRevision(undefined)
       void save()
       return
@@ -824,8 +803,7 @@ export function InlineReply({ message }: { message: MessageDetail }) {
     event.preventDefault()
     event.stopPropagation()
     if (sending) return
-    if (attachmentPreview) setAttachmentPreview(undefined)
-    else if (formatMenu) setFormatMenu(null)
+    if (formatMenu) setFormatMenu(null)
     else if (aiMenuOpen) setAiMenuOpen(false)
     else if (review) setReview(false)
     else if (revision) setRevision(undefined)
@@ -1065,20 +1043,5 @@ export function InlineReply({ message }: { message: MessageDetail }) {
       </footer>}
     </>}
 
-    {attachmentPreview && <div className="modal-backdrop file-preview reply-file-preview" onMouseDown={event => {
-      event.stopPropagation()
-      if (event.target === event.currentTarget) setAttachmentPreview(undefined)
-    }}>
-      <div className="modal">
-        <div className="modal-head">
-          <b>{attachmentPreview.attachment.filename}</b>
-          <span className="spacer" />
-          <button type="button" className="icon-button" title={t('mail.attachments.closePreview')} onClick={() => setAttachmentPreview(undefined)}>
-            <X size={16} />
-          </button>
-        </div>
-        <AttachmentPreviewContent preview={attachmentPreview.preview} title={attachmentPreview.attachment.filename} />
-      </div>
-    </div>}
   </aside>
 }

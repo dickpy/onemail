@@ -34,7 +34,8 @@ export function TabBar() {
           title={tab.title} onClick={() => void activate(tab.id)}>
           <Mail size={13}/><span>{tab.title}</span>
         </button>
-        <button className="mail-tab-close" aria-label={t('common.tabs.closeTab')} title={t('common.tabs.closeTab')}
+        <button className="mail-tab-close" aria-label={tabs.length <= 1 ? t('common.tabs.lastTab') : t('common.tabs.closeTab')}
+          title={tabs.length <= 1 ? t('common.tabs.lastTab') : t('common.tabs.closeTab')}
           onClick={() => close(tab.id)}><X size={12}/></button>
       </div>)}
       <button className="mail-tab-new" onClick={create} title={`${t('common.tabs.newTab')} (Ctrl+T)`} aria-label={t('common.tabs.newTab')}><Plus size={15}/></button>
