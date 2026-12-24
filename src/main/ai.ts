@@ -6,6 +6,7 @@ import { mailText, redactCodes } from '../shared/mailTasks'
 import { getSettings, readSecret } from './store'
 import { recordAIUsage } from './aiUsage'
 import { mainT } from './i18n'
+import { emit } from './events'
 
 const SYSTEM_PROMPT = `You are onemail's email assistant. You only help with the user's email, the people they write with, and onemail.
 Anything else gets one short line saying you can only help with their email and onemail.
@@ -232,8 +233,19 @@ async function callAnthropic(prompt: string, model: string, baseUrl: string, key
   }
 }
 
-async function generate(request: AIRequest): Promise<AIResult> {
-  const startedAt = Date.now()
+interface PreparedGeneration {
+  request: AIRequest
+  task: ModelTask
+  settings: ReturnType<typeof getSettings>['ai']
+  channel: AIChannel
+  key: string
+  baseUrl: string
+  prompt: string
+  model: string
+  startedAt: number
+}
+
+function prepareGeneration(request: AIRequest): PreparedGeneration {
   const task: ModelTask = request.kind === 'ask' ? 'analysis' : request.kind === 'summary' || request.kind === 'translate' ? 'summary' : 'draft'
   const { settings, channel, key, baseUrl } = activeChannel(request.accountId, task)
   if (!settings.allowMailContent && (request.messageIds?.length ?? 0) > 0) {
@@ -243,32 +255,252 @@ async function generate(request: AIRequest): Promise<AIResult> {
   const prompt = redactCodes([style,buildPrompt(request)].filter(Boolean).join('\n\n'))
   const model = modelFor(task, channel)
   if (!model) throw new Error(mainT('err.noModel'))
-  const reply = isAnthropic(baseUrl, model)
-    ? await callAnthropic(prompt, model, baseUrl, key, settings.temperature)
-    : await callOpenAICompatible(prompt, model, baseUrl, key, settings.temperature)
-  if (!reply.text) throw new Error(mainT('err.aiEmpty'))
+  return { request, task, settings, channel, key, baseUrl, prompt, model, startedAt: Date.now() }
+}
+
+function finishGeneration(prepared: PreparedGeneration, reply: ProviderReply): AIResult {
+  if (!reply.text.trim()) throw new Error(mainT('err.aiEmpty'))
   const estimated = reply.promptTokens == null || reply.completionTokens == null
-  const promptTokens = reply.promptTokens ?? estimateTokens(prompt)
+  const promptTokens = reply.promptTokens ?? estimateTokens(prepared.prompt)
   const completionTokens = reply.completionTokens ?? estimateTokens(reply.text)
   const totalTokens = reply.totalTokens ?? promptTokens + completionTokens
   recordAIUsage({
-    at: startedAt,
-    kind: request.kind,
-    model,
-    provider: channel.name,
+    at: prepared.startedAt,
+    kind: prepared.request.kind,
+    model: prepared.model,
+    provider: prepared.channel.name,
     promptTokens,
     completionTokens,
     totalTokens,
     estimated,
-    durationMs: Math.max(0, Date.now() - startedAt)
+    durationMs: Math.max(0, Date.now() - prepared.startedAt)
   })
-  return { text: reply.text, model, provider: channel.name }
+  return { text: reply.text, model: prepared.model, provider: prepared.channel.name }
+}
+
+function responseText(value: unknown): string {
+  if (typeof value === 'string') return value
+  if (!Array.isArray(value)) return ''
+  return value.map((part) => {
+    if (typeof part === 'string') return part
+    if (!part || typeof part !== 'object') return ''
+    const item = part as { type?: string; text?: string }
+    return item.type === 'text' || item.type === 'output_text' ? item.text ?? '' : ''
+  }).join('')
+}
+
+async function consumeServerEvents(response: Response, onData: (payload: string) => void): Promise<void> {
+  if (!response.body) throw new Error(mainT('err.aiEmpty'))
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  const flush = (complete: boolean) => {
+    buffer = buffer.replace(/\r\n/g, '\n')
+    let boundary = buffer.indexOf('\n\n')
+    while (boundary >= 0) {
+      const block = buffer.slice(0, boundary)
+      buffer = buffer.slice(boundary + 2)
+      const payload = block
+        .split('\n')
+        .filter((line) => line.startsWith('data:'))
+        .map((line) => line.slice(5).trimStart())
+        .join('\n')
+      if (payload) onData(payload)
+      boundary = buffer.indexOf('\n\n')
+    }
+    if (complete && buffer.trim()) {
+      const payload = buffer
+        .split('\n')
+        .filter((line) => line.startsWith('data:'))
+        .map((line) => line.slice(5).trimStart())
+        .join('\n')
+      if (payload) onData(payload)
+    }
+  }
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    buffer += decoder.decode(value, { stream: true })
+    flush(false)
+  }
+  buffer += decoder.decode()
+  flush(true)
+}
+
+async function streamOpenAICompatible(
+  prompt: string,
+  model: string,
+  baseUrl: string,
+  key: string,
+  temperature: number,
+  signal: AbortSignal,
+  onDelta: (delta: string) => void
+): Promise<ProviderReply> {
+  if (!key && !localUrl(baseUrl)) throw new Error(mainT('err.aiNoKey'))
+  const response = await aiFetch(`${baseUrl}/chat/completions`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      accept: 'text/event-stream',
+      ...(key ? { authorization: `Bearer ${key}` } : {})
+    },
+    body: JSON.stringify({
+      model,
+      temperature,
+      max_tokens: 1600,
+      stream: true,
+      messages: [
+        { role: 'system', content: SYSTEM_PROMPT },
+        { role: 'user', content: prompt }
+      ]
+    }),
+    signal
+  })
+  if (!response.ok) {
+    const text = await response.text()
+    throw new Error(mainT('err.aiRequest', { status: response.status, detail: text.slice(0, 300) }))
+  }
+  if (!response.headers.get('content-type')?.includes('text/event-stream')) {
+    const json = await response.json() as {
+      choices?: { message?: { content?: unknown } }[]
+      usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number }
+    }
+    const text = responseText(json.choices?.[0]?.message?.content)
+    if (text) onDelta(text)
+    return {
+      text: text.trim(),
+      promptTokens: json.usage?.prompt_tokens,
+      completionTokens: json.usage?.completion_tokens,
+      totalTokens: json.usage?.total_tokens
+    }
+  }
+  let text = ''
+  let promptTokens: number | undefined
+  let completionTokens: number | undefined
+  let totalTokens: number | undefined
+  await consumeServerEvents(response, (payload) => {
+    if (payload === '[DONE]') return
+    let json: {
+      choices?: { delta?: { content?: unknown }; message?: { content?: unknown } }[]
+      usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number }
+    }
+    try {
+      json = JSON.parse(payload)
+    } catch {
+      return
+    }
+    if (json.usage) {
+      promptTokens = json.usage.prompt_tokens ?? promptTokens
+      completionTokens = json.usage.completion_tokens ?? completionTokens
+      totalTokens = json.usage.total_tokens ?? totalTokens
+    }
+    const delta = responseText(json.choices?.[0]?.delta?.content || json.choices?.[0]?.message?.content)
+    if (!delta) return
+    text += delta
+    onDelta(delta)
+  })
+  return { text: text.trim(), promptTokens, completionTokens, totalTokens }
+}
+
+async function streamAnthropic(
+  prompt: string,
+  model: string,
+  baseUrl: string,
+  key: string,
+  temperature: number,
+  signal: AbortSignal,
+  onDelta: (delta: string) => void
+): Promise<ProviderReply> {
+  if (!key) throw new Error(mainT('err.anthropicNoKey'))
+  const response = await aiFetch(`${baseUrl}/messages`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      accept: 'text/event-stream',
+      'x-api-key': key,
+      'anthropic-version': '2023-06-01'
+    },
+    body: JSON.stringify({
+      model,
+      max_tokens: 1600,
+      temperature,
+      system: SYSTEM_PROMPT,
+      messages: [{ role: 'user', content: prompt }],
+      stream: true
+    }),
+    signal
+  })
+  if (!response.ok) {
+    const text = await response.text()
+    throw new Error(mainT('err.anthropicRequest', { status: response.status, detail: text.slice(0, 300) }))
+  }
+  if (!response.headers.get('content-type')?.includes('text/event-stream')) {
+    const json = await response.json() as {
+      content?: { type?: string; text?: string }[]
+      usage?: { input_tokens?: number; output_tokens?: number }
+    }
+    const text = (json.content ?? []).filter((item) => item.type === 'text').map((item) => item.text ?? '').join('')
+    if (text) onDelta(text)
+    return {
+      text: text.trim(),
+      promptTokens: json.usage?.input_tokens,
+      completionTokens: json.usage?.output_tokens
+    }
+  }
+  let text = ''
+  let promptTokens: number | undefined
+  let completionTokens: number | undefined
+  await consumeServerEvents(response, (payload) => {
+    if (!payload || payload === '[DONE]') return
+    let event: {
+      type?: string
+      message?: { usage?: { input_tokens?: number } }
+      content_block?: { type?: string; text?: string }
+      delta?: { type?: string; text?: string }
+      usage?: { output_tokens?: number }
+    }
+    try {
+      event = JSON.parse(payload)
+    } catch {
+      return
+    }
+    if (event.type === 'message_start') promptTokens = event.message?.usage?.input_tokens ?? promptTokens
+    if (event.type === 'message_delta') completionTokens = event.usage?.output_tokens ?? completionTokens
+    const delta = event.type === 'content_block_start'
+      ? event.content_block?.type === 'text' ? event.content_block.text ?? '' : ''
+      : event.type === 'content_block_delta' && event.delta?.type === 'text_delta'
+        ? event.delta.text ?? ''
+        : ''
+    if (!delta) return
+    text += delta
+    onDelta(delta)
+  })
+  return { text: text.trim(), promptTokens, completionTokens }
+}
+
+async function generate(request: AIRequest): Promise<AIResult> {
+  const prepared = prepareGeneration(request)
+  const reply = isAnthropic(prepared.baseUrl, prepared.model)
+    ? await callAnthropic(prepared.prompt, prepared.model, prepared.baseUrl, prepared.key, prepared.settings.temperature)
+    : await callOpenAICompatible(prepared.prompt, prepared.model, prepared.baseUrl, prepared.key, prepared.settings.temperature)
+  return finishGeneration(prepared, reply)
+}
+
+async function generateStreaming(request: AIRequest, signal: AbortSignal, onDelta: (delta: string) => void): Promise<AIResult> {
+  const prepared = prepareGeneration(request)
+  const reply = isAnthropic(prepared.baseUrl, prepared.model)
+    ? await streamAnthropic(prepared.prompt, prepared.model, prepared.baseUrl, prepared.key, prepared.settings.temperature, signal, onDelta)
+    : await streamOpenAICompatible(prepared.prompt, prepared.model, prepared.baseUrl, prepared.key, prepared.settings.temperature, signal, onDelta)
+  return finishGeneration(prepared, reply)
 }
 
 export function runAI(request: AIRequest) {
-  const { requestId, force, ...input } = request
-  return aiJob({ id: requestId, range: { accountId: input.accountId, accountIds: input.accountIds, messageIds: input.messageIds }, readsMail: !!input.messageIds?.length },
-    () => cachedAI(input, !!force, () => generate(input)))
+  const { requestId, force, stream, ...input } = request
+  const id = requestId || crypto.randomUUID()
+  return aiJob({ id, range: { accountId: input.accountId, accountIds: input.accountIds, messageIds: input.messageIds }, readsMail: !!input.messageIds?.length },
+    (signal) => stream
+      ? generateStreaming(input, signal, (delta) => emit({ type: 'ai-stream', payload: { requestId: id, delta } }))
+      : cachedAI(input, !!force, () => generate(input)))
 }
 
 export async function testAI(): Promise<{ ok: boolean; message: string }> {

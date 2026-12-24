@@ -795,6 +795,7 @@ export interface AIRequest {
   accountIds?: string[]
   requestId?: string
   force?: boolean
+  stream?: boolean
 }
 
 export interface AIResult {
@@ -1003,6 +1004,7 @@ export type AppEvent =
   | { type: 'settings'; payload: Settings }
   | { type: 'update-available'; payload: UpdateInfo }
   | { type: 'update-progress'; payload: { percent: number; downloaded: number; total: number } }
+  | { type: 'ai-stream'; payload: { requestId: string; delta: string } }
   | { type: 'mcp-approval'; payload: McpApproval }
   | { type: 'approval-ended'; payload: string }
   | { type: 'mail-changed' }

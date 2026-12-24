@@ -4,8 +4,8 @@ import {
 import {
   AlignCenter, AlignJustify, AlignLeft, AlignRight, Baseline, Bold, BriefcaseBusiness, Check,
   ChevronDown, Eye, FileText, Highlighter, IndentDecrease, IndentIncrease, Italic, Languages,
-  List, ListOrdered, Maximize2, Minimize2, Paperclip, PenLine, Redo2, RemoveFormatting, Reply,
-  Send, Sparkles, Strikethrough, Trash2, Underline, Undo2, Users, X
+  List, ListOrdered, Maximize2, Minimize2, Paperclip, PenLine, Plus, Redo2, RemoveFormatting, Reply,
+  Send, Sparkles, Star, Strikethrough, Trash2, Underline, Undo2, UserRoundPlus, Users, X
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type {
@@ -17,6 +17,7 @@ import { addressLine, escapeHtml, formatBytes, htmlDocument, parseAddresses } fr
 import { RichPreviewFrame } from './ui/RichPreviewFrame'
 import { FollowUpOptions } from './FollowUpOptions'
 import { RevisionPreview, styles, useWriting, type Revision } from './WritingTools'
+import { Avatar } from './Avatar'
 
 const DEFAULT_BODY_STYLE: MailBodyStyle = {
   fontSize: 15,
@@ -83,6 +84,7 @@ function displayAddress(address: Address): string {
 }
 
 function ReplyRecipientField({
+  field,
   label,
   addresses,
   query,
@@ -93,6 +95,7 @@ function ReplyRecipientField({
   placeholder,
   readOnly
 }: {
+  field: 'to' | 'cc' | 'bcc'
   label: string
   addresses: Address[]
   query: string
@@ -105,6 +108,8 @@ function ReplyRecipientField({
 }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
+  const [activeIndex, setActiveIndex] = useState(0)
+  const [navigated, setNavigated] = useState(false)
   const wrapRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
@@ -121,35 +126,51 @@ function ReplyRecipientField({
   const needle = query.trim().toLowerCase()
   const suggestions = readOnly ? [] : contacts
     .filter(contact => !selected.has(contact.email.toLowerCase()))
-    .filter(contact => !needle || contact.name.toLowerCase().includes(needle) || contact.email.toLowerCase().includes(needle))
-    .slice(0, 7)
+    .filter(contact => !needle || contact.name.toLowerCase().includes(needle) ||
+      contact.email.toLowerCase().includes(needle) || contact.company?.toLowerCase().includes(needle))
+    .slice(0, 8)
+  const directCandidate = !readOnly && needle
+    ? parseAddresses(query).find(address => VALID_EMAIL.test(address.email.trim()) &&
+      !selected.has(address.email.toLowerCase()))
+    : undefined
+  const optionCount = suggestions.length + (directCandidate ? 1 : 0)
+
+  useEffect(() => {
+    if (activeIndex >= optionCount) setActiveIndex(Math.max(0, optionCount - 1))
+  }, [activeIndex, optionCount])
 
   const commit = (value = query) => {
     const parsed = parseAddresses(value).filter(address => VALID_EMAIL.test(address.email.trim()))
     if (parsed.length) onAdd(parsed)
     if (parsed.length && value === query) onQueryChange('')
+    setNavigated(false)
   }
 
   const choose = (contact: Contact) => {
     onAdd([{ name: contact.name && contact.name !== contact.email ? contact.name : '', email: contact.email }])
     onQueryChange('')
-    setOpen(false)
-    inputRef.current?.focus()
+    setActiveIndex(0)
+    setNavigated(false)
+    setOpen(true)
+    window.requestAnimationFrame(() => inputRef.current?.focus())
   }
 
-  return <div className="reply-address-field" ref={wrapRef}>
+  return <div className="reply-address-field" data-field={field} ref={wrapRef}>
     <label>{label}</label>
     <div className="reply-address-control">
       <div className="reply-recipient-chips" onClick={() => { if (!readOnly) inputRef.current?.focus() }}>
         {addresses.map((address, index) => <span className="reply-recipient-chip" key={`${address.email}-${index}`} title={addressLine(address)}>
-          <span className="reply-contact-avatar" aria-hidden="true">{displayAddress(address).slice(0, 1).toUpperCase()}</span>
-          <span>{displayAddress(address)}</span>
+          <Avatar name={address.name || address.email} email={address.email} size="small" />
+          <span className="reply-recipient-chip-copy">
+            <b>{displayAddress(address)}</b>
+            {address.name && address.name !== address.email ? <small>{address.email}</small> : null}
+          </span>
           {!readOnly && <button type="button" aria-label={t('mail.reply.removeRecipient', { recipient: address.email })}
             onClick={event => { event.stopPropagation(); onRemove(index) }}>
             <X size={12} />
           </button>}
         </span>)}
-        {readOnly && !addresses.length && <span className="reply-empty-address">—</span>}
+        {readOnly && !addresses.length && <span className="reply-empty-address">{t('mail.reply.noRecipients')}</span>}
         {!readOnly && <input
           ref={inputRef}
           value={query}
@@ -164,6 +185,8 @@ function ReplyRecipientField({
             } else {
               onQueryChange(value)
             }
+            setActiveIndex(0)
+            setNavigated(false)
             setOpen(true)
           }}
           onFocus={() => setOpen(true)}
@@ -175,40 +198,91 @@ function ReplyRecipientField({
           }}
           onKeyDown={event => {
             if (event.nativeEvent.isComposing) return
-            if ((event.key === 'Enter' || event.key === 'Tab') && query.trim()) {
+            if (event.key === 'Escape' && open) {
               event.preventDefault()
-              if (suggestions[0]) choose(suggestions[0])
-              else commit()
+              event.stopPropagation()
+              setOpen(false)
+            } else if (event.key === 'ArrowDown' && optionCount) {
+              event.preventDefault()
+              setOpen(true)
+              setNavigated(true)
+              setActiveIndex(index => (navigated ? index + 1 : 0) % optionCount)
+            } else if (event.key === 'ArrowUp' && optionCount) {
+              event.preventDefault()
+              setOpen(true)
+              setNavigated(true)
+              setActiveIndex(index => (navigated ? (index - 1 + optionCount) % optionCount : optionCount - 1))
+            } else if ((event.key === 'Enter' || event.key === 'Tab') && (query.trim() || navigated) && optionCount) {
+              event.preventDefault()
+              const index = Math.min(activeIndex, optionCount - 1)
+              if (index < suggestions.length) choose(suggestions[index])
+              else if (directCandidate) commit(query)
             } else if (event.key === 'Backspace' && !query && addresses.length) {
               onRemove(addresses.length - 1)
             }
           }}
         />}
       </div>
-      {!readOnly && <button type="button" className="reply-contact-button" title={t('compose.contactPickerTitle')}
-        aria-label={t('compose.contactPickerTitle')}
+      {!readOnly && <button type="button" className="reply-contact-button" title={t('mail.reply.recipientPickerTitle', { field: label })}
+        aria-label={t('mail.reply.recipientPickerTitle', { field: label })}
         onMouseDown={event => event.preventDefault()}
         onClick={() => {
-          setOpen(value => !value)
-          inputRef.current?.focus()
+          setOpen(true)
+          setNavigated(false)
+          setActiveIndex(0)
+          window.requestAnimationFrame(() => inputRef.current?.focus())
         }}>
-        <Users size={15} />
+        <UserRoundPlus size={15} />
       </button>}
     </div>
-    {open && suggestions.length ? <div className="recipient-suggestions reply-recipient-suggestions">
-      {suggestions.map(contact => <button
-        type="button"
-        key={contact.email}
-        className="recipient-suggestion"
-        onMouseDown={event => event.preventDefault()}
-        onClick={() => choose(contact)}
-      >
-        <span className="reply-contact-avatar" aria-hidden="true">{(contact.name || contact.email).slice(0, 1).toUpperCase()}</span>
+    {open && !readOnly ? <div className="recipient-suggestions reply-recipient-popover" role="listbox"
+      aria-label={t('mail.reply.recipientPickerTitle', { field: label })}>
+      <div className="reply-recipient-popover-head">
+        <span className="reply-recipient-popover-icon"><Users size={14} /></span>
         <span>
-          <b>{contact.name || contact.email}</b>
-          <small>{contact.email}</small>
+          <b>{t('mail.reply.recipientPickerTitle', { field: label })}</b>
+          <small>{t('mail.reply.recipientPickerHint')}</small>
         </span>
-      </button>)}
+        <em>{t('mail.reply.recipientPickerCount', { count: suggestions.length })}</em>
+      </div>
+      <div className="reply-recipient-options">
+        {suggestions.map((contact, index) => <button
+          type="button"
+          key={contact.email}
+          role="option"
+          aria-selected={index === activeIndex}
+          className={`recipient-suggestion reply-recipient-option${index === activeIndex ? ' active' : ''}`}
+          onMouseEnter={() => { setActiveIndex(index); setNavigated(true) }}
+          onMouseDown={event => event.preventDefault()}
+          onClick={() => choose(contact)}
+        >
+          <Avatar name={contact.name || contact.email} email={contact.email} size="small" />
+          <span className="reply-recipient-option-copy">
+            <b>{contact.name || contact.email}{contact.vip ? <Star size={11} fill="currentColor" /> : null}</b>
+            <small>{contact.email}{contact.company ? ` · ${contact.company}` : ''}</small>
+          </span>
+          {index === activeIndex && navigated ? <kbd>↵</kbd> : null}
+        </button>)}
+        {directCandidate ? <button
+          type="button"
+          role="option"
+          aria-selected={activeIndex === suggestions.length}
+          className={`reply-recipient-direct${activeIndex === suggestions.length ? ' active' : ''}`}
+          onMouseEnter={() => { setActiveIndex(suggestions.length); setNavigated(true) }}
+          onMouseDown={event => event.preventDefault()}
+          onClick={() => commit(query)}
+        >
+          <span className="reply-recipient-direct-icon"><Plus size={14} /></span>
+          <span>
+            <b>{t('mail.reply.recipientPickerDirect')}</b>
+            <small>{directCandidate.email}</small>
+          </span>
+        </button> : null}
+        {!suggestions.length && !directCandidate ? <div className="reply-recipient-empty">
+          <UserRoundPlus size={20} /><span>{t('mail.reply.recipientPickerEmpty')}</span>
+        </div> : null}
+      </div>
+      <div className="reply-recipient-popover-foot">{t('mail.reply.recipientPickerFooter')}</div>
     </div> : null}
   </div>
 }
@@ -225,8 +299,11 @@ export function InlineReply({ message }: { message: MessageDetail }) {
   const [text, setText] = useState('')
   const [toAddresses, setToAddresses] = useState<Address[]>([])
   const [ccAddresses, setCcAddresses] = useState<Address[]>([])
+  const [bccAddresses, setBccAddresses] = useState<Address[]>([])
+  const [showBcc, setShowBcc] = useState(false)
   const [toQuery, setToQuery] = useState('')
   const [ccQuery, setCcQuery] = useState('')
+  const [bccQuery, setBccQuery] = useState('')
   const [subjectText, setSubjectText] = useState('')
   const [bodyStyle, setBodyStyle] = useState<MailBodyStyle>(DEFAULT_BODY_STYLE)
   const [formatMenu, setFormatMenu] = useState<'color' | 'highlight' | null>(null)
@@ -385,12 +462,12 @@ export function InlineReply({ message }: { message: MessageDetail }) {
   const makeDraft = (body: string): Draft => {
     const base = replyDraft(message, 'reply', body)
     return {
-      bcc: [],
       attachments: [],
       references: [],
       ...base,
       to: [...toAddresses],
       cc: [...ccAddresses],
+      bcc: [...bccAddresses],
       subject: subjectText,
       text: body,
       html: composeReplyHtml(plainTextFragment(body), body, bodyStyle),
@@ -419,6 +496,7 @@ export function InlineReply({ message }: { message: MessageDetail }) {
     pending.current = pending.current.then(async () => {
       const empty = !payload.text.trim() && !payload.attachments.length &&
         sameAddressList(payload.to, reply.to ?? []) && sameAddressList(payload.cc, reply.cc ?? []) &&
+        sameAddressList(payload.bcc, []) &&
         payload.subject === (reply.subject || '')
       if (empty) await window.onemail.deleteDraft(payload.id)
       else await window.onemail.saveDraft(payload)
@@ -500,14 +578,15 @@ export function InlineReply({ message }: { message: MessageDetail }) {
     if (editor.current) editor.current.innerHTML = plainTextFragment(body)
   }
 
-  function updateAddresses(field: 'to' | 'cc', next: Address[]) {
+  function updateAddresses(field: 'to' | 'cc' | 'bcc', next: Address[]) {
     if (field === 'to') setToAddresses(next)
-    else setCcAddresses(next)
+    else if (field === 'cc') setCcAddresses(next)
+    else setBccAddresses(next)
     patchDraft({ [field]: next })
   }
 
-  function addRecipients(field: 'to' | 'cc', incoming: Address[]) {
-    const current = field === 'to' ? toAddresses : ccAddresses
+  function addRecipients(field: 'to' | 'cc' | 'bcc', incoming: Address[]) {
+    const current = field === 'to' ? toAddresses : field === 'cc' ? ccAddresses : bccAddresses
     const next = [...current]
     for (const item of incoming) {
       const email = item.email.trim()
@@ -517,8 +596,8 @@ export function InlineReply({ message }: { message: MessageDetail }) {
     if (next.length !== current.length) updateAddresses(field, next)
   }
 
-  function removeRecipient(field: 'to' | 'cc', index: number) {
-    const current = field === 'to' ? toAddresses : ccAddresses
+  function removeRecipient(field: 'to' | 'cc' | 'bcc', index: number) {
+    const current = field === 'to' ? toAddresses : field === 'cc' ? ccAddresses : bccAddresses
     updateAddresses(field, current.filter((_, itemIndex) => itemIndex !== index))
   }
 
@@ -628,8 +707,11 @@ export function InlineReply({ message }: { message: MessageDetail }) {
       setAttachments(found?.attachments ?? [])
       setToAddresses(found?.to ?? reply.to ?? [])
       setCcAddresses(found?.cc ?? reply.cc ?? [])
+      setBccAddresses(found?.bcc ?? [])
       setToQuery('')
       setCcQuery('')
+      setBccQuery('')
+      setShowBcc(Boolean(found?.bcc?.length))
       setSubjectText(found?.subject ?? reply.subject ?? '')
       setBodyStyle(found?.bodyStyle ?? defaultStyle())
     }).catch(report).finally(() => { if (active) setLoaded(true) })
@@ -640,7 +722,7 @@ export function InlineReply({ message }: { message: MessageDetail }) {
     if (!editing) return
     const timer = setTimeout(save, 650)
     return () => clearTimeout(timer)
-  }, [editing, text, attachments, toAddresses, ccAddresses, subjectText, bodyStyle, editorRevision])
+  }, [editing, text, attachments, toAddresses, ccAddresses, bccAddresses, subjectText, bodyStyle, editorRevision])
 
   useEffect(() => {
     if (!editing) {
@@ -652,7 +734,7 @@ export function InlineReply({ message }: { message: MessageDetail }) {
       return
     }
     if (!loaded) return
-    if (draft && (draft.bcc.length || draft.remoteDraftId || draft.remoteDraftUid ||
+    if (draft && (draft.remoteDraftId || draft.remoteDraftUid ||
       draft.calendarReply || draft.html.includes('<blockquote') || draft.attachments.some(item => item.contentId))) {
       openComposer(draft)
       finish()
@@ -705,8 +787,11 @@ export function InlineReply({ message }: { message: MessageDetail }) {
       setText('')
       setToAddresses(reply.to ?? [])
       setCcAddresses(reply.cc ?? [])
+      setBccAddresses([])
       setToQuery('')
       setCcQuery('')
+      setBccQuery('')
+      setShowBcc(false)
       setSubjectText(reply.subject || '')
       setBodyStyle(defaultStyle())
       setAttachments([])
@@ -737,8 +822,11 @@ export function InlineReply({ message }: { message: MessageDetail }) {
       setAttachments([])
       setToAddresses(reply.to ?? [])
       setCcAddresses(reply.cc ?? [])
+      setBccAddresses([])
       setToQuery('')
       setCcQuery('')
+      setBccQuery('')
+      setShowBcc(false)
       setSubjectText(reply.subject || '')
       setBodyStyle(defaultStyle())
       finish()
@@ -752,6 +840,8 @@ export function InlineReply({ message }: { message: MessageDetail }) {
           setAttachments(old.attachments)
           setToAddresses(old.to)
           setCcAddresses(old.cc)
+          setBccAddresses(old.bcc)
+          setShowBcc(Boolean(old.bcc.length))
           setSubjectText(old.subject)
           setBodyStyle(old.bodyStyle ?? defaultStyle())
         }).catch(report)
@@ -841,6 +931,7 @@ export function InlineReply({ message }: { message: MessageDetail }) {
         <b title={sender}>{sender}</b>
       </div>
       <ReplyRecipientField
+        field="to"
         label={t('mail.reply.recipientLabel')}
         addresses={toAddresses}
         query={toQuery}
@@ -852,6 +943,7 @@ export function InlineReply({ message }: { message: MessageDetail }) {
         readOnly={review || sending}
       />
       <ReplyRecipientField
+        field="cc"
         label={t('mail.reply.ccLabel')}
         addresses={ccAddresses}
         query={ccQuery}
@@ -862,6 +954,27 @@ export function InlineReply({ message }: { message: MessageDetail }) {
         placeholder={t('mail.reply.ccPlaceholder')}
         readOnly={review || sending}
       />
+      {showBcc || bccAddresses.length ? (
+        <ReplyRecipientField
+          field="bcc"
+          label={t('mail.reply.bccLabel')}
+          addresses={bccAddresses}
+          query={bccQuery}
+          onQueryChange={setBccQuery}
+          onAdd={items => addRecipients('bcc', items)}
+          onRemove={index => removeRecipient('bcc', index)}
+          contacts={contactOptions}
+          placeholder={t('mail.reply.ccPlaceholder')}
+          readOnly={review || sending}
+        />
+      ) : !review && !sending ? (
+        <button type="button" className="reply-add-bcc" onClick={() => {
+          setShowBcc(true)
+          window.setTimeout(() => replyRef.current?.querySelector<HTMLInputElement>('[data-field="bcc"] input')?.focus(), 0)
+        }}>
+          <Plus size={12}/>{t('mail.reply.addBcc')}
+        </button>
+      ) : null}
       <div className="reply-address-row reply-subject-row">
         <label htmlFor="reply-subject">{t('mail.reply.subjectLabel')}</label>
         <input id="reply-subject" className="reply-subject-input" value={subjectText}

@@ -52,32 +52,7 @@ const requests = []
 let active = 0
 let peak = 0
 let failOnce = false
-const server = http.createServer(async (req,res) => {
-  if (req.url === '/v1/models') return res.end(JSON.stringify({data:[{id:'local'}]}))
-  let raw = ''
-  for await (const chunk of req) raw += chunk.toString()
-  const payload = JSON.parse(raw)
-  const prompt = payload.messages.at(-1).content
-  requests.push({prompt,model:payload.model})
-  if (failOnce) {
-    failOnce = false
-    return res.writeHead(503).end()
-  }
-  if (payload.stream) {
-    const tools = payload.messages.filter(message => message.role === 'tool')
-    const name = !tools.length ? 'list_mail' : tools.length === 1 ? 'pin_mail' : ''
-    const ids = tools.length ? JSON.parse(tools[0].content).map(item => item.id).slice(0,2) : []
-    const args = !tools.length ? {limit:2} : {ids,pinned:true}
-    const delta = name ? {tool_calls:[{index:0,id:`call-${tools.length}`,type:'function',function:{name,arguments:JSON.stringify(args)}}]} :
-      {content:'已经处理所选邮件。[mail:' + JSON.parse(tools[0].content)[1].source + ':' + JSON.parse(tools[0].content)[1].snippet.slice(0, 8) + ']'}
-    res.writeHead(200,{'content-type':'text/event-stream'})
-    res.write(`data: ${JSON.stringify({choices:[{delta}]})}\n\n`)
-    return res.end('data: [DONE]\n\n')
-  }
-  active++
-  peak = Math.max(active,peak)
-  await new Promise(resolve => setTimeout(resolve,/Translate|slow/.test(prompt) ? 800 : 45))
-  active--
+function aiResponseFor(prompt) {
   let content = '知夏，你好。我选择 A 版，请按这版交给印厂。谢谢！'
   if (prompt.includes('一句话概括')) content = JSON.stringify({
     summary:'今天 16:00 前确认发布会主视觉，交给印厂。',intents:['选 A 版','选 B 版','申请延期'],
@@ -86,12 +61,72 @@ const server = http.createServer(async (req,res) => {
   })
   if (prompt.includes('noticeably shorter')) content = '知夏，请按 A 版定稿。谢谢！'
   if (prompt.includes('more formal')) content = '感谢你们的努力，烦请采用 A 版。'
+  if (prompt.includes('Rewrite the text') && prompt.includes('第一句。第二句。') &&
+    !prompt.includes('more formal') && !prompt.includes('noticeably shorter')) content = '第一句，表达更清晰。第二句，原意保持不变。'
+  if (prompt.includes('Write an email') && prompt.includes('周五')) content = '各位同事：\n\n请于周五前完成发布检查，并确认各项准备工作已经就绪。\n\n谢谢。'
   if (prompt.includes('Translate')) content = '原邮件的译文'
   if (prompt.includes('Convert this email search')) content = JSON.stringify({from:'林知夏',text:'主视觉'})
   if (prompt.includes('three candidate replies')) content = JSON.stringify(['选 A 版','选 B 版','申请延期'].map(label => ({label,text:label+'，谢谢。'})))
   if (prompt.includes('Classify each email')) content = JSON.stringify(prompt.split('\n').filter(line => line.startsWith('{')).map(line =>
     ({id:JSON.parse(line).id,category:'Primary',important:true})))
   if (prompt.includes("today's brief")) content = JSON.stringify({items:[{index:0,section:'reply',text:'确认主视觉',quote:'请在今天 16:00 前确认'}]})
+  return content
+}
+const server = http.createServer(async (req,res) => {
+  if (req.url === '/v1/models') return res.end(JSON.stringify({data:[{id:'local'}]}))
+  if (req.url === '/anthropic/v1/messages') {
+    let raw = ''
+    for await (const chunk of req) raw += chunk.toString()
+    const payload = JSON.parse(raw)
+    requests.push({prompt:payload.messages.at(-1).content,model:payload.model,stream:Boolean(payload.stream)})
+    if (payload.stream) {
+      res.writeHead(200,{'content-type':'text/event-stream'})
+      res.write(`event: message_start\ndata: ${JSON.stringify({type:'message_start',message:{usage:{input_tokens:12}}})}\n\n`)
+      res.write(`event: content_block_start\ndata: ${JSON.stringify({type:'content_block_start',index:0,content_block:{type:'text',text:''}})}\n\n`)
+      for (const delta of ['Anthropic ','流式','回答。']) {
+        res.write(`event: content_block_delta\ndata: ${JSON.stringify({type:'content_block_delta',index:0,delta:{type:'text_delta',text:delta}})}\n\n`)
+      }
+      res.write(`event: message_delta\ndata: ${JSON.stringify({type:'message_delta',usage:{output_tokens:5}})}\n\n`)
+      res.write(`event: message_stop\ndata: ${JSON.stringify({type:'message_stop'})}\n\n`)
+      return res.end()
+    }
+    return res.end(JSON.stringify({content:[{type:'text',text:'Anthropic 回答。'}],usage:{input_tokens:12,output_tokens:5}}))
+  }
+  let raw = ''
+  for await (const chunk of req) raw += chunk.toString()
+  const payload = JSON.parse(raw)
+  const prompt = payload.messages.at(-1).content
+  requests.push({prompt,model:payload.model,stream:Boolean(payload.stream)})
+  if (failOnce) {
+    failOnce = false
+    return res.writeHead(503).end()
+  }
+  if (payload.stream) {
+    res.writeHead(200,{'content-type':'text/event-stream'})
+    if (payload.tools) {
+      const tools = payload.messages.filter(message => message.role === 'tool')
+      const name = !tools.length ? 'list_mail' : tools.length === 1 ? 'pin_mail' : ''
+      const ids = tools.length ? JSON.parse(tools[0].content).map(item => item.id).slice(0,2) : []
+      const args = !tools.length ? {limit:2} : {ids,pinned:true}
+      const delta = name ? {tool_calls:[{index:0,id:`call-${tools.length}`,type:'function',function:{name,arguments:JSON.stringify(args)}}]} :
+        {content:'已经处理所选邮件。[mail:' + JSON.parse(tools[0].content)[1].source + ':' + JSON.parse(tools[0].content)[1].snippet.slice(0, 8) + ']'}
+      res.write(`data: ${JSON.stringify({choices:[{delta}]})}\n\n`)
+      return res.end('data: [DONE]\n\n')
+    }
+    const content = aiResponseFor(prompt)
+    for (let index = 0; index < content.length; index += 4) {
+      const delta = content.slice(index, index + 4)
+      res.write(`data: ${JSON.stringify({choices:[{delta:{content:delta}}]})}\n\n`)
+      await new Promise(resolve => setTimeout(resolve, 28))
+    }
+    res.write(`data: ${JSON.stringify({choices:[],usage:{prompt_tokens:70,completion_tokens:30}})}\n\n`)
+    return res.end('data: [DONE]\n\n')
+  }
+  active++
+  peak = Math.max(active,peak)
+  await new Promise(resolve => setTimeout(resolve,/Translate|slow/.test(prompt) ? 800 : 45))
+  active--
+  const content = aiResponseFor(prompt)
   res.end(JSON.stringify({choices:[{message:{content}}],usage:{prompt_tokens:70,completion_tokens:30}}))
 })
 
@@ -782,14 +817,33 @@ async function main() {
     await pdfRow.locator('.reply-file-remove').click()
     const recipientCountBefore = await page.locator('.reply-address-field').first().locator('.reply-recipient-chip').count()
     await page.locator('.reply-contact-button').first().click()
-    await page.locator('.reply-recipient-suggestions .recipient-suggestion').first().waitFor()
-    await page.locator('.reply-recipient-suggestions .recipient-suggestion').first().click()
-    check('Recipient and Cc fields support chips and choosing contacts',
-      await page.locator('.reply-address-field').first().locator('.reply-recipient-chip').count() === recipientCountBefore + 1)
+    const recipientPicker = page.locator('.reply-recipient-popover').first()
+    await recipientPicker.locator('.recipient-suggestion').first().waitFor()
+    await screenshot('reply-recipient-picker')
+    await recipientPicker.locator('.recipient-suggestion').first().click()
+    await recipientPicker.waitFor()
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('Enter')
+    check('Recipient picker supports continuous multi-select with avatars and keyboard selection',
+      await page.locator('.reply-address-field').first().locator('.reply-recipient-chip').count() === recipientCountBefore + 2 &&
+      await page.locator('.reply-address-field').first().locator('.reply-recipient-chip .avatar').count() === recipientCountBefore + 2 &&
+      await recipientPicker.locator('.recipient-suggestion').count() > 0)
+    await page.keyboard.press('Escape')
+    await recipientPicker.waitFor({state:'hidden'})
     const ccInput = page.locator('.inline-compose input[aria-label="抄送"]')
     await ccInput.fill('cc@example.test')
     await ccInput.press('Enter')
     await page.locator('.reply-recipient-chip').filter({hasText:'cc@example.test'}).waitFor()
+    await page.locator('.reply-add-bcc').click()
+    const bccInput = page.locator('.inline-compose input[aria-label="密送"]')
+    await bccInput.waitFor()
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '密送')
+    check('Adding Bcc reveals and focuses a compact recipient field',
+      await bccInput.evaluate(node => document.activeElement === node))
+    await bccInput.fill('audit@example.test')
+    await bccInput.press('Enter')
+    await page.locator('.reply-recipient-chip').filter({hasText:'audit@example.test'}).waitFor()
+    check('Recipient, Cc and Bcc use the unified chip layout', await page.locator('.reply-recipient-chip .reply-recipient-chip-copy').count() >= 5)
     const subjectInput = page.locator('#reply-subject')
     await subjectInput.fill('Re: 发布会主视觉｜确认 A 版')
     const originalBox = await page.locator('.reader-scroll').boundingBox()
@@ -851,26 +905,76 @@ async function main() {
     await button('继续编辑')
     assert.equal((await inline.innerText()).trim(),'草稿一，保留这个内容。')
     assert.equal(await page.locator('.reply-recipient-chip').filter({hasText:'cc@example.test'}).count(), 1)
+    assert.equal(await page.locator('.reply-recipient-chip').filter({hasText:'audit@example.test'}).count(), 1)
     assert.equal(await subjectInput.inputValue(), 'Re: 发布会主视觉｜确认 A 版')
     await hit('[title="打开完整撰写窗口"]')
     const editor = page.locator('.composer-editor')
     await editor.waitFor()
     assert.match(await editor.innerText(),/草稿一/)
+    check('The obsolete persistent AI polish toolbar is removed', await page.locator('.composer .composer-ai-bar').count() === 0 &&
+      await page.locator('.composer .format-bar [title="AI 起草"]').count() === 0)
     await editor.fill('第一句。第二句。')
-    await editor.evaluate(node => {
-      const range = document.createRange()
-      const text = document.createTreeWalker(node,NodeFilter.SHOW_TEXT).nextNode()
-      range.setStart(text,0)
-      range.setEnd(text,4)
-      window.getSelection().removeAllRanges()
-      window.getSelection().addRange(range)
-    })
-    await clickText('.composer .composer-ai-bar button','更正式')
-    await page.locator('.composer .revision-preview').waitFor()
-    await button('采用修改')
-    assert.match(await editor.innerText(),/烦请采用 A 版。第二句。/)
-    await clickText('.composer .composer-ai-bar button','还原')
+    await editor.click()
+    await page.keyboard.press('Control+End')
+    await page.keyboard.press('Tab')
+    const tabMarkup = await editor.innerHTML()
+    check('Tab inserts undoable body indentation instead of moving focus',
+      /(?:&nbsp;|\u00a0| ){4}/.test(tabMarkup))
+    await page.keyboard.press('Shift+Tab')
     assert.equal(await editor.innerText(),'第一句。第二句。')
+    await editor.fill('')
+    await editor.click()
+    await page.keyboard.type('## ')
+    check('Markdown-style heading shortcut creates a rich heading', await editor.locator('h2').count() === 1)
+    await editor.fill('')
+    await editor.click()
+    await editor.evaluate(node => {
+      const transfer = new DataTransfer()
+      transfer.setData('text/html','<div style="font-family:Comic Sans MS"><b>粘贴内容</b><script>window.__pastedScript = true</script></div>')
+      transfer.setData('text/plain','粘贴内容')
+      node.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:transfer}))
+    })
+    const pastedMarkup = await editor.innerHTML()
+    check('Pasting an external rich fragment keeps structure and strips unsafe styles and scripts',
+      /<b>粘贴内容<\/b>/.test(pastedMarkup) && !/Comic Sans|script/i.test(pastedMarkup) &&
+      await page.evaluate(() => window.__pastedScript !== true))
+    await editor.fill('第一句。第二句。')
+    await editor.click()
+    await page.keyboard.press('Control+End')
+    await page.keyboard.type('/正式')
+    await page.locator('.composer-slash-menu').waitFor()
+    await screenshot('composer-slash')
+    await page.keyboard.press('Enter')
+    const composeAiResult = page.locator('.composer-ai-result')
+    await composeAiResult.waitFor()
+    await page.locator('.composer-ai-caret[data-running="true"]').waitFor()
+    const partialLength = (await page.locator('.composer-ai-copy').innerText()).length
+    check('Slash AI writes progressively into the composer result surface', partialLength > 0 &&
+      await composeAiResult.getAttribute('aria-busy') === 'true')
+    await page.screenshot({path:image('composer-ai-stream'),timeout:15000})
+    await composeAiResult.locator('.composer-ai-copy').filter({hasText:'烦请采用 A 版'}).waitFor()
+    await button('采用并替换')
+    assert.equal((await editor.innerText()).trim(),'感谢你们的努力，烦请采用 A 版。')
+    await page.locator('.composer-ai-undo').click()
+    assert.equal(await editor.innerText(),'第一句。第二句。')
+    await editor.click()
+    await page.keyboard.press('Control+End')
+    await page.keyboard.type('/润色')
+    await page.locator('.composer-slash-menu').filter({hasText:'更清晰'}).waitFor()
+    await page.keyboard.press('Enter')
+    await page.locator('.composer-ai-result').filter({hasText:'原意保持不变'}).waitFor()
+    await button('采用并替换')
+    assert.match(await editor.innerText(),/第一句，表达更清晰。第二句，原意保持不变。/)
+    await page.locator('.composer-ai-undo').click()
+    await editor.fill('')
+    await editor.click()
+    await page.keyboard.type('/给团队写一封周五发布提醒')
+    await page.locator('.composer-slash-menu').filter({hasText:'让 AI 写'}).waitFor()
+    await page.keyboard.press('Enter')
+    await page.locator('.composer-ai-result').filter({hasText:'发布检查'}).waitFor()
+    await button('插入正文')
+    assert.match(await editor.innerText(),/请于周五前完成发布检查/)
+    await page.locator('.composer-ai-undo').click()
     await page.waitForTimeout(1550)
     await editor.fill('更新同一份草稿')
     await page.waitForTimeout(1550)
@@ -880,7 +984,9 @@ async function main() {
     await page.keyboard.press('Escape')
     await page.locator('.composer').waitFor({state:'hidden'})
     check('One id per draft',await page.evaluate(async () => (await window.onemail.listDrafts()).length === 2))
-    check('Different rewrite instructions',requests.some(item => item.prompt.includes('more formal')) && requests.some(item => item.prompt.includes('noticeably shorter')))
+    check('Slash writing commands use streamed requests and distinct instructions',
+      requests.some(item => item.stream && item.prompt.includes('more formal')) &&
+      requests.some(item => item.stream && item.prompt.includes('周五')))
     await button('翻译正文')
     await hit(mail(1))
     await waitTitle('评审')
@@ -1070,6 +1176,26 @@ async function main() {
     peak = 0
     await Promise.all([call('batch1'),call('batch2'),call('batch3'),call('batch4')])
     check('Concurrency cap',peak <= 2)
+    const originalAIForStream = await page.evaluate(async () => (await window.onemail.getSettings()).ai)
+    await config({ai:{
+      channels:[{id:'anthropic-stream',name:'Anthropic test',baseUrl:`http://127.0.0.1:${server.address().port}/anthropic/v1`,models:['claude-stream'],apiKey:'test-key'}],
+      activeChannelId:'anthropic-stream',model:'claude-stream'
+    }})
+    const anthropicStream = await page.evaluate(async () => {
+      const deltas = []
+      const off = window.onemail.onEvent(event => {
+        if (event.type === 'ai-stream' && event.payload.requestId === 'anthropic-stream') deltas.push(event.payload.delta)
+      })
+      try {
+        const result = await window.onemail.ai({kind:'draft',instruction:'Anthropic stream check',requestId:'anthropic-stream',accountId:'studio',stream:true})
+        return {result,deltas}
+      } finally {
+        off()
+      }
+    })
+    check('Anthropic compatible channels stream incremental text', anthropicStream.deltas.join('') === anthropicStream.result.text &&
+      anthropicStream.result.text === 'Anthropic 流式回答。')
+    await config({ai:originalAIForStream})
     const cancel = await page.evaluate(async () => {
       const pending = window.onemail.ai({kind:'draft',requestId:'cancel-1',instruction:'slow'})
       setTimeout(() => window.onemail.cancelAI('cancel-1'),100)

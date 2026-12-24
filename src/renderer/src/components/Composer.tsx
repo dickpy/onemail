@@ -39,13 +39,14 @@ import {
   Users,
   X
 } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Address, AttachmentPreview, Contact, Draft, DraftAttachment, MessageSummary } from '../../../shared/types'
 import { contentIdReferences, normalizeContentId } from '../../../shared/inlineImages'
 import { useApp } from '../store'
 import { addressLine, cn, escapeHtml, fileToDataUrl, formatBytes, htmlDocument, parseAddresses } from '../utils'
-import { RevisionPreview, styles, useWriting, WritingBar, type Revision } from './WritingTools'
+import { useWriting } from './WritingTools'
+import { ComposerAIResult } from './ComposerAi'
 import { deliveryWarnings, report, submitMessage } from '../mailActions'
 import { FollowUpOptions } from './FollowUpOptions'
 import { WhenPicker } from './WhenPicker'
@@ -60,6 +61,88 @@ const VALID_EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
 const TEXT_COLORS = ['#111827', '#374151', '#6b7280', '#dc2626', '#ea580c', '#d97706', '#16a34a', '#0d9488', '#2563eb', '#7c3aed', '#db2777', '#ffffff']
 const HIGHLIGHT_COLORS = ['transparent', '#fef08a', '#bbf7d0', '#bfdbfe', '#fbcfe8', '#fed7aa', '#e9d5ff', '#fecaca']
 const EMOJIS = ['😀', '😄', '😊', '😉', '😍', '🤝', '👍', '🙏', '🎉', '✅', '📎', '📅', '⏰', '💡', '❤️', '😂', '🙂', '😅', '🔥', '⭐', '📌', '📝']
+const COMPOSER_TAB = '\u00a0\u00a0\u00a0\u00a0'
+
+type ComposeAIMode = 'draft' | 'rewrite' | 'translate'
+type ComposeAIScope = 'insert' | 'selection' | 'body'
+type SlashAction = ComposeAIMode | 'templates'
+
+interface ComposerRevision {
+  original: string
+  originalHtml: string
+  next: string
+  mode: ComposeAIMode
+  title: string
+  kind: string
+  scope: ComposeAIScope
+  range?: Range
+}
+
+interface SlashState {
+  query: string
+  range: Range
+  left: number
+  top: number
+}
+
+interface SlashOption {
+  id: string
+  label: string
+  description: string
+  icon: ReactNode
+  action: SlashAction
+  instruction?: string
+  language?: string
+  badge?: string
+}
+
+function generatedTextHtml(value: string): string {
+  const blocks = value.trim().split(/\r?\n\s*\r?\n/).filter(Boolean)
+  return blocks.map((block) => {
+    const lines = block.split(/\r?\n/).map(line => line.trim()).filter(Boolean)
+    if (lines.length && lines.every(line => /^(?:[-*•]\s+)/.test(line))) {
+      return `<ul>${lines.map(line => `<li>${escapeHtml(line.replace(/^(?:[-*•]\s+)/, ''))}</li>`).join('')}</ul>`
+    }
+    if (lines.length && lines.every(line => /^\d+[.)]\s+/.test(line))) {
+      return `<ol>${lines.map(line => `<li>${escapeHtml(line.replace(/^\d+[.)]\s+/, ''))}</li>`).join('')}</ol>`
+    }
+    return `<p>${lines.map(line => escapeHtml(line)).join('<br>')}</p>`
+  }).join('')
+}
+
+function writingCount(value: string): number {
+  const cjk = value.match(/[\u3400-\u9fff]/g)?.length ?? 0
+  const words = value.replace(/[\u3400-\u9fff]/g, ' ').match(/[A-Za-z0-9]+(?:['’-][A-Za-z0-9]+)*/g)?.length ?? 0
+  return cjk + words
+}
+
+const PASTE_TAGS = new Set([
+  'P', 'DIV', 'BR', 'B', 'STRONG', 'I', 'EM', 'U', 'S', 'STRIKE', 'A', 'UL', 'OL', 'LI',
+  'BLOCKQUOTE', 'H1', 'H2', 'H3', 'HR', 'TABLE', 'THEAD', 'TBODY', 'TR', 'TD', 'TH'
+])
+
+function safePasteHtml(raw: string): string {
+  const parsed = new DOMParser().parseFromString(raw, 'text/html')
+  parsed.querySelectorAll('script,style,meta,link,object,embed,iframe,svg,canvas,button,input,select,textarea,img').forEach(node => node.remove())
+  for (const element of Array.from(parsed.body.querySelectorAll('*'))) {
+    if (!element.isConnected) continue
+    const tag = element.tagName.toUpperCase()
+    if (!PASTE_TAGS.has(tag)) {
+      const fragment = parsed.createDocumentFragment()
+      while (element.firstChild) fragment.appendChild(element.firstChild)
+      element.replaceWith(fragment)
+      continue
+    }
+    const href = tag === 'A' ? element.getAttribute('href')?.trim() ?? '' : ''
+    const colspan = tag === 'TD' || tag === 'TH' ? element.getAttribute('colspan') ?? '' : ''
+    const rowspan = tag === 'TD' || tag === 'TH' ? element.getAttribute('rowspan') ?? '' : ''
+    for (const attribute of Array.from(element.attributes)) element.removeAttribute(attribute.name)
+    if (tag === 'A' && /^(?:https?:|mailto:)/i.test(href)) element.setAttribute('href', href)
+    if (/^\d{1,2}$/.test(colspan)) element.setAttribute('colspan', colspan)
+    if (/^\d{1,2}$/.test(rowspan)) element.setAttribute('rowspan', rowspan)
+  }
+  return parsed.body.innerHTML
+}
 
 function isImageAttachment(attachment: DraftAttachment): boolean {
   return attachment.contentType.startsWith('image/') || IMAGE_EXTENSION.test(attachment.filename)
@@ -258,9 +341,13 @@ export function Composer() {
   const [phraseFilter,setPhraseFilter]=useState('')
   const phraseRange = useRef<Range | undefined>(undefined)
   const [savedAt, setSavedAt] = useState<number | null>(null)
-  const {request,busy:aiBusy,cancel} = useWriting(accountId)
-  const [revision,setRevision] = useState<(Revision & {range?:Range; html:string})>()
+  const {request,busy:aiBusy,cancel,failure:aiFailure} = useWriting(accountId)
+  const [revision,setRevision] = useState<ComposerRevision>()
   const [beforeAI,setBeforeAI] = useState<string>()
+  const [slash,setSlash] = useState<SlashState | null>(null)
+  const [slashIndex,setSlashIndex] = useState(0)
+  const slashSelected = useRef<{ text: string } | null>(null)
+  const [writingStats,setWritingStats] = useState({ words: 0, characters: 0 })
   const [intent, setIntent] = useState<{ at?: number; preview: boolean }>({ preview: false, at: draft?.sendAt })
   const { preview, at: scheduledAt } = intent
   const backToEditor = () => setIntent(current => ({ ...current, preview: false }))
@@ -283,7 +370,7 @@ export function Composer() {
   const [pickerSelected, setPickerSelected] = useState<Set<string>>(new Set())
   const [pickerActive, setPickerActive] = useState(0)
   const pickerListRef = useRef<HTMLDivElement>(null)
-  const [dialog, setDialog] = useState<'ai' | 'link' | 'schedule' | null>(null)
+  const [dialog, setDialog] = useState<'link' | 'schedule' | null>(null)
   const [dictating, setDictating] = useState(false)
   const [selectedSignatureId, setSelectedSignatureId] = useState<string>()
   const [dictationText, setDictationText] = useState('')
@@ -303,6 +390,11 @@ export function Composer() {
   const editorStageRef = useRef<HTMLDivElement>(null)
   const savedSelection = useRef<Range | null>(null)
   const account = accounts.find((item) => item.id === accountId)
+
+  const refreshWritingStats = () => {
+    const value = editorRef.current?.innerText.replace(/\u00a0/g, ' ') ?? ''
+    setWritingStats({ words: writingCount(value), characters: value.replace(/\s/g, '').length })
+  }
 
   useEffect(() => {
     attachmentsRef.current = attachments
@@ -549,6 +641,7 @@ export function Composer() {
     }
     if (!initialHtml) editorRef.current.focus()
     void hydrateInlineImages()
+    refreshWritingStats()
     const append = (event:Event) => setAttachments(items => [...items,...(event as CustomEvent<DraftAttachment[]>).detail])
     window.addEventListener('onemail:append-files',append)
     return () => window.removeEventListener('onemail:append-files',append)
@@ -694,34 +787,260 @@ export function Composer() {
     return [...items,...warnings.map(text=>({ok:false,text}))]
   }
 
-  const aiTransform = async (mode:keyof typeof styles) => {
+  const editorBodyText = () => {
+    const editor = editorRef.current
+    if (!editor) return ''
+    const clone = editor.cloneNode(true) as HTMLDivElement
+    clone.querySelectorAll('[data-onemail-signature]').forEach(node => node.remove())
+    if (draft?.sourceId) clone.querySelectorAll('blockquote').forEach(node => node.remove())
+    return (clone.innerText || clone.textContent || '').replace(/\u00a0/g, ' ').trim()
+  }
+
+  const removeSlashFromEditor = (state: SlashState, restoreText = ''): Range => {
+    const editor = editorRef.current
     const selection = window.getSelection()
-    const range = selection?.rangeCount && !selection.isCollapsed && editorRef.current?.contains(selection.getRangeAt(0).commonAncestorContainer)
-      ? selection.getRangeAt(0).cloneRange() : undefined
-    const source = range?.toString() || text()
-    if (!source.trim()) return toast('info', t('compose.ai.empty'))
+    if (!editor || !selection) return document.createRange()
+    editor.focus()
+    selection.removeAllRanges()
+    selection.addRange(state.range)
+    if (restoreText) document.execCommand('insertText', false, restoreText)
+    else document.execCommand('delete', false)
+    let caret = selection.rangeCount ? selection.getRangeAt(0).cloneRange() : document.createRange()
+    if (!restoreText) {
+      const container = caret.startContainer
+      const block = (container.nodeType === Node.TEXT_NODE ? container.parentElement : container instanceof Element ? container : null)
+        ?.closest<HTMLElement>('div,p,h1,h2,h3,li,blockquote')
+      if (block?.parentElement === editor && !block.textContent?.trim() && !block.querySelector('img') && editor.childNodes.length > 1) {
+        const previous = block.previousSibling
+        block.remove()
+        caret = document.createRange()
+        if (previous) {
+          caret.selectNodeContents(previous)
+          caret.collapse(false)
+        } else {
+          caret.setStart(editor, 0)
+          caret.collapse(true)
+        }
+      } else if (!editor.textContent?.trim() && !editor.querySelector('img')) {
+        editor.innerHTML = ''
+        caret = document.createRange()
+        caret.setStart(editor, 0)
+        caret.collapse(true)
+      }
+      selection.removeAllRanges()
+      selection.addRange(caret)
+    }
+    return caret
+  }
+
+  const detectSlash = (): SlashState | null => {
+    const editor = editorRef.current
+    const stage = editorStageRef.current
+    const selection = window.getSelection()
+    if (!editor || !stage || !selection?.rangeCount) return null
+    const range = selection.getRangeAt(0)
+    if (!range.collapsed || !editor.contains(range.startContainer) || range.startContainer.nodeType !== Node.TEXT_NODE) return null
+    const node = range.startContainer as Text
+    const before = node.textContent?.slice(0, range.startOffset) ?? ''
+    const start = before.lastIndexOf('/')
+    if (start < 0) return null
+    const query = before.slice(start + 1)
+    const previous = start > 0 ? before[start - 1] : ''
+    if (query.length > 160 || query.includes('/') || query.includes('\n') || /[A-Za-z0-9:/._%+-]/.test(previous)) return null
+    const trigger = document.createRange()
+    trigger.setStart(node, start)
+    trigger.setEnd(node, range.startOffset)
+    const rect = trigger.getBoundingClientRect()
+    const stageRect = stage.getBoundingClientRect()
+    const width = Math.min(430, Math.max(260, stageRect.width - 24))
+    const estimatedHeight = Math.min(380, 128 + query.trim().split(/\s+/).filter(Boolean).length * 2)
+    const left = Math.max(12, Math.min(rect.left - stageRect.left, stageRect.width - width - 12))
+    const below = rect.bottom - stageRect.top + 8
+    const above = rect.top - stageRect.top - estimatedHeight - 8
+    const top = below + estimatedHeight <= stageRect.height || above < 8 ? below : above
+    return { query, range: trigger, left, top }
+  }
+
+  const cancelSlash = () => {
+    if (!slash) return
+    const restore = slashSelected.current?.text ?? ''
+    removeSlashFromEditor(slash, restore)
+    slashSelected.current = null
+    setSlash(null)
+    setSlashIndex(0)
+    saveSelection()
+  }
+
+  const slashOptionsFor = (query: string): SlashOption[] => {
+    const defaultTarget = i18n.language.startsWith('zh') ? 'English' : 'Simplified Chinese'
+    const commands: (SlashOption & { aliases: string[] })[] = [
+      {
+        id: 'generate', aliases: ['ai ', 'generate ', '写一封', '写邮件', '帮我写', '起草'],
+        label: t('compose.ai.slash.generate'), description: t('compose.ai.slash.generateHint'),
+        icon: <Sparkles size={15} />, action: 'draft', instruction: '', badge: 'AI'
+      },
+      {
+        id: 'polish', aliases: ['润色', '优化表达', 'polish'],
+        label: t('compose.ai.slash.polish'), description: t('compose.ai.slash.polishHint'),
+        icon: <Sparkles size={15} />, action: 'rewrite', instruction: t('compose.ai.slash.polishRule')
+      },
+      {
+        id: 'shorter', aliases: ['精简', '更短', '缩写', 'shorten'],
+        label: t('compose.ai.slash.shorter'), description: t('compose.ai.slash.shorterHint'),
+        icon: <Minimize2 size={15} />, action: 'rewrite', instruction: 'Make the text noticeably shorter while keeping every fact, date and figure.'
+      },
+      {
+        id: 'formal', aliases: ['正式', '更正式', 'formal'],
+        label: t('compose.ai.slash.formal'), description: t('compose.ai.slash.formalHint'),
+        icon: <Star size={15} />, action: 'rewrite', instruction: 'Make the text more formal and polite with a professional register.'
+      },
+      {
+        id: 'natural', aliases: ['自然', '口语化', 'natural'],
+        label: t('compose.ai.slash.natural'), description: t('compose.ai.slash.naturalHint'),
+        icon: <Smile size={15} />, action: 'rewrite', instruction: 'Rewrite the text so it sounds natural, clear and human, without changing its meaning.'
+      },
+      {
+        id: 'expand', aliases: ['扩写', '展开', '更详细', 'expand'],
+        label: t('compose.ai.slash.expand'), description: t('compose.ai.slash.expandHint'),
+        icon: <Maximize2 size={15} />, action: 'rewrite', instruction: 'Expand the text with useful, concrete detail while keeping the same intent and tone.'
+      },
+      {
+        id: 'translate', aliases: ['翻译成', '翻译为', '翻译', '译成', '翻成', 'translate'],
+        label: t('compose.ai.slash.translate'), description: t('compose.ai.slash.translateHint'),
+        icon: <Baseline size={15} />, action: 'translate', language: defaultTarget
+      },
+      {
+        id: 'templates', aliases: ['模板', '快捷短语', 'template', 'templates'],
+        label: t('compose.ai.slash.templates'), description: t('compose.ai.slash.templatesHint'),
+        icon: <FileText size={15} />, action: 'templates'
+      }
+    ]
+    const trimmed = query.trim()
+    const normalized = trimmed.toLowerCase()
+    if (!trimmed) return commands.filter(command => command.id !== 'generate')
+    const aliasMatch = commands
+      .flatMap(command => command.aliases.map(alias => ({ command, alias })))
+      .sort((left, right) => right.alias.length - left.alias.length)
+      .find(({ alias }) => normalized.startsWith(alias.toLowerCase()))
+    if (aliasMatch) {
+      const remainder = trimmed.slice(aliasMatch.alias.length).trim()
+      const command = { ...aliasMatch.command }
+      if (command.action === 'draft') command.instruction = remainder || trimmed
+      if (command.action === 'rewrite') {
+        if (remainder) command.label = `${command.label} · ${remainder.slice(0, 24)}`
+        command.instruction = remainder
+          ? `${command.instruction} ${t('compose.ai.slash.extraInstruction', { instruction: remainder })}`
+          : command.instruction
+      }
+      if (command.action === 'translate') {
+        command.language = remainder.replace(/^(?:成|为|到)\s*/, '') || defaultTarget
+        command.label = `${t('compose.ai.slash.translate')} → ${command.language}`
+      }
+      return [command]
+    }
+    const matching = commands
+      .filter(command => command.aliases.some(alias => alias.toLowerCase().startsWith(normalized)))
+      .map(command => ({ ...command, instruction: command.action === 'draft' ? trimmed : command.instruction }))
+    matching.push({
+      id: 'generate-request', aliases: [],
+      label: t('compose.ai.slash.generateWith', { query: trimmed }),
+      description: t('compose.ai.slash.generateFreeHint'),
+      icon: <Sparkles size={15} />, action: 'draft', instruction: trimmed, badge: 'AI'
+    })
+    return matching
+  }
+
+  const runSlashOption = async (option: SlashOption) => {
+    if (!slash || aiBusy) return
+    const currentSlash = slash
+    const selected = slashSelected.current
+    setSlash(null)
+    setSlashIndex(0)
+    const caret = removeSlashFromEditor(currentSlash, option.action === 'templates' ? selected?.text ?? '' : '')
+    slashSelected.current = null
+    if (option.action === 'templates') {
+      saveSelection()
+      phraseRange.current = caret.cloneRange()
+      setPhraseFilter('')
+      setTemplateMenu(true)
+      return
+    }
+    const mode = option.action
+    const source = mode === 'draft' ? selected?.text ?? '' : selected?.text || editorBodyText()
+    if (mode !== 'draft' && !source.trim()) {
+      toast('info', t('compose.ai.empty'))
+      return
+    }
     const originalHtml = html()
-    const next = await request({kind:mode === 'translate' ? 'translate' : 'rewrite',text:source,
-      instruction:styles[mode],language:settings?.reading.translationTarget,
-      messageIds:draft?.sourceId && originalHtml.includes('<blockquote') ? [draft.sourceId] : undefined})
-    if (next) setRevision({original:source,next,range,html:originalHtml})
+    const scope: ComposeAIScope = mode === 'draft' ? 'insert' : selected?.text ? 'selection' : 'body'
+    const title = option.id === 'generate' || option.id === 'generate-request'
+      ? t('compose.ai.slash.generating')
+      : option.id === 'translate' ? t('compose.ai.slash.translating') : t('compose.ai.slash.polishing')
+    setRevision({
+      original: source,
+      originalHtml,
+      next: '',
+      mode,
+      title,
+      kind: option.label,
+      scope,
+      range: scope === 'body' ? undefined : caret.cloneRange()
+    })
+    setBeforeAI(undefined)
+    const tone = settings?.ai.writing[accountId]?.tone || 'natural'
+    let input: Parameters<typeof request>[0]
+    if (mode === 'draft') {
+      const context = [
+        to.trim() ? `Recipient: ${to.trim()}` : '',
+        subject.trim() ? `Subject: ${subject.trim()}` : '',
+        `Sender: ${from || account?.email || ''}`,
+        source.trim() ? `Selected text: ${source.trim()}` : '',
+        `User request: ${option.instruction ?? ''}`
+      ].filter(Boolean).join('\n')
+      input = { kind: 'draft', instruction: context, tone }
+    } else if (mode === 'translate') {
+      input = { kind: 'translate', text: source, language: option.language }
+    } else {
+      input = { kind: 'rewrite', text: source, instruction: option.instruction }
+    }
+    const next = await request(input, (streamed) => {
+      setRevision(current => current?.originalHtml === originalHtml ? { ...current, next: streamed } : current)
+    })
+    if (next) {
+      setRevision(current => current?.originalHtml === originalHtml ? { ...current, next } : current)
+    }
   }
 
   const applyRevision = () => {
     const editor = editorRef.current
-    if (!revision || !editor) return
+    if (!revision || !editor || aiBusy) return
+    if (revision.originalHtml !== html()) return toast('info', t('compose.ai.stale'))
+    const next = revision.next.trim()
+    if (!next) return
     setRevision(undefined)
-    if (revision.html !== html()) return toast('info', t('compose.ai.stale'))
     const previousDisplay = editor.innerHTML
-    if (revision.range) {
-      const selection = window.getSelection()
+    const generated = generatedTextHtml(next)
+    const selection = window.getSelection()
+    if (revision.scope !== 'body') {
       editor.focus()
       selection?.removeAllRanges()
-      selection?.addRange(revision.range)
-      document.execCommand('insertText',false,revision.next)
+      if (revision.range) selection?.addRange(revision.range)
+      document.execCommand('insertHTML', false, generated)
+    } else if (!editor.querySelector('img[data-onemail-cid]')) {
+      const preserved = [...editor.childNodes].find(node =>
+        node instanceof HTMLElement && (node.matches('[data-onemail-signature]') || (draft?.sourceId && node.matches('blockquote')))
+      )
+      const range = document.createRange()
+      range.setStart(editor, 0)
+      if (preserved) range.setEndBefore(preserved)
+      else range.setEnd(editor, editor.childNodes.length)
+      selection?.removeAllRanges()
+      selection?.addRange(range)
+      editor.focus()
+      document.execCommand('insertHTML', false, generated)
     } else {
-      // Reflow the rewritten text through the existing text nodes so links,
-      // emphasis, inline images and the signature wrapper stay in place.
+      // Keep inline images in place and flow the rewritten copy through the
+      // surrounding text nodes instead of replacing the whole editor.
       const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT, {
         acceptNode(node) {
           const parent = node.parentElement
@@ -733,7 +1052,7 @@ export function Composer() {
       while (walker.nextNode()) nodes.push(walker.currentNode as Text)
       const total = nodes.reduce((sum, node) => sum + (node.textContent?.length || 0), 0)
       if (nodes.length && total) {
-        const nextText = revision.next.replace(/\r?\n+/g, ' ').trim()
+        const nextText = next.replace(/\r?\n+/g, ' ').trim()
         let remaining = nextText
         nodes.forEach((node, index) => {
           if (index === nodes.length - 1) { node.textContent = remaining; return }
@@ -747,9 +1066,17 @@ export function Composer() {
           node.textContent = remaining.slice(0, cut)
           remaining = remaining.slice(cut)
         })
-      } else editor.textContent = revision.next
+      } else editor.textContent = next
     }
     setBeforeAI(previousDisplay)
+    setSelectedImage(null)
+    setImageBounds(null)
+    refreshWritingStats()
+  }
+
+  const discardRevision = () => {
+    if (aiBusy) cancel()
+    setRevision(undefined)
   }
 
   const openPicker = (field: 'to' | 'cc' | 'bcc') => {
@@ -970,30 +1297,181 @@ export function Composer() {
     setSelectedSignatureId(id)
   }
 
-  const aiDraft = async (instruction: string) => {
-    if (!instruction.trim()) return
-    const previous = html()
-    const original = text()
-    const next = await request({kind:'draft',instruction,tone:settings?.ai.writing[accountId]?.tone || 'natural'})
-    if (next) setRevision({original,next,html:previous})
+  const focusBodyEnd = () => {
+    const editor = editorRef.current
+    if (!editor) return
+    editor.focus()
+    const range = document.createRange()
+    range.selectNodeContents(editor)
+    range.collapse(false)
+    const selection = window.getSelection()
+    selection?.removeAllRanges()
+    selection?.addRange(range)
   }
+
+  const indentSelection = (outdent = false) => {
+    const editor = editorRef.current
+    const selection = window.getSelection()
+    if (!editor || !selection?.rangeCount) return
+    const range = selection.getRangeAt(0)
+    if (outdent) {
+      if (!range.collapsed) range.collapse(true)
+      const node = range.startContainer
+      if (node.nodeType !== Node.TEXT_NODE) return
+      const textNode = node as Text
+      const before = textNode.textContent?.slice(0, range.startOffset) ?? ''
+      const whitespace = before.match(/[ \u00a0]{1,4}$/)?.[0]
+      if (!whitespace) return
+      const remove = document.createRange()
+      remove.setStart(textNode, range.startOffset - whitespace.length)
+      remove.setEnd(textNode, range.startOffset)
+      selection.removeAllRanges()
+      selection.addRange(remove)
+      document.execCommand('delete', false)
+    } else {
+      if (!range.collapsed) {
+        range.collapse(false)
+        selection.removeAllRanges()
+        selection.addRange(range)
+      }
+      document.execCommand('insertText', false, COMPOSER_TAB)
+    }
+    saveSelection()
+    refreshWritingStats()
+    setBeforeAI(undefined)
+  }
+
+  const applyMarkdownShortcut = () => {
+    const selection = window.getSelection()
+    if (!selection?.rangeCount || !selection.isCollapsed) return false
+    const range = selection.getRangeAt(0)
+    if (range.startContainer.nodeType !== Node.TEXT_NODE) return false
+    const node = range.startContainer as Text
+    const before = node.textContent?.slice(0, range.startOffset) ?? ''
+    const match = before.match(/(?:^|\n)(#{1,3}|[-*+]|\d+[.)]|>)$/)
+    if (!match) return false
+    const markerRange = document.createRange()
+    markerRange.setStart(node, range.startOffset - match[1].length)
+    markerRange.setEnd(node, range.startOffset)
+    selection.removeAllRanges()
+    selection.addRange(markerRange)
+    document.execCommand('delete', false)
+    if (match[1].startsWith('#')) document.execCommand('formatBlock', false, `h${match[1].length}`)
+    else if (match[1] === '>') document.execCommand('formatBlock', false, 'blockquote')
+    else if (/^\d/.test(match[1])) document.execCommand('insertOrderedList', false)
+    else document.execCommand('insertUnorderedList', false)
+    saveSelection()
+    refreshWritingStats()
+    return true
+  }
+
+  const handleEditorKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.nativeEvent.isComposing) return
+    if (event.key === '/' && !event.ctrlKey && !event.altKey && !event.metaKey) {
+      const selection = window.getSelection()
+      const range = selection?.rangeCount ? selection.getRangeAt(0) : null
+      slashSelected.current = range && !range.collapsed && event.currentTarget.contains(range.commonAncestorContainer)
+        ? { text: range.toString() }
+        : null
+    }
+    const options = slash ? slashOptionsFor(slash.query) : []
+    if (slash && options.length) {
+      const selected = Math.min(slashIndex, options.length - 1)
+      if (event.key === 'ArrowDown') {
+        event.preventDefault()
+        setSlashIndex((selected + 1) % options.length)
+        return
+      }
+      if (event.key === 'ArrowUp') {
+        event.preventDefault()
+        setSlashIndex((selected - 1 + options.length) % options.length)
+        return
+      }
+      if (event.key === 'Enter' && !event.shiftKey && !event.ctrlKey && !event.metaKey) {
+        event.preventDefault()
+        void runSlashOption(options[selected])
+        return
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        event.stopPropagation()
+        cancelSlash()
+        return
+      }
+    }
+    if (event.key === 'Tab' && !event.ctrlKey && !event.altKey && !event.metaKey) {
+      event.preventDefault()
+      indentSelection(event.shiftKey)
+      return
+    }
+    if (event.key === ' ' && !event.ctrlKey && !event.altKey && !event.metaKey) {
+      const range = window.getSelection()?.rangeCount ? window.getSelection()!.getRangeAt(0) : null
+      const atBlockStart = range?.startContainer.nodeType === Node.TEXT_NODE &&
+        /(?:^|\n)(#{1,3}|[-*+]|\d+[.)]|>)$/.test((range.startContainer.textContent ?? '').slice(0, range.startOffset))
+      if (atBlockStart && applyMarkdownShortcut()) {
+        event.preventDefault()
+        return
+      }
+    }
+    if (!templateMenu || event.key !== 'Enter' || event.ctrlKey) return
+    const selected = event.currentTarget.closest('.composer-body')?.querySelector<HTMLButtonElement>('.phrase-item button')
+    if (!selected) return
+    event.preventDefault()
+    selected.click()
+  }
+
+  const handleEditorInput = () => {
+    if (slash) {
+      const next = detectSlash()
+      if (!next) {
+        setSlash(null)
+        setSlashIndex(0)
+        slashSelected.current = null
+      } else {
+        if (next.query !== slash.query) setSlashIndex(0)
+        setSlash(next)
+      }
+    } else {
+      const next = detectSlash()
+      if (next) {
+        setSlash(next)
+        setSlashIndex(0)
+        if (templateMenu) setTemplateMenu(false)
+      }
+    }
+    setBeforeAI(undefined)
+    if (checkItems.length) setCheckItems(runChecks())
+    if (selectedImage) requestAnimationFrame(() => syncImageBounds(selectedImage))
+    refreshWritingStats()
+  }
+
   const closeSaved = () => {
     if (publishing.current || sendingNow.current) return
     void save(true).then(() => {close(); void useApp.getState().loadMail()}).catch(report)
   }
   useEffect(() => {
+    if (!slash) return
+    const outside = (event: PointerEvent) => {
+      if ((event.target as Element | null)?.closest('.composer-slash-menu')) return
+      cancelSlash()
+    }
+    document.addEventListener('pointerdown', outside, true)
+    return () => document.removeEventListener('pointerdown', outside, true)
+  }, [slash])
+  useEffect(() => {
     const handle = (event:KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing || pickerField || dialog) return
       if (event.key === 'Escape') {
         event.preventDefault()
-        if (attachmentPreview) closeAttachmentPreview()
+        if (slash) cancelSlash()
+        else if (attachmentPreview) closeAttachmentPreview()
         else if (toolbarMenu) setToolbarMenu(null)
         else if (selectedImage) { setSelectedImage(null); setImageBounds(null) }
         else if (templateMenu) setTemplateMenu(false)
         else if (preview) backToEditor()
-        else if (revision) setRevision(undefined)
+        else if (revision) discardRevision()
         else closeSaved()
-      } else if (event.ctrlKey && event.key === 'Enter' && !revision && !preview && !templateMenu) {
+      } else if (event.ctrlKey && event.key === 'Enter' && !revision && !preview && !templateMenu && !slash && !aiBusy) {
         event.preventDefault()
         void send()
       }
@@ -1050,7 +1528,10 @@ export function Composer() {
       toast('error', t('compose.voice.failed'))
     }
     recognition.onend = () => {
-      if (finalText && editorRef.current) editorRef.current.innerText += finalText
+      if (finalText && editorRef.current) {
+        editorRef.current.innerText += finalText
+        refreshWritingStats()
+      }
       setDictating(false)
       setDictationText('')
     }
@@ -1061,6 +1542,7 @@ export function Composer() {
   }
 
   if (!draft) return null
+  const slashOptions = slash ? slashOptionsFor(slash.query) : []
 
   return (
     <div className="modal-backdrop" onMouseDown={(event) => {
@@ -1134,32 +1616,53 @@ export function Composer() {
         ) : null}
         <div className="composer-field">
           <label>{t('compose.subject')}</label>
-          <input value={subject} onChange={(event) => setSubject(event.target.value)} placeholder={t('compose.subjectPlaceholder')} />
+          <input
+            value={subject}
+            onChange={(event) => setSubject(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !event.nativeEvent.isComposing && !event.shiftKey) {
+                event.preventDefault()
+                focusBodyEnd()
+              }
+            }}
+            placeholder={t('compose.subjectPlaceholder')}
+          />
         </div>
         <div className="composer-body">
           <div className="composer-editor-stage" ref={editorStageRef}>
             <div
               ref={editorRef}
-              className="composer-editor"
-              contentEditable
+              className={cn('composer-editor', aiBusy && 'ai-writing')}
+              contentEditable={!aiBusy}
+              role="textbox"
+              aria-multiline="true"
+              aria-busy={aiBusy}
+              spellCheck
+              autoCapitalize="sentences"
               data-placeholder={t('compose.bodyPlaceholder')}
               suppressContentEditableWarning
-              onKeyDown={event=>{
-                if (!templateMenu || event.nativeEvent.isComposing || event.key!=='Enter' || event.ctrlKey) return
-                const selected=event.currentTarget.closest('.composer-body')?.querySelector<HTMLButtonElement>('.phrase-item button')
-                if (selected) {event.preventDefault();selected.click()}
-              }}
+              onKeyDown={handleEditorKeyDown}
+              onCompositionEnd={handleEditorInput}
               onKeyUp={saveSelection}
               onMouseUp={saveSelection}
               onBlur={saveSelection}
               onScroll={() => { if (selectedImage) syncImageBounds(selectedImage) }}
               onPaste={event => {
                 const files = [...(event.clipboardData?.files || [])].filter(file => file.type.startsWith('image/'))
-                if (!files.length) return
                 event.preventDefault()
                 const selection = window.getSelection()
                 const range = selection?.rangeCount ? selection.getRangeAt(0).cloneRange() : undefined
-                void insertInlineFiles(files, range)
+                if (files.length) {
+                  void insertInlineFiles(files, range)
+                  return
+                }
+                const pastedHtml = event.clipboardData?.getData('text/html') || ''
+                const plainText = event.clipboardData?.getData('text/plain') || ''
+                const safe = pastedHtml ? safePasteHtml(pastedHtml) : generatedTextHtml(plainText)
+                if (!safe) return
+                document.execCommand('insertHTML', false, safe)
+                saveSelection()
+                refreshWritingStats()
               }}
               onClick={event => {
                 setToolbarMenu(null)
@@ -1192,21 +1695,9 @@ export function Composer() {
                 })
                 if (extra.length) setAttachments(current => [...current, ...extra])
               }}
-              onInput={() => {
-                const selection=window.getSelection()
-                const range=selection?.rangeCount ? selection.getRangeAt(0).cloneRange() : undefined
-                const node=range?.startContainer
-                const typed=range && node?.nodeType===Node.TEXT_NODE ? node.textContent?.slice(0,range.startOffset) : ''
-                const slash=typed?.match(/(?:^|\s)\/([^/\s]{0,32})$/u)
-                if (range?.collapsed && slash) {
-                  range.setStart(range.startContainer,range.startOffset-1-slash[1].length)
-                  phraseRange.current=range
-                  setPhraseFilter(slash[1])
-                  setTemplateMenu(true)
-                } else if (templateMenu) setTemplateMenu(false)
-                setBeforeAI(undefined)
-                if (checkItems.length) setCheckItems(runChecks())
-                if (selectedImage) requestAnimationFrame(() => syncImageBounds(selectedImage))
+              onInput={(event) => {
+                if ((event.nativeEvent as InputEvent).isComposing) return
+                handleEditorInput()
               }}
             />
             {selectedImage && imageBounds ? (
@@ -1230,6 +1721,45 @@ export function Composer() {
                   aria-label={t('compose.image.resize')} title={t('compose.image.resize')} />
               </>
             ) : null}
+            {slash && slashOptions.length ? (
+              <div
+                className="composer-slash-menu"
+                style={{ left: slash.left, top: slash.top }}
+                role="listbox"
+                aria-label={t('compose.ai.slash.title')}
+                onMouseDown={event => event.preventDefault()}
+              >
+                <header className="composer-slash-head">
+                  <span><Sparkles size={13} />{t('compose.ai.slash.title')}</span>
+                  <small>{t('compose.ai.slash.hint')}</small>
+                </header>
+                <div className="composer-slash-list">
+                  {slashOptions.map((option, index) => {
+                    const active = index === Math.min(slashIndex, slashOptions.length - 1)
+                    return (
+                      <button
+                        type="button"
+                        key={option.id}
+                        role="option"
+                        aria-selected={active}
+                        className={cn('composer-slash-row', active && 'active')}
+                        onMouseEnter={() => setSlashIndex(index)}
+                        onClick={() => void runSlashOption(option)}
+                      >
+                        <span className="composer-slash-icon">{option.icon}</span>
+                        <span className="composer-slash-copy">
+                          <b>{option.label}</b>
+                          <small>{option.description}</small>
+                        </span>
+                        {option.badge ? <em>{option.badge}</em> : null}
+                        <kbd>↵</kbd>
+                      </button>
+                    )
+                  })}
+                </div>
+                <footer>{t('compose.ai.slash.footer')}</footer>
+              </div>
+            ) : null}
           </div>
           {attachments.some(item => !item.contentId) ? (
             <div className="attachment-grid compose-attachment-grid">
@@ -1243,21 +1773,33 @@ export function Composer() {
               ))}
             </div>
           ) : null}
-          {revision && <RevisionPreview revision={revision} apply={applyRevision} cancel={() => setRevision(undefined)}/>}
-          <div className="composer-ai-bar" onMouseDown={event => event.preventDefault()}>
-            <WritingBar busy={aiBusy} cancel={cancel} run={mode => void aiTransform(mode)} undo={beforeAI !== undefined ? () => {
-              if (editorRef.current) editorRef.current.innerHTML = beforeAI
-              setBeforeAI(undefined)
-              setSelectedImage(null)
-              setImageBounds(null)
-            } : undefined}/>
-            <span className="spacer"/>
-            <button className="composer-check-btn" onClick={() => { setCheckItems(runChecks()) }}>{t('compose.checks.title')}</button>
-          </div>
+          {revision ? (
+            <ComposerAIResult
+              title={revision.title}
+              kind={revision.kind}
+              text={revision.next}
+              original={revision.original || undefined}
+              busy={aiBusy}
+              error={aiBusy ? undefined : aiFailure || undefined}
+              applyLabel={t(revision.scope === 'insert' ? 'compose.ai.applyInsert' : 'compose.ai.applyReplace')}
+              onApply={applyRevision}
+              onDiscard={discardRevision}
+              onStop={() => { cancel(); setRevision(undefined) }}
+            />
+          ) : null}
           <div className="format-bar" onMouseDown={event => {
             if ((event.target as HTMLElement).closest('select,input')) return
             event.preventDefault()
           }}>
+            {beforeAI !== undefined ? (
+              <button className="composer-ai-undo" type="button" onClick={() => {
+                if (editorRef.current) editorRef.current.innerHTML = beforeAI
+                setBeforeAI(undefined)
+                setSelectedImage(null)
+                setImageBounds(null)
+                refreshWritingStats()
+              }}><Undo2 size={13}/>{t('compose.ai.undo')}</button>
+            ) : null}
             <button className="icon-button" onClick={() => exec('undo')} title={t('compose.editor.undo')} aria-label={t('compose.editor.undo')}><Undo2 size={15} /></button>
             <button className="icon-button" onClick={() => exec('redo')} title={t('compose.editor.redo')} aria-label={t('compose.editor.redo')}><Redo2 size={15} /></button>
             <span className="separator" />
@@ -1322,14 +1864,13 @@ export function Composer() {
               void insertInlineFiles(files)
             }} />
             <button className="icon-button" onClick={() => void pickAttachments()} title={t('compose.attach.add')}><Paperclip size={15} /></button>
-            <button className="icon-button" onClick={() => setDialog('ai')} title={t('compose.ai.draft')}><Sparkles size={15} /></button>
             <button className="icon-button" onClick={() => {
               saveSelection()
               const selection=window.getSelection()
               phraseRange.current=selection?.rangeCount ? selection.getRangeAt(0).cloneRange() : undefined
               setPhraseFilter('')
               setTemplateMenu(value=>!value)
-            }} title={`${t('compose.templates.title')} (/)`}><FileText size={15} /></button>
+            }} title={t('compose.templates.title')}><FileText size={15} /></button>
             <button className="icon-button" onClick={dictate} title={t('compose.voice.dictate')}><Mic size={15} /></button>
             <span style={{ flex: 1 }} />
             {accountProfiles.length ? <select className="select signature-select" aria-label={t('compose.signature.choose')}
@@ -1413,13 +1954,26 @@ export function Composer() {
               </div>
             ) : null}
           </div>
+          <button
+            type="button"
+            className={cn('composer-check-trigger', checkItems.length > 0 && 'active')}
+            title={t('compose.checks.description')}
+            onClick={() => setCheckItems(runChecks())}
+          >
+            <Check size={14}/><span>{t('compose.checks.title')}</span>
+            {checkItems.some(item => !item.ok) ? <i>{checkItems.filter(item => !item.ok).length}</i> : null}
+          </button>
           <button className="icon-button" title={t('compose.draft.discard')} onClick={async () => {
             if (!await confirmAction(t('compose.draft.discardConfirm'))) return
             sendingNow.current = true
             void window.onemail.deleteDraft(draftId).then(() => {close(); void useApp.getState().loadMail()}).catch(report)
           }}><Trash2 size={16} /></button>
           <span className="spacer" />
-          <span className="faint" style={{ fontSize: 10.5 }}>{t('compose.preview.shortcut')}</span>
+          <span className="composer-writing-meta" title={t('compose.preview.shortcut')}>
+            <span>{t('compose.stats.words', { count: writingStats.words })}</span>
+            <span>{t('compose.stats.characters', { count: writingStats.characters })}</span>
+            <kbd>Ctrl ↵</kbd>
+          </span>
         </div>
         {preview && <div className="modal-backdrop send-preview"><div className="modal small">
           <div className="modal-head"><b>{t('compose.preview.title')}</b></div>
@@ -1471,20 +2025,6 @@ export function Composer() {
               <AttachmentPreviewContent preview={attachmentPreview.preview} title={attachmentPreview.attachment.filename} />
             </div>
           </div>
-        ) : null}
-        {dialog === 'ai' ? (
-          <PromptDialog
-            title={t('compose.aiDraft.title')}
-            description={t('compose.aiDraft.description')}
-            placeholder={t('compose.aiDraft.placeholder')}
-            multiline
-            submitLabel={t('compose.aiDraft.submit')}
-            onCancel={() => setDialog(null)}
-            onSubmit={async (instruction) => {
-              setDialog(null)
-              await aiDraft(instruction)
-            }}
-          />
         ) : null}
         {dialog === 'link' ? (
           <PromptDialog

@@ -72,7 +72,46 @@ export default {
   ai: {
     draft: 'AI 起草',
     empty: '先写一点内容，或选中要修改的文字',
-    stale: '草稿已修改，请重新生成。'
+    stale: '草稿已修改，请重新生成。',
+    streaming: '正在生成内容…',
+    finished: '已完成，可预览后采用',
+    failed: '生成未完成',
+    stop: '停止',
+    discard: '放弃',
+    waiting: '等待模型响应',
+    showOriginal: '查看原文',
+    characterCount: '{{count}} 个字符',
+    applyInsert: '插入正文',
+    applyReplace: '采用并替换',
+    undo: '还原 AI 修改',
+    slash: {
+      title: 'AI 写作',
+      hint: '输入自然语言，Enter 执行',
+      footer: '↑↓ 选择 · Enter 执行 · Esc 取消',
+      generate: 'AI 起草邮件',
+      generateHint: '输入自然语言，生成完整邮件正文',
+      generateWith: '让 AI 写：{{query}}',
+      generateFreeHint: '按你的描述起草一封完整邮件',
+      generating: 'AI 正在起草',
+      polishing: 'AI 正在润色',
+      translating: 'AI 正在翻译',
+      polish: '润色',
+      polishHint: '让表达更清晰、自然，保留原意',
+      polishRule: '让表达更清晰自然，保持原意、事实、数字和语气。',
+      extraInstruction: '同时满足：{{instruction}}',
+      shorter: '精简',
+      shorterHint: '删去重复表达，保留所有事实和时间点',
+      formal: '更正式',
+      formalHint: '提升专业度与礼貌程度',
+      natural: '更自然',
+      naturalHint: '减少模板感，让语气更像真人',
+      expand: '扩写',
+      expandHint: '补充具体细节，让内容更完整',
+      translate: '翻译',
+      translateHint: '翻译为其他语言，或直接输入「/翻译成英文」',
+      templates: '快捷短语',
+      templatesHint: '插入常用回复或模板',
+    }
   },
   signature: {
     insert: '插入签名', choose: '选择签名'
@@ -92,6 +131,7 @@ export default {
   },
   checks: {
     title: '发送前检查',
+    description: '检查收件人、主题、附件和时间冲突',
     pending: '{{count}} 项待确认',
     hide: '隐藏',
     recipient: '已填写收件人',
@@ -104,6 +144,10 @@ export default {
     prompt: '发送前检查有提醒，确认后再点一次发送',
     fixSubject: '补主题',
     fixAttachment: '选择附件'
+  },
+  stats: {
+    words: '{{count}} 字词',
+    characters: '{{count}} 字符'
   },
   send: {
     chooseRecipient: '请选择要跟进的收件人',

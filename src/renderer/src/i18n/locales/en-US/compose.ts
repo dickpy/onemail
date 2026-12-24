@@ -72,7 +72,46 @@ export default {
   ai: {
     draft: 'Draft with AI',
     empty: 'Write something first, or select the text you want to change',
-    stale: 'The draft has changed. Please generate again.'
+    stale: 'The draft has changed. Please generate again.',
+    streaming: 'Writing a response…',
+    finished: 'Ready to review',
+    failed: 'Generation did not finish',
+    stop: 'Stop',
+    discard: 'Discard',
+    waiting: 'Waiting for the model',
+    showOriginal: 'Show original',
+    characterCount: '{{count}} characters',
+    applyInsert: 'Insert into message',
+    applyReplace: 'Use and replace',
+    undo: 'Undo AI change',
+    slash: {
+      title: 'AI writing',
+      hint: 'Describe the result, then press Enter',
+      footer: '↑↓ select · Enter run · Esc cancel',
+      generate: 'Draft with AI',
+      generateHint: 'Describe the message you want to write',
+      generateWith: 'Ask AI to write: {{query}}',
+      generateFreeHint: 'Draft a complete email from your description',
+      generating: 'AI is drafting',
+      polishing: 'AI is rewriting',
+      translating: 'AI is translating',
+      polish: 'Polish',
+      polishHint: 'Make the writing clearer and more natural',
+      polishRule: 'Make the writing clearer and more natural while preserving meaning, facts, figures and tone.',
+      extraInstruction: 'Also follow: {{instruction}}',
+      shorter: 'Shorten',
+      shorterHint: 'Remove repetition while keeping every fact and date',
+      formal: 'More formal',
+      formalHint: 'Use a more polished, professional register',
+      natural: 'More natural',
+      naturalHint: 'Remove template-like phrasing and sound human',
+      expand: 'Expand',
+      expandHint: 'Add useful detail without changing the intent',
+      translate: 'Translate',
+      translateHint: 'Translate the message, or type “/translate to English”',
+      templates: 'Quick phrases',
+      templatesHint: 'Insert a saved reply or template',
+    }
   },
   signature: {
     insert: 'Insert signature', choose: 'Choose signature'
@@ -92,6 +131,7 @@ export default {
   },
   checks: {
     title: 'Pre-send check',
+    description: 'Review recipients, subject, attachments and date conflicts',
     pending: '{{count}} to review',
     hide: 'Hide',
     recipient: 'Recipient added',
@@ -104,6 +144,10 @@ export default {
     prompt: 'The pre-send check has warnings. Click Send again to confirm.',
     fixSubject: 'Add subject',
     fixAttachment: 'Attach files'
+  },
+  stats: {
+    words: '{{count}} words',
+    characters: '{{count}} characters'
   },
   send: {
     chooseRecipient: 'Select a recipient for this follow-up',
