@@ -1,5 +1,5 @@
 import {
-  ArrowLeft, ArrowRight, ArrowUpRight, Check, CheckCircle2, ChevronDown, ChevronRight,
+  ArrowLeft, ArrowRight, ArrowUpRight, Check, CheckCircle2, ChevronDown, ChevronRight, Download,
   Eye, EyeOff, Info, Mail, MoreHorizontal, Plus, Search, Server, ShieldCheck, Sparkles, X
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
@@ -9,12 +9,12 @@ import { useApp } from '../store'
 import { cn } from '../utils'
 import { BrandMark } from './Brand'
 import { ProviderLogo } from './ProviderLogo'
-import { AddChannel } from './ModelSettings'
+import { AddChannel, fetchMagpieModels } from './ModelSettings'
 import { AIProviderIcon } from './AIProviderIcon'
 import { inferPresetId } from './aiPresets'
 
-const commonProviders: ProviderId[] = ['gmail', 'outlook', 'qq', 'netease', 'exchange', 'icloud']
-const moreProviders: ProviderId[] = ['yahoo', 'fastmail', 'zoho', 'aol', 'spacemail', 'proton']
+const commonProviders: ProviderId[] = ['gmail', 'outlook', 'qq', 'netease', 'feishu', 'aliyun', 'exmail', 'exchange', 'icloud']
+const moreProviders: ProviderId[] = ['netease-enterprise', 'mail189', 'yahoo', 'fastmail', 'zoho', 'aol', 'spacemail', 'proton']
 const providerNames: Partial<Record<ProviderId, string>> = {
   gmail: 'Gmail', icloud: 'iCloud', yahoo: 'Yahoo', fastmail: 'Fastmail',
   zoho: 'Zoho', aol: 'AOL', spacemail: 'SpaceMail', proton: 'Proton Mail'
@@ -32,6 +32,11 @@ function defaultSync(id: ProviderId) {
 function providerForDomain(domain: string): ProviderId | undefined {
   if (['163.com', '126.com', 'yeah.net', '188.com', 'vip.163.com', 'vip.126.com', 'vip.yeah.net', 'vip.188.com'].includes(domain)) return 'netease'
   if (['qq.com', 'foxmail.com', 'vip.qq.com', 'vip.foxmail.com'].includes(domain)) return 'qq'
+  if (domain === 'exmail.qq.com') return 'exmail'
+  if (domain === 'feishu.cn' || domain.endsWith('.feishu.cn') || domain === 'larksuite.com' || domain.endsWith('.larksuite.com')) return 'feishu'
+  if (domain === 'aliyun.com') return 'aliyun'
+  if (domain === 'qiye.163.com' || domain === 'ym.163.com') return 'netease-enterprise'
+  if (domain === '189.cn') return 'mail189'
   if (['gmail.com', 'googlemail.com'].includes(domain)) return 'gmail'
   if (['outlook.com', 'hotmail.com', 'live.com', 'msn.com', 'outlook.cn'].includes(domain)) return 'outlook'
   if (['icloud.com', 'me.com', 'mac.com'].includes(domain)) return 'icloud'
@@ -55,10 +60,13 @@ function AccountAISetup({ account, onDone, onSkip }: { account: Account; onDone(
   })
   const [adding, setAdding] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [magpieBusy, setMagpieBusy] = useState(false)
+  const [magpieError, setMagpieError] = useState('')
   const [query, setQuery] = useState('')
   const term = query.trim().toLowerCase()
-  const visibleChannels = channels.filter(channel =>
-    !term || `${channel.name} ${channel.baseUrl} ${channel.preset ?? ''}`.toLowerCase().includes(term)
+  const magpieChannel = channels.find(channel => inferPresetId(channel) === 'magpie')
+  const visibleChannels = channels.filter(channel => inferPresetId(channel) !== 'magpie' &&
+    (!term || `${channel.name} ${channel.baseUrl} ${channel.preset ?? ''}`.toLowerCase().includes(term))
   )
 
   const addChannel = async (channel: AIChannel) => {
@@ -82,6 +90,7 @@ function AccountAISetup({ account, onDone, onSkip }: { account: Account; onDone(
     setChannels(nextChannels)
     setSelected(channel.id)
     setAdding(false)
+    if (channel.loginProvider || channel.preset === 'magpie' || channel.preset === 'ollama') return
     try {
       const result = await window.onemail.listAIModels({ channelId: channel.id, baseUrl: channel.baseUrl, apiKey: channel.apiKey })
       if (!result.models.length) return
@@ -114,6 +123,24 @@ function AccountAISetup({ account, onDone, onSkip }: { account: Account; onDone(
     onDone()
   }
 
+  const importMagpie = async () => {
+    if (magpieBusy) return
+    setMagpieBusy(true)
+    setMagpieError('')
+    try {
+      const { baseUrl, models } = await fetchMagpieModels()
+      if (!models.length) throw new Error(t('settings.ai.emptyModels'))
+      await addChannel({ id: crypto.randomUUID(), name: 'Magpie', baseUrl, apiKey: '', models, preset: 'magpie' })
+    } catch (reason) {
+      const message = reason instanceof Error ? reason.message : String(reason)
+      setMagpieError(/fetch failed|timeout|timed out/i.test(message)
+        ? t('settings.ai.serviceOffline', { service: 'Magpie' })
+        : message)
+    } finally {
+      setMagpieBusy(false)
+    }
+  }
+
   return <div className="account-sheet acct-setup-sheet acct-ai-sheet" onKeyDown={event => {
     if (event.key !== 'Escape') return
     event.preventDefault()
@@ -122,12 +149,32 @@ function AccountAISetup({ account, onDone, onSkip }: { account: Account; onDone(
     else onSkip()
   }}>
     <div className="ai-setup-head">
-      <span className="ai-setup-hero" aria-hidden="true"><Sparkles size={20} /></span>
+      <span className="ai-setup-hero" aria-hidden="true"><Sparkles size={19} /></span>
       <div>
         <h1>{t('account.aiStep.title')}</h1>
         <p className="acct-ai-lead">{t('account.aiStep.description', { email: account.email })}</p>
       </div>
     </div>
+    <button type="button" role="radio" aria-checked={magpieChannel ? selected === magpieChannel.id : false}
+      className="ai-channel-card ai-magpie-card" disabled={magpieBusy || busy}
+      onClick={() => magpieChannel ? setSelected(magpieChannel.id) : void importMagpie()}>
+      <span className="ai-magpie-mark"><AIProviderIcon preset="magpie" size={38}/></span>
+      <span className="ai-channel-copy">
+        <b>Magpie</b>
+        <small>{magpieBusy
+          ? t('account.aiStep.magpieSyncing')
+          : magpieChannel
+            ? t('account.aiStep.magpieModels', { count: magpieChannel.models.length })
+            : t('account.aiStep.magpieReady')}</small>
+      </span>
+      <span className="ai-magpie-action">
+        {magpieBusy ? <span className="spinner"/> : magpieChannel
+          ? selected === magpieChannel.id ? <Check size={15}/> : null
+          : <><Download size={14}/>{t('account.aiStep.importMagpie')}</>}
+      </span>
+    </button>
+    {magpieError ? <p className="ai-setup-error" role="alert">{magpieError}</p> : null}
+    <div className="ai-setup-divider"><span>{t('account.aiStep.otherChannels')}</span></div>
     {channels.length > 6 && <label className="model-search ai-setup-search">
       <Search size={15} />
       <input value={query} onChange={event => setQuery(event.target.value)} placeholder={t('account.aiStep.search')} />
@@ -153,7 +200,7 @@ function AccountAISetup({ account, onDone, onSkip }: { account: Account; onDone(
         </span>
       </button>
     </div>
-    {!channels.length && <p className="ai-setup-empty">{t('account.aiStep.empty')}</p>}
+    {!channels.length && !magpieBusy && <p className="ai-setup-empty">{t('account.aiStep.empty')}</p>}
     <p className="ai-setup-hint">{t('account.aiStep.hint')}</p>
     <div className="acct-ai-actions">
       <button type="button" className="btn ai-setup-skip" disabled={busy} onClick={onSkip}>{t('account.aiStep.skip')}</button>
@@ -290,6 +337,11 @@ export function AddAccount() {
         setSyncMode('graph')
         toast('success', t('account.oauth.microsoftSuccess'))
       } else {
+        if (!useApp.getState().settings?.oauth.googleClientId?.trim()) {
+          setSyncMode('imap')
+          toast('info', t('account.oauth.googleUseAppPassword'))
+          return
+        }
         const tokens = await window.onemail.oauthStart('google')
         setOauthTokens(tokens)
         setSyncMode('gmail')
@@ -438,7 +490,9 @@ export function AddAccount() {
     else closeAccountForm()
   }
   const openWebmail = () => void window.onemail.openExternal(
-    provider === 'qq'
+    isGmailAccount
+      ? 'https://myaccount.google.com/apppasswords'
+      : provider === 'qq'
       ? 'https://mail.qq.com/'
       : domain.endsWith('126.com')
         ? 'https://mail.126.com/'
@@ -639,8 +693,8 @@ export function AddAccount() {
                   <div className="field acct-field">
                     <div className="acct-label">
                       <label htmlFor="acct-secret">{t(isCodeAccount ? 'account.setup.code' : 'account.setup.password')}</label>
-                      {isCodeAccount && <button type="button" onClick={openWebmail}>
-                        {t('account.getAuthorizationCode')}<ArrowUpRight size={13} />
+                      {(isCodeAccount || (isGmailAccount && syncMode === 'imap')) && <button type="button" onClick={openWebmail}>
+                        {t(isGmailAccount ? 'account.oauth.getGoogleAppPassword' : 'account.getAuthorizationCode')}<ArrowUpRight size={13} />
                       </button>}
                     </div>
                     <div className="acct-inputwrap">
@@ -653,6 +707,7 @@ export function AddAccount() {
                       </button>
                     </div>
                     {isCodeAccount && <p className="acct-hint">{t('work.accountHelp')}</p>}
+                    {isGmailAccount && syncMode === 'imap' && <p className="acct-hint">{t('account.oauth.googleAppPasswordHint')}</p>}
                   </div>
                 ) : (
                   <button type="button" className="acct-oauth" onClick={() => void oauth(isGmailAccount ? 'google' : 'microsoft')} disabled={busy}>

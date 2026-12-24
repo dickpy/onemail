@@ -48,6 +48,23 @@ npm run dist
 
 输出在 `release/`：`onemail-Setup-*.exe` 安装器和 `onemail-Portable-*.exe`。
 
+## 更新与发布
+
+版本号以 `package.json` 为准。发布 Windows 安装器和更新元数据：
+
+```powershell
+npm run release:win
+npm run release:checksums
+```
+
+输出包括 `onemail-Setup-<version>-x64.exe`、`onemail-Portable-<version>-x64.exe`、
+NSIS 兼容的 `latest.yml` 和 `SHA256SUMS.txt`。在 GitHub 创建同版本标签的 Release，
+上传上述文件及其 `.blockmap`。客户端在 **设置 → 关于 → 检查更新** 中读取
+`dickpy/onemail` 的最新正式 Release，比较版本后下载官方安装器，校验 SHA-256 并静默安装。
+
+开启「设置 → 通用 → 自动检查更新」的已安装版本会在启动后后台检查一次；
+便携版和开发构建也可以手动检查，但不会自动替换运行中的便携程序。
+
 完整界面与 AI 回归：
 
 ```powershell

@@ -262,7 +262,10 @@ export function Reader({
     setSource(text)
     if (frameRef.current) highlightQuote(frameRef.current,text)
   }
-  useEffect(() => { if (quote) locate(quote) },[quote])
+  useEffect(() => {
+    if (quote) locate(quote)
+    else setSource('')
+  }, [quote, message.id])
   function layoutFrame() {
     const frame = frameRef.current
     const doc = frame?.contentDocument

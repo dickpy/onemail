@@ -1,3 +1,4 @@
+import { isMagpieUrl, isLocalModelChannel } from '../shared/aiProviders'
 import type { AIChannel, AIModelList, AIModelRequest, AIRequest, AIResult, Address, MessageDetail } from '../shared/types'
 import { getMessage, listMessages } from './db'
 import { aiFetch, aiJob, cachedAI, currentJob, localUrl, mustStayLocal, validateEndpoint } from './aiRuntime'
@@ -100,14 +101,18 @@ export function activeChannel(accountId?: string, task: ModelTask = 'default', c
   const jobAccounts = currentJob()?.accounts ?? []
   const scopedAccount = accountId ?? (jobAccounts.length === 1 ? jobAccounts[0] : undefined)
   const boundId = scopedAccount ? settings.accountChannels?.[scopedAccount] : undefined
-  const allowed = mustStayLocal() ? settings.channels.filter(item => localUrl(item.baseUrl)) : settings.channels
+  const allowed = mustStayLocal() ? settings.channels.filter(isLocalModelChannel) : settings.channels
+  if (channelIdOverride && !allowed.some(item => item.id === channelIdOverride)) {
+    throw new Error(mainT(mustStayLocal() ? 'err.localOnlyAdd' : 'err.noChannel'))
+  }
   const ref = task === 'default' ? settings.modelRefs?.default : refForTask(settings, task)
   const channel = allowed.find(item => item.id === channelIdOverride) ?? allowed.find(item => item.id === boundId) ?? allowed.find(item => item.id === ref?.channelId) ??
     allowed.find(item => item.id === settings.activeChannelId) ?? allowed[0]
   if (!channel && mustStayLocal()) throw new Error(mainT('err.localOnlyAdd'))
   if (!channel) throw new Error(mainT('err.noChannel'))
   validateEndpoint(channel.baseUrl)
-  const key = channelKeys()[channel.id] ?? (channel.id === 'default' ? readSecret('ai-key') : '') ?? ''
+  const savedKey = channelKeys()[channel.id] || (channel.id === 'default' ? readSecret('ai-key') : '')
+  const key = savedKey || gatewayKey(channel.baseUrl, channel.preset)
   return { settings, channel, key, baseUrl: channel.baseUrl.replace(/\/+$/, '') }
 }
 
@@ -141,7 +146,12 @@ export function writingProfile(accountId?: string) {
   return instructions.join('\n')
 }
 
+function gatewayKey(baseUrl: string, preset?: string) {
+  return localUrl(baseUrl) && (isMagpieUrl(baseUrl) || preset === 'magpie') ? 'magpie-onemail' : ''
+}
+
 export function isAnthropic(baseUrl: string, model: string): boolean {
+  if (localUrl(baseUrl) && !/anthropic/i.test(baseUrl)) return false
   return /anthropic/i.test(baseUrl) || /^claude/i.test(model)
 }
 
@@ -276,14 +286,15 @@ export async function listAIModels(request: AIModelRequest): Promise<AIModelList
   const key = request.apiKey?.trim()
     || (request.channelId ? channelKeys()[request.channelId] : '')
     || (request.channelId === 'default' ? readSecret('ai-key') : '')
-    || ''
+    || gatewayKey(baseUrl)
   validateEndpoint(baseUrl)
   if (!key && !localUrl(baseUrl)) throw new Error(mainT('err.channelKey'))
   const anthropic = /anthropic/i.test(baseUrl)
   const response = await aiFetch(`${baseUrl}/models`, {
+    signal: AbortSignal.timeout(localUrl(baseUrl) ? 8000 : 30000),
     headers: anthropic
       ? { 'x-api-key': key, 'anthropic-version': '2023-06-01' }
-      : { authorization: `Bearer ${key}` }
+      : key ? { authorization: `Bearer ${key}` } : {}
   })
   if (!response.ok) {
     const text = await response.text()

@@ -3,10 +3,18 @@ import { cn } from '../utils'
 import i18n from '../i18n'
 import qqMailLogo from '../assets/qqmail.png'
 import neteaseMailLogo from '../assets/netease-mail.png'
+import outlookLogo from '../assets/mail/outlook-official.png'
+import exchangeLogo from '../assets/mail/microsoftexchange.svg'
+import feishuLogo from '../assets/mail/feishu.png'
+import aliyunLogo from '../assets/mail/aliyun.png'
+import exmailLogo from '../assets/mail/exmail.png'
+import neteaseEnterpriseLogo from '../assets/mail/netease-qiye.png'
+import mail189Logo from '../assets/mail/mail189.png'
 
 export type ProviderKey =
   | 'gmail'
   | 'outlook'
+  | 'microsoft365'
   | 'exchange'
   | 'icloud'
   | 'yahoo'
@@ -16,13 +24,18 @@ export type ProviderKey =
   | 'spacemail'
   | 'proton'
   | 'netease'
+  | 'neteaseEnterprise'
   | 'qq'
+  | 'exmail'
+  | 'feishu'
+  | 'aliyun'
+  | 'mail189'
   | 'generic'
 
 export function providerKeyFor(email: string, provider?: string): ProviderKey {
   const domain = email.split('@')[1]?.toLowerCase() ?? ''
   if (domain === 'gmail.com' || domain === 'googlemail.com') return 'gmail'
-  if (['outlook.com', 'hotmail.com', 'live.com', 'msn.com'].includes(domain)) return 'outlook'
+  if (['outlook.com', 'hotmail.com', 'live.com', 'msn.com', 'outlook.cn'].includes(domain)) return 'outlook'
   if (['icloud.com', 'me.com', 'mac.com'].includes(domain)) return 'icloud'
   if (['yahoo.com', 'ymail.com', 'rocketmail.com'].includes(domain)) return 'yahoo'
   if (domain === 'fastmail.com') return 'fastmail'
@@ -31,8 +44,14 @@ export function providerKeyFor(email: string, provider?: string): ProviderKey {
   if (domain === 'spacemail.com') return 'spacemail'
   if (['proton.me', 'protonmail.com', 'pm.me'].includes(domain)) return 'proton'
   if (['163.com', '126.com', 'yeah.net', '188.com', 'vip.163.com', 'vip.126.com'].includes(domain)) return 'netease'
+  if (['qiye.163.com', 'ym.163.com'].includes(domain)) return 'neteaseEnterprise'
   if (['qq.com', 'foxmail.com', 'vip.qq.com', 'vip.foxmail.com'].includes(domain)) return 'qq'
-  if (provider === 'outlook' || provider === 'exchange') return 'outlook'
+  if (domain === 'exmail.qq.com') return 'exmail'
+  if (domain === 'feishu.cn' || domain.endsWith('.feishu.cn') || domain === 'larksuite.com' || domain.endsWith('.larksuite.com')) return 'feishu'
+  if (domain === 'aliyun.com' || domain.endsWith('.aliyun.com')) return 'aliyun'
+  if (domain === '189.cn' || domain.endsWith('.189.cn')) return 'mail189'
+  if (provider === 'exchange') return 'exchange'
+  if (provider === 'outlook') return email ? 'microsoft365' : 'outlook'
   if (provider === 'gmail') return 'gmail'
   if (provider === 'icloud') return 'icloud'
   if (provider === 'yahoo') return 'yahoo'
@@ -41,7 +60,12 @@ export function providerKeyFor(email: string, provider?: string): ProviderKey {
   if (provider === 'aol') return 'aol'
   if (provider === 'spacemail') return 'spacemail'
   if (provider === 'netease') return 'netease'
+  if (provider === 'netease-enterprise') return 'neteaseEnterprise'
   if (provider === 'qq') return 'qq'
+  if (provider === 'exmail') return 'exmail'
+  if (provider === 'feishu') return 'feishu'
+  if (provider === 'aliyun') return 'aliyun'
+  if (provider === 'mail189') return 'mail189'
   if (provider === 'proton') return 'proton'
   return 'generic'
 }
@@ -50,7 +74,8 @@ export function providerName(key: ProviderKey): string {
   return {
     gmail: 'Gmail',
     outlook: i18n.t('common.provider.outlook'),
-    exchange: i18n.t('common.provider.outlook'),
+    microsoft365: i18n.t('common.provider.microsoft365'),
+    exchange: i18n.t('common.provider.exchange'),
     icloud: 'iCloud',
     yahoo: 'Yahoo',
     fastmail: 'Fastmail',
@@ -60,6 +85,11 @@ export function providerName(key: ProviderKey): string {
     proton: 'Proton Mail',
     netease: i18n.t('common.provider.netease'),
     qq: i18n.t('common.provider.qq'),
+    neteaseEnterprise: i18n.t('common.provider.neteaseEnterprise'),
+    exmail: i18n.t('common.provider.exmail'),
+    feishu: i18n.t('common.provider.feishu'),
+    aliyun: i18n.t('common.provider.aliyun'),
+    mail189: i18n.t('common.provider.mail189'),
     generic: 'IMAP'
   }[key]
 }
@@ -79,13 +109,31 @@ function GmailMark() {
 
 function OutlookMark() {
   return (
+    <img src={outlookLogo} alt="" draggable={false} style={{ width: '100%', height: '100%', display: 'block', objectFit: 'contain' }} />
+  )
+}
+
+function MicrosoftMark() {
+  return (
     <svg viewBox="0 0 32 32" width="100%" height="100%">
-      <rect width="32" height="32" rx="7" fill="#0F6CBD" />
-      <rect x="13.5" y="9.5" width="11.5" height="13" rx="1.4" fill="#fff" opacity=".96" />
-      <path d="m14 11 5.4 4.1 5.3-4.1" fill="none" stroke="#0F6CBD" strokeWidth="1.5" strokeLinejoin="round" />
-      <ellipse cx="11.6" cy="16" rx="5.1" ry="5.9" fill="#fff" opacity=".98" />
-      <ellipse cx="11.6" cy="16" rx="2.2" ry="3.4" fill="#0F6CBD" />
+      <rect width="32" height="32" rx="7" fill="#fff" />
+      <rect x="5" y="5" width="10" height="10" fill="#F25022" />
+      <rect x="17" y="5" width="10" height="10" fill="#7FBA00" />
+      <rect x="5" y="17" width="10" height="10" fill="#00A4EF" />
+      <rect x="17" y="17" width="10" height="10" fill="#FFB900" />
     </svg>
+  )
+}
+
+function ExchangeMark() {
+  return <ImageMark src={exchangeLogo} background="#fff" />
+}
+
+function ImageMark({ src, background = 'transparent' }: { src: string; background?: string }) {
+  return (
+    <span style={{ width: '100%', height: '100%', display: 'grid', placeItems: 'center', background }}>
+      <img src={src} alt="" draggable={false} style={{ width: '100%', height: '100%', display: 'block', objectFit: 'contain' }} />
+    </span>
   )
 }
 
@@ -173,6 +221,8 @@ export function ProviderLogo({
   let mark: ReactNode
   if (key === 'gmail') mark = <GmailMark />
   else if (key === 'outlook') mark = <OutlookMark />
+  else if (key === 'microsoft365') mark = <MicrosoftMark />
+  else if (key === 'exchange') mark = <ExchangeMark />
   else if (key === 'icloud') mark = <ICloudMark />
   else if (key === 'yahoo') mark = <YahooMark />
   else if (key === 'fastmail') mark = <LetterMark bg="#1F5EFF" text="F" />
@@ -182,11 +232,17 @@ export function ProviderLogo({
   else if (key === 'proton') mark = <LetterMark bg="#6D4AFF" text="P" />
   else if (key === 'netease') mark = <NeteaseMailMark />
   else if (key === 'qq') mark = <QQMailMark />
+  else if (key === 'neteaseEnterprise') mark = <ImageMark src={neteaseEnterpriseLogo} />
+  else if (key === 'exmail') mark = <ImageMark src={exmailLogo} />
+  else if (key === 'feishu') mark = <ImageMark src={feishuLogo} />
+  else if (key === 'aliyun') mark = <ImageMark src={aliyunLogo} />
+  else if (key === 'mail189') mark = <ImageMark src={mail189Logo} />
   else mark = <LetterMark bg="#5B6472" text="@" />
 
   return (
     <span
       className={cn('provider-logo', className)}
+      data-provider={key}
       style={{ width: size, height: size, borderRadius: Math.max(4, Math.round(size * 0.26)) }}
       title={title ?? providerName(key)}
     >

@@ -40,7 +40,7 @@ export default {
     spam: '垃圾邮件',
     trash: '已删除',
     all: '全部邮件',
-    contacts: '通讯录',
+    contacts: '联系人',
     calendar: '日历',
     notes: '备忘录',
     groupTasks: '任务',
@@ -163,8 +163,15 @@ export default {
   },
   provider: {
     outlook: 'Outlook',
+    microsoft365: 'Microsoft 365',
+    exchange: 'Exchange',
     netease: '网易邮箱',
-    qq: 'QQ 邮箱'
+    neteaseEnterprise: '网易企业邮',
+    qq: 'QQ 邮箱',
+    exmail: '腾讯企业邮',
+    feishu: '飞书邮箱',
+    aliyun: '阿里邮箱',
+    mail189: '189 邮箱'
   },
   yesterday: '昨天',
   event: '日程',

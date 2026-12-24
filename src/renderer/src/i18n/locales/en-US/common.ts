@@ -163,8 +163,15 @@ export default {
   },
   provider: {
     outlook: 'Outlook',
+    microsoft365: 'Microsoft 365',
+    exchange: 'Exchange',
     netease: 'NetEase Mail',
-    qq: 'QQ Mail'
+    neteaseEnterprise: 'NetEase Enterprise Mail',
+    qq: 'QQ Mail',
+    exmail: 'Tencent Exmail',
+    feishu: 'Feishu Mail',
+    aliyun: 'Alibaba Mail',
+    mail189: '189 Mail'
   },
   yesterday: 'Yesterday',
   event: 'Event',

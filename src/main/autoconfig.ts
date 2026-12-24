@@ -127,6 +127,60 @@ const PRESETS: Preset[] = [
     auth: 'password',
     sync: 'imap',
     noteKey: 'note.qq'
+  },
+  {
+    provider: 'feishu',
+    domains: ['feishu.cn'],
+    imap: { host: 'imap.feishu.cn', port: 993, secure: true },
+    smtp: { host: 'smtp.feishu.cn', port: 465, secure: true },
+    auth: 'password',
+    sync: 'imap',
+    noteKey: 'note.feishu'
+  },
+  {
+    provider: 'feishu',
+    domains: ['larksuite.com'],
+    imap: { host: 'imap.larksuite.com', port: 993, secure: true },
+    smtp: { host: 'smtp.larksuite.com', port: 465, secure: true },
+    auth: 'password',
+    sync: 'imap',
+    noteKey: 'note.feishu'
+  },
+  {
+    provider: 'aliyun',
+    domains: ['aliyun.com'],
+    imap: { host: 'imap.aliyun.com', port: 993, secure: true },
+    smtp: { host: 'smtp.aliyun.com', port: 465, secure: true },
+    auth: 'password',
+    sync: 'imap',
+    noteKey: 'note.aliyun'
+  },
+  {
+    provider: 'exmail',
+    domains: ['exmail.qq.com'],
+    imap: { host: 'imap.exmail.qq.com', port: 993, secure: true },
+    smtp: { host: 'smtp.exmail.qq.com', port: 465, secure: true },
+    auth: 'password',
+    sync: 'imap',
+    noteKey: 'note.exmail'
+  },
+  {
+    provider: 'netease-enterprise',
+    domains: ['qiye.163.com'],
+    imap: { host: 'imap.qiye.163.com', port: 993, secure: true },
+    smtp: { host: 'smtp.qiye.163.com', port: 465, secure: true },
+    auth: 'password',
+    sync: 'imap',
+    noteKey: 'note.neteaseEnterprise'
+  },
+  {
+    provider: 'mail189',
+    domains: ['189.cn'],
+    imap: { host: 'imap.189.cn', port: 993, secure: true },
+    smtp: { host: 'smtp.189.cn', port: 465, secure: true },
+    auth: 'password',
+    sync: 'imap',
+    noteKey: 'note.mail189'
   }
 ]
 
@@ -197,6 +251,37 @@ async function microsoft365Config(email: string): Promise<DetectedConfig | null>
       auth: 'oauth',
       sync: 'graph',
       note: mainT('note.microsoft365')
+    }
+  } catch {
+    return null
+  }
+}
+
+async function hostedMailConfig(email: string): Promise<DetectedConfig | null> {
+  const domain = email.split('@')[1]?.toLowerCase()
+  if (!domain) return null
+  try {
+    const hosts = (await dns.resolveMx(domain)).map(record => record.exchange.toLowerCase())
+    const provider = hosts.some(host => /(?:^|\.)feishu\.cn$/.test(host) || /(?:^|\.)larksuite\.com$/.test(host)) ? 'feishu'
+      : hosts.some(host => /(?:^|\.)qiye\.aliyun\.com$/.test(host) || /(?:^|\.)mail\.aliyun\.com$/.test(host)) ? 'aliyun'
+        : hosts.some(host => /(?:^|\.)mxbiz\d*\.qq\.com$/.test(host) || /(?:^|\.)exmail\.qq\.com$/.test(host)) ? 'exmail'
+          : hosts.some(host => /(?:^|\.)qiye\.163\.com$/.test(host) || /(?:^|\.)ym\.163\.com$/.test(host)) ? 'netease-enterprise'
+            : hosts.some(host => /(?:^|\.)189\.cn$/.test(host) || /(?:^|\.)21cn\.com$/.test(host)) ? 'mail189' : undefined
+    if (!provider) return null
+    const preset = PRESETS.find(item => item.provider === provider && item.auth === 'password')
+    if (!preset) return null
+    const international = provider === 'feishu' && hosts.some(host => host.endsWith('.larksuite.com') || host === 'larksuite.com')
+    const aliyunEnterprise = provider === 'aliyun' && hosts.some(host => host.endsWith('.qiye.aliyun.com') || host === 'qiye.aliyun.com')
+    const imapPreset = international ? PRESETS.find(item => item.provider === 'feishu' && item.imap.host.includes('larksuite'))! : preset
+    const smtpPreset = international ? PRESETS.find(item => item.provider === 'feishu' && item.smtp.host.includes('larksuite'))! : preset
+    return {
+      provider,
+      source: 'dns',
+      imap: { ...imapPreset.imap, ...(aliyunEnterprise ? { host: 'imap.qiye.aliyun.com' } : {}), username: email },
+      smtp: { ...smtpPreset.smtp, ...(aliyunEnterprise ? { host: 'smtp.qiye.aliyun.com' } : {}), username: email },
+      auth: 'password',
+      sync: 'imap',
+      note: mainT(preset.noteKey || 'note.dnsGuess', { domain })
     }
   } catch {
     return null
@@ -423,6 +508,8 @@ export async function detectAccount(email: string): Promise<DetectedConfig> {
   }
   const microsoft365 = await microsoft365Config(email)
   if (microsoft365) return microsoft365
+  const hosted = await hostedMailConfig(email)
+  if (hosted) return hosted
   const exchange = await exchangeAutodiscover(email)
   if (exchange) return exchange
   const discovered = (await thunderbirdConfig(email)) ?? (await mxGuess(email))

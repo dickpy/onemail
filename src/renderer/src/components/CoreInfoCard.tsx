@@ -1,3 +1,5 @@
+import { DateField } from './FieldPicker'
+import { confirmAction } from './PromptDialog'
 import {
   CalendarClock,
   Check,
@@ -165,7 +167,7 @@ export function CoreInfoCard({
       const start = parseMailDate(info.value, message.date)
       if (
         !start ||
-        !window.confirm(`${message.subject}\n${new Date(start).toLocaleString(i18n.language)}\n${t('work.chooseTime')}`)
+        !await confirmAction(`${message.subject}\n${new Date(start).toLocaleString(i18n.language)}\n${t('work.chooseTime')}`)
       )
         return
       await window.onemail.saveEvent({
@@ -444,11 +446,11 @@ export function CoreInfoCard({
                 >
                   {t('work.tomorrow')}
                 </button>
-                <input
+                <DateField
                   type="datetime-local"
                   aria-label={t('work.reminder')}
                   value={remindAt}
-                  onChange={(event) => setRemindAt(event.target.value)}
+                  onValue={nextValue => setRemindAt(nextValue)}
                 />
                 <button
                   className="btn primary"

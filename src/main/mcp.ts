@@ -1,5 +1,6 @@
 import { moveMail, updateFlags } from './mailActions'
 import http from 'node:http'
+import { app } from 'electron'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -9,6 +10,7 @@ import { getAccount, getAccounts } from './accounts'
 import {
   deleteMessages as dbDelete,
   activeAccountIds,
+  agentCanAccess,
   getMessage,
   listMessages,
   searchMessages,
@@ -19,7 +21,7 @@ import {
 } from './db'
 import { getSettings, readJson, saveSettings, writeJson } from './store'
 import { mainT } from './i18n'
-import { bindJob, currentJob, mustStayLocal } from './aiRuntime'
+import { bindJob, currentJob, mustStayLocal, registerMailSources } from './aiRuntime'
 import { emit } from './events'
 import { mailText,redactCodes } from '../shared/mailTasks'
 import { getFolders, getLabels } from './folders'
@@ -34,13 +36,6 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprot
 
 let server: http.Server | null = null
 let port = 8765
-
-function agentCanAccess(mail: Pick<MessageDetail, 'accountId' | 'folderPath'>): boolean {
-  const allowed = getSettings().agentFolders || {}
-  if (!Object.prototype.hasOwnProperty.call(allowed, mail.accountId)) return true
-  const folders = allowed[mail.accountId] || []
-  return folders.includes('*') || folders.includes(mail.folderPath)
-}
 
 function activityList(): AgentActivity[] {
   return readJson<AgentActivity[]>('agent-activity', [])
@@ -411,7 +406,7 @@ async function handle(request: JsonRpcRequest): Promise<unknown> {
     return result(request.id, {
       protocolVersion: '2025-03-26',
       capabilities: { tools: {} },
-      serverInfo: { name: 'onemail', version: '1.6.2' }
+      serverInfo: { name: 'onemail', version: app.getVersion() }
     })
   }
   if (request.method === 'notifications/initialized') return null
@@ -451,9 +446,9 @@ export async function callMcpTool(name: string, args: Record<string, unknown>): 
   const fetchLimit = restricted ? Math.min(500, limit * 10) : limit
   const mailResult = (mails: MessageSummary[], detail = false) => {
     mails = mails.filter(agentCanAccess).slice(0, detail ? 1 : limit)
-    if (job?.sessionId) emit({type:'agent',payload:{type:'sources',sessionId:job.sessionId,
-      sources:mails.map(mail => ({id:mail.id,subject:mail.subject || mail.from.email}))}})
+    const sourceIds = registerMailSources(mails)
     const data = mails.map(mail => ({
+      source: sourceIds?.get(mail.id),
       id:mail.id, accountId:mail.accountId, from:mail.from, date:new Date(mail.date).toISOString(), subject:mail.subject,
       labels:mail.labels, unread:mail.unread, starred:mail.starred, category:mail.category, task:mail.task,
       ...(detail ? {to:mail.to,cc:mail.cc,text:mailText(mail).slice(0,10000)} : {snippet:mail.snippet.slice(0,240)})
@@ -555,7 +550,7 @@ export function scopedMcpStatus(sessionId: string, signal: AbortSignal) {
 
 function createSdkServer(scoped = false): Server {
   const sdk = new Server(
-    { name: 'onemail', version: '1.6.2' },
+    { name: 'onemail', version: app.getVersion() },
     { capabilities: { tools: {} } }
   )
   sdk.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: MCP_TOOLS }))
@@ -618,7 +613,7 @@ export async function startMcpServer(): Promise<{ ok: boolean; port: number; url
     }
     if (request.method === 'GET') {
       response.writeHead(200, { 'content-type': 'application/json' })
-  response.end(JSON.stringify({ name: 'onemail', version: '1.6.2' }))
+  response.end(JSON.stringify({ name: 'onemail', version: app.getVersion() }))
       return
     }
     if (request.method !== 'POST') {

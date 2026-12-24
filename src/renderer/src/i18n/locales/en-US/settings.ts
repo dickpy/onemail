@@ -129,7 +129,7 @@ export default {
     theme: 'Theme',
     themeSystem: 'Match system',
     styleName: 'Desktop style',
-    styles: { mist: 'Mist', paper: 'Vermilion', carbon: 'Graphite', forest: 'Pine', iris: 'Iris', sand: 'Amber' },
+    styles: { codex: 'Codex', claude: 'Claude', mist: 'Mist', paper: 'Vermilion', carbon: 'Graphite', forest: 'Pine', iris: 'Iris', sand: 'Amber' },
     themeLight: 'Light',
     themeDark: 'Dark',
     accent: 'Accent color',
@@ -268,6 +268,7 @@ export default {
     noSubject: '(No subject)'
   },
   labels: {
+    chooseColor: 'Choose label color',
     title: 'Labels',
     subtitle: 'Labels sync on servers that support IMAP keywords; Gmail uses the onemail/ prefix.',
     newName: 'New label name',
@@ -290,7 +291,19 @@ export default {
     title: 'AI',
     subtitle: 'Pick a provider and paste your API key — the default model is selected automatically.',
     choosePreset: 'Provider type',
-    addChannelSubtitle: 'Pick a provider and paste your API key to get started.',
+    addChannelSubtitle: 'Choose a provider and connection method.',
+    importMagpie: 'Import from Magpie',
+    accountLogin: 'Account login',
+    loginTip: 'Use your {{provider}} account through local Magpie. Signing in syncs the available models for this provider.',
+    loggingIn: 'Waiting for authorization…',
+    newLogin: 'Sign in to a new account',
+    useLogin: 'Use existing sign-in',
+    viaLogin: 'Account · Magpie · ',
+    syncAdd: 'Sync and add',
+    syncModels: 'Sync models',
+    loginFailed: 'Sign-in did not finish. Check Magpie and its account plugin, or sign in there and choose Use existing sign-in.',
+    noLoginModels: 'No models available for this account. Sign in and enable models in Magpie.',
+    serviceOffline: 'Cannot connect to {{service}}. Check the service and endpoint.',
     searchProvider: 'Search providers',
     noMatch: 'No matching providers',
     keyStoredLocally: 'Your key is stored only on this device and encrypted with Windows credentials.',
@@ -542,6 +555,8 @@ export default {
     tagline: 'An independent multi-account mail client',
     description: 'The transport layer supports IMAP4rev1, SMTP, Gmail API, and Microsoft Graph, with native Windows notifications, tray support, account isolation, contacts, AI writing, and local credential protection.',
     checkUpdate: 'Check for updates',
+    checking: 'Checking…',
+    downloading: 'Downloading update…',
     downloadInstall: 'Download and install {{version}}'
   }
 }

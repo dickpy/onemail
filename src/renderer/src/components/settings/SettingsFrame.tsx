@@ -37,6 +37,7 @@ export function SettingsFrame({ tab, children }: { tab: string; children: ReactN
       if (!frame) return
       const target = event.target as Node | null
       if (target && frame.contains(target)) return
+      if (target instanceof Element && target.closest('.app-dialog')) return
       if (frame.querySelector('.mini-modal, .oauth-device-modal')) return
       close()
     }
@@ -110,7 +111,7 @@ export function SettingsFrame({ tab, children }: { tab: string; children: ReactN
       const frame = dialog.current
       if (!frame || (event.target !== document.body && !frame.contains(event.target as Node))) return
       event.stopPropagation()
-      if (event.defaultPrevented || event.isComposing) return
+      if (event.defaultPrevented || event.isComposing || frame.querySelector(':popover-open')) return
       const nested = frame.querySelector<HTMLElement>('.mini-modal,.oauth-device-modal')
       if (event.key === 'Tab') {
         const region = nested ?? frame
@@ -146,7 +147,11 @@ export function SettingsFrame({ tab, children }: { tab: string; children: ReactN
   return <div className="settings-backdrop">
     <div className="settings-screen" role="dialog" aria-label={t('common.nav.settings')}
       ref={dialog} style={size ? { width: size.width, height: size.height } : undefined}>
-      <div className="settings-resize" aria-hidden="true" onPointerDown={startResize} />
+      <div className="settings-resize" aria-hidden="true" onPointerDown={startResize}
+        onDoubleClick={() => {
+          setSize(null)
+          localStorage.removeItem('onemail.settingsPanel.size')
+        }} />
       {accountForm ? <AddAccount /> : <>
         <SettingsNav tab={tab} onSelect={(id, field) => {
           openSettings(id)

@@ -1,6 +1,6 @@
 {
   "name": "onemail-windows",
-  "version": "1.6.2",
+  "version": "0.1.0",
   "description": "onemail - a native multi-account mail client for Windows",
   "main": "./out/main/index.js",
   "author": "onemail",
@@ -15,7 +15,9 @@
     "test:features": "npm run build && node scripts/features-e2e.cjs",
     "build:hello": "dotnet publish hello-helper -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false",
     "dist": "npm run build:hello && electron-vite build && electron-builder --win nsis portable",
-    "dist:dir": "npm run build:hello && electron-vite build && electron-builder --win dir"
+    "dist:dir": "npm run build:hello && electron-vite build && electron-builder --win dir",
+    "release:win": "npm run build:hello && electron-vite build && electron-builder --win nsis portable --publish never",
+    "release:checksums": "node scripts/release-checksums.cjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
@@ -92,6 +94,14 @@
     },
     "portable": {
       "artifactName": "onemail-Portable-${version}-${arch}.${ext}"
-    }
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "dickpy",
+        "repo": "onemail",
+        "releaseType": "release"
+      }
+    ]
   }
 }

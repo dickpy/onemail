@@ -1,3 +1,4 @@
+import { DateField } from './FieldPicker'
 import {
   CalendarDays,
   ChevronLeft,
@@ -473,17 +474,17 @@ function EventEditor({
           <div className="row">
             <div className="field">
               <label>{t('workspace.calendar.event.start')}</label>
-              <input className="input" type="datetime-local" value={format(new Date(draft.start), "yyyy-MM-dd'T'HH:mm")}
-                onChange={value => {
-                  const next = new Date(value.target.value).getTime()
+              <DateField className="input" type="datetime-local" value={format(new Date(draft.start), "yyyy-MM-dd'T'HH:mm")}
+                onValue={nextValue => {
+                  const next = new Date(nextValue).getTime()
                   if (Number.isFinite(next)) setDraft({ ...draft, start: next })
                 }} />
             </div>
             <div className="field">
               <label>{t('workspace.calendar.event.end')}</label>
-              <input className="input" type="datetime-local" value={format(new Date(draft.end), "yyyy-MM-dd'T'HH:mm")}
-                onChange={value => {
-                  const next = new Date(value.target.value).getTime()
+              <DateField className="input" type="datetime-local" value={format(new Date(draft.end), "yyyy-MM-dd'T'HH:mm")}
+                onValue={nextValue => {
+                  const next = new Date(nextValue).getTime()
                   if (Number.isFinite(next)) setDraft({ ...draft, end: next })
                 }} />
             </div>

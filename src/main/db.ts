@@ -7,6 +7,7 @@ import { mainT } from './i18n'
 import type {
   AgentEngine,
   AgentMessage,
+  AgentSource,
   AgentSession,
   Attachment,
   Contact,
@@ -38,6 +39,20 @@ export function activeAccountIds(range: MailRange & { accountId?: string } = {})
       (!range.accountIds || range.accountIds.includes(account.id)))
     .map((account) => account.id)
     .sort()
+}
+
+export function agentCanAccess(mail: Pick<MessageDetail, 'accountId' | 'folderPath'>): boolean {
+  const allowed = getSettings().agentFolders || {}
+  if (!Object.prototype.hasOwnProperty.call(allowed, mail.accountId)) return true
+  const folders = allowed[mail.accountId] || []
+  return folders.includes('*') || folders.includes(mail.folderPath)
+}
+
+export function agentSource(mail: MessageSummary, number: number): AgentSource {
+  return {
+    id: mail.id, number, subject: mail.subject || mail.from.email,
+    sender: mail.from.name || mail.from.email, date: mail.date, snippet: mail.snippet.slice(0, 160)
+  }
 }
 
 export function rangeKey(range: MailRange = {}) {
@@ -130,6 +145,12 @@ export async function initDatabase(): Promise<void> {
   }
   if (!rows('PRAGMA table_info(agent_sessions)').some(column => column.name === 'scope')) {
     db.run("ALTER TABLE agent_sessions ADD COLUMN scope TEXT DEFAULT ''")
+  }
+  if (!rows('PRAGMA table_info(agent_messages)').some(column => column.name === 'source_ids')) {
+    db.run("ALTER TABLE agent_messages ADD COLUMN source_ids TEXT DEFAULT '[]'")
+  }
+  if (!rows('PRAGMA table_info(agent_sessions)').some(column => column.name === 'pinned')) {
+    db.run('ALTER TABLE agent_sessions ADD COLUMN pinned INTEGER DEFAULT 0')
   }
   db.run(`CREATE INDEX IF NOT EXISTS idx_mail_order ON messages(account_id, folder_path, pinned DESC, date DESC, id);
     CREATE INDEX IF NOT EXISTS idx_mail_thread ON messages(account_id, thread_id, date);
@@ -1030,9 +1051,10 @@ export function upsertAgentSession(id: string, title: string, engine: AgentEngin
 }
 
 export function listAgentSessions(limit = 30, range: MailRange = {}): AgentSession[] {
-    return rows('SELECT * FROM agent_sessions WHERE scope=? OR (scope=\'\' AND ?=1) ORDER BY updated_at DESC LIMIT ?', [rangeKey(range), Number(!range.accountIds),limit]).map((row) => ({
+    return rows('SELECT * FROM agent_sessions WHERE scope=? OR (scope=\'\' AND ?=1) ORDER BY pinned DESC, updated_at DESC LIMIT ?', [rangeKey(range), Number(!range.accountIds),limit]).map((row) => ({
     id: String(row.id),
     title: String(row.title),
+    pinned: Boolean(row.pinned),
     engine: String(row.engine) as AgentEngine,
     createdAt: Number(row.created_at),
     updatedAt: Number(row.updated_at)
@@ -1043,7 +1065,8 @@ export function appendAgentMessage(
   sessionId: string,
   role: AgentMessage['role'],
   content: string,
-  at = Date.now()
+  at = Date.now(),
+  sourceIds: string[] = []
 ): AgentMessage {
   const message: AgentMessage = {
     id: crypto.randomUUID(),
@@ -1052,12 +1075,13 @@ export function appendAgentMessage(
     content,
     createdAt: at
   }
-  db.run('INSERT INTO agent_messages (id, session_id, role, content, created_at) VALUES (?, ?, ?, ?, ?)', [
+  db.run('INSERT INTO agent_messages (id, session_id, role, content, created_at, source_ids) VALUES (?, ?, ?, ?, ?, ?)', [
     message.id,
     message.sessionId,
     message.role,
     message.content,
-    message.createdAt
+    message.createdAt,
+    JSON.stringify(sourceIds)
   ])
   db.run('UPDATE agent_sessions SET updated_at = ? WHERE id = ?', [at, sessionId])
   persistSoon()
@@ -1069,6 +1093,15 @@ export function listAgentMessages(sessionId: string, limit = 200, range?: MailRa
     const stored = rows('SELECT scope FROM agent_sessions WHERE id=?',[sessionId])[0]
     if (stored && stored.scope !== rangeKey(range) && (stored.scope || range.accountIds)) return []
   }
+  const accounts = range && activeAccountIds(range)
+  const resolveSources = (value: SqlValue): AgentSource[] => {
+    if (!accounts || !value || value === '[]') return []
+    const ids: string[] = JSON.parse(String(value))
+    return ids.flatMap((id, index) => {
+      const mail = getMessageSummary(id)
+      return mail && accounts.includes(mail.accountId) && agentCanAccess(mail) ? [agentSource(mail, index + 1)] : []
+    })
+  }
   const query = `SELECT * FROM (
     SELECT rowid AS rid, * FROM agent_messages WHERE session_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?
   ) ORDER BY created_at ASC, rid ASC`
@@ -1076,9 +1109,20 @@ export function listAgentMessages(sessionId: string, limit = 200, range?: MailRa
     id: String(row.id),
     sessionId: String(row.session_id),
     role: String(row.role) as AgentMessage['role'],
+    sources: resolveSources(row.source_ids),
     content: String(row.content),
     createdAt: Number(row.created_at)
   }))
+}
+
+export function updateAgentSession(id: string, change: { title?: string; pinned?: boolean; remove?: boolean }, range: MailRange = {}) {
+  const row = rows('SELECT scope FROM agent_sessions WHERE id=?', [id])[0]
+  if (!row || (row.scope !== rangeKey(range) && (row.scope || range.accountIds))) throw new Error(mainT('err.sessionScopeChanged'))
+  if (change.remove) return deleteAgentSession(id)
+  const title = change.title?.trim().slice(0, 100)
+  if (title) db.run('UPDATE agent_sessions SET title=? WHERE id=?', [title, id])
+  if (typeof change.pinned === 'boolean') db.run('UPDATE agent_sessions SET pinned=? WHERE id=?', [Number(change.pinned), id])
+  persistSoon()
 }
 
 export function deleteAgentSession(id: string): void {

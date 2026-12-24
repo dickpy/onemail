@@ -1,3 +1,4 @@
+import { DateField } from './FieldPicker'
 import { ArrowLeft, Check, Clock3, Hourglass, MailOpen, Plus, RefreshCw, Reply, RotateCcw, Sun, TimerReset } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -291,11 +292,11 @@ export function TodayView() {
                   >
                     {t('work.tomorrow')}
                   </button>
-                  <input
+                  <DateField
                     aria-label={t('work.reminder')}
                     type="datetime-local"
                     value={when}
-                    onChange={(event) => setWhen(event.target.value)}
+                    onValue={nextValue => setWhen(nextValue)}
                   />
                   <button
                     className="btn"

@@ -82,7 +82,7 @@ async function createClient(account: Account): Promise<ImapFlow> {
     secure: account.imap.secure,
     auth,
     logger: false,
-    clientInfo: { name: 'onemail', version: '1.6.2', vendor: 'onemail' },
+    clientInfo: { name: 'onemail', version: app.getVersion(), vendor: 'onemail' },
     tls: {
       minVersion: 'TLSv1.2',
       servername: account.imap.host

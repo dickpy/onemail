@@ -129,7 +129,7 @@ export default {
     theme: '主题',
     themeSystem: '跟随系统',
     styleName: '桌面主题',
-    styles: { mist: '雾光', paper: '朱砂信笺', carbon: '石墨青柠', forest: '松间', iris: '鸢尾', sand: '琥珀' },
+    styles: { codex: 'Codex', claude: 'Claude', mist: '雾光', paper: '朱砂信笺', carbon: '石墨青柠', forest: '松间', iris: '鸢尾', sand: '琥珀' },
     themeLight: '浅色',
     themeDark: '深色',
     accent: '强调色',
@@ -268,6 +268,7 @@ export default {
     noSubject: '（无主题）'
   },
   labels: {
+    chooseColor: '选择标签颜色',
     title: '标签',
     subtitle: '标签会在支持 IMAP 关键字的服务器上同步；Gmail 使用 onemail/ 前缀。',
     newName: '新标签名',
@@ -290,7 +291,19 @@ export default {
     title: 'AI',
     subtitle: '选择官方渠道并填写 API Key，自动使用默认模型。',
     choosePreset: '渠道类型',
-    addChannelSubtitle: '选择服务商，填入 API Key 即可开始使用。',
+    addChannelSubtitle: '选择服务商及连接方式。',
+    importMagpie: '一键导入 Magpie',
+    accountLogin: '账号登录',
+    loginTip: '通过本机 Magpie 使用 {{provider}} 账号。登录后同步该服务商的可用模型。',
+    loggingIn: '等待浏览器授权…',
+    newLogin: '登录新账号',
+    useLogin: '使用已登录账号',
+    viaLogin: '账号登录 · Magpie · ',
+    syncAdd: '同步并添加',
+    syncModels: '同步模型',
+    loginFailed: '未完成登录。请确认本机 Magpie 及对应账号插件已启用，或在 Magpie 中登录后选择“使用已登录账号”。',
+    noLoginModels: 'Magpie 中没有该账号的可用模型，请先登录并启用模型。',
+    serviceOffline: '无法连接 {{service}}，请确认服务已启动并检查接口地址。',
     searchProvider: '搜索服务商',
     noMatch: '没有匹配的服务商',
     keyStoredLocally: '密钥只保存在本机，并使用 Windows 凭据加密。',
@@ -542,6 +555,8 @@ export default {
     tagline: '独立的多账户邮件客户端',
     description: '通信层支持 IMAP4rev1、SMTP、Gmail API 和 Microsoft Graph。原生 Windows 通知、托盘、多账户隔离、通讯录、AI 写作与本地凭据保护。',
     checkUpdate: '检查更新',
+    checking: '正在检查…',
+    downloading: '正在下载更新…',
     downloadInstall: '下载并安装 {{version}}'
   }
 }

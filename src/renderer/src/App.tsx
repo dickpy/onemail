@@ -4,7 +4,7 @@ import { useApp } from './store'
 import { BrandMark } from './components/Brand'
 import { TitleBar } from './components/TitleBar'
 import { changeFlags, changePinned, moveOut, navigate, replyDraft, report } from './mailActions'
-import { visibleAccounts } from './store'
+import { isSidebarCollapsed, visibleAccounts } from './store'
 import { Sidebar } from './components/Sidebar'
 import { AccountRail } from './components/AccountRail'
 import { MailView } from './components/MailView'
@@ -43,7 +43,7 @@ export default function App() {
   const openPalette = useApp((state) => state.openPalette)
   const selectedMessage = useApp((state) => state.selectedMessage)
   const selectedIds = useApp((state) => state.selectedIds)
-  const sidebarCollapsed = useApp((state) => state.sidebarCollapsed)
+  const sidebarCollapsed = useApp(isSidebarCollapsed)
   const agentOpen = useApp((state) => state.aiOpen)
   const closeMessage = useApp((state) => state.closeMessage)
   const [locked, setLocked] = useState(false)
@@ -257,7 +257,7 @@ export default function App() {
 
   if (standaloneId) return <StandaloneConversation messageId={standaloneId} />
 
-  const railApp = ['contacts', 'calendar', 'notes', 'ai-monitor'].includes(view)
+  const railApp = ['calendar', 'notes', 'ai-monitor'].includes(view)
 
   return (
     <div className="app-shell">

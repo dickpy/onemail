@@ -1,3 +1,4 @@
+import { confirmAction } from './PromptDialog'
 import {
   AlignCenter,
   AlignJustify,
@@ -1412,8 +1413,8 @@ export function Composer() {
               </div>
             ) : null}
           </div>
-          <button className="icon-button" title={t('compose.draft.discard')} onClick={() => {
-            if (!window.confirm(t('compose.draft.discardConfirm'))) return
+          <button className="icon-button" title={t('compose.draft.discard')} onClick={async () => {
+            if (!await confirmAction(t('compose.draft.discardConfirm'))) return
             sendingNow.current = true
             void window.onemail.deleteDraft(draftId).then(() => {close(); void useApp.getState().loadMail()}).catch(report)
           }}><Trash2 size={16} /></button>

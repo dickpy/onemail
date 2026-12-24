@@ -1,3 +1,4 @@
+import { promptValue } from './PromptDialog'
 import {
   Archive,
   Bookmark,
@@ -19,6 +20,7 @@ import {
   Star,
   Sun,
   Trash2,
+  Users,
   X
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -32,6 +34,7 @@ const links = {
   inbox: Inbox,
   starred: Star,
   vip: ContactRound,
+  contacts: Users,
   sent: Send,
   drafts: FileText
 } as const
@@ -140,11 +143,11 @@ export function Sidebar() {
 
   useEffect(() => () => window.clearTimeout(folderHold.current), [])
 
-  const searchSaved = (saved: (typeof savedSearches)[number], action: 'up' | 'down' | 'edit') => {
+  const searchSaved = async (saved: (typeof savedSearches)[number], action: 'up' | 'down' | 'edit') => {
     if (action === 'edit') {
-      const name = window.prompt(t('common.nav.savedSearches'), saved.name)
+      const name = await promptValue(t('common.nav.savedSearches'), saved.name)
       if (!name?.trim()) return
-      const text = window.prompt(t('compose.palette.searchTips'), saved.text)
+      const text = await promptValue(t('compose.palette.searchTips'), saved.text)
       if (text === null) return
       void window.onemail.saveSavedSearch({ ...saved, name: name.trim(), text: text.trim() || saved.text }).then(async () => {
         await useApp.getState().refreshSavedSearches()
@@ -158,7 +161,7 @@ export function Sidebar() {
   }
 
   const entry = (key: Entry | typeof footer[number][0], Icon: typeof Inbox, labelKey?: string, secondary = false) => {
-    const page = key === 'attachments'
+    const page = key === 'attachments' || key === 'contacts'
     const selected = view === 'today'
       ? key === 'today'
       : page ? view === 'attachments' : view === 'mail' && active === key
@@ -169,7 +172,7 @@ export function Sidebar() {
         if (key === 'today') {
           useApp.setState({ todayTab: 'overview' })
           setView('today')
-        } else if (page) setView(key as 'attachments' | 'cleanup')
+        } else if (page) setView(key as 'attachments' | 'cleanup' | 'contacts')
         else setScope(targetScope(key as Parameters<typeof targetScope>[0]))
       }}
       {...(key === 'archive' ? dropProps('archive') : key === 'trash' ? dropProps('delete') : {})}>

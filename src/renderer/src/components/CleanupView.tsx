@@ -1,3 +1,4 @@
+import { confirmAction } from './PromptDialog'
 import { Archive, Check, Clock3, FileWarning, MailX, Megaphone, Newspaper, Sparkles, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -97,9 +98,9 @@ export function CleanupView() {
     duplicates: MailX
   } satisfies Record<Category, typeof Newspaper>
 
-  const act = (operation: 'archive' | 'delete') => {
+  const act = async (operation: 'archive' | 'delete') => {
     const count = selectedVisible.length
-    if (pending || !count || (operation === 'delete' && !window.confirm(t('work.confirmDelete', { count })))) return
+    if (pending || !count || (operation === 'delete' && !await confirmAction(t('work.confirmDelete', { count })))) return
     setPending(true)
     const perform = async () => {
       try {

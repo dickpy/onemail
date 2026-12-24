@@ -63,6 +63,7 @@ interface State {
   totalUnread: number
   savedSearches: SavedSearch[]
   accountFilter: string
+  assistantSidebarExpanded: boolean
   sidebarCollapsed: boolean
   contactsFilter: 'all' | 'vip' | 'blocked'
   view: AppView
@@ -140,6 +141,10 @@ interface State {
 
 export function mailRange(state: Pick<State,'accountFilter'>): MailRange {
   return state.accountFilter ? { accountIds:[state.accountFilter] } : {}
+}
+
+export function isSidebarCollapsed(state: Pick<State, 'aiOpen' | 'assistantSidebarExpanded' | 'sidebarCollapsed'>) {
+  return state.aiOpen ? !state.assistantSidebarExpanded : state.sidebarCollapsed
 }
 
 export function visibleAccounts(state: Pick<State,'accounts'|'accountFilter'>) {
@@ -310,6 +315,7 @@ export const useApp = create<State>((set, get) => ({
   totalUnread: 0,
   savedSearches: [],
   accountFilter: '',
+  assistantSidebarExpanded: false,
   sidebarCollapsed: localStorage.getItem('onemail.sidebarCollapsed') === '1',
   contactsFilter: 'all',
   view: 'mail',
@@ -442,6 +448,10 @@ export const useApp = create<State>((set, get) => ({
       if (event.type === 'approval-ended') {
         const approvalQueue = get().approvalQueue.filter(approval => approval.id !== event.payload)
         set({approvalQueue,mcpApproval:approvalQueue[0] ?? null})
+      }
+      if (event.type === 'update-available') {
+        get().toast('info', event.payload.message)
+        return
       }
       if (event.type === 'mail-changed') {
         void get().loadMail()
@@ -671,7 +681,7 @@ export const useApp = create<State>((set, get) => ({
   },
 
   setAiOpen(open) {
-    set({ aiOpen: open })
+    set({ aiOpen: open, assistantSidebarExpanded: false })
   },
 
   setAccountFilter(id) {
@@ -691,6 +701,10 @@ export const useApp = create<State>((set, get) => ({
   },
 
   toggleSidebar() {
+    if (get().aiOpen) {
+      set(state => ({ assistantSidebarExpanded: !state.assistantSidebarExpanded }))
+      return
+    }
     const next = !get().sidebarCollapsed
     localStorage.setItem('onemail.sidebarCollapsed', next ? '1' : '0')
     set({ sidebarCollapsed: next })

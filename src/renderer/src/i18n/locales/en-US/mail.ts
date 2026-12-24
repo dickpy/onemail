@@ -451,6 +451,18 @@ export default {
     translate: 'Translate',
     restore: 'Restore'
   },
+  senderMenu: {
+    label: 'Actions for {{name}}',
+    copyEmail: 'Copy email address',
+    copyAddress: 'Copy name and address',
+    saveContact: 'Save as contact',
+    compose: 'Compose email',
+    viewMail: 'View emails with this contact',
+    searchMail: 'Search related emails',
+    emailCopied: 'Email address copied',
+    addressCopied: 'Name and address copied',
+    contactSaved: 'Saved as contact'
+  },
   toast: {
     categoryUpdated: 'Category updated',
     vipMarked: 'Marked as VIP contact',

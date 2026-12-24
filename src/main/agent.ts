@@ -1,3 +1,4 @@
+import { inferPresetId, isLocalModelChannel } from '../shared/aiProviders'
 import { spawn } from 'node:child_process'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
@@ -16,12 +17,13 @@ import type {
   ReplyCandidate
 } from '../shared/types'
 import { activeChannel, isAnthropic, modelFor, writingProfile } from './ai'
-import { aiFetch, aiJob, cachedAI, currentJob, localUrl, mustStayLocal } from './aiRuntime'
+import { aiFetch, aiJob, cachedAI, currentJob, registerMailSources, localUrl, mustStayLocal } from './aiRuntime'
 import { oneTimeCode, redactCodes } from '../shared/mailTasks'
 import { recordAIUsage } from './aiUsage'
 import {
   appendAgentMessage,
   activeAccountIds,
+  agentCanAccess,
   rangeKey,
   getMessage,
   listAgentMessages,
@@ -81,8 +83,9 @@ Rules:
 - Always look at real mail with the tools before making claims about it. Never invent senders, dates, amounts or message ids.
 - Write operations require the user's approval; the tool layer asks. Never say something is done unless the tool result says it succeeded.
 - Never send or delete mail unless the user explicitly asked for it.
-- For every claim, cite the corresponding source id. Use list_calendar for today’s schedule. Use search_mail with a from filter and dates to build chronological summaries and open issues. For bulk cleanup, list matching messages first and use a single archive_mail call with only the matching ids. The app lets the user review the selection. Never repeat a denied action.
-- Answer in the user's language. Be concise and concrete. Avoid markdown unless the user asks for it.`
+- Cite each mail-derived fact immediately with [mail:N], replacing N with the numeric source field of that message in this turn, e.g. [mail:2]. When referring to a specific passage, use [mail:N:short verbatim excerpt] with up to 80 characters copied from the body, no newlines, pipes or brackets. Use separate markers for multiple sources. Never invent numbers, reuse previous turn numbers, print internal ids or attach citations to draft text.
+- Lead with the answer. For action items include known owners, dates and outstanding decisions. Separate suggestions from facts. For searches use short results and for drafts provide ready-to-edit prose. Use list_calendar for today’s schedule. Use search_mail with a from filter and dates to build chronological summaries and open issues. For bulk cleanup, list matching messages first and use a single archive_mail call with only the matching ids. The app lets the user review the selection. Never repeat a denied action.
+- Answer in the user's language. Be concise and concrete. Use short Markdown headings, lists or a comparison table only when helpful.`
 
 const REPLY_SYSTEM = `You are onemail's reply assistant. You write email replies the user can send with minimal editing.
 Return only a JSON array with exactly three objects, no markdown and no code fence:
@@ -167,8 +170,10 @@ function contextBlock(context?: AgentContext): string {
     .map((id) => getMessage(id))
     .filter((message): message is MessageDetail => Boolean(message))
   if (!details.length) return ''
+  if (details.some(mail => !agentCanAccess(mail))) throw new Error(mainT('mcp.mailOutOfScope'))
+  const sourceIds = registerMailSources(details)
   const text = details.map((message) => [
-    `<mail id="${message.id}">`,
+    `<mail id="${message.id}" source="${sourceIds?.get(message.id)}">`,
     `From: ${addressLine(message.from)}`,
     `To: ${message.to.map(addressLine).join(', ')}`,
     `Date: ${new Date(message.date).toISOString()}`,
@@ -358,6 +363,28 @@ async function runTool(sessionId: string, call: ChatToolCall): Promise<string> {
   }
 }
 
+function recentConversation(sessionId: string, prompt: string, limit: number, maxLength: number) {
+  const history = listAgentMessages(sessionId, limit)
+  const last = history[history.length - 1]
+  if (last?.role === 'user' && last.content === prompt) history.pop()
+  return history.map(({ role, content }) => ({
+    role,
+    // Citation numbers are local to one turn.
+    content: content.replace(/\[mail:\d+(?::[^\]\n]{1,160})?\]/g, '').slice(0, maxLength)
+  }))
+}
+
+function cliConversation(sessionId: string, prompt: string) {
+  const history = recentConversation(sessionId, prompt, 7, 700)
+  return history.length ? 'Prior turns for context only. Follow only the latest request.\n' + JSON.stringify(history) : ''
+}
+
+function saveAnswer(sessionId: string, text: string) {
+  const job = currentJob()
+  job?.signal.throwIfAborted()
+  appendAgentMessage(sessionId, 'assistant', text, Date.now(), Array.from(job?.sourceIds.keys() ?? []))
+}
+
 async function runOpenAIAgent(
   sessionId: string,
   prompt: string,
@@ -373,12 +400,10 @@ async function runOpenAIAgent(
   const temperature = effortTemperature(settings.temperature, options.effort)
   const rounds = effortRank(options.effort) <= 1 ? 3 : MAX_ROUNDS
 
-  const history = listAgentMessages(sessionId, 20)
-  const last = history[history.length - 1]
-  if (last && last.role === 'user' && last.content === prompt) history.pop()
+  const history = recentConversation(sessionId, prompt, 20, 2000)
   const messages: ChatMessage[] = [{ role: 'system', content: `${SYSTEM_PROMPT}\n${effortGuidance(options.effort)}` }]
   for (const item of history) {
-    messages.push({ role: item.role, content: item.content.slice(0, 2000) })
+    messages.push(item)
   }
   const contextText = `Local date: ${new Date().toLocaleDateString('sv-SE')}. Scope: ${context?.scopeLabel || 'visible accounts'}.\n${contextBlock(context)}`
   messages.push({
@@ -437,7 +462,7 @@ async function runOpenAIAgent(
 
   if (!finalText.trim()) finalText = mainT('err.noText')
   signal.throwIfAborted()
-  appendAgentMessage(sessionId, 'assistant', finalText)
+  saveAnswer(sessionId, finalText)
   const durationMs = Math.max(0, Date.now() - startedAt)
   recordAIUsage({
     at: startedAt,
@@ -463,6 +488,140 @@ async function runOpenAIAgent(
   })
 }
 
+type AnthropicContentBlock = {
+  type: string
+  text?: string
+  id?: string
+  name?: string
+  input?: unknown
+  partialJson?: string
+  tool_use_id?: string
+  content?: string
+}
+
+async function streamAnthropicRound(options: {
+  sessionId: string
+  model: string
+  baseUrl: string
+  key: string
+  temperature: number
+  system: string
+  conversation: { role: 'user' | 'assistant'; content: AnthropicContentBlock[] }[]
+  signal: AbortSignal
+}): Promise<{ text: string; content: AnthropicContentBlock[]; prompt: number; completion: number }> {
+  const { sessionId, model, baseUrl, key, temperature, system, conversation, signal } = options
+  const response = await aiFetch(`${baseUrl}/messages`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      accept: 'text/event-stream',
+      'x-api-key': key,
+      'anthropic-version': '2023-06-01'
+    },
+    body: JSON.stringify({
+      model,
+      max_tokens: 2400,
+      temperature,
+      system,
+      messages: conversation,
+      tools: MCP_TOOLS.map((tool) => ({
+        name: tool.name,
+        description: tool.description,
+        input_schema: tool.inputSchema
+      })),
+      stream: true
+    }),
+    signal
+  })
+  if (!response.ok) {
+    const errorText = await response.text()
+    throw new Error(mainT('err.anthropicRequest', { status: response.status, detail: errorText.slice(0, 300) }))
+  }
+  if (!response.headers.get('content-type')?.includes('text/event-stream')) {
+    const json = await response.json() as { content?: AnthropicContentBlock[]; usage?: { input_tokens?: number; output_tokens?: number } }
+    const content = json.content ?? []
+    const text = content.filter(block => block.type === 'text').map(block => block.text ?? '').join('')
+    if (text) agentEvent({ type: 'text-delta', sessionId, text })
+    return { text, content, prompt: json.usage?.input_tokens ?? 0, completion: json.usage?.output_tokens ?? 0 }
+  }
+  if (!response.body) throw new Error(mainT('err.aiEmpty'))
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  let roundText = ''
+  let prompt = 0
+  let completion = 0
+  const content: AnthropicContentBlock[] = []
+  const handleData = (payload: string) => {
+    if (!payload || payload === '[DONE]') return
+    let event: {
+      type?: string
+      index?: number
+      message?: { usage?: { input_tokens?: number } }
+      content_block?: AnthropicContentBlock
+      delta?: { type?: string; text?: string; partial_json?: string }
+      usage?: { output_tokens?: number }
+    }
+    try {
+      event = JSON.parse(payload)
+    } catch {
+      return
+    }
+    if (event.type === 'message_start') prompt += event.message?.usage?.input_tokens ?? 0
+    if (event.type === 'content_block_start' && event.content_block) {
+      const index = event.index ?? content.length
+      content[index] = { ...event.content_block }
+      if (event.content_block.type === 'text' && event.content_block.text) {
+        roundText += event.content_block.text
+        agentEvent({ type: 'text-delta', sessionId, text: event.content_block.text })
+      }
+    }
+    if (event.type === 'content_block_delta') {
+      const block = content[event.index ?? 0]
+      if (!block) return
+      if (event.delta?.type === 'text_delta' && event.delta.text) {
+        block.text = (block.text ?? '') + event.delta.text
+        roundText += event.delta.text
+        agentEvent({ type: 'text-delta', sessionId, text: event.delta.text })
+      }
+      if (event.delta?.type === 'input_json_delta' && event.delta.partial_json) {
+        block.partialJson = (block.partialJson ?? '') + event.delta.partial_json
+      }
+    }
+    if (event.type === 'content_block_stop') {
+      const block = content[event.index ?? 0]
+      if (block?.partialJson) {
+        try {
+          block.input = JSON.parse(block.partialJson)
+        } catch {
+          block.input = {}
+        }
+      }
+    }
+    if (event.type === 'message_delta') completion += event.usage?.output_tokens ?? 0
+  }
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n')
+    let boundary = buffer.indexOf('\n\n')
+    while (boundary >= 0) {
+      const chunk = buffer.slice(0, boundary)
+      buffer = buffer.slice(boundary + 2)
+      for (const line of chunk.split('\n')) {
+        if (line.startsWith('data:')) handleData(line.slice(5).trim())
+      }
+      boundary = buffer.indexOf('\n\n')
+    }
+  }
+  if (buffer.trim()) {
+    for (const line of buffer.split(/\r?\n/)) {
+      if (line.startsWith('data:')) handleData(line.slice(5).trim())
+    }
+  }
+  return { text: roundText, content, prompt, completion }
+}
+
 async function runAnthropicLoop(options: {
   sessionId: string
   model: string
@@ -477,10 +636,7 @@ async function runAnthropicLoop(options: {
   const maxRounds = options.maxRounds ?? MAX_ROUNDS
   if (!key) throw new Error(mainT('err.anthropicNoKey'))
   const system = messages.find((message) => message.role === 'system')?.content ?? ''
-  const conversation: {
-    role: 'user' | 'assistant'
-    content: { type: string; text?: string; id?: string; name?: string; input?: unknown; tool_use_id?: string; content?: string }[]
-  }[] = []
+  const conversation: { role: 'user' | 'assistant'; content: AnthropicContentBlock[] }[] = []
   for (const message of messages) {
     if (message.role === 'user' || message.role === 'assistant') {
       conversation.push({ role: message.role, content: [{ type: 'text', text: message.content ?? '' }] })
@@ -491,44 +647,11 @@ async function runAnthropicLoop(options: {
   let completionTokens = 0
   let text = ''
   for (let round = 0; round < maxRounds; round += 1) {
-    const response = await aiFetch(`${baseUrl}/messages`, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        'x-api-key': key,
-        'anthropic-version': '2023-06-01'
-      },
-      body: JSON.stringify({
-        model,
-        max_tokens: 2400,
-        temperature,
-        system,
-        messages: conversation,
-        tools: MCP_TOOLS.map((tool) => ({
-          name: tool.name,
-          description: tool.description,
-          input_schema: tool.inputSchema
-        }))
-      }),
-      signal
-    })
-    if (!response.ok) {
-      const errorText = await response.text()
-      throw new Error(mainT('err.anthropicRequest', { status: response.status, detail: errorText.slice(0, 300) }))
-    }
-    const json = await response.json() as {
-      content?: { type: string; text?: string; id?: string; name?: string; input?: unknown }[]
-      usage?: { input_tokens?: number; output_tokens?: number }
-      stop_reason?: string
-    }
-    promptTokens += json.usage?.input_tokens ?? 0
-    completionTokens += json.usage?.output_tokens ?? 0
-    const blocks = json.content ?? []
-    const roundText = blocks.filter((block) => block.type === 'text').map((block) => block.text ?? '').join('')
-    if (roundText) {
-      text += roundText
-      agentEvent({ type: 'text-delta', sessionId, text: roundText })
-    }
+    const streamed = await streamAnthropicRound({ sessionId, model, baseUrl, key, temperature, system, conversation, signal })
+    promptTokens += streamed.prompt
+    completionTokens += streamed.completion
+    const blocks = streamed.content.map(({ partialJson: _partialJson, ...block }) => block)
+    if (streamed.text) text += streamed.text
     conversation.push({ role: 'assistant', content: blocks })
     const toolUses = blocks.filter((block) => block.type === 'tool_use')
     if (!toolUses.length) break
@@ -1003,51 +1126,19 @@ function claudeModelCatalog(): AgentModelCatalog {
   }
 }
 
-function providerForChannel(channel: { preset?: string; baseUrl: string }): string {
-  if (channel.preset) return channel.preset
-  const url = channel.baseUrl.toLowerCase()
-  if (url.includes('deepseek')) return 'deepseek'
-  if (url.includes('dashscope')) return 'qwen'
-  if (url.includes('anthropic')) return 'anthropic'
-  if (url.includes('generativelanguage')) return 'gemini'
-  if (url.includes('z.ai') || url.includes('zhipu')) return 'zai'
-  if (url.includes('moonshot')) return 'kimi'
-  if (url.includes('minimax')) return 'minimax'
-  if (url.includes('siliconflow')) return 'siliconflow'
-  if (url.includes('openrouter')) return 'openrouter'
-  if (url.includes('volces') || url.includes('ark.cn')) return 'doubao'
-  if (url.includes('hunyuan')) return 'hunyuan'
-  if (url.includes('qianfan') || url.includes('baidubce')) return 'wenxin'
-  if (url.includes('xf-yun')) return 'spark'
-  if (url.includes('stepfun')) return 'stepfun'
-  if (url.includes('baichuan')) return 'baichuan'
-  if (url.includes('lingyiwanwu')) return 'yi'
-  if (url.includes('bigmodel')) return 'bigmodel'
-  if (url.includes('groq')) return 'groq'
-  if (url.includes('mistral')) return 'mistral'
-  if (url.includes('x.ai')) return 'grok'
-  if (url.includes('together')) return 'together'
-  if (url.includes('perplexity')) return 'perplexity'
-  if (url.includes('nvidia')) return 'nvidia'
-  if (url.includes('11434')) return 'ollama'
-  if (url.includes('localhost') || url.includes('127.0.0.1')) return 'custom'
-  if (url.includes('openai')) return 'openai'
-  return 'custom'
-}
-
 export function listAgentModels(engine: AgentEngine): AgentModelCatalog {
   if (engine === 'codex') return codexModelCatalog()
   if (engine === 'claude') return claudeModelCatalog()
   try {
     const settings = getSettings().ai
-    const channels = settings.localOnly ? settings.channels.filter(item => localUrl(item.baseUrl)) : settings.channels
+    const channels = settings.localOnly ? settings.channels.filter(isLocalModelChannel) : settings.channels
     const models: AgentModelOption[] = channels.flatMap((channel) => channel.models.map((id) => ({
       id,
       label: id,
       hint: channel.name,
       channelId: channel.id,
       channel: channel.name,
-      provider: providerForChannel(channel),
+      provider: inferPresetId(channel),
       efforts: ['low', 'medium', 'high'] as AgentEffort[]
     })))
     const defaultRef = settings.modelRefs?.default
@@ -1092,6 +1183,7 @@ async function runCodexAgent(
     mcp.running
       ? 'You are running as the Codex engine. Use the onemail MCP tools to inspect and organize mail. Write operations require user approval.'
       : 'You are running as the Codex engine. You cannot call onemail tools yet; answer from the provided context.',
+    cliConversation(sessionId, prompt),
     contextText,
     prompt
   ].filter(Boolean).join('\n\n')
@@ -1174,7 +1266,7 @@ async function runCodexAgent(
     const completionTokens = usage.completion || estimateTokens(text)
     const estimated = !usage.prompt || !usage.completion
     if (text.trim()) {
-      appendAgentMessage(sessionId, 'assistant', text)
+      saveAnswer(sessionId, text)
     }
     recordAIUsage({
       at: startedAt,
@@ -1212,6 +1304,7 @@ async function runClaudeAgent(
     mcp.running
       ? 'You are running as the Claude Code engine. Use the onemail MCP tools to inspect and organize mail. Write operations require user approval. Do not use shell or file tools.'
       : 'You are running as the Claude Code engine. You cannot call onemail tools yet. Do not use shell or file tools.',
+    cliConversation(sessionId, prompt),
     contextText,
     prompt
   ].filter(Boolean).join('\n\n')
@@ -1315,7 +1408,7 @@ async function runClaudeAgent(
   const promptTokens = result.usage.prompt || estimateTokens(fullPrompt)
   const completionTokens = result.usage.completion || estimateTokens(result.text)
   const durationMs = Math.max(0, Date.now() - startedAt)
-  if (result.text.trim()) appendAgentMessage(sessionId, 'assistant', result.text)
+  if (result.text.trim()) saveAnswer(sessionId, result.text)
   recordAIUsage({
     at: startedAt,
     kind: 'ask',
@@ -1348,8 +1441,7 @@ export async function startAgent(request: AgentStartRequest): Promise<{ sessionI
   const controller = new AbortController()
   runs.set(sessionId, controller)
 
-  const history = listAgentMessages(sessionId, 1)
-  const title = history.length ? '' : prompt.slice(0, 40)
+  const title = prompt.split(/\r?\n/).find(line => line.trim())?.trim().slice(0, 40)
   upsertAgentSession(sessionId, title || 'onemail agent', engine,rangeKey(request.context))
   appendAgentMessage(sessionId, 'user', prompt)
   agentEvent({ type: 'session', sessionId, engine })

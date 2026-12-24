@@ -7,9 +7,15 @@ export default {
     noSubject: '（无主题）'
   },
   agent: {
+    pin: '置顶', unpin: '取消置顶', rename: '重命名会话', remove: '删除会话', confirmRemove: '删除这条会话及全部消息？',
+    copy: '复制回答', copied: '已复制', edit: '编辑提问', regenerate: '重新回答', unavailable: '邮件已不可用',
+    moveRight: '移到右侧', moveLeft: '移到左侧',
+    contextLimit: '每次最多引用 12 封邮件，请减少已选邮件。',
+    noMailMatches: '当前列表没有匹配邮件',
+    reference: '引用邮件', noModels: '没有匹配的模型',
     title: '邮件助手',
-    resize: '调整邮件助手宽度',
-    resizeHint: '拖动调整邮件助手宽度，双击恢复默认',
+    resize: '调整邮件助手大小',
+    resizeHint: '拖动调整邮件助手大小，双击恢复默认',
     history: '历史会话',
     newSession: '新会话',
     unnamedSession: '未命名会话',
@@ -18,8 +24,8 @@ export default {
     detach: '移除邮件引用', attach: '引用选中邮件',
     blank: '有什么要处理的？',
     peekBubble: '帮你看看这封邮件？',
-    contextReady: '已读取当前邮件',
-    placeholder: '问点什么，或让我处理这封邮件…',
+    contextReady: '已关联当前邮件',
+    placeholder: '询问邮件内容，输入 @ 引用邮件…',
     modelMenu: '模型',
     engineLabel: '引擎',
     engineShort: { builtin: '内置邮件代理', codex: '本机 CLI', claude: 'Claude Code' },
@@ -38,7 +44,7 @@ export default {
     historyLocalHint: '会话只保存在这台电脑上',
     backToChat: '返回对话',
     effortShort: { low: '快速', medium: '平衡', high: '深入' },
-    historyGroup: { today: '今天', yesterday: '昨天', earlier: '更早' },
+    historyGroup: { pinned: '置顶', week: '最近 7 天', today: '今天', yesterday: '昨天', earlier: '更早' },
     settings: '模型与渠道设置',
     steps: '已执行 {{count}} 步',
     sourcesLabel: '来源',
@@ -123,6 +129,7 @@ export default {
       reading: '正在阅读',
       working: '正在处理',
       analyzing: '正在分析',
+      generating: '正在生成',
       done: '已完成',
       failed: '执行失败',
       stopped: '已停止'
@@ -243,7 +250,7 @@ export default {
     sortedByCount: '按往来次数',
     noMatches: '没有匹配的联系人',
     noMatchesHint: '换个姓名、邮箱、公司或关键词试试。',
-    title: '通讯录',
+    title: '联系人',
     importVcard: '导入 vCard',
     importSummary: '共读取 {{total}} 位联系人，新增 {{added}} 位，发现 {{duplicates}} 位已有联系人。重复联系人会保留原有资料，只补全空白字段。',
     importDuplicate: '保留现有',
@@ -290,11 +297,23 @@ export default {
       files: '相关文件'
     },
     recentMail: '最近邮件',
+    direction: {
+      sent: '已发送',
+      received: '已收到'
+    },
+    dateGroups: {
+      today: '今日',
+      threeDays: '近三天',
+      sevenDays: '近七天',
+      month: '近一个月',
+      earlier: '更早'
+    },
     viewAll: '查看全部',
     noRecent: '当前账户下还没有与这位联系人的邮件。',
     removed: '联系人已移除'
   },
   calendar: {
+    hour: '小时', minute: '分钟',
     title: '日历',
     prevMonth: '上个月',
     nextMonth: '下个月',

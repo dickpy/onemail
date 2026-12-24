@@ -44,11 +44,9 @@ const MICROSOFT_DEVICE_SCOPES = [
   'openid',
   'email',
   'profile',
+  'https://graph.microsoft.com/User.Read',
   'https://graph.microsoft.com/Mail.ReadWrite',
-  'https://graph.microsoft.com/Mail.Send',
-  'https://graph.microsoft.com/Mail.ReadWrite.Shared',
-  'https://graph.microsoft.com/Mail.Send.Shared',
-  'https://graph.microsoft.com/MailboxSettings.ReadWrite'
+  'https://graph.microsoft.com/Mail.Send'
 ].join(' ')
 
 export const GOOGLE_SCOPES = [

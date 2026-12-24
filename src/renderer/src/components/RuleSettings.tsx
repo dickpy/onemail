@@ -1,3 +1,4 @@
+import { confirmAction } from './PromptDialog'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, ChevronRight, FolderOpen, Plus, Sparkles, Trash2, X } from 'lucide-react'
@@ -199,9 +200,9 @@ export function RuleSettings() {
     setSelected([])
   }
   const confirmSteps = (rule: Rule, count: number) =>
-    window.confirm(`${t('work.confirmRule', { count })}\n${summary(rule)}`)
+    confirmAction(`${t('work.confirmRule', { count })}\n${summary(rule)}`)
   const apply = async (rule: Rule) => {
-    if (!selected.length || !confirmSteps(rule, selected.length)) return
+    if (!selected.length || !await confirmSteps(rule, selected.length)) return
     if (!rules.some((item) => item.id === rule.id && JSON.stringify(item.actions) === JSON.stringify(rule.actions)))
       await save({ ...rule, enabled: false }, false)
     const results = await window.onemail.applyRules(rule, selected)
@@ -260,7 +261,7 @@ export function RuleSettings() {
                 disabled={busy}
                 onClick={() =>
                   void execute(async () => {
-                    if (!window.confirm(t('work.deleteRule', { name: rule.name }))) return
+                    if (!await confirmAction(t('work.deleteRule', { name: rule.name }))) return
                     await window.onemail.deleteRule(rule.id)
                     setRules(await window.onemail.listRules())
                   })
@@ -602,7 +603,7 @@ export function RuleSettings() {
                       onClick={() =>
                         void execute(async () => {
                           if (
-                            !window.confirm(
+                            !await confirmAction(
                               `${t('work.retry')}\n${run.subject}\n${summary({ ...draft, actions: run.actions })}`
                             )
                           )

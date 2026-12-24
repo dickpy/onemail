@@ -1,3 +1,4 @@
+import { DateField } from './FieldPicker'
 import { useTranslation } from 'react-i18next'
 import { useState } from 'react'
 import { format } from 'date-fns'
@@ -38,7 +39,7 @@ export function WhenPicker({ kind, onPick }: { kind: 'snooze' | 'remind' | 'send
         <b>{t(`common.when.${preset.key}`)}</b><br/><small>{format(new Date(preset.at), 'MMM d HH:mm')}</small>
       </button>)}
     </div>
-    <input type="datetime-local" value={custom} min={format(new Date(), "yyyy-MM-dd'T'HH:mm")} onChange={event => setCustom(event.target.value)} />
+    <DateField type="datetime-local" value={custom} min={format(new Date(), "yyyy-MM-dd'T'HH:mm")} onValue={nextValue => setCustom(nextValue)} />
     <div className="picker-grid" style={{ marginTop: 5 }}>
       <button disabled={!custom || Date.parse(custom) <= Date.now()} onClick={() => onPick(Date.parse(custom))}>{t('common.when.pickCustom')} →</button>
     </div>

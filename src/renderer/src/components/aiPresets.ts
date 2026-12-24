@@ -5,6 +5,7 @@ export interface AIPreset {
   baseUrl: string
   models: string[]
   needsKey: boolean
+  loginOnly?: boolean
 }
 
 export const AI_PRESETS: AIPreset[] = [
@@ -49,7 +50,51 @@ export const AI_PRESETS: AIPreset[] = [
     models: ['openai/gpt-4o-mini', 'anthropic/claude-sonnet-4.5', 'google/gemini-2.5-flash', 'deepseek/deepseek-chat']
   },
   {
-    id: 'ollama', name: 'Ollama（本地）', short: 'Ollama', baseUrl: 'http://localhost:11434/v1', needsKey: false,
+    id: 'magpie', name: 'Magpie', short: 'Magpie', baseUrl: 'http://127.0.0.1:3425/v1', needsKey: false,
+    models: []
+  },
+  {
+    id: 'copilot', name: 'GitHub Copilot', short: 'Copilot', baseUrl: '', needsKey: false, loginOnly: true,
+    models: []
+  },
+  {
+    id: 'workbuddy', name: 'WorkBuddy', short: 'WorkBuddy', baseUrl: '', needsKey: false, loginOnly: true,
+    models: []
+  },
+  {
+    id: 'workbuddy-ai', name: 'WorkBuddy AI', short: 'WorkBuddy AI', baseUrl: '', needsKey: false, loginOnly: true,
+    models: []
+  },
+  {
+    id: 'qoder', name: 'Qoder', short: 'Qoder', baseUrl: '', needsKey: false, loginOnly: true,
+    models: []
+  },
+  {
+    id: 'qoder-cn', name: 'Qoder CN', short: 'Qoder CN', baseUrl: '', needsKey: false, loginOnly: true,
+    models: []
+  },
+  {
+    id: 'qoder-team', name: 'Qoder Teams', short: 'Qoder Teams', baseUrl: '', needsKey: false, loginOnly: true,
+    models: []
+  },
+  {
+    id: 'qwenwork', name: 'QwenWork', short: 'QwenWork', baseUrl: '', needsKey: false, loginOnly: true,
+    models: []
+  },
+  {
+    id: 'qwenwork-enterprise', name: 'QwenWork 企业版', short: 'QwenWork 企业版', baseUrl: '', needsKey: false, loginOnly: true,
+    models: []
+  },
+  {
+    id: 'qwenwork-intl', name: 'QwenWork Intl', short: 'QwenWork Intl', baseUrl: '', needsKey: false, loginOnly: true,
+    models: []
+  },
+  {
+    id: 'opencode-zen', name: 'OpenCode Zen Free', short: 'OpenCode Zen', baseUrl: '', needsKey: false, loginOnly: true,
+    models: []
+  },
+  {
+    id: 'ollama', name: 'Ollama（本地）', short: 'Ollama', baseUrl: 'http://127.0.0.1:11434/v1', needsKey: false,
     models: []
   },
   {
@@ -118,33 +163,4 @@ export function presetById(id: string | undefined): AIPreset | undefined {
   return AI_PRESETS.find(item => item.id === id)
 }
 
-export function inferPresetId(channel: { preset?: string; baseUrl: string }): string {
-  if (channel.preset) return channel.preset
-  const url = channel.baseUrl.toLowerCase()
-  if (url.includes('deepseek')) return 'deepseek'
-  if (url.includes('dashscope')) return 'qwen'
-  if (url.includes('anthropic')) return 'anthropic'
-  if (url.includes('generativelanguage')) return 'gemini'
-  if (url.includes('z.ai') || url.includes('zhipu')) return 'zai'
-  if (url.includes('moonshot')) return 'kimi'
-  if (url.includes('minimax')) return 'minimax'
-  if (url.includes('siliconflow')) return 'siliconflow'
-  if (url.includes('openrouter')) return 'openrouter'
-  if (url.includes('volces') || url.includes('ark.cn')) return 'doubao'
-  if (url.includes('hunyuan')) return 'hunyuan'
-  if (url.includes('qianfan') || url.includes('baidubce')) return 'wenxin'
-  if (url.includes('xf-yun')) return 'spark'
-  if (url.includes('stepfun')) return 'stepfun'
-  if (url.includes('baichuan')) return 'baichuan'
-  if (url.includes('lingyiwanwu')) return 'yi'
-  if (url.includes('bigmodel')) return 'bigmodel'
-  if (url.includes('groq')) return 'groq'
-  if (url.includes('mistral')) return 'mistral'
-  if (url.includes('x.ai')) return 'grok'
-  if (url.includes('together')) return 'together'
-  if (url.includes('perplexity')) return 'perplexity'
-  if (url.includes('nvidia')) return 'nvidia'
-  if (url.includes('localhost') || url.includes('127.0.0.1') || url.includes('11434')) return 'ollama'
-  if (url.includes('openai')) return 'openai'
-  return 'custom'
-}
+export { inferPresetId } from '../../../shared/aiProviders'

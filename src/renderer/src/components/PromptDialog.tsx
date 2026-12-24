@@ -1,3 +1,5 @@
+import { DateField } from './FieldPicker'
+import { createRoot } from 'react-dom/client'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -51,6 +53,8 @@ export function PromptDialog({
             placeholder={placeholder}
             autoFocus
           />
+        ) : inputType === 'date' ? (
+          <DateField className="input" type="date" value={value} onValue={setValue} autoFocus />
         ) : (
           <input
             className="input"
@@ -101,4 +105,42 @@ export function ConfirmDialog({
       </div>
     </div>
   )
+}
+
+
+// The top layer keeps focus inside the prompt even over a composer or settings sheet.
+function showDialog<T>(cancelled: T, render: (finish: (value: T) => void) => React.ReactNode) {
+  return new Promise<T>((resolve) => {
+    const host = document.createElement('dialog')
+    host.className = 'app-dialog'
+    const parent = document.querySelector('.app-shell') ?? document.body
+    parent.append(host)
+    const root = createRoot(host)
+    const finish = (value: T) => {
+      host.close()
+      root.unmount()
+      host.remove()
+      resolve(value)
+    }
+    host.oncancel = event => {
+      event.preventDefault()
+      finish(cancelled)
+    }
+    host.showModal()
+    root.render(render(finish))
+  })
+}
+
+export function confirmAction(message: string, danger = false) {
+  const [title, ...details] = message.split('\n')
+  return showDialog(false, finish => (
+    <ConfirmDialog title={title} description={details.join('\n')} danger={danger}
+      onCancel={() => finish(false)} onConfirm={() => finish(true)} />
+  ))
+}
+
+export function promptValue(title: string, initialValue: string) {
+  return showDialog<string | null>(null, finish => (
+    <PromptDialog title={title} initialValue={initialValue} onCancel={() => finish(null)} onSubmit={finish} />
+  ))
 }

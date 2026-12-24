@@ -1,10 +1,11 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { setTimeout as delay } from 'node:timers/promises'
 import { createHash } from 'node:crypto'
-import type { AgentContext, MailRange } from '../shared/types'
+import type { AgentContext, MailRange, MessageSummary } from '../shared/types'
 import { getSettings } from './store'
-import { activeAccountIds, getMessageSummary } from './db'
+import { activeAccountIds, agentSource, getMessageSummary } from './db'
 import { listAIUsage } from './aiUsage'
+import { emit } from './events'
 import { mainT } from './i18n'
 
 interface Job {
@@ -13,6 +14,7 @@ interface Job {
   readsMail: boolean
   sessionId?: string
   messages?: string[]
+  sourceIds: Map<string, number>
 }
 
 const jobs = new AsyncLocalStorage<Job>()
@@ -70,6 +72,20 @@ export function currentJob() {
   return jobs.getStore()
 }
 
+export function registerMailSources(mails: MessageSummary[]) {
+  const job = currentJob()
+  if (!job?.sessionId || job.signal.aborted) return
+  const sources = []
+  for (const mail of mails) {
+    if (job.sourceIds.has(mail.id)) continue
+    const number = job.sourceIds.size + 1
+    job.sourceIds.set(mail.id, number)
+    sources.push(agentSource(mail, number))
+  }
+  if (sources.length) emit({ type: 'agent', payload: { type: 'sources', sessionId: job.sessionId, sources } })
+  return job.sourceIds
+}
+
 export function bindJob<Args extends unknown[], T>(handler: (...args: Args) => T) {
   const job = jobs.getStore()
   return (...args: Args) => job ? jobs.run(job,handler,...args) : handler(...args)
@@ -104,7 +120,7 @@ export async function aiJob<T>(
   const accounts = activeAccountIds(options.range)
   const requested = options.range
   const ids = [...(requested?.messageIds ?? []), ...(requested?.messageId ? [requested.messageId] : [])]
-  const job: Job = { accounts, signal, readsMail: options.readsMail ?? true, sessionId: options.sessionId, messages: ids }
+  const job: Job = { sourceIds: new Map(), accounts, signal, readsMail: options.readsMail ?? true, sessionId: options.sessionId, messages: ids }
   try {
     if (requested?.accountId && !accounts.length) throw new Error(mainT('err.accountScopeUnavailable'))
     for (const messageId of ids) {

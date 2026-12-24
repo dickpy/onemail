@@ -33,7 +33,7 @@ import type {
 
 const api: OnemailAPI = {
   platform: process.platform,
-  appVersion: process.env.npm_package_version ?? '1.6.2',
+  appVersion: process.env.npm_package_version ?? '0.1.0',
   getSnapshot: () => ipcRenderer.invoke('app:snapshot'),
   detectAccount: (email: string) => ipcRenderer.invoke('account:detect', email),
   addAccount: (input: AccountInput) => ipcRenderer.invoke('account:add', input),
@@ -137,12 +137,15 @@ const api: OnemailAPI = {
   insights: (id, requestId, force) => ipcRenderer.invoke('ai:insights', id, requestId, force),
   cancelAI: (requestId) => ipcRenderer.send('ai:cancel', requestId),
   aiUsage: (limit?: number): Promise<AIUsageSnapshot> => ipcRenderer.invoke('ai:usage', limit),
+  localAIEndpoint: service => ipcRenderer.invoke('ai:local-endpoint', service),
+  signInAI: provider => ipcRenderer.invoke('ai:sign-in', provider),
   listAIModels: (request: AIModelRequest) => ipcRenderer.invoke('ai:models', request),
   testAI: () => ipcRenderer.invoke('ai:test'),
   agentStart: (request: AgentStartRequest) => ipcRenderer.invoke('agent:start', request),
   agentCancel: (sessionId: string) => ipcRenderer.invoke('agent:cancel', sessionId),
   agentModels: (engine: AgentEngine) => ipcRenderer.invoke('agent:models', engine),
   agentHistory: (sessionId, limit, range): Promise<AgentMessage[]> => ipcRenderer.invoke('agent:history', sessionId, limit, range),
+  updateAgentSession: (id, change, range) => ipcRenderer.invoke('agent:update-session', id, change, range),
   agentSessions: (limit, range): Promise<AgentSession[]> => ipcRenderer.invoke('agent:sessions', limit, range),
   suggestReplies: (messageId, requestId): Promise<ReplyCandidate[]> => ipcRenderer.invoke('agent:suggest-replies', messageId, requestId),
   getDailyBrief: (force, range, requestId): Promise<DailyBrief> => ipcRenderer.invoke('brief:get', force, range, requestId),
@@ -204,7 +207,7 @@ const api: OnemailAPI = {
   ,
   checkUpdate: () => ipcRenderer.invoke('app:check-update')
   ,
-  downloadUpdate: (url: string) => ipcRenderer.invoke('app:download-update', url),
+  downloadUpdate: (url: string, digest?: string, size?: number) => ipcRenderer.invoke('app:download-update', url, digest, size),
   previewFloatingPanel: () => ipcRenderer.invoke('notch:preview'),
   helloStatus: () => ipcRenderer.invoke('security:hello-status'),
   helloVerify: () => ipcRenderer.invoke('security:hello-verify'),

@@ -1,5 +1,6 @@
-import { Ban, Mail, Search, Star, Trash2, Upload, UserPlus, UserRound, Users, X } from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, Ban, CalendarDays, Mail, Search, Star, Trash2, Upload, UserPlus, UserRound, Users, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { startOfDay, subDays } from 'date-fns'
 import { useTranslation } from 'react-i18next'
 import type { Contact, MailAttachmentItem, MessageSummary } from '../../../shared/types'
 import i18n from '../i18n'
@@ -20,18 +21,11 @@ export function ContactsView() {
   const { t } = useTranslation()
   const accounts = useApp((state) => state.accounts)
   const accountFilter = useApp((state) => state.accountFilter)
-  const setAccountFilter = (id:string) => {
-    const state = useApp.getState()
-    state.setAccountFilter(id)
-    state.setView('contacts')
-  }
   const filter = useApp((state) => state.contactsFilter)
   const allIds = visibleAccounts({accounts,accountFilter:''}).map(account=>account.id)
   const scope = {accountIds: accountFilter ? [accountFilter] : allIds}
   const key = JSON.stringify([accountFilter,allIds])
   const generation = useRef(0)
-  const [note,setNote] = useState('')
-  const [company,setCompany]=useState('')
   const setContactsFilter = useApp((state) => state.setContactsFilter)
   const openComposer = useApp((state) => state.openComposer)
   const toast = useApp((state) => state.toast)
@@ -138,10 +132,6 @@ export function ContactsView() {
       setSelectedEmail(entries[0].email)
     }
   }, [entries, selectedEmail])
-  useEffect(()=>{
-    setNote(selected?.notes || '')
-    setCompany(selected?.company || '')
-  }, [selected?.email,selected?.notes,selected?.company])
   const related = useMemo(() => {
     if (!selected) return []
     return messages
@@ -149,8 +139,27 @@ export function ContactsView() {
       .filter((message) => !accountFilter || message.accountId === accountFilter)
       .sort((a, b) => b.date - a.date)
   }, [messages, selected, accountFilter])
-  const recent = related.slice(0,8)
   const tasks = related.filter(mail=>mail.task==='reply' || mail.task==='action')
+  const ownAddresses = useMemo(() => new Set(accounts.flatMap(account => [account.email, ...account.aliases]).map(email => email.toLowerCase())), [accounts])
+  const mailGroups = useMemo(() => {
+    const today = startOfDay(new Date()).getTime()
+    const periods = [
+      { key: 'today', from: today },
+      { key: 'threeDays', from: subDays(today, 2).getTime() },
+      { key: 'sevenDays', from: subDays(today, 6).getTime() },
+      { key: 'month', from: subDays(today, 29).getTime() },
+      { key: 'earlier', from: Number.NEGATIVE_INFINITY }
+    ] as const
+    return periods.map((period, index) => ({
+      key: period.key,
+      items: related
+        .filter(message => {
+          const previousPeriod = periods[index - 1]
+          return message.date >= period.from && (!previousPeriod || message.date < previousPeriod.from)
+        })
+        .map(message => ({ message, sent: ownAddresses.has(message.from.email.toLowerCase()) }))
+    })).filter(group => group.items.length)
+  }, [related, ownAddresses])
 
   useEffect(() => {
     if (!selected) {
@@ -298,24 +307,6 @@ export function ContactsView() {
         </div>
       </div>
 
-      <div className="account-strip contacts-accounts">
-        <button className={cn('account-chip', !accountFilter && 'active')} onClick={() => setAccountFilter('')}>
-          <Users size={15} />
-          <span>{t('workspace.common.allAccounts')}</span>
-        </button>
-              {accounts.filter(account => !account.hidden && account.enabled && allIds.includes(account.id)).map((account) => (
-          <button
-            key={account.id}
-            className={cn('account-chip', accountFilter === account.id && 'active')}
-            onClick={() => setAccountFilter(account.id)}
-            title={account.email}
-          >
-            <ProviderLogo email={account.email} provider={account.provider} size={17} />
-            <span>{account.displayName || account.email}</span>
-          </button>
-        ))}
-      </div>
-
       <div className="contacts-filters">
         {[['all', 'workspace.contacts.filters.all'], ['vip', 'workspace.contacts.filters.vip'], ['blocked', 'workspace.contacts.filters.blocked']].map(([id, labelKey]) => (
           <button key={id} className={cn('category-tab', filter === id && 'active')} onClick={() => setContactsFilter(id as typeof filter)}>
@@ -442,20 +433,6 @@ export function ContactsView() {
                 </div>
               </div>
 
-              <div className="contact-stats">
-                <div><b>{selected.messageCount}</b><span>{t('workspace.contacts.stats.messages')}</span></div>
-                <div><b>{recent.length}</b><span>{t('workspace.contacts.stats.recent')}</span></div>
-                <div><b>{selected.lastSeenAt ? formatMessageDate(selected.lastSeenAt) : '—'}</b><span>{t('workspace.contacts.stats.lastContact')}</span></div>
-                <div><b>{relatedFiles.length}</b><span>{t('workspace.contacts.stats.files')}</span></div>
-              </div>
-
-              <div className="contact-mail-head">
-                <h3>{t('work.notes')}</h3>
-                <button className="link-button" disabled={note===(selected.notes || '') && company===(selected.company || '')}
-                  onClick={()=>void save(selected,{notes:note,company:company.trim()}).catch(report)}>{t('work.save')}</button>
-              </div>
-              <input className="input" placeholder={t('work.company')} value={company} onChange={event=>setCompany(event.target.value)}/>
-              <textarea className="textarea" rows={2} aria-label={t('work.notes')} value={note} onChange={event=>setNote(event.target.value)}/>
               {!!tasks.length && <details className="contact-related"><summary>{t('mail.projects.actionable')} · {tasks.length}</summary>
                 {tasks.map(mail=><button className="contact-mail-row" key={mail.id} onClick={()=>void useApp.getState().openMessage(mail.id)}>{redactCodes(mail.subject)}</button>)}
               </details>}
@@ -468,20 +445,29 @@ export function ContactsView() {
                 <button className="link-button" onClick={() => showMail(selected)}>{t('workspace.contacts.viewAll')}</button>
               </div>
               <div className="contact-mail-list">
-                {recent.length === 0 ? <p className="faint">{t('workspace.contacts.noRecent')}</p> : null}
-                {recent.map((message) => (
-                  <button
-                    key={message.id}
-                    className="contact-mail-row"
-                    onClick={async () => {
-                      await useApp.getState().openMessage(message.id)
-                    }}
-                  >
-                    <span className="contact-mail-subject">{redactCodes(message.subject) || t('workspace.common.noSubject')}</span>
-                    <span className="contact-mail-snippet">{redactCodes(message.snippet)}</span>
-                    <span className="contact-mail-date">{formatMessageDate(message.date)}</span>
-                  </button>
-                ))}
+                {mailGroups.length === 0 ? <p className="faint">{t('workspace.contacts.noRecent')}</p> : null}
+                {mailGroups.map(group => <section className="contact-mail-group" key={group.key} data-period={group.key}>
+                  <div className="contact-mail-group-head">
+                    <CalendarDays size={13}/><b>{t(`workspace.contacts.dateGroups.${group.key}`)}</b><span>{group.items.length}</span>
+                  </div>
+                  {group.items.map(({ message, sent }) => (
+                    <button
+                      key={message.id}
+                      className="contact-mail-row"
+                      onClick={async () => {
+                        await useApp.getState().openMessage(message.id)
+                      }}
+                    >
+                      <span className={cn('contact-mail-direction', sent ? 'sent' : 'received')} title={t(`workspace.contacts.direction.${sent ? 'sent' : 'received'}`)}>
+                        {sent ? <ArrowUpRight size={12}/> : <ArrowDownLeft size={12}/>}
+                        <span>{t(`workspace.contacts.direction.${sent ? 'sent' : 'received'}`)}</span>
+                      </span>
+                      <span className="contact-mail-subject">{redactCodes(message.subject) || t('workspace.common.noSubject')}</span>
+                      <span className="contact-mail-snippet">{redactCodes(message.snippet)}</span>
+                      <span className="contact-mail-date">{formatMessageDate(message.date)}</span>
+                    </button>
+                  ))}
+                </section>)}
               </div>
             </>
           )}

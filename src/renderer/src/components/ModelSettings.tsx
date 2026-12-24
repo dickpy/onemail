@@ -1,13 +1,15 @@
-import { useEffect, useRef, useState } from 'react'
+import { loginProviders, providerModels, type LoginProvider } from '../../../shared/aiProviders'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { Bot, Check, ChevronDown, Eye, EyeOff, FileText, Layers, Mail, MoreHorizontal, Pencil, PenLine, Plus, RefreshCw, Search, Server, Sparkles, Tags, Trash2, X } from 'lucide-react'
+import { Bot, Check, ChevronDown, Download, Eye, EyeOff, FileText, Layers, Mail, MoreHorizontal, Pencil, PenLine, Plus, RefreshCw, Search, Server, Sparkles, Tags, Trash2, X } from 'lucide-react'
 import type { Account, AIChannel, AISettings, ModelRef, ModelRoles } from '../../../shared/types'
 import { useApp } from '../store'
 import { cn } from '../utils'
 import { SettingsCard } from './settings/SettingsUI'
 import { ConfirmDialog } from './PromptDialog'
 import { AI_PRESETS, inferPresetId } from './aiPresets'
-import { AIProviderIcon } from './AIProviderIcon'
+import { AIProviderIcon, ModelIcon } from './AIProviderIcon'
 
 const roles = {
   model: 'ai.defaultModel',
@@ -50,43 +52,117 @@ function resolveRoles(ai: AISettings): Record<RefRole, ResolvedRole> {
   return { default: def, summary, draft, classification, analysis }
 }
 
+export async function fetchMagpieModels() {
+  const baseUrl = await window.onemail.localAIEndpoint('magpie')
+  const result = await window.onemail.listAIModels({ baseUrl })
+  return { baseUrl, models: result.models }
+}
+
 export function AddChannel({ add, close }: { add(channel: AIChannel): void; close(): void }) {
   const { t } = useTranslation()
   const [presetId, setPresetId] = useState('deepseek')
+  const [useLogin, setUseLogin] = useState(false)
+  const [pending, setPending] = useState<'sync' | 'login' | 'import'>()
+  const [endpoint, setEndpoint] = useState('')
+  const mounted = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
   const [showKey, setShowKey] = useState(false)
   const [query, setQuery] = useState('')
   const [error, setError] = useState('')
   const preset = AI_PRESETS.find(item => item.id === presetId) ?? AI_PRESETS[0]
   const custom = preset.id === 'custom'
+  const provider = loginProviders[preset.id as keyof typeof loginProviders] as LoginProvider | undefined
+  const login = useLogin ? provider : undefined
+  const service = login || preset.id === 'magpie' ? 'magpie' : preset.id === 'ollama' ? 'ollama' : undefined
+  useEffect(() => {
+    if (!service) return
+    let cancelled = false
+    setEndpoint('')
+    window.onemail.localAIEndpoint(service).then(url => {
+      if (!cancelled) setEndpoint(url)
+    }).catch(() => {
+      if (!cancelled) setEndpoint(service === 'magpie' ? 'http://127.0.0.1:3425/v1' : 'http://127.0.0.1:11434/v1')
+    })
+    return () => { cancelled = true }
+  }, [service])
+  async function importMagpie() {
+    setError('')
+    setPending('import')
+    try {
+      const { baseUrl, models } = await fetchMagpieModels()
+      if (!mounted.current) return
+      if (!models.length) throw new Error(t('settings.ai.emptyModels'))
+      add({ id: crypto.randomUUID(), name: 'Magpie', baseUrl, apiKey: '', models, preset: 'magpie' })
+    } catch (reason) {
+      if (!mounted.current) return
+      const message = reason instanceof Error ? reason.message : String(reason)
+      setError(/fetch failed|timeout|timed out/i.test(message) ? t('settings.ai.serviceOffline', { service: 'Magpie' }) : message)
+    } finally {
+      if (mounted.current) setPending(undefined)
+    }
+  }
+  async function connect(channel: AIChannel, newLogin: boolean) {
+    setError('')
+    setPending(newLogin ? 'login' : 'sync')
+    try {
+      if (newLogin && login) {
+        if (!await window.onemail.signInAI(login)) throw new Error(t('settings.ai.loginFailed'))
+        if (!mounted.current) return
+        setPending('sync')
+      }
+      const result = await window.onemail.listAIModels({ baseUrl: channel.baseUrl, apiKey: channel.apiKey })
+      if (!mounted.current) return
+      const models = providerModels(result.models, login)
+      if (!models.length) throw new Error(t(login ? 'settings.ai.noLoginModels' : 'settings.ai.emptyModels'))
+      add({ ...channel, models })
+    } catch (reason) {
+      if (!mounted.current) return
+      const message = reason instanceof Error ? reason.message : String(reason)
+      setError(/fetch failed|timeout|timed out/i.test(message) ? t('settings.ai.serviceOffline', { service: service === 'magpie' ? 'Magpie' : 'Ollama' }) : message)
+    } finally {
+      if (mounted.current) setPending(undefined)
+    }
+  }
   const term = query.trim().toLowerCase()
   const visiblePresets = AI_PRESETS.filter(item =>
     !term || `${item.short} ${item.name} ${item.id}`.toLowerCase().includes(term)
   )
-  return <div className="mini-modal-backdrop" onMouseDown={event => {
+  return createPortal(<div className="mini-modal-backdrop" onMouseDown={event => {
     if (event.target === event.currentTarget) close()
   }}>
     <form className="mini-modal model-create" onSubmit={event => {
       event.preventDefault()
       const data = new FormData(event.currentTarget)
-      const baseUrl = custom ? String(data.get('baseUrl')).trim() : preset.baseUrl
-      const apiKey = String(data.get('apiKey')).trim()
-      const manualModel = custom ? String(data.get('model')).trim() : ''
-      if (custom && !/^https?:\/\/.+/.test(baseUrl)) {
+      if (pending) return
+      let baseUrl = login ? endpoint : custom || service ? String(data.get('baseUrl') || '').trim() : preset.baseUrl
+      if (!URL.canParse(baseUrl) || !/^https?:\/\//i.test(baseUrl)) {
         setError(t('settings.ai.presetUrlRequired'))
         return
       }
-      if (preset.needsKey && !apiKey) {
+      if (service && new URL(baseUrl).pathname === '/') baseUrl = new URL(baseUrl).origin + '/v1'
+      const apiKey = String(data.get('apiKey') ?? '').trim()
+      const manualModel = custom ? String(data.get('model')).trim() : ''
+      if (!login && preset.needsKey && !apiKey) {
         setError(t('settings.ai.presetKeyRequired'))
         return
       }
-      add({
+      const channel: AIChannel = {
         id: crypto.randomUUID(),
         name: String(data.get('name')).trim() || (custom ? new URL(baseUrl).hostname : preset.name),
         baseUrl,
         apiKey,
         models: custom ? (manualModel ? [manualModel] : []) : [...preset.models],
-        preset: preset.id
-      })
+        preset: preset.id,
+        loginProvider: login,
+        manualModels: manualModel ? [manualModel] : undefined
+      }
+      if (service) {
+        const submitter = (event.nativeEvent as SubmitEvent).submitter
+        void connect(channel, submitter?.getAttribute('name') === 'login')
+      } else add(channel)
     }}>
       <div className="model-create-head">
         <h3>{t('settings.ai.addChannel')}</h3>
@@ -99,23 +175,47 @@ export function AddChannel({ add, close }: { add(channel: AIChannel): void; clos
       <div className="provider-grid" role="radiogroup" aria-label={t('settings.ai.choosePreset')}>
         {visiblePresets.map(item => {
           const selected = item.id === preset.id
-          return <button type="button" key={item.id} role="radio" aria-checked={selected} className="provider-tile"
+          return <button type="button" key={item.id} role="radio" aria-checked={selected} disabled={!!pending} className="provider-tile"
             onClick={() => {
+              if (item.id === 'magpie') {
+                void importMagpie()
+                return
+              }
+              setUseLogin(!!item.loginOnly)
               setPresetId(item.id)
               setError('')
               setShowKey(false)
             }}>
             <AIProviderIcon preset={item.id} size={30} />
             <span>{item.id === 'custom' ? t('settings.ai.presetCustom') : item.short}</span>
-            {selected && <span className="provider-tile-check"><Check size={11} /></span>}
+            {item.id === 'magpie' && pending === 'import'
+              ? <span className="provider-tile-check"><span className="spinner" /></span>
+              : selected && <span className="provider-tile-check"><Check size={11} /></span>}
           </button>
         })}
         {!visiblePresets.length && <p className="provider-empty">{t('settings.ai.noMatch')}</p>}
       </div>
-      <div className="model-create-fields">
+      {provider && (preset.loginOnly
+        ? <div className="model-mode">
+            <button type="button" aria-pressed="true">{t('settings.ai.accountLogin')}</button>
+          </div>
+        : <div className="model-mode">
+            <button type="button" disabled={!!pending} aria-pressed={!login} onClick={() => { setUseLogin(false); setError('') }}>API Key</button>
+            <button type="button" disabled={!!pending} aria-pressed={!!login} onClick={() => { setUseLogin(true); setError('') }}>{t('settings.ai.accountLogin')}</button>
+          </div>)}
+      <div className="model-create-fields" key={preset.id + (login || '')}>
+        {login && <div className="model-login">
+          <p className="sc-note">{t('settings.ai.loginTip', { provider: preset.short })}</p>
+          <button className="btn" name="login" type="submit" disabled={!!pending || !endpoint}>
+            {t(pending === 'login' ? 'settings.ai.loggingIn' : 'settings.ai.newLogin')}
+          </button>
+        </div>}
+        {service && !login && <label>{t('settings.ai.baseUrl')}
+          <input className="input" required type="url" name="baseUrl" value={endpoint} disabled={!!pending} onChange={event => setEndpoint(event.target.value)}/>
+        </label>}
         {custom && <label>{t('settings.ai.baseUrl')}<input className="input" required type="url" pattern="https?://.+" name="baseUrl" placeholder="https://api.openai.com/v1"/></label>}
         {custom && <label>{t('settings.ai.customModel')}<input className="input" name="model" placeholder="gpt-4o-mini"/></label>}
-        <label>{t('settings.ai.apiKey')}
+        {!login && <label>{t('settings.ai.apiKey')}
           <span className="secret-input">
             <input autoFocus className="input" type={showKey ? 'text' : 'password'} name="apiKey" autoComplete="new-password"
               placeholder={preset.needsKey ? 'sk-...' : t('settings.ai.apiKeyOptional')}/>
@@ -124,19 +224,22 @@ export function AddChannel({ add, close }: { add(channel: AIChannel): void; clos
               {showKey ? <EyeOff size={15} /> : <Eye size={15} />}
             </button>
           </span>
-        </label>
+        </label>}
         <label>{t('settings.ai.channelNamePlaceholder')}<input className="input" name="name"
           placeholder={custom ? t('settings.ai.autoName') : preset.name}/></label>
       </div>
-      {!custom && <div className="provider-endpoint"><span>{t('settings.ai.baseUrl')}</span><code>{preset.baseUrl}</code></div>}
-      <p className="model-create-note">{t('settings.ai.keyStoredLocally')}</p>
+      {!custom && !service && <div className="provider-endpoint"><span>{t('settings.ai.baseUrl')}</span><code>{preset.baseUrl}</code></div>}
+      {!login && <p className="model-create-note">{t('settings.ai.keyStoredLocally')}</p>}
       {error && <div role="alert" className="field-error">{error}</div>}
       <div className="model-toolbar model-create-actions">
         <button type="button" className="btn" data-cancel onClick={close}>{t('common.prompt.cancel')}</button>
-        <button className="btn primary" type="submit">{t('settings.ai.addActive')}</button>
+        <button className="btn primary" type="submit" disabled={!!pending || (!!service && !endpoint)}>
+          {pending && <span className="spinner"/>}
+          {t(login ? 'settings.ai.useLogin' : service ? 'settings.ai.syncAdd' : 'settings.ai.addActive')}
+        </button>
       </div>
     </form>
-  </div>
+  </div>, document.querySelector('.settings-screen') ?? document.querySelector('.account-onboarding') ?? document.body)
 }
 
 function ChannelEditDialog({ channel, save, close }: { channel: AIChannel; save(patch: Partial<AIChannel>): void; close(): void }) {
@@ -151,7 +254,7 @@ function ChannelEditDialog({ channel, save, close }: { channel: AIChannel; save(
       const data = new FormData(event.currentTarget)
       const baseUrl = String(data.get('baseUrl')).trim()
       const name = String(data.get('name')).trim()
-      const apiKey = String(data.get('apiKey')).trim()
+      const apiKey = String(data.get('apiKey') ?? '').trim()
       if (!/^https?:\/\/.+/.test(baseUrl)) {
         setError(t('settings.ai.presetUrlRequired'))
         return
@@ -164,8 +267,8 @@ function ChannelEditDialog({ channel, save, close }: { channel: AIChannel; save(
       </div>
       <div className="model-create-fields">
         <label>{t('settings.ai.channelNamePlaceholder')}<input className="input" name="name" defaultValue={channel.name} placeholder={t('settings.ai.channelNamePlaceholder')}/></label>
-        <label>{t('settings.ai.baseUrl')}<input className="input" name="baseUrl" type="url" required defaultValue={channel.baseUrl} placeholder="https://api.openai.com/v1"/></label>
-        <label>{t('settings.ai.apiKey')}
+        <label>{t('settings.ai.baseUrl')}<input className="input" name="baseUrl" type="url" required readOnly={!!channel.loginProvider} defaultValue={channel.baseUrl} placeholder="https://api.openai.com/v1"/></label>
+        {!channel.loginProvider && <label>{t('settings.ai.apiKey')}
           <span className="secret-input">
             <input className="input" type={showKey ? 'text' : 'password'} name="apiKey" autoComplete="new-password" placeholder={t('settings.ai.apiKeyPlaceholder')}/>
             <button type="button" className="secret-toggle" onClick={() => setShowKey(!showKey)}
@@ -173,7 +276,7 @@ function ChannelEditDialog({ channel, save, close }: { channel: AIChannel; save(
               {showKey ? <EyeOff size={15} /> : <Eye size={15} />}
             </button>
           </span>
-        </label>
+        </label>}
       </div>
       {error && <div role="alert" className="field-error">{error}</div>}
       <div className="model-toolbar model-create-actions">
@@ -189,7 +292,8 @@ type PickerOption =
   | { kind: 'model'; key: string; channelId: string; model: string }
   | { kind: 'custom'; key: string; channelId: string; model: string }
 
-function ModelPicker({ title, ai, role, current, select, close }: {
+function ModelPicker({ anchor, title, ai, role, current, select, close }: {
+  anchor: HTMLButtonElement
   title: string
   ai: AISettings
   role: RefRole
@@ -201,6 +305,33 @@ function ModelPicker({ title, ai, role, current, select, close }: {
   const [query, setQuery] = useState('')
   const [cursor, setCursor] = useState(0)
   const list = useRef<HTMLDivElement>(null)
+  const menu = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const node = menu.current
+    if (!node) return
+    const position = () => {
+      const box = anchor.getBoundingClientRect()
+      const width = Math.min(Math.max(box.width, 320), window.innerWidth - 24)
+      const below = window.innerHeight - box.bottom - 16
+      const above = box.top - 16
+      const up = below < 290 && above > below
+      node.style.width = width + 'px'
+      node.style.maxHeight = Math.min(372, up ? above : below) + 'px'
+      node.style.left = Math.max(12, box.right - width) + 'px'
+      node.style.top = up ? 'auto' : box.bottom + 5 + 'px'
+      node.style.bottom = up ? window.innerHeight - box.top + 5 + 'px' : 'auto'
+    }
+    position()
+    node.showPopover()
+    node.querySelector('input')?.focus({ preventScroll: true })
+    const page = anchor.closest('.settings-page')
+    page?.addEventListener('scroll', position)
+    window.addEventListener('resize', position)
+    return () => {
+      page?.removeEventListener('scroll', position)
+      window.removeEventListener('resize', position)
+    }
+  }, [anchor])
   const term = query.trim()
   const lower = term.toLowerCase()
   const inheritLabel = role === 'summary' || role === 'draft' || role === 'analysis'
@@ -234,14 +365,16 @@ function ModelPicker({ title, ai, role, current, select, close }: {
     else select({ channelId: option.channelId, model: option.model }, option.kind === 'custom')
   }
   let flatIndex = -1
-  return <div className="mini-modal-backdrop" onMouseDown={event => {
-    if (event.target === event.currentTarget) close()
-  }}>
-    <div className="mini-modal model-picker" role="dialog" aria-label={title}>
-      <div className="model-toolbar">
-        <h3>{title}</h3>
-        <button data-cancel className="icon-button" aria-label={t('common.window.close')} onClick={close}><X size={16}/></button>
-      </div>
+  return <div ref={menu} className="model-picker" popover="auto" aria-label={title}
+    onToggle={event => { if (event.newState === 'closed') close() }}
+    onKeyDown={event => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        event.stopPropagation()
+        close()
+        anchor.focus()
+      }
+    }}>
       <label className="model-search">
         <Search size={15}/>
         <input autoFocus value={query} placeholder={t('settings.ai.findModel')}
@@ -258,7 +391,7 @@ function ModelPicker({ title, ai, role, current, select, close }: {
             }
           }}/>
       </label>
-      <div className="model-results model-group-results" ref={list}>
+      <div className="model-results model-group-results" role="listbox" aria-label={title} ref={list}>
         {showInherit && (() => {
           flatIndex++
           const index = flatIndex
@@ -280,8 +413,9 @@ function ModelPicker({ title, ai, role, current, select, close }: {
             const index = flatIndex
             const option = flat[index]
             const selected = explicit && current?.channelId === group.channel.id && current?.model === model
-            return <button key={`${group.channel.id}:${model}`} className={cn('model-group-option', cursor === index && 'highlight', selected && 'selected')}
+            return <button role="option" aria-selected={selected} key={`${group.channel.id}:${model}`} className={cn('model-group-option', cursor === index && 'highlight', selected && 'selected')}
               onClick={() => choose(option)}>
+              <ModelIcon model={model} preset={inferPresetId(group.channel)} size={22}/>
               <span className="model-id">{model}</span>
               {selected ? <Check size={15}/> : null}
             </button>
@@ -291,13 +425,12 @@ function ModelPicker({ title, ai, role, current, select, close }: {
           flatIndex++
           const index = flatIndex
           return <button className={cn('model-group-option custom', cursor === index && 'highlight')} onClick={() => choose(flat[index])}>
+            <ModelIcon model={term} size={22}/>
             <span>{t('settings.ai.useId', { id: term })}</span>
           </button>
         })()}
         {!flat.length && <p className="sc-note model-picker-empty">{t('settings.ai.pickerEmpty')}</p>}
       </div>
-      <p className="model-picker-hint">{t('settings.ai.pickerHint')}</p>
-    </div>
   </div>
 }
 
@@ -336,13 +469,17 @@ function AccountChannelPicker({ account, ai, select, close }: {
   </div>
 }
 
+function isSynced(channel: AIChannel) {
+  return !!channel.loginProvider || ['magpie', 'ollama'].includes(inferPresetId(channel))
+}
+
 export function ModelSettings({ ai, change }: { ai: AISettings; change(patch: Partial<AISettings>): void }) {
   const { t } = useTranslation()
   const toast = useApp(state => state.toast)
   const accounts = useApp(state => state.accounts)
   const [dialog, setDialog] = useState<'add' | 'edit' | 'delete' | 'bind'>()
   const [target, setTarget] = useState<string>()
-  const [role, setRole] = useState<Role>()
+  const [picker, setPicker] = useState<{ role: Role; anchor: HTMLButtonElement }>()
   const [busy, setBusy] = useState<string>()
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [menuFor, setMenuFor] = useState<string>()
@@ -365,6 +502,56 @@ export function ModelSettings({ ai, change }: { ai: AISettings; change(patch: Pa
   const deletingChannel = dialog === 'delete' ? ai.channels.find(channel => channel.id === target) : undefined
   const bindAccount = dialog === 'bind' ? accounts.find(account => account.id === target) : undefined
 
+  async function importMagpie() {
+    setBusy('magpie-import')
+    try {
+      const { baseUrl, models } = await fetchMagpieModels()
+      if (!models.length) throw new Error(t('settings.ai.emptyModels'))
+      const { ai: current, change: save } = latest.current
+      const existing = current.channels.find(channel => inferPresetId(channel) === 'magpie')
+      const imported: AIChannel = existing
+        ? {
+            ...existing,
+            name: existing.name || 'Magpie',
+            baseUrl,
+            preset: 'magpie',
+            models: [...new Set([...models, ...(existing.manualModels ?? [])])]
+          }
+        : {
+            id: crypto.randomUUID(),
+            name: 'Magpie',
+            baseUrl,
+            apiKey: '',
+            models,
+            preset: 'magpie'
+          }
+      const channels = existing
+        ? current.channels.map(channel => channel.id === existing.id ? imported : channel)
+        : [...current.channels, imported]
+      const modelRefs = { ...(current.modelRefs ?? {}) }
+      if (existing) {
+        for (const key of Object.keys(modelRefs) as RefRole[]) {
+          const ref = modelRefs[key]
+          if (ref?.channelId === existing.id && !imported.models.includes(ref.model)) {
+            modelRefs[key] = { channelId: existing.id, model: imported.models[0] }
+          }
+        }
+      }
+      if (!modelRefs.default) modelRefs.default = { channelId: imported.id, model: imported.models[0] }
+      const activeChannelId = current.activeChannelId || imported.id
+      const nextAi: AISettings = { ...current, channels, modelRefs, activeChannelId }
+      save({ channels, modelRefs, activeChannelId, ...syncLegacy(nextAi) })
+      toast('success', t('settings.toast.modelsLoaded', { count: models.length }))
+    } catch (reason) {
+      const message = reason instanceof Error ? reason.message : String(reason)
+      toast('error', /fetch failed|timeout|timed out/i.test(message)
+        ? t('settings.ai.serviceOffline', { service: 'Magpie' })
+        : message)
+    } finally {
+      setBusy(undefined)
+    }
+  }
+
   async function refreshModels(channel: AIChannel, options?: { silent?: boolean; apiKey?: string }) {
     const version = ++request.current
     setBusy(channel.id)
@@ -379,10 +566,23 @@ export function ModelSettings({ ai, change }: { ai: AISettings; change(patch: Pa
       const { ai: current, change: save } = latest.current
       const stored = current.channels.find(item => item.id === channel.id)
       if (!stored || stored.baseUrl !== channel.baseUrl) return
-      if (!result.models.length) throw new Error(t('settings.ai.emptyModels'))
-      const models = [...new Set([...stored.models, ...(stored.manualModels ?? []), ...result.models])]
-      save({ channels: current.channels.map(item => item.id === channel.id ? { ...stored, models } : item) })
-      toast('success', t('settings.toast.modelsLoaded', { count: result.models.length }))
+      const fetched = providerModels(result.models, stored.loginProvider)
+      if (!fetched.length) throw new Error(t(stored.loginProvider ? 'settings.ai.noLoginModels' : 'settings.ai.emptyModels'))
+      const synced = isSynced(stored)
+      const models = [...new Set([...fetched, ...(stored.manualModels ?? []), ...(synced ? [] : stored.models)])]
+      const channels = current.channels.map(item => item.id === channel.id ? { ...stored, models } : item)
+      const modelRefs = { ...current.modelRefs }
+      if (synced) {
+        for (const key of Object.keys(modelRefs) as RefRole[]) {
+          const ref = modelRefs[key]
+          if (ref?.channelId === channel.id && !models.includes(ref.model)) {
+            modelRefs[key] = { channelId: channel.id, model: models[0] }
+          }
+        }
+      }
+      if (!modelRefs.default && current.activeChannelId === channel.id) modelRefs.default = { channelId: channel.id, model: models[0] }
+      save({ channels, modelRefs, ...syncLegacy({ ...current, channels, modelRefs }) })
+      toast('success', t('settings.toast.modelsLoaded', { count: fetched.length }))
     } catch (reason) {
       if (version === request.current && !options?.silent) {
         setErrors(prev => ({ ...prev, [channel.id]: reason instanceof Error ? reason.message : String(reason) }))
@@ -430,7 +630,7 @@ export function ModelSettings({ ai, change }: { ai: AISettings; change(patch: Pa
     }
     const nextAi: AISettings = { ...ai, channels, modelRefs: refs }
     change({ channels, modelRefs: refs, ...syncLegacy(nextAi) })
-    setRole(undefined)
+    setPicker(undefined)
   }
 
   function resetRoles() {
@@ -448,7 +648,7 @@ export function ModelSettings({ ai, change }: { ai: AISettings; change(patch: Pa
     const nextAi: AISettings = { ...ai, channels, modelRefs: refs, activeChannelId: ai.activeChannelId || channel.id }
     change({ channels, modelRefs: refs, activeChannelId: nextAi.activeChannelId, ...syncLegacy(nextAi) })
     setDialog(undefined)
-    void refreshModels(channel, { silent: true, apiKey: channel.apiKey })
+    if (!isSynced(channel)) void refreshModels(channel, { silent: true, apiKey: channel.apiKey })
   }
 
   function saveChannelEdit(patch: Partial<AIChannel>) {
@@ -487,6 +687,9 @@ export function ModelSettings({ ai, change }: { ai: AISettings; change(patch: Pa
           <p>{t('settings.ai.channelsSummaryNew', { count: ai.channels.length, models: totalModels })}</p>
         </div>
         <div className="sc-card-actions">
+          <button className="btn" disabled={!!busy} onClick={() => void importMagpie()}>
+            {busy === 'magpie-import' ? <span className="spinner"/> : <Download size={14}/>}{t('settings.ai.importMagpie')}
+          </button>
           <button className="btn" disabled={!!busy} onClick={() => void testConnection()}>
             {busy === 'test' && <span className="spinner"/>}{t('settings.ai.testConnection')}
           </button>
@@ -510,15 +713,15 @@ export function ModelSettings({ ai, change }: { ai: AISettings; change(patch: Pa
                 </div>}
               </div>
             </div>
-            <div className="channel-url" title={channel.baseUrl}>{channel.baseUrl.replace(/^https?:\/\//, '')}</div>
+            <div className="channel-url" title={channel.baseUrl}>{channel.loginProvider ? t('settings.ai.viaLogin') : inferPresetId(channel) === 'magpie' ? 'Magpie · ' : ''}{channel.baseUrl.replace(/^https?:\/\//, '')}</div>
             {ready ? <div className="channel-models">
-              {channel.models.slice(0, 3).map(model => <span className="model-chip" key={model} title={model}>{model}</span>)}
+              {channel.models.slice(0, 3).map(model => <span className="model-chip" key={model} title={model}><ModelIcon model={model} preset={inferPresetId(channel)} size={18}/><span>{model}</span></span>)}
               {channel.models.length > 3 && <span className="model-chip more">+{channel.models.length - 3}</span>}
             </div> : <div className="channel-empty">{t('settings.ai.channelEmptyHint')}</div>}
             <div className="channel-card-foot">
               <span>{ready ? t('settings.ai.modelsLoaded', { count: channel.models.length }) : t('settings.ai.modelsNotLoaded')}</span>
-              <button className="link-btn" disabled={busy === channel.id} onClick={() => void refreshModels(channel)}>
-                <RefreshCw size={13} className={busy === channel.id ? 'spin' : ''}/>{t('settings.ai.loadModels')}
+              <button className="link-btn" disabled={!!busy} onClick={() => void refreshModels(channel)}>
+                <RefreshCw size={13} className={busy === channel.id ? 'spin' : ''}/>{t(isSynced(channel) ? 'settings.ai.syncModels' : 'settings.ai.loadModels')}
               </button>
             </div>
             {errors[channel.id] && <div role="alert" className="field-error">{errors[channel.id]}</div>}
@@ -545,8 +748,9 @@ export function ModelSettings({ ai, change }: { ai: AISettings; change(patch: Pa
             <span className="model-role-icon"><Icon size={15}/></span>
             <span className="model-role-copy"><b>{label}</b><small>{t(`settings.ai.roleHints.${key}`)}</small></span>
             <button className={cn('model-choice', showInherited && 'is-inherited')} aria-label={label}
-              onClick={() => setRole(key)}>
-              {channel ? <AIProviderIcon preset={inferPresetId(channel)} size={20}/> : <Server size={16}/>}
+              aria-expanded={picker?.role === key} aria-haspopup="listbox"
+              onClick={event => setPicker(picker?.role === key ? undefined : { role: key, anchor: event.currentTarget })}>
+              {channel && item.ref ? <ModelIcon model={item.ref.model} preset={inferPresetId(channel)} size={22}/> : <Server size={16}/>}
               <span className="model-choice-text" title={showInherited ? inheritedLabel : item.ref?.model}>
                 {showInherited ? inheritedLabel : item.ref?.model || t('settings.ai.findModel')}
               </span>
@@ -579,9 +783,10 @@ export function ModelSettings({ ai, change }: { ai: AISettings; change(patch: Pa
       </div>
     </SettingsCard>}
 
-    {role && <ModelPicker title={t(`settings.${roles[role]}`)} ai={ai} role={roleToRef[role]}
-      current={(ai.modelRefs ?? {})[roleToRef[role]]}
-      select={(ref, custom) => applyRole(roleToRef[role], ref, custom)} close={() => setRole(undefined)}/>}
+    {picker && <ModelPicker key={picker.role} anchor={picker.anchor} title={t(`settings.${roles[picker.role]}`)}
+      ai={ai} role={roleToRef[picker.role]} current={ai.modelRefs?.[roleToRef[picker.role]]}
+      select={(ref, custom) => applyRole(roleToRef[picker.role], ref, custom)}
+      close={() => setPicker(current => current === picker ? undefined : current)} />}
 
     {dialog === 'add' && <AddChannel close={() => setDialog(undefined)} add={addNewChannel}/>}
 

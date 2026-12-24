@@ -1,3 +1,15 @@
+[data-style="codex"] {
+  --canvas: light-dark(#f2f4f7, #12151a);
+  --surface: light-dark(#ffffff, #1b1e24);
+  --tone: light-dark(#20242b, #e6e9ee);
+  --highlight: light-dark(#2859b7, #99bcff);
+}
+[data-style="claude"] {
+  --canvas: light-dark(#efede6, #201e1b);
+  --surface: light-dark(#fffdf8, #2b2824);
+  --tone: light-dark(#b65331, #f39a74);
+  --highlight: light-dark(#a54525, #f5ac85);
+}
 [data-style="paper"] {
   --canvas: light-dark(#f3efe7, #292421);
   --surface: light-dark(#fffefa, #251f1b);
@@ -46,8 +58,8 @@ html[data-style]:not([data-style="mist"]) .app-shell {
   --border: var(--hairline);
   --text: var(--mail-text);
   --muted: var(--mail-muted);
-  --link: var(--tone);
-  --selection: color-mix(in srgb, var(--tone) 14%, var(--surface));
+  --link: var(--highlight, var(--tone));
+  --selection: color-mix(in srgb, var(--link) 12%, var(--surface));
 }
 html[data-style]:not([data-style="mist"]) .sidebar .new-message {
   background: var(--tone);
@@ -84,7 +96,7 @@ html[data-style]:not([data-style="mist"]) .account-onboarding { --setup-accent: 
 html[data-style]:not([data-style="mist"]) .acct-primary { background: var(--tone); color: var(--chrome-inverse); }
 .style-picker {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 14px 16px;
   margin: 5px 0 18px;
 }
@@ -112,3 +124,215 @@ html[data-style]:not([data-style="mist"]) .acct-primary { background: var(--tone
 .sample-letter i:first-child { background: var(--tone); width: 59%; margin-bottom: 4px; }
 .sample-letter i:last-child { width: 73%; }
 html[data-style]:not([data-style="mist"]) .agent-panel .agent-send:not(:disabled) { background: var(--tone); color: var(--chrome-inverse); }
+
+html[data-style] .app-shell {
+  --action: var(--highlight, var(--tone));
+  --settings-accent: var(--tone);
+  --border-strong: color-mix(in srgb, var(--mail-text) 18%, var(--mail-paper));
+  --faint: color-mix(in srgb, var(--mail-text) 56%, var(--mail-paper));
+  --shadow: 0 12px 40px light-dark(#1519231f, #0006), 0 2px 6px #1519230a;
+  --sidebar-hover: var(--mail-soft);
+  --sidebar-active: var(--selection);
+  --sidebar-muted: var(--chrome-muted);
+  --sidebar-bg: var(--mail-paper);
+  --rail-bg: var(--mail-soft);
+  --rail-border: var(--hairline);
+}
+html[data-style] :is(.agent-floating, .settings-screen, .mini-modal, .context-menu, .toolbar-menu, .app-dialog) {
+  --card-bg: var(--mail-paper);
+  --content-bg: var(--mail-paper);
+  --content-soft: var(--mail-soft);
+  --text: var(--mail-text);
+  --muted: var(--mail-muted);
+  --link: var(--highlight, var(--tone));
+  --border: var(--hairline);
+  --selection: color-mix(in srgb, var(--link) 12%, var(--mail-paper));
+  color: var(--text);
+}
+html[data-style] :is(.context-menu, .toolbar-menu, .mini-modal) {
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--panel-radius);
+  box-shadow: var(--shadow);
+}
+html[data-style] :is(.btn.primary, .agent-send:not(.idle, .stop), .switch.on) {
+  background: var(--tone);
+  color: var(--chrome-inverse);
+  border-color: transparent;
+}
+html[data-style] .btn.primary:hover { background: color-mix(in srgb, var(--tone) 88%, var(--card-bg)); }
+html[data-style] .mail-body { --link: var(--highlight, var(--tone)); }
+html[data-style] .agent-floating { border-radius: calc(var(--panel-radius) + 5px); }
+html[data-style] .agent-floating :is(.agent-composer, .agent-pop) { border-radius: calc(var(--panel-radius) + 2px); }
+html[data-style] .agent-floating .agent-newchat { border-color: var(--border); background: var(--content-soft); color: var(--text); }
+html[data-style] .agent-floating .agent-newchat:hover { background: var(--selection); }
+
+html:is([data-style="codex"], [data-style="claude"]) .app-shell {
+  --chrome-control: var(--mail-soft);
+  --mail-list: var(--surface);
+  --mail-soft: color-mix(in srgb, var(--mail-text) 4%, var(--surface));
+  --hairline: color-mix(in srgb, var(--mail-text) 10%, var(--surface));
+  --mail-muted: color-mix(in srgb, var(--mail-text) 64%, var(--surface));
+  --chrome-muted: var(--mail-muted);
+  --chrome-text: var(--mail-text);
+  --accent: var(--highlight);
+  --accent-strong: var(--highlight);
+}
+html[data-style="claude"] .app-shell { --mail-text: light-dark(#342e28, #f2ede4); }
+html[data-style="claude"] :is(.reader-subject, .agent-answer .agent-heading) {
+  font-family: Georgia, 'Noto Serif SC', SimSun, serif;
+  letter-spacing: .01em;
+}
+html:is([data-style="codex"], [data-style="claude"]) .workspace :is(.inbox-nav, .account-rail, .list-pane, .reader-pane, .reader-placeholder) {
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: var(--panel-radius);
+  box-shadow: var(--panel-shadow);
+}
+html:is([data-style="codex"], [data-style="claude"]) .workspace .inbox-nav { padding: 12px 8px 8px; }
+html:is([data-style="codex"], [data-style="claude"]) .sidebar .nav-link.active {
+  color: var(--highlight);
+  background: var(--selection);
+}
+html:is([data-style="codex"], [data-style="claude"]) .mail-body .message-row {
+  margin-inline: 6px;
+  border-radius: var(--control-radius);
+}
+html:is([data-style="codex"], [data-style="claude"]) .mail-tab.active { background: var(--surface); color: var(--text); }
+html[data-style] :is(button, input, select, textarea):focus-visible { outline-color: var(--link); }
+.app-dialog {
+  position: fixed;
+  inset: 0;
+  background: transparent;
+  padding: 0;
+  border: 0;
+  width: 100vw;
+  height: 100vh;
+  max-width: none;
+  max-height: none;
+}
+.app-dialog::backdrop { background: transparent; }
+.app-dialog .settings-sub { white-space: pre-line; }
+.app-shell :is(input[type="checkbox"], input[type="radio"]) {
+  appearance: none;
+  display: inline-grid;
+  place-content: center;
+  width: 15px;
+  height: 15px;
+  flex: none;
+  border: 1px solid var(--border-strong);
+  background: var(--card-bg);
+  border-radius: 4px;
+  vertical-align: middle;
+  cursor: pointer;
+}
+.app-shell input[type="radio"] { border-radius: 50%; }
+.app-shell :is(input[type="checkbox"], input[type="radio"]):checked {
+  background: var(--tone);
+  border-color: var(--tone);
+}
+.app-shell input[type="checkbox"]:checked::before {
+  content: '';
+  width: 4px;
+  height: 8px;
+  margin-top: -2px;
+  border: solid var(--chrome-inverse);
+  border-width: 0 1.6px 1.6px 0;
+  transform: rotate(45deg);
+}
+.app-shell input[type="radio"]:checked::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  background: var(--chrome-inverse);
+  border-radius: 50%;
+}
+.app-shell input[type="range"] { appearance: none; background: transparent; cursor: pointer; }
+.app-shell input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 4px;
+  background: var(--border-strong);
+}
+.app-shell input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  height: 14px;
+  width: 14px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: var(--tone);
+  box-shadow: 0 0 0 2px var(--card-bg), 0 1px 4px #0003;
+}
+.app-shell select, .app-shell select::picker(select) { appearance: base-select; }
+.app-shell select { align-items: center; gap: 6px; min-width: 0; }
+.app-shell select::picker-icon { content: ''; width: 5px; height: 5px; border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); margin: -3px 3px 0 auto; }
+.app-shell select::picker(select) {
+  color: var(--text);
+  background: var(--card-bg);
+  border-radius: var(--panel-radius);
+  box-shadow: var(--shadow);
+  border: 1px solid var(--border);
+  padding: 5px;
+  margin-block: 4px;
+  max-height: min(340px, 50vh);
+  max-width: min(460px, 92vw);
+  font: 13px var(--font);
+}
+.app-shell select option { padding: 7px 10px; border-radius: var(--control-radius); gap: 8px; }
+.app-shell select option:hover { background: var(--content-soft); }
+.app-shell select option:checked { background: var(--selection); color: var(--link); }
+.app-shell select option::checkmark { order: 1; margin-left: auto; }
+.app-shell :is(input, button, select):disabled { cursor: default; opacity: .55; }
+
+.date-field { position: relative; display: inline-flex; align-items: center; min-width: 0; }
+.date-field > input { width: 100%; min-width: 0; padding-right: 30px !important; }
+.date-field > input::-webkit-calendar-picker-indicator { display: none; }
+.app-shell .date-field .date-open {
+  position: absolute;
+  right: 3px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  padding: 0;
+}
+.app-shell .field-popup {
+  position: fixed;
+  inset: auto;
+  position-area: bottom span-left;
+  position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  justify-self: end;
+  margin: 5px 0;
+  padding: 12px;
+  width: 264px;
+  max-height: calc(100vh - 20px);
+  border-radius: var(--panel-radius);
+  border: 1px solid var(--border);
+  background: var(--card-bg);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  font-size: 13px;
+}
+.field-month, .field-time { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.field-month .btn { margin-left: auto; }
+.field-time select { padding: 6px 9px; border-radius: 7px; background: var(--content-soft); border: 0; }
+.field-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; margin: 10px 0; text-align: center; }
+.field-days small { color: var(--muted); margin-bottom: 5px; }
+.app-shell .field-popup :is(.field-days, .field-month) > button:not(.btn) {
+  display: grid;
+  place-items: center;
+  height: 29px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: var(--control-radius);
+  background: transparent;
+}
+.app-shell .field-popup .field-days button[aria-pressed=true] { background: var(--tone); color: var(--chrome-inverse); }
+.app-shell .field-popup :is(.field-days, .field-month) > button:not(.btn, :disabled):hover { background: var(--selection); color: var(--link); }
+.label-color > button, .color-palette button { width: 23px; height: 23px; border-radius: 50%; }
+.color-palette { display: flex; justify-content: space-between; margin-bottom: 12px; }
+.color-palette button[aria-pressed=true] { outline: 1px solid var(--text); outline-offset: 2px; }

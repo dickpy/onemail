@@ -1,3 +1,4 @@
+import { localAIEndpoint, signInAI } from './localModels'
 import { registerRules } from './rules'
 import { moveMail, updateFlags } from './mailActions'
 import { mainT, setMainLanguage } from './i18n'
@@ -85,6 +86,7 @@ import {
   deleteDraftRow,
   listAgentMessages,
   listAgentSessions,
+  updateAgentSession,
   persistNow
 } from './db'
 import { getFolders, getLabels, removeFolders, removeLabel, saveFolders, saveLabel } from './folders'
@@ -735,12 +737,12 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
     return await shell.openPath(filePath)
   })
   ipcMain.handle('app:check-update', async () => {
-    const current = app.getVersion()
-    return { current, message: mainT('update.localBuild') }
+    const { checkForUpdates } = await import('./update')
+    return await checkForUpdates(app.getVersion())
   })
-  ipcMain.handle('app:download-update', async (_event, url: string) => {
+  ipcMain.handle('app:download-update', async (_event, url: string, digest?: string, size?: number) => {
     const { downloadAndInstall } = await import('./update')
-    return await downloadAndInstall(url)
+    return await downloadAndInstall(url, digest, size)
   })
   ipcMain.handle('transfer:create', async () => {
     const { createTransfer } = await import('./transfer')
@@ -966,12 +968,15 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
   ipcMain.handle('ai:insights', (_event,id:string,requestId:string,force?:boolean) => insights(id,requestId,force))
   ipcMain.on('ai:cancel',(_event,id:string) => cancelAI(id))
   ipcMain.handle('ai:usage', (_event, limit?: number) => listAIUsage(limit))
+  ipcMain.handle('ai:local-endpoint', (_event, service) => localAIEndpoint(service))
+  ipcMain.handle('ai:sign-in', (_event, provider) => signInAI(provider))
   ipcMain.handle('ai:models', (_event, request: { channelId?: string; baseUrl: string; apiKey?: string }) => listAIModels(request))
   ipcMain.handle('ai:test', () => testAI())
   ipcMain.handle('agent:start', (_event, request: AgentStartRequest) => startAgent(request))
   ipcMain.handle('agent:models', (_event, engine: AgentStartRequest['engine']) => listAgentModels(engine ?? 'builtin'))
   ipcMain.handle('agent:cancel', (_event, sessionId: string) => cancelAgent(sessionId))
   ipcMain.handle('agent:history', (_event, sessionId: string, limit?: number, range?:MailRange) => listAgentMessages(sessionId, limit,range ?? {}))
+  ipcMain.handle('agent:update-session', (_event, ...args: Parameters<typeof updateAgentSession>) => updateAgentSession(...args))
   ipcMain.handle('agent:sessions', (_event, limit?: number, range?:MailRange) => listAgentSessions(limit,range))
   ipcMain.handle('agent:suggest-replies', (_event, messageId: string, requestId?:string) => suggestReplies(messageId,requestId))
   ipcMain.handle('brief:get', (_event, force?: boolean, range?:MailRange,requestId?:string) => getDailyBrief(force,range,requestId))

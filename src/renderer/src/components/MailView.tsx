@@ -4,10 +4,11 @@ import { useTranslation } from 'react-i18next'
 import type { MailCategory, MessageSummary } from '../../../shared/types'
 import i18n from '../i18n'
 import { openMessageAttachment } from '../attachmentActions'
-import { useApp, positionKey, visibleAccounts } from '../store'
+import { isSidebarCollapsed, useApp, positionKey, visibleAccounts } from '../store'
 import { changeFlags, changePinned, dragType, moveOut, report, visibleRows, replyDraft } from '../mailActions'
 import { Avatar } from './Avatar'
 import { MailContextMenu, type MailContextAction } from './MailContextMenu'
+import { SenderContextMenu, type SenderMenuTarget } from './SenderContextMenu'
 import { Reader } from './Reader'
 import { SearchFilters } from './SearchFilters'
 import { addressLine, cn, displayCategory, displayLabel, formatFullDate, formatMessageDate } from '../utils'
@@ -65,10 +66,12 @@ function titleForScope(): string {
 export function MailView() {
   const { t } = useTranslation()
   const state = useApp()
+  const sidebarCollapsed = isSidebarCollapsed(state)
   const {scope,accounts,messages,selectedMessage,loadingMessages,loadingMore,hasMore,loadingMessage,
-    selectedIds,settings,sidebarCollapsed,openMessage,loadMoreMail,closeMessage,syncAll,openComposer,openAccountForm,
+    selectedIds,settings,openMessage,loadMoreMail,closeMessage,syncAll,openComposer,openAccountForm,
     toggleSelected,setSelectedIds,toast,category,onlyUnread,counts,activeTabId} = state
   const [context,setContext] = useState<{x:number;y:number;id:string}|null>(null)
+  const [senderContext,setSenderContext] = useState<SenderMenuTarget|null>(null)
   const [toolbarMenu,setToolbarMenu] = useState(false)
   const toolbarRef = useRef<HTMLDivElement>(null)
   const [remoteBusy,setRemoteBusy] = useState(false)
@@ -335,7 +338,12 @@ export function MailView() {
   const multiAccount = new Set(messages.filter(item => selected.has(item.id)).map(item => item.accountId)).size > 1
   const openContext = (id:string,x:number,y:number) => {
     if (!selected.has(id)) setSelectedIds([])
+    setSenderContext(null)
     setContext({id,x,y})
+  }
+  const openSenderContext = (target: { name: string; email: string }, accountId: string, x: number, y: number) => {
+    setContext(null)
+    setSenderContext({ name: target.name, email: target.email, accountId, x, y })
   }
   const selectRow = (event:React.MouseEvent,mail:MessageSummary,rowIndex:number) => {
     if (mail.localDraftId) return void openMessage(mail.id)
@@ -533,7 +541,12 @@ export function MailView() {
                 </div>
                 <div className="message-main">
                   <div className="message-line1">
-                    <span className="message-from" title={`${target?.email || item.from.email} · ${account?.email}`}>{target?.name || target?.email || item.from.email}</span>
+                    <span className="message-from" title={`${target?.email || item.from.email} · ${account?.email}`}
+                      onContextMenu={event => {
+                        event.preventDefault()
+                        event.stopPropagation()
+                        openSenderContext(target ?? item.from, item.accountId, event.clientX, event.clientY)
+                      }}>{target?.name || target?.email || item.from.email}</span>
                     {visible.length > 1 && <span className="message-account" title={account?.email}>{accountLabel}</span>}
                     {item.starred && <Star className="starred" size={13} fill="currentColor"/>}
                     <span className="message-time">{formatMessageDate(item.date)}</span>
@@ -593,5 +606,6 @@ export function MailView() {
       labels={multiAccount ? [] : state.labels.filter(item => item.accountId === contextMessage.accountId)}
       starred={contextMessage.starred} pinned={!!contextMessage.pinned}
       onAction={action => void handleContextAction(action).catch(report)} onClose={() => setContext(null)}/>}
+    {senderContext && <SenderContextMenu target={senderContext} onClose={() => setSenderContext(null)}/>}
   </div>
 }

@@ -217,6 +217,7 @@ app.whenReady().then(async () => {
   registerNotchIpc(isUnlocked)
   startScheduler()
   startLanSync()
+  void import('./update').then(({ scheduleUpdateCheck }) => scheduleUpdateCheck()).catch(() => undefined)
   if (app.isPackaged && !process.env.ONEMAIL_USER_DATA) {
     try {
       const sendTo = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'SendTo')

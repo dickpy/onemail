@@ -1,3 +1,5 @@
+import { DateField } from './FieldPicker'
+import { confirmAction } from './PromptDialog'
 import { Clock3, MailOpen, RefreshCw, Send, Undo2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -21,7 +23,7 @@ export function OutboxView() {
   const active=visibleAccounts(state)
   const queue=scheduled.filter(item=>active.some(account=>account.id===item.request.accountId))
   const reschedule=async (item:ScheduledSend,at:number)=>{
-    if (item.status==='uncertain' && !window.confirm(t('work.verify'))) return
+    if (item.status==='uncertain' && !await confirmAction(t('work.verify'))) return
     setPending(item.id)
     try {
       await window.onemail.rescheduleMail(item.id,at,item.status==='uncertain')
@@ -96,7 +98,7 @@ export function OutboxView() {
             {item.attempts ? <span className="outbox-attempts">{t('mail.outbox.retry', { count: item.attempts })}</span> : null}
             <div className="outbox-actions">
               {!sending && (editing===item.id ? <>
-                <input type="datetime-local" value={time} aria-label={t('work.change')} onChange={event=>setTime(event.target.value)}/>
+                <DateField type="datetime-local" value={time} aria-label={t('work.change')} onValue={nextValue =>setTime(nextValue)}/>
                 <button className="btn primary" disabled={!!pending || !(Date.parse(time)>Date.now())} onClick={()=>void reschedule(item,Date.parse(time))}>{t('work.save')}</button>
                 <button className="btn" onClick={()=>setEditing('')}>{t('mail.common.cancel')}</button></>:<>
                 <button className="btn" disabled={!!pending} onClick={()=>{

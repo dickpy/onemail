@@ -39,7 +39,10 @@ export function highlightQuote(frame: HTMLIFrameElement, quote: string) {
     range.setEnd(node,offsets[to-1]+1)
     const mark = doc.createElement('mark')
     mark.dataset.source = 'true'
-    mark.style.cssText = 'background:#ffe591;color:#34280b;border-radius:2px'
+    const style = getComputedStyle(frame)
+    mark.style.backgroundColor = style.getPropertyValue('--selection') || '#ffe591'
+    mark.style.color = style.getPropertyValue('--text') || '#34280b'
+    mark.style.borderRadius = '3px'
     range.surroundContents(mark)
   }
   doc.querySelector('mark[data-source]')?.scrollIntoView({block:'center'})

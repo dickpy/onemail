@@ -9,7 +9,12 @@ export type ProviderId =
   | 'aol'
   | 'spacemail'
   | 'netease'
+  | 'netease-enterprise'
   | 'qq'
+  | 'exmail'
+  | 'feishu'
+  | 'aliyun'
+  | 'mail189'
   | 'proton'
   | 'imap'
 
@@ -474,6 +479,7 @@ export type CategorySource = 'rule' | 'llm' | 'user'
 export type ModelAssignments = Pick<AISettings, 'model' | 'summaryModel' | 'draftModel' | 'classificationModel' | 'analysisModel'>
 
 export interface AIChannel {
+  loginProvider?: import('./aiProviders').LoginProvider
   id: string
   name: string
   baseUrl: string
@@ -535,7 +541,7 @@ export interface NotificationSettings {
   floatingPosition: 'top-right' | 'bottom-right'
 }
 
-export const desktopStyles = ['mist', 'paper', 'carbon', 'forest', 'iris', 'sand'] as const
+export const desktopStyles = ['mist', 'paper', 'carbon', 'forest', 'iris', 'sand', 'codex', 'claude'] as const
 
 export interface AppearanceSettings {
   desktopStyle?: (typeof desktopStyles)[number]
@@ -867,7 +873,17 @@ export interface AgentModelCatalog {
   hint?: string
 }
 
+export interface AgentSource {
+  id: string
+  number: number
+  subject: string
+  sender: string
+  date: number
+  snippet: string
+}
+
 export interface AgentSession {
+  pinned?: boolean
   id: string
   title: string
   engine: AgentEngine
@@ -876,11 +892,24 @@ export interface AgentSession {
 }
 
 export interface AgentMessage {
+  sources?: AgentSource[]
   id: string
   sessionId: string
   role: 'user' | 'assistant'
   content: string
   createdAt: number
+}
+
+export interface UpdateInfo {
+  current: string
+  latest?: string
+  url?: string
+  digest?: string
+  size?: number
+  publishedAt?: string
+  notes?: string
+  updateAvailable: boolean
+  message: string
 }
 
 export interface ReplyCandidate {
@@ -943,7 +972,7 @@ export type AgentEvent =
       durationMs: number
     }
   | { type: 'error'; sessionId: string; message: string }
-  | { type: 'sources'; sessionId: string; sources: { id: string; subject: string }[] }
+  | { type: 'sources'; sessionId: string; sources: AgentSource[] }
 
 export interface McpApproval {
   id: string
@@ -972,6 +1001,8 @@ export type AppEvent =
   | { type: 'compose'; payload: Partial<Draft> }
   | { type: 'new-mail'; payload: MessageSummary }
   | { type: 'settings'; payload: Settings }
+  | { type: 'update-available'; payload: UpdateInfo }
+  | { type: 'update-progress'; payload: { percent: number; downloaded: number; total: number } }
   | { type: 'mcp-approval'; payload: McpApproval }
   | { type: 'approval-ended'; payload: string }
   | { type: 'mail-changed' }
@@ -1088,12 +1119,15 @@ export interface OnemailAPI {
   insights(id: string, requestId: string, force?: boolean): Promise<MailInsight>
   cancelAI(requestId: string): void
   aiUsage(limit?: number): Promise<AIUsageSnapshot>
+  localAIEndpoint(service: 'magpie' | 'ollama'): Promise<string>
+  signInAI(provider: import('./aiProviders').LoginProvider): Promise<boolean>
   listAIModels(request: AIModelRequest): Promise<AIModelList>
   testAI(): Promise<{ ok: boolean; message: string }>
   agentStart(request: AgentStartRequest): Promise<{ sessionId: string }>
   agentCancel(sessionId: string): Promise<void>
   agentModels(engine: AgentEngine): Promise<AgentModelCatalog>
   agentHistory(sessionId: string, limit?: number, range?: MailRange): Promise<AgentMessage[]>
+  updateAgentSession(id: string, change: { title?: string; pinned?: boolean; remove?: boolean }, range: MailRange): Promise<void>
   agentSessions(limit?: number, range?: MailRange): Promise<AgentSession[]>
   suggestReplies(messageId: string, requestId?: string): Promise<ReplyCandidate[]>
   getDailyBrief(force?: boolean, range?: MailRange, requestId?: string): Promise<DailyBrief>
@@ -1123,8 +1157,8 @@ export interface OnemailAPI {
   unlock(pin: string): Promise<boolean>
   setPin(pin: string | null): Promise<void>
   resolveMcpApproval(id: string, approved: boolean, selected?: string[]): Promise<void>
-  checkUpdate(): Promise<{ current: string; latest?: string; url?: string; message: string }>
-  downloadUpdate(url: string): Promise<{ ok: boolean; message: string }>
+  checkUpdate(): Promise<UpdateInfo>
+  downloadUpdate(url: string, digest?: string, size?: number): Promise<{ ok: boolean; message: string }>
   previewFloatingPanel(): Promise<void>
   helloStatus(): Promise<{ ok: boolean; result: string }>
   helloVerify(): Promise<{ ok: boolean; result: string }>

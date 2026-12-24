@@ -451,6 +451,18 @@ export default {
     translate: '翻译',
     restore: '还原'
   },
+  senderMenu: {
+    label: '{{name}} 的联系人操作',
+    copyEmail: '复制邮箱地址',
+    copyAddress: '复制姓名与地址',
+    saveContact: '保存为联系人',
+    compose: '撰写邮件',
+    viewMail: '查看此联系人的邮件',
+    searchMail: '搜索相关邮件',
+    emailCopied: '已复制邮箱地址',
+    addressCopied: '已复制姓名与地址',
+    contactSaved: '已保存为联系人'
+  },
   toast: {
     categoryUpdated: '已更新分类',
     vipMarked: '已标为重要联系人',

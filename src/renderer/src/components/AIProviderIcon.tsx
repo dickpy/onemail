@@ -1,4 +1,4 @@
-import { Server } from 'lucide-react'
+import { Bird, Box, Server } from 'lucide-react'
 import { cn } from '../utils'
 import deepseek from '../assets/ai/deepseek.svg'
 import qwen from '../assets/ai/qwen.svg'
@@ -33,6 +33,7 @@ const icons: Record<string, string> = {
 
 export function AIProviderIcon({ preset, size = 28, className }: { preset?: string; size?: number; className?: string }) {
   const icon = preset ? icons[preset] : undefined
+  const Fallback = preset === 'magpie' ? Bird : preset === 'model' ? Box : Server
   return <span
     className={cn('ai-provider-icon', !icon && 'is-custom', className)}
     data-preset={preset}
@@ -41,6 +42,33 @@ export function AIProviderIcon({ preset, size = 28, className }: { preset?: stri
   >
     {icon
       ? <img src={icon} alt="" width={Math.round(size * 0.62)} height={Math.round(size * 0.62)} draggable={false} />
-      : <Server size={Math.round(size * 0.48)} />}
+      : <Fallback size={Math.round(size * 0.74)} />}
   </span>
+}
+
+const families: [RegExp, string][] = [
+  [/deepseek|^ds[-_]/, 'deepseek'],
+  [/^gpt|^o[134]($|-)|codex|chatgpt/, 'openai'],
+  [/claude|^(sonnet|opus|haiku)/, 'anthropic'],
+  [/gemini|gemma/, 'gemini'],
+  [/qwen|qwq/, 'qwen'],
+  [/kimi|moonshot/, 'kimi'],
+  [/glm|zhipu/, 'zai'],
+  [/minimax/, 'minimax'],
+  [/hunyuan|^hy[0-9]/, 'hunyuan'],
+  [/doubao|seedance/, 'doubao'],
+  [/grok/, 'grok'],
+  [/mistral|codestral|mixtral/, 'mistral'],
+  [/ernie/, 'wenxin'],
+  [/^step-/, 'stepfun'],
+  [/sonar/, 'perplexity']
+]
+
+export function ModelIcon({ model, preset, size = 20 }: { model: string; preset?: string; size?: number }) {
+  const parts = model.toLowerCase().split('/')
+  const name = parts.at(-1) || ''
+  const family = families.find(([pattern]) => pattern.test(name))?.[1]
+  const owner = parts.length > 1 ? parts[0] : ''
+  const provider = family || (icons[owner] ? owner : preset)
+  return <AIProviderIcon preset={provider && (icons[provider] || provider === 'magpie') ? provider : 'model'} size={size}/>
 }

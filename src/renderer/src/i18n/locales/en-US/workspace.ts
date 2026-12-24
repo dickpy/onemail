@@ -7,6 +7,12 @@ export default {
     noSubject: '(No subject)'
   },
   agent: {
+    pin: 'Pin', unpin: 'Unpin', rename: 'Rename conversation', remove: 'Delete conversation', confirmRemove: 'Delete this conversation and all its messages?',
+    copy: 'Copy answer', copied: 'Copied', edit: 'Edit question', regenerate: 'Regenerate', unavailable: 'Message unavailable',
+    moveRight: 'Move right', moveLeft: 'Move left',
+    contextLimit: 'Select up to 12 messages per turn.',
+    noMailMatches: 'No matches in the current list',
+    reference: 'Reference mail', noModels: 'No matching models',
     title: 'Mail assistant',
     resize: 'Resize mail assistant',
     resizeHint: 'Drag to resize the mail assistant; double-click to reset',
@@ -18,8 +24,8 @@ export default {
     detach: 'Remove mail context', attach: 'Attach selected mail',
     blank: 'What needs handling?',
     peekBubble: 'Need a hand with this email?',
-    contextReady: 'Current email loaded',
-    placeholder: 'Ask something, or let me handle this email…',
+    contextReady: 'Current email attached',
+    placeholder: 'Ask about your mail or type @ to attach a message…',
     modelMenu: 'Model',
     engineLabel: 'Engine',
     engineShort: { builtin: 'Built-in mail agent', codex: 'Local CLI', claude: 'Claude Code' },
@@ -38,7 +44,7 @@ export default {
     historyLocalHint: 'Conversations are stored only on this device',
     backToChat: 'Back to chat',
     effortShort: { low: 'Quick', medium: 'Balanced', high: 'Deep' },
-    historyGroup: { today: 'Today', yesterday: 'Yesterday', earlier: 'Earlier' },
+    historyGroup: { pinned: 'Pinned', week: 'Previous 7 days', today: 'Today', yesterday: 'Yesterday', earlier: 'Earlier' },
     settings: 'Model & channel settings',
     steps: '{{count}} steps run',
     sourcesLabel: 'Sources',
@@ -123,6 +129,7 @@ export default {
       reading: 'Reading',
       working: 'Working',
       analyzing: 'Analyzing',
+      generating: 'Writing',
       done: 'Completed',
       failed: 'Failed',
       stopped: 'Stopped'
@@ -290,11 +297,23 @@ export default {
       files: 'Files'
     },
     recentMail: 'Recent emails',
+    direction: {
+      sent: 'Sent',
+      received: 'Received'
+    },
+    dateGroups: {
+      today: 'Today',
+      threeDays: 'Last 3 days',
+      sevenDays: 'Last 7 days',
+      month: 'Last month',
+      earlier: 'Earlier'
+    },
     viewAll: 'View all',
     noRecent: 'No emails with this contact in the current account.',
     removed: 'Contact removed'
   },
   calendar: {
+    hour: 'Hour', minute: 'Minute',
     title: 'Calendar',
     prevMonth: 'Previous month',
     nextMonth: 'Next month',

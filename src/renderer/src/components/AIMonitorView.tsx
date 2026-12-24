@@ -1,3 +1,4 @@
+import { ModelIcon } from './AIProviderIcon'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -345,7 +346,7 @@ export function AIMonitorView() {
                     {t(KIND_META[event.kind].labelKey)}
                   </span>
                   <span className="ai-detail-model">
-                    <b>{event.model}</b>
+                    <b><ModelIcon model={event.model} size={17}/> {event.model}</b>
                     <small>{event.provider}</small>
                   </span>
                   <span>{event.estimated ? '≈' : ''}{number.format(event.promptTokens)}</span>
