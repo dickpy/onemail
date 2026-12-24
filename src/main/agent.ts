@@ -44,6 +44,7 @@ const runs = new Map<string, AbortController>()
 
 interface AgentRunOptions {
   model?: string
+  channelId?: string
   effort?: AgentEffort
 }
 
@@ -365,7 +366,7 @@ async function runOpenAIAgent(
   options: AgentRunOptions = {}
 ): Promise<void> {
   const startedAt = Date.now()
-  const { settings, channel, key, baseUrl } = activeChannel()
+  const { settings, channel, key, baseUrl } = activeChannel(context?.accountId ?? (context?.accountIds?.length === 1 ? context.accountIds[0] : undefined), 'analysis', options.channelId)
   const picked = options.model?.trim()
   const model = picked || modelFor('analysis',channel)
   if (!model) throw new Error(mainT('err.noModel'))
@@ -678,7 +679,7 @@ async function generateCandidates(messageId: string): Promise<ReplyCandidate[]> 
   }
   const message = getMessage(messageId)
   if (!message) throw new Error(mainT('err.mailNotFound'))
-  const { settings: ai, channel, key, baseUrl } = activeChannel()
+  const { settings: ai, channel, key, baseUrl } = activeChannel(message.accountId, 'draft')
   const model = modelFor('draft',channel)
   if (!model) throw new Error(mainT('err.noModel'))
 
@@ -762,7 +763,7 @@ async function classifyAccount(accountId: string, limit: number, force: boolean)
   if (!settings.ai.allowMailContent) {
     throw new Error(mainT('err.mailContentDenied'))
   }
-  const { settings: ai, channel, key, baseUrl } = activeChannel()
+  const { settings: ai, channel, key, baseUrl } = activeChannel(accountId, 'classification')
   const model = modelFor('classification',channel)
   if (!model) throw new Error(mainT('err.noModel'))
 
@@ -1002,28 +1003,70 @@ function claudeModelCatalog(): AgentModelCatalog {
   }
 }
 
+function providerForChannel(channel: { preset?: string; baseUrl: string }): string {
+  if (channel.preset) return channel.preset
+  const url = channel.baseUrl.toLowerCase()
+  if (url.includes('deepseek')) return 'deepseek'
+  if (url.includes('dashscope')) return 'qwen'
+  if (url.includes('anthropic')) return 'anthropic'
+  if (url.includes('generativelanguage')) return 'gemini'
+  if (url.includes('z.ai') || url.includes('zhipu')) return 'zai'
+  if (url.includes('moonshot')) return 'kimi'
+  if (url.includes('minimax')) return 'minimax'
+  if (url.includes('siliconflow')) return 'siliconflow'
+  if (url.includes('openrouter')) return 'openrouter'
+  if (url.includes('volces') || url.includes('ark.cn')) return 'doubao'
+  if (url.includes('hunyuan')) return 'hunyuan'
+  if (url.includes('qianfan') || url.includes('baidubce')) return 'wenxin'
+  if (url.includes('xf-yun')) return 'spark'
+  if (url.includes('stepfun')) return 'stepfun'
+  if (url.includes('baichuan')) return 'baichuan'
+  if (url.includes('lingyiwanwu')) return 'yi'
+  if (url.includes('bigmodel')) return 'bigmodel'
+  if (url.includes('groq')) return 'groq'
+  if (url.includes('mistral')) return 'mistral'
+  if (url.includes('x.ai')) return 'grok'
+  if (url.includes('together')) return 'together'
+  if (url.includes('perplexity')) return 'perplexity'
+  if (url.includes('nvidia')) return 'nvidia'
+  if (url.includes('11434')) return 'ollama'
+  if (url.includes('localhost') || url.includes('127.0.0.1')) return 'custom'
+  if (url.includes('openai')) return 'openai'
+  return 'custom'
+}
+
 export function listAgentModels(engine: AgentEngine): AgentModelCatalog {
   if (engine === 'codex') return codexModelCatalog()
   if (engine === 'claude') return claudeModelCatalog()
   try {
-    const { settings, channel } = activeChannel()
-    const models: AgentModelOption[] = channel.models.map((id) => ({
+    const settings = getSettings().ai
+    const channels = settings.localOnly ? settings.channels.filter(item => localUrl(item.baseUrl)) : settings.channels
+    const models: AgentModelOption[] = channels.flatMap((channel) => channel.models.map((id) => ({
       id,
       label: id,
-      efforts: ['low', 'medium', 'high']
-    }))
+      hint: channel.name,
+      channelId: channel.id,
+      channel: channel.name,
+      provider: providerForChannel(channel),
+      efforts: ['low', 'medium', 'high'] as AgentEffort[]
+    })))
+    const defaultRef = settings.modelRefs?.default
+    const defaultModel = defaultRef?.model || settings.analysisModel || settings.model || models[0]?.id || ''
+    const defaultChannelId = defaultRef?.channelId || channels.find(channel => channel.models.includes(defaultModel))?.id || models[0]?.channelId || ''
     return {
       engine: 'builtin',
       models,
-      defaultModel: settings.analysisModel || settings.model || channel.models[0] || '',
+      defaultModel,
+      defaultChannelId,
       efforts: ['low', 'medium', 'high'],
-      hint: `${channel.name} · ${channel.baseUrl.replace(/^https?:\/\//, '')}`
+      hint: `${channels.length} 个渠道`
     }
   } catch {
     return {
       engine: 'builtin',
       models: [],
       defaultModel: '',
+      defaultChannelId: '',
       efforts: ['low', 'medium', 'high'],
       hint: mainT('hint.noChannel')
     }
@@ -1353,6 +1396,7 @@ export async function startAgent(request: AgentStartRequest): Promise<{ sessionI
       } else {
         await runOpenAIAgent(sessionId, prompt, request.context, signal, {
           model: request.model,
+          channelId: request.channelId,
           effort: request.effort
         })
       }

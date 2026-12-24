@@ -12,6 +12,7 @@ import { Attachments } from './Attachments'
 import { InlineReply } from './InlineReply'
 import { highlightQuote } from './MailInsights'
 import { CoreInfoCard } from './CoreInfoCard'
+import { AssistantPeek } from './AssistantPeek'
 import { cardCandidates } from '../../../shared/mailInfo'
 import { imageSources } from '../../../shared/inlineImages'
 
@@ -747,6 +748,7 @@ export function Reader({
           onCancel={() => setLabelPromptOpen(false)}
         />
       ) : null}
+      <AssistantPeek />
     </section>
   )
 }

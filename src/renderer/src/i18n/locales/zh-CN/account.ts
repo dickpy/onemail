@@ -9,6 +9,18 @@ export default {
     integrated: '使用当前 Windows 账户登录。可在服务器中切换认证方式。',
     close: '关闭', collapse: '收起', reveal: '显示密码', hide: '隐藏密码'
   },
+  aiStep: {
+    title: '配置 AI 助手',
+    description: '为 {{email}} 选择一个 AI 渠道。也可以跳过，稍后在设置里配置。',
+    addChannel: '新建 AI 渠道',
+    addChannelHint: '接入新的服务商',
+    skip: '跳过，稍后配置',
+    finish: '完成',
+    search: '搜索渠道',
+    empty: '还没有 AI 渠道，添加一个后即可使用智能摘要与起草。',
+    modelHint: '默认模型：{{model}}',
+    hint: '每个邮箱可单独指定渠道，之后可在设置中修改。'
+  },
   titleAdd: '添加账户',
   titleEdit: '编辑账户',
   subtitleAdd: '选择一个提供商，onemail 会自动找到服务器设置。',

@@ -12,11 +12,68 @@ export function SettingsFrame({ tab, children }: { tab: string; children: ReactN
   const close = useApp(state => state.closeSettings)
   const dialog = useRef<HTMLDivElement>(null)
   const page = useRef<HTMLDivElement>(null)
+  const resizeCleanup = useRef<(() => void) | null>(null)
+  const [size, setSize] = useState<{ width: number; height: number } | null>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('onemail.settingsPanel.size') || 'null')
+      if (saved && Number.isFinite(saved.width) && Number.isFinite(saved.height)) {
+        return { width: saved.width, height: saved.height }
+      }
+    } catch {
+      // ignore invalid stored size
+    }
+    return null
+  })
   const [opener] = useState(() => document.activeElement as HTMLElement | null)
   const [destination, setDestination] = useState<{ id: string; field?: string }>()
   const autoSave = !['accounts', 'rules', 'scheduled', 'transfer', 'about', 'labels', 'vip'].includes(tab)
 
   useEffect(() => () => opener?.focus({ preventScroll: true }), [opener])
+  useEffect(() => () => resizeCleanup.current?.(), [])
+
+  useEffect(() => {
+    const handlePointerDown = (event: PointerEvent) => {
+      const frame = dialog.current
+      if (!frame) return
+      const target = event.target as Node | null
+      if (target && frame.contains(target)) return
+      if (frame.querySelector('.mini-modal, .oauth-device-modal')) return
+      close()
+    }
+    document.addEventListener('pointerdown', handlePointerDown, true)
+    return () => document.removeEventListener('pointerdown', handlePointerDown, true)
+  }, [close])
+
+  const startResize = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return
+    const frame = dialog.current
+    if (!frame) return
+    event.preventDefault()
+    event.stopPropagation()
+    const rect = frame.getBoundingClientRect()
+    const origin = { x: event.clientX, y: event.clientY, width: rect.width, height: rect.height }
+    let latest = { width: rect.width, height: rect.height }
+    const move = (moveEvent: PointerEvent) => {
+      latest = {
+        width: Math.round(Math.min(Math.max(560, origin.width + origin.x - moveEvent.clientX), window.innerWidth - 24)),
+        height: Math.round(Math.min(Math.max(420, origin.height + origin.y - moveEvent.clientY), window.innerHeight - 24))
+      }
+      setSize(latest)
+    }
+    const up = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      resizeCleanup.current = null
+      try {
+        localStorage.setItem('onemail.settingsPanel.size', JSON.stringify(latest))
+      } catch {
+        // ignore storage failures
+      }
+    }
+    resizeCleanup.current = up
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
   useLayoutEffect(() => {
     if (!accountForm) dialog.current?.querySelector<HTMLInputElement>('.settings-search input')?.focus()
   }, [accountForm])
@@ -86,11 +143,10 @@ export function SettingsFrame({ tab, children }: { tab: string; children: ReactN
     return () => document.removeEventListener('keydown', handleKeys)
   }, [accountForm, close])
 
-  return <div className="settings-backdrop" onClick={event => {
-    if (event.target === event.currentTarget && !accountForm && !dialog.current?.querySelector('.mini-modal')) close()
-  }}>
-    <div className="settings-screen" role="dialog" aria-modal="true" aria-label={t('common.nav.settings')}
-      ref={dialog}>
+  return <div className="settings-backdrop">
+    <div className="settings-screen" role="dialog" aria-label={t('common.nav.settings')}
+      ref={dialog} style={size ? { width: size.width, height: size.height } : undefined}>
+      <div className="settings-resize" aria-hidden="true" onPointerDown={startResize} />
       {accountForm ? <AddAccount /> : <>
         <SettingsNav tab={tab} onSelect={(id, field) => {
           openSettings(id)

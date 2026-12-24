@@ -9,6 +9,18 @@ export default {
     integrated: 'Sign in with your Windows account. Change authentication under Servers.',
     close: 'Close', collapse: 'Show less', reveal: 'Show password', hide: 'Hide password'
   },
+  aiStep: {
+    title: 'Set up AI assistant',
+    description: 'Choose an AI channel for {{email}}. You can skip this and configure it later in Settings.',
+    addChannel: 'New AI channel',
+    addChannelHint: 'Connect a new provider',
+    skip: 'Skip for now',
+    finish: 'Done',
+    search: 'Search channels',
+    empty: 'No AI channels yet. Add one to unlock summaries and drafting.',
+    modelHint: 'Default model: {{model}}',
+    hint: 'Each mailbox can use its own channel — change it anytime in Settings.'
+  },
   titleAdd: 'Add account',
   titleEdit: 'Edit account',
   subtitleAdd: 'Choose a provider and onemail will find the server settings automatically.',

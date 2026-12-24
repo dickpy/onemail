@@ -481,11 +481,27 @@ export interface AIChannel {
   models: string[]
   assignments?: ModelAssignments
   manualModels?: string[]
+  preset?: string
+}
+
+export interface ModelRef {
+  channelId: string
+  model: string
+}
+
+export interface ModelRoles {
+  default?: ModelRef
+  summary?: ModelRef
+  draft?: ModelRef
+  classification?: ModelRef
+  analysis?: ModelRef
 }
 
 export interface AISettings {
   channels: AIChannel[]
   activeChannelId: string
+  accountChannels?: Record<string, string>
+  modelRefs?: ModelRoles
   model: string
   summaryModel: string
   draftModel: string
@@ -825,6 +841,7 @@ export interface AgentStartRequest {
   sessionId?: string
   engine?: AgentEngine
   model?: string
+  channelId?: string
   effort?: AgentEffort
   prompt: string
   context?: AgentContext
@@ -834,6 +851,9 @@ export interface AgentModelOption {
   id: string
   label: string
   hint?: string
+  channelId?: string
+  channel?: string
+  provider?: string
   efforts?: AgentEffort[]
   defaultEffort?: AgentEffort
 }
@@ -842,6 +862,7 @@ export interface AgentModelCatalog {
   engine: AgentEngine
   models: AgentModelOption[]
   defaultModel: string
+  defaultChannelId?: string
   efforts: AgentEffort[]
   hint?: string
 }

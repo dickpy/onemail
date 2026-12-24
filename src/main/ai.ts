@@ -1,6 +1,6 @@
 import type { AIChannel, AIModelList, AIModelRequest, AIRequest, AIResult, Address, MessageDetail } from '../shared/types'
 import { getMessage, listMessages } from './db'
-import { aiFetch, aiJob, cachedAI, localUrl, mustStayLocal, validateEndpoint } from './aiRuntime'
+import { aiFetch, aiJob, cachedAI, currentJob, localUrl, mustStayLocal, validateEndpoint } from './aiRuntime'
 import { mailText, redactCodes } from '../shared/mailTasks'
 import { getSettings, readSecret } from './store'
 import { recordAIUsage } from './aiUsage'
@@ -87,10 +87,23 @@ function channelKeys(): Record<string, string> {
   }
 }
 
-export function activeChannel(): { settings: ReturnType<typeof getSettings>['ai']; channel: AIChannel; key: string; baseUrl: string } {
+type ModelTask = 'default' | 'classification' | 'summary' | 'analysis' | 'draft'
+
+function refForTask(ai: ReturnType<typeof getSettings>['ai'], task: ModelTask) {
+  const refs = ai.modelRefs ?? {}
+  if (task === 'classification') return refs.classification ?? refs.summary ?? refs.default
+  return refs[task] ?? refs.default
+}
+
+export function activeChannel(accountId?: string, task: ModelTask = 'default', channelIdOverride?: string): { settings: ReturnType<typeof getSettings>['ai']; channel: AIChannel; key: string; baseUrl: string } {
   const settings = getSettings().ai
+  const jobAccounts = currentJob()?.accounts ?? []
+  const scopedAccount = accountId ?? (jobAccounts.length === 1 ? jobAccounts[0] : undefined)
+  const boundId = scopedAccount ? settings.accountChannels?.[scopedAccount] : undefined
   const allowed = mustStayLocal() ? settings.channels.filter(item => localUrl(item.baseUrl)) : settings.channels
-  const channel = allowed.find(item => item.id === settings.activeChannelId) ?? allowed[0]
+  const ref = task === 'default' ? settings.modelRefs?.default : refForTask(settings, task)
+  const channel = allowed.find(item => item.id === channelIdOverride) ?? allowed.find(item => item.id === boundId) ?? allowed.find(item => item.id === ref?.channelId) ??
+    allowed.find(item => item.id === settings.activeChannelId) ?? allowed[0]
   if (!channel && mustStayLocal()) throw new Error(mainT('err.localOnlyAdd'))
   if (!channel) throw new Error(mainT('err.noChannel'))
   validateEndpoint(channel.baseUrl)
@@ -98,8 +111,10 @@ export function activeChannel(): { settings: ReturnType<typeof getSettings>['ai'
   return { settings, channel, key, baseUrl: channel.baseUrl.replace(/\/+$/, '') }
 }
 
-export function modelFor(task: 'default' | 'classification' | 'summary' | 'analysis' | 'draft', channel: AIChannel) {
+export function modelFor(task: ModelTask, channel: AIChannel) {
   const ai = getSettings().ai
+  const ref = refForTask(ai, task)
+  if (ref && ref.channelId === channel.id && ref.model) return ref.model
   const candidates = {
     default: ai.model, classification: ai.classificationModel || ai.summaryModel,
     summary: ai.summaryModel, analysis: ai.analysisModel, draft: ai.draftModel
@@ -209,13 +224,14 @@ async function callAnthropic(prompt: string, model: string, baseUrl: string, key
 
 async function generate(request: AIRequest): Promise<AIResult> {
   const startedAt = Date.now()
-  const { settings, channel, key, baseUrl } = activeChannel()
+  const task: ModelTask = request.kind === 'ask' ? 'analysis' : request.kind === 'summary' || request.kind === 'translate' ? 'summary' : 'draft'
+  const { settings, channel, key, baseUrl } = activeChannel(request.accountId, task)
   if (!settings.allowMailContent && (request.messageIds?.length ?? 0) > 0) {
     throw new Error(mainT('err.mailContentDenied'))
   }
   const style = ['reply', 'rewrite', 'draft'].includes(request.kind) ? writingProfile(request.accountId) : ''
   const prompt = redactCodes([style,buildPrompt(request)].filter(Boolean).join('\n\n'))
-  const model = modelFor(request.kind === 'ask' ? 'analysis' : request.kind === 'summary' || request.kind === 'translate' ? 'summary' : 'draft', channel)
+  const model = modelFor(task, channel)
   if (!model) throw new Error(mainT('err.noModel'))
   const reply = isAnthropic(baseUrl, model)
     ? await callAnthropic(prompt, model, baseUrl, key, settings.temperature)

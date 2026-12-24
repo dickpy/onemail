@@ -253,6 +253,27 @@ export function getSettings(): Settings {
       const legacyKey = readSecret('ai-key')
       if (legacyKey) writeSecret('ai-channel-keys', JSON.stringify({ [channel.id]: legacyKey }))
     }
+    if (!ai.modelRefs && ai.channels.length) {
+      const fallbackChannel = ai.channels.find(item => item.id === ai.activeChannelId) ?? ai.channels[0]
+      const owner = (model: string) => ai.channels.find(item => item.models.includes(model)) ?? fallbackChannel
+      const pick = (model: string | undefined) => {
+        if (!model) return undefined
+        const channel = owner(model)
+        return channel ? { channelId: channel.id, model } : undefined
+      }
+      const fallbackModel = ai.model || fallbackChannel.models[0] || ''
+      const def = pick(fallbackModel)
+      if (def) {
+        ai.modelRefs = {
+          default: def,
+          ...(ai.summaryModel ? { summary: pick(ai.summaryModel) } : {}),
+          ...(ai.draftModel ? { draft: pick(ai.draftModel) } : {}),
+          ...(ai.classificationModel ? { classification: pick(ai.classificationModel) } : {}),
+          ...(ai.analysisModel ? { analysis: pick(ai.analysisModel) } : {})
+        }
+        writeJson('settings', settingsCache)
+      }
+    }
   }
   return settingsCache
 }

@@ -267,10 +267,9 @@ export default function App() {
       {view === 'add-account' ? (
         <AddAccount />
       ) : (
-        <div inert={!!settingsTab} className={cn(
+        <div className={cn(
           'workspace',
           sidebarCollapsed && 'sidebar-collapsed',
-          view === 'mail' && agentOpen && 'agent-open',
           railApp && 'app-content-mode'
         )}>
           <AccountRail />
@@ -280,13 +279,13 @@ export default function App() {
           {view === 'attachments' ? <AttachmentCenterView /> : null}
           {view === 'outbox' ? <OutboxView /> : null}
           {view === 'cleanup' ? <CleanupView /> : null}
-          {view === 'mail' && agentOpen ? <AgentPanel key={contextKey} /> : null}
           {view === 'contacts' ? <ContactsView /> : null}
           {view === 'calendar' ? <CalendarView /> : null}
           {view === 'notes' ? <NotesView /> : null}
           {view === 'ai-monitor' ? <AIMonitorView /> : null}
         </div>
       )}
+      {agentOpen ? <AgentPanel key={contextKey} /> : null}
       {settingsTab ? <SettingsModal tab={settingsTab} /> : null}
       {composer ? <Composer key={composer.id} /> : null}
       <CommandPalette />

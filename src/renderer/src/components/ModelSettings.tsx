@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Bot, Check, ChevronDown, FileText, Layers, Pencil, PenLine, Plus, RefreshCw, Search, Server, Sparkles, Tags, Trash2, X } from 'lucide-react'
-import type { AIChannel, AISettings, ModelAssignments } from '../../../shared/types'
+import { Bot, Check, ChevronDown, Eye, EyeOff, FileText, Layers, Mail, MoreHorizontal, Pencil, PenLine, Plus, RefreshCw, Search, Server, Sparkles, Tags, Trash2, X } from 'lucide-react'
+import type { Account, AIChannel, AISettings, ModelRef, ModelRoles } from '../../../shared/types'
 import { useApp } from '../store'
-import { SettingsCard, SettingsField } from './settings/SettingsUI'
-import { ConfirmDialog, PromptDialog } from './PromptDialog'
+import { cn } from '../utils'
+import { SettingsCard } from './settings/SettingsUI'
+import { ConfirmDialog } from './PromptDialog'
+import { AI_PRESETS, inferPresetId } from './aiPresets'
+import { AIProviderIcon } from './AIProviderIcon'
 
 const roles = {
   model: 'ai.defaultModel',
@@ -15,46 +18,222 @@ const roles = {
 } as const
 const roleIcons = { model: Sparkles, summaryModel: FileText, draftModel: PenLine, classificationModel: Tags, analysisModel: Layers }
 type Role = keyof typeof roles
-const followDefault = { summaryModel: '', draftModel: '', classificationModel: '', analysisModel: '' }
-
-function assignments(ai: AISettings): ModelAssignments {
-  const { model, summaryModel, draftModel, classificationModel, analysisModel } = ai
-  return { model, summaryModel, draftModel, classificationModel, analysisModel }
+type RefRole = keyof ModelRoles
+const roleToRef: Record<Role, RefRole> = {
+  model: 'default',
+  summaryModel: 'summary',
+  draftModel: 'draft',
+  classificationModel: 'classification',
+  analysisModel: 'analysis'
 }
 
-function availableModels(channel: AIChannel, saved?: ModelAssignments): ModelAssignments {
-  const { models } = channel
-  const valid = (value?: string) => value && (!models.length || models.includes(value)) ? value : ''
-  return {
-    model: valid(saved?.model) || models[0] || '',
-    summaryModel: valid(saved?.summaryModel),
-    draftModel: valid(saved?.draftModel),
-    classificationModel: valid(saved?.classificationModel),
-    analysisModel: valid(saved?.analysisModel)
+interface ResolvedRole {
+  ref?: ModelRef
+  inherited?: 'default' | 'summary'
+}
+
+function resolveRoles(ai: AISettings): Record<RefRole, ResolvedRole> {
+  const explicit = ai.modelRefs ?? {}
+  const fallback = ai.channels.find(channel => channel.id === ai.activeChannelId) ?? ai.channels[0]
+  const legacy = (model?: string): ModelRef | undefined => {
+    if (!model) return undefined
+    const owner = ai.channels.find(channel => channel.models.includes(model)) ?? fallback
+    return owner ? { channelId: owner.id, model } : undefined
   }
+  const def: ResolvedRole = explicit.default ? { ref: explicit.default } : legacy(ai.model || fallback?.models[0]) ? { ref: legacy(ai.model || fallback?.models[0]) } : {}
+  const summary: ResolvedRole = explicit.summary ? { ref: explicit.summary } : def.ref ? { ref: def.ref, inherited: 'default' } : {}
+  const draft: ResolvedRole = explicit.draft ? { ref: explicit.draft } : def.ref ? { ref: def.ref, inherited: 'default' } : {}
+  const classification: ResolvedRole = explicit.classification ? { ref: explicit.classification }
+    : explicit.summary ? { ref: explicit.summary, inherited: 'summary' }
+      : def.ref ? { ref: def.ref, inherited: 'default' } : {}
+  const analysis: ResolvedRole = explicit.analysis ? { ref: explicit.analysis } : def.ref ? { ref: def.ref, inherited: 'default' } : {}
+  return { default: def, summary, draft, classification, analysis }
 }
 
-function ModelPicker({ title, models, current, fallback, select, close }: {
+export function AddChannel({ add, close }: { add(channel: AIChannel): void; close(): void }) {
+  const { t } = useTranslation()
+  const [presetId, setPresetId] = useState('deepseek')
+  const [showKey, setShowKey] = useState(false)
+  const [query, setQuery] = useState('')
+  const [error, setError] = useState('')
+  const preset = AI_PRESETS.find(item => item.id === presetId) ?? AI_PRESETS[0]
+  const custom = preset.id === 'custom'
+  const term = query.trim().toLowerCase()
+  const visiblePresets = AI_PRESETS.filter(item =>
+    !term || `${item.short} ${item.name} ${item.id}`.toLowerCase().includes(term)
+  )
+  return <div className="mini-modal-backdrop" onMouseDown={event => {
+    if (event.target === event.currentTarget) close()
+  }}>
+    <form className="mini-modal model-create" onSubmit={event => {
+      event.preventDefault()
+      const data = new FormData(event.currentTarget)
+      const baseUrl = custom ? String(data.get('baseUrl')).trim() : preset.baseUrl
+      const apiKey = String(data.get('apiKey')).trim()
+      const manualModel = custom ? String(data.get('model')).trim() : ''
+      if (custom && !/^https?:\/\/.+/.test(baseUrl)) {
+        setError(t('settings.ai.presetUrlRequired'))
+        return
+      }
+      if (preset.needsKey && !apiKey) {
+        setError(t('settings.ai.presetKeyRequired'))
+        return
+      }
+      add({
+        id: crypto.randomUUID(),
+        name: String(data.get('name')).trim() || (custom ? new URL(baseUrl).hostname : preset.name),
+        baseUrl,
+        apiKey,
+        models: custom ? (manualModel ? [manualModel] : []) : [...preset.models],
+        preset: preset.id
+      })
+    }}>
+      <div className="model-create-head">
+        <h3>{t('settings.ai.addChannel')}</h3>
+        <p>{t('settings.ai.addChannelSubtitle')}</p>
+      </div>
+      <label className="model-search provider-search">
+        <Search size={15} />
+        <input value={query} onChange={event => setQuery(event.target.value)} placeholder={t('settings.ai.searchProvider')} />
+      </label>
+      <div className="provider-grid" role="radiogroup" aria-label={t('settings.ai.choosePreset')}>
+        {visiblePresets.map(item => {
+          const selected = item.id === preset.id
+          return <button type="button" key={item.id} role="radio" aria-checked={selected} className="provider-tile"
+            onClick={() => {
+              setPresetId(item.id)
+              setError('')
+              setShowKey(false)
+            }}>
+            <AIProviderIcon preset={item.id} size={30} />
+            <span>{item.id === 'custom' ? t('settings.ai.presetCustom') : item.short}</span>
+            {selected && <span className="provider-tile-check"><Check size={11} /></span>}
+          </button>
+        })}
+        {!visiblePresets.length && <p className="provider-empty">{t('settings.ai.noMatch')}</p>}
+      </div>
+      <div className="model-create-fields">
+        {custom && <label>{t('settings.ai.baseUrl')}<input className="input" required type="url" pattern="https?://.+" name="baseUrl" placeholder="https://api.openai.com/v1"/></label>}
+        {custom && <label>{t('settings.ai.customModel')}<input className="input" name="model" placeholder="gpt-4o-mini"/></label>}
+        <label>{t('settings.ai.apiKey')}
+          <span className="secret-input">
+            <input autoFocus className="input" type={showKey ? 'text' : 'password'} name="apiKey" autoComplete="new-password"
+              placeholder={preset.needsKey ? 'sk-...' : t('settings.ai.apiKeyOptional')}/>
+            <button type="button" className="secret-toggle" onClick={() => setShowKey(!showKey)}
+              aria-label={showKey ? t('settings.ai.hideKey') : t('settings.ai.showKey')}>
+              {showKey ? <EyeOff size={15} /> : <Eye size={15} />}
+            </button>
+          </span>
+        </label>
+        <label>{t('settings.ai.channelNamePlaceholder')}<input className="input" name="name"
+          placeholder={custom ? t('settings.ai.autoName') : preset.name}/></label>
+      </div>
+      {!custom && <div className="provider-endpoint"><span>{t('settings.ai.baseUrl')}</span><code>{preset.baseUrl}</code></div>}
+      <p className="model-create-note">{t('settings.ai.keyStoredLocally')}</p>
+      {error && <div role="alert" className="field-error">{error}</div>}
+      <div className="model-toolbar model-create-actions">
+        <button type="button" className="btn" data-cancel onClick={close}>{t('common.prompt.cancel')}</button>
+        <button className="btn primary" type="submit">{t('settings.ai.addActive')}</button>
+      </div>
+    </form>
+  </div>
+}
+
+function ChannelEditDialog({ channel, save, close }: { channel: AIChannel; save(patch: Partial<AIChannel>): void; close(): void }) {
+  const { t } = useTranslation()
+  const [showKey, setShowKey] = useState(false)
+  const [error, setError] = useState('')
+  return <div className="mini-modal-backdrop" onMouseDown={event => {
+    if (event.target === event.currentTarget) close()
+  }}>
+    <form className="mini-modal channel-edit" onSubmit={event => {
+      event.preventDefault()
+      const data = new FormData(event.currentTarget)
+      const baseUrl = String(data.get('baseUrl')).trim()
+      const name = String(data.get('name')).trim()
+      const apiKey = String(data.get('apiKey')).trim()
+      if (!/^https?:\/\/.+/.test(baseUrl)) {
+        setError(t('settings.ai.presetUrlRequired'))
+        return
+      }
+      save({ ...(name ? { name } : {}), baseUrl, ...(apiKey ? { apiKey } : {}) })
+    }}>
+      <div className="model-create-head">
+        <h3>{t('settings.ai.editChannel')}</h3>
+        <p>{t('settings.ai.editChannelHint')}</p>
+      </div>
+      <div className="model-create-fields">
+        <label>{t('settings.ai.channelNamePlaceholder')}<input className="input" name="name" defaultValue={channel.name} placeholder={t('settings.ai.channelNamePlaceholder')}/></label>
+        <label>{t('settings.ai.baseUrl')}<input className="input" name="baseUrl" type="url" required defaultValue={channel.baseUrl} placeholder="https://api.openai.com/v1"/></label>
+        <label>{t('settings.ai.apiKey')}
+          <span className="secret-input">
+            <input className="input" type={showKey ? 'text' : 'password'} name="apiKey" autoComplete="new-password" placeholder={t('settings.ai.apiKeyPlaceholder')}/>
+            <button type="button" className="secret-toggle" onClick={() => setShowKey(!showKey)}
+              aria-label={showKey ? t('settings.ai.hideKey') : t('settings.ai.showKey')}>
+              {showKey ? <EyeOff size={15} /> : <Eye size={15} />}
+            </button>
+          </span>
+        </label>
+      </div>
+      {error && <div role="alert" className="field-error">{error}</div>}
+      <div className="model-toolbar model-create-actions">
+        <button type="button" className="btn" data-cancel onClick={close}>{t('common.prompt.cancel')}</button>
+        <button className="btn primary" type="submit">{t('common.prompt.ok')}</button>
+      </div>
+    </form>
+  </div>
+}
+
+type PickerOption =
+  | { kind: 'inherit'; key: string; label: string }
+  | { kind: 'model'; key: string; channelId: string; model: string }
+  | { kind: 'custom'; key: string; channelId: string; model: string }
+
+function ModelPicker({ title, ai, role, current, select, close }: {
   title: string
-  models: string[]
-  current: string
-  fallback?: string
-  select(value: string): void
+  ai: AISettings
+  role: RefRole
+  current?: ModelRef
+  select(ref: ModelRef | null, custom?: boolean): void
   close(): void
 }) {
   const { t } = useTranslation()
   const [query, setQuery] = useState('')
-  const term = query.trim()
-  const matches = models.filter(id => id.toLowerCase().includes(term.toLowerCase()))
-  const exact = matches.indexOf(term)
-  if (exact > 0) matches.unshift(...matches.splice(exact, 1))
-  const manual = term && !models.includes(term)
-  const [cursor, setCursor] = useState(() => current && models.includes(current) ? models.indexOf(current) + Number(!!fallback) : 0)
-  const options = [...(fallback && !term ? [''] : []), ...matches, ...(manual ? [term] : [])]
+  const [cursor, setCursor] = useState(0)
   const list = useRef<HTMLDivElement>(null)
+  const term = query.trim()
+  const lower = term.toLowerCase()
+  const inheritLabel = role === 'summary' || role === 'draft' || role === 'analysis'
+    ? t('settings.ai.options.followDefault')
+    : role === 'classification' ? t('settings.ai.followSummary') : ''
+  const explicit = current !== undefined
+  const channels = ai.channels.map(channel => {
+    const models = [...new Set([...channel.models, ...(channel.manualModels ?? [])])]
+      .filter(model => !lower || model.toLowerCase().includes(lower) || channel.name.toLowerCase().includes(lower) || channel.baseUrl.toLowerCase().includes(lower))
+    return { channel, models }
+  }).filter(group => group.models.length)
+  const exactExists = ai.channels.some(channel =>
+    [...new Set([...channel.models, ...(channel.manualModels ?? [])])].some(model => model.toLowerCase() === lower)
+  )
+  const customChannel = ai.channels.find(channel => channel.id === current?.channelId)
+    ?? ai.channels.find(channel => channel.models.length) ?? ai.channels[0]
+  const showCustom = !!term && !exactExists && !!customChannel
+  const showInherit = !!inheritLabel && !term
+  const flat: PickerOption[] = [
+    ...(showInherit ? [{ kind: 'inherit' as const, key: 'inherit', label: inheritLabel }] : []),
+    ...channels.flatMap(group => group.models.map(model => ({ kind: 'model' as const, key: `${group.channel.id}:${model}`, channelId: group.channel.id, model }))),
+    ...(showCustom ? [{ kind: 'custom' as const, key: `custom:${term}`, channelId: customChannel.id, model: term }] : [])
+  ]
+  useEffect(() => { setCursor(0) }, [query])
   useEffect(() => {
-    list.current?.children[cursor]?.scrollIntoView({ block: 'nearest' })
-  }, [cursor, query])
+    list.current?.querySelector<HTMLElement>('.highlight')?.scrollIntoView({ block: 'nearest' })
+  }, [cursor])
+  const choose = (option: PickerOption | undefined) => {
+    if (!option) return
+    if (option.kind === 'inherit') select(null)
+    else select({ channelId: option.channelId, model: option.model }, option.kind === 'custom')
+  }
+  let flatIndex = -1
   return <div className="mini-modal-backdrop" onMouseDown={event => {
     if (event.target === event.currentTarget) close()
   }}>
@@ -68,221 +247,365 @@ function ModelPicker({ title, models, current, fallback, select, close }: {
         <input autoFocus value={query} placeholder={t('settings.ai.findModel')}
           onChange={event => { setQuery(event.target.value); setCursor(0) }}
           onKeyDown={event => {
-            if (event.nativeEvent.isComposing || !options.length) return
+            if (event.nativeEvent.isComposing || !flat.length) return
             if (event.key === 'Enter') {
               event.preventDefault()
-              select(options[cursor])
+              choose(flat[cursor])
             }
             if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
               event.preventDefault()
-              setCursor((cursor + (event.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length)
+              setCursor((cursor + (event.key === 'ArrowDown' ? 1 : -1) + flat.length) % flat.length)
             }
           }}/>
       </label>
-      <div className="model-results" ref={list}>
-        {options.map((id, index) => <button key={id} className={index === cursor ? 'highlight' : ''}
-          aria-pressed={current === id} onClick={() => select(id)}>
-          {id === current ? <Check size={15}/> : <span/>}
-          <span>{manual && id === term ? t('settings.ai.useId', { id }) : id || fallback}</span>
-        </button>)}
-        {!options.length && <p className="sc-note">{t('settings.ai.emptyModels')}</p>}
+      <div className="model-results model-group-results" ref={list}>
+        {showInherit && (() => {
+          flatIndex++
+          const index = flatIndex
+          const active = !explicit && cursor === index
+          return <button className={cn('model-group-inherit', active && 'highlight', !explicit && 'selected')}
+            onClick={() => choose(flat[index])}>
+            <span>{inheritLabel}</span>
+            {!explicit && <Check size={15}/>}
+          </button>
+        })()}
+        {channels.map(group => <div key={group.channel.id} className="model-group">
+          <div className="model-group-head">
+            <AIProviderIcon preset={inferPresetId(group.channel)} size={16}/>
+            <span>{group.channel.name || group.channel.baseUrl}</span>
+            <small>{t('settings.ai.modelCount', { count: group.models.length })}</small>
+          </div>
+          {group.models.map(model => {
+            flatIndex++
+            const index = flatIndex
+            const option = flat[index]
+            const selected = explicit && current?.channelId === group.channel.id && current?.model === model
+            return <button key={`${group.channel.id}:${model}`} className={cn('model-group-option', cursor === index && 'highlight', selected && 'selected')}
+              onClick={() => choose(option)}>
+              <span className="model-id">{model}</span>
+              {selected ? <Check size={15}/> : null}
+            </button>
+          })}
+        </div>)}
+        {showCustom && (() => {
+          flatIndex++
+          const index = flatIndex
+          return <button className={cn('model-group-option custom', cursor === index && 'highlight')} onClick={() => choose(flat[index])}>
+            <span>{t('settings.ai.useId', { id: term })}</span>
+          </button>
+        })()}
+        {!flat.length && <p className="sc-note model-picker-empty">{t('settings.ai.pickerEmpty')}</p>}
       </div>
+      <p className="model-picker-hint">{t('settings.ai.pickerHint')}</p>
     </div>
   </div>
 }
 
-function AddChannel({ add, close }: { add(channel: AIChannel): void; close(): void }) {
+function AccountChannelPicker({ account, ai, select, close }: {
+  account: Account
+  ai: AISettings
+  select(channelId: string): void
+  close(): void
+}) {
   const { t } = useTranslation()
+  const boundId = ai.accountChannels?.[account.id]
   return <div className="mini-modal-backdrop" onMouseDown={event => {
     if (event.target === event.currentTarget) close()
   }}>
-    <form className="mini-modal model-create" onSubmit={event => {
-      event.preventDefault()
-      const data = new FormData(event.currentTarget)
-      const baseUrl = String(data.get('baseUrl')).trim()
-      add({
-        id: crypto.randomUUID(),
-        name: String(data.get('name')).trim() || new URL(baseUrl).hostname,
-        baseUrl,
-        apiKey: String(data.get('apiKey')).trim(),
-        models: []
-      })
-    }}>
-      <h3>{t('settings.ai.addChannel')}</h3>
-      <label>{t('settings.ai.channelNamePlaceholder')}<input autoFocus className="input" name="name" placeholder={t('settings.ai.autoName')}/></label>
-      <label>{t('settings.ai.baseUrl')}<input className="input" required type="url" pattern="https?://.+" name="baseUrl" placeholder="https://api.openai.com/v1"/></label>
-      <label>{t('settings.ai.apiKey')}<input className="input" type="password" name="apiKey" autoComplete="new-password"/></label>
+    <div className="mini-modal channel-bind-picker" role="dialog" aria-label={t('settings.ai.accountBindingFor', { email: account.email })}>
       <div className="model-toolbar">
-        <button type="button" className="btn" data-cancel onClick={close}>{t('common.prompt.cancel')}</button>
-        <button className="btn primary" type="submit">{t('settings.ai.addActive')}</button>
+        <h3>{t('settings.ai.accountBindingFor', { email: account.email })}</h3>
+        <button data-cancel className="icon-button" aria-label={t('common.window.close')} onClick={close}><X size={16}/></button>
       </div>
-    </form>
+      <div className="model-results channel-bind-list">
+        <button className={cn('channel-bind-option', !boundId && 'selected')} onClick={() => select('')}>
+          <span className="channel-bind-icon"><Mail size={16}/></span>
+          <span>{t('settings.ai.followDefaultChannel')}</span>
+          {!boundId && <Check size={15}/>}
+        </button>
+        {ai.channels.map(channel => {
+          const selected = boundId === channel.id
+          return <button key={channel.id} className={cn('channel-bind-option', selected && 'selected')} onClick={() => select(channel.id)}>
+            <AIProviderIcon preset={inferPresetId(channel)} size={20}/>
+            <span>{channel.name || channel.baseUrl}</span>
+            {selected && <Check size={15}/>}
+          </button>
+        })}
+      </div>
+    </div>
   </div>
 }
 
 export function ModelSettings({ ai, change }: { ai: AISettings; change(patch: Partial<AISettings>): void }) {
   const { t } = useTranslation()
   const toast = useApp(state => state.toast)
-  const [dialog, setDialog] = useState<'add' | 'rename' | 'delete'>()
+  const accounts = useApp(state => state.accounts)
+  const [dialog, setDialog] = useState<'add' | 'edit' | 'delete' | 'bind'>()
+  const [target, setTarget] = useState<string>()
   const [role, setRole] = useState<Role>()
-  const [busy, setBusy] = useState<'read' | 'test'>()
-  const [error, setError] = useState('')
-  const active = ai.channels.find(item => item.id === ai.activeChannelId) ?? ai.channels[0]
+  const [busy, setBusy] = useState<string>()
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [menuFor, setMenuFor] = useState<string>()
   const latest = useRef({ ai, change })
   latest.current = { ai, change }
   const request = useRef(0)
-  const trigger = useRef<HTMLButtonElement | null>(null)
-  useEffect(() => {
-    if (!role) trigger.current?.focus({ preventScroll: true })
-  }, [role])
+  const listRef = useRef<HTMLDivElement>(null)
+
   useEffect(() => () => { request.current++ }, [])
-  const effective = active ? availableModels(active, assignments(ai)) : undefined
-  const catalog = active?.models.length ? active.models : [...new Set(Object.values(assignments(ai)).filter(Boolean))]
-  const custom = effective && Object.keys(followDefault).some(key => effective[key as Role])
-  const inherited = (key: Role) => key === 'classificationModel' && effective?.summaryModel
-    ? t('settings.ai.followSummary') : t('settings.ai.options.followDefault')
+  useEffect(() => {
+    if (!menuFor) return
+    const closeMenu = () => setMenuFor(undefined)
+    document.addEventListener('pointerdown', closeMenu)
+    return () => document.removeEventListener('pointerdown', closeMenu)
+  }, [menuFor])
 
-  function activate(next: AIChannel | undefined, channels = ai.channels) {
-    const saved = channels.map(item => item.id === active?.id ? { ...item, assignments: assignments(ai) } : item)
-    change({
-      channels: saved,
-      activeChannelId: next?.id ?? '',
-      ...(next ? availableModels(next, next.assignments) : { ...followDefault, model: '', baseUrl: '' })
-    })
-    setError('')
-    setDialog(undefined)
-  }
+  const resolved = resolveRoles(ai)
+  const totalModels = ai.channels.reduce((sum, channel) => sum + channel.models.length, 0)
+  const editingChannel = dialog === 'edit' ? ai.channels.find(channel => channel.id === target) : undefined
+  const deletingChannel = dialog === 'delete' ? ai.channels.find(channel => channel.id === target) : undefined
+  const bindAccount = dialog === 'bind' ? accounts.find(account => account.id === target) : undefined
 
-  function updateChannel(patch: Partial<AIChannel>) {
-    change({ channels: ai.channels.map(item => item.id === active.id ? { ...item, ...patch } : item) })
-    setError('')
-  }
-
-  function selectModel(id: string) {
-    if (!role || !active) return
-    const patch: Partial<AISettings> = { ...effective, [role]: id }
-    if (id && !active.models.includes(id)) {
-      patch.channels = ai.channels.map(item => item.id !== active.id ? item : {
-        ...item, models: [...new Set([...catalog, id])], manualModels: [...new Set([...(item.manualModels ?? []), id])]
-      })
-    }
-    change(patch)
-    setRole(undefined)
-    setError('')
-  }
-
-  async function connect(action: 'test' | 'read') {
+  async function refreshModels(channel: AIChannel, options?: { silent?: boolean; apiKey?: string }) {
     const version = ++request.current
-    setBusy(action)
-    setError('')
+    setBusy(channel.id)
+    setErrors(prev => {
+      const next = { ...prev }
+      delete next[channel.id]
+      return next
+    })
     try {
-      if (action === 'test') {
-        const result = await window.onemail.testAI()
-        if (version !== request.current) return
-        if (!result.ok) throw new Error(result.message)
-        toast('success', t('settings.ai.connected'))
-        return
-      }
-      const result = await window.onemail.listAIModels({ channelId: active.id, baseUrl: active.baseUrl })
+      const result = await window.onemail.listAIModels({ channelId: channel.id, baseUrl: channel.baseUrl, apiKey: options?.apiKey })
       if (version !== request.current) return
       const { ai: current, change: save } = latest.current
-      const channel = current.channels.find(item => item.id === active.id)
-      if (!channel || channel.baseUrl !== active.baseUrl || current.activeChannelId !== ai.activeChannelId) return
+      const stored = current.channels.find(item => item.id === channel.id)
+      if (!stored || stored.baseUrl !== channel.baseUrl) return
       if (!result.models.length) throw new Error(t('settings.ai.emptyModels'))
-      const models = [...new Set([...result.models, ...(channel.manualModels ?? [])])]
-      const updated = { ...channel, models }
-      save({
-        channels: current.channels.map(item => item.id === active.id ? updated : item),
-        ...availableModels(updated, assignments(current))
-      })
+      const models = [...new Set([...stored.models, ...(stored.manualModels ?? []), ...result.models])]
+      save({ channels: current.channels.map(item => item.id === channel.id ? { ...stored, models } : item) })
       toast('success', t('settings.toast.modelsLoaded', { count: result.models.length }))
     } catch (reason) {
-      if (version === request.current) setError(reason instanceof Error ? reason.message : String(reason))
+      if (version === request.current && !options?.silent) {
+        setErrors(prev => ({ ...prev, [channel.id]: reason instanceof Error ? reason.message : String(reason) }))
+      }
     } finally {
       if (version === request.current) setBusy(undefined)
     }
   }
 
+  async function testConnection() {
+    if (busy) return
+    setBusy('test')
+    try {
+      const result = await window.onemail.testAI()
+      if (!result.ok) throw new Error(result.message)
+      toast('success', t('settings.ai.connected'))
+    } catch (reason) {
+      toast('error', reason instanceof Error ? reason.message : String(reason))
+    } finally {
+      setBusy(undefined)
+    }
+  }
+
+  function syncLegacy(nextAi: AISettings) {
+    const explicit = nextAi.modelRefs ?? {}
+    const eff = resolveRoles(nextAi)
+    return {
+      model: eff.default.ref?.model ?? '',
+      summaryModel: explicit.summary ? eff.summary.ref?.model ?? '' : '',
+      draftModel: explicit.draft ? eff.draft.ref?.model ?? '' : '',
+      classificationModel: explicit.classification ? eff.classification.ref?.model ?? '' : '',
+      analysisModel: explicit.analysis ? eff.analysis.ref?.model ?? '' : ''
+    }
+  }
+
+  function applyRole(refRole: RefRole, ref: ModelRef | null, custom?: boolean) {
+    const refs: ModelRoles = { ...(ai.modelRefs ?? {}) }
+    if (ref) refs[refRole] = ref
+    else delete refs[refRole]
+    let channels = ai.channels
+    if (custom && ref) {
+      channels = channels.map(channel => channel.id === ref.channelId && !channel.models.includes(ref.model)
+        ? { ...channel, models: [...channel.models, ref.model], manualModels: [...new Set([...(channel.manualModels ?? []), ref.model])] }
+        : channel)
+    }
+    const nextAi: AISettings = { ...ai, channels, modelRefs: refs }
+    change({ channels, modelRefs: refs, ...syncLegacy(nextAi) })
+    setRole(undefined)
+  }
+
+  function resetRoles() {
+    const def = resolved.default.ref
+    const refs: ModelRoles = def ? { default: def } : {}
+    const nextAi: AISettings = { ...ai, modelRefs: refs }
+    change({ modelRefs: refs, ...syncLegacy(nextAi) })
+  }
+
+  function addNewChannel(channel: AIChannel) {
+    const channels = [...ai.channels, channel]
+    const refs: ModelRoles = { ...(ai.modelRefs ?? {}) }
+    const first = !refs.default && !!channel.models[0]
+    if (first) refs.default = { channelId: channel.id, model: channel.models[0] }
+    const nextAi: AISettings = { ...ai, channels, modelRefs: refs, activeChannelId: ai.activeChannelId || channel.id }
+    change({ channels, modelRefs: refs, activeChannelId: nextAi.activeChannelId, ...syncLegacy(nextAi) })
+    setDialog(undefined)
+    void refreshModels(channel, { silent: true, apiKey: channel.apiKey })
+  }
+
+  function saveChannelEdit(patch: Partial<AIChannel>) {
+    if (!editingChannel) return
+    change({ channels: ai.channels.map(channel => channel.id === editingChannel.id ? { ...channel, ...patch } : channel) })
+    setErrors(prev => {
+      const next = { ...prev }
+      delete next[editingChannel.id]
+      return next
+    })
+    setDialog(undefined)
+    setTarget(undefined)
+  }
+
+  function deleteChannel(channel: AIChannel) {
+    const remaining = ai.channels.filter(item => item.id !== channel.id)
+    const refs: ModelRoles = { ...(ai.modelRefs ?? {}) }
+    for (const key of Object.keys(refs) as RefRole[]) {
+      if (refs[key]?.channelId === channel.id) delete refs[key]
+    }
+    if (!refs.default && remaining[0]?.models[0]) refs.default = { channelId: remaining[0].id, model: remaining[0].models[0] }
+    const accountChannels = Object.fromEntries(Object.entries(ai.accountChannels ?? {}).filter(([, channelId]) => channelId !== channel.id))
+    const activeChannelId = remaining.some(item => item.id === ai.activeChannelId) ? ai.activeChannelId : remaining[0]?.id ?? ''
+    const nextAi: AISettings = { ...ai, channels: remaining, modelRefs: refs, accountChannels, activeChannelId }
+    change({ channels: remaining, modelRefs: refs, accountChannels, activeChannelId, ...syncLegacy(nextAi) })
+    setDialog(undefined)
+    setTarget(undefined)
+  }
+
   return <>
-    <SettingsCard icon={Server} setting="ai.channels" actions={
-      <button className="btn" disabled={!!busy} onClick={() => setDialog('add')}><Plus size={14}/>{t('settings.ai.addChannel')}</button>
-    }>
-      {active ? <div key={active.id} className="model-channel">
-        <div className="model-toolbar">
-          <select className="select" aria-label={t('settings.ai.currentChannel')} value={active.id} disabled={!!busy}
-            onChange={event => activate(ai.channels.find(item => item.id === event.target.value))}>
-            {ai.channels.map(item => <option key={item.id} value={item.id}>{item.name || item.baseUrl}</option>)}
-          </select>
-          <button className="icon-button" disabled={!!busy} title={t('settings.ai.rename')} onClick={() => setDialog('rename')}><Pencil size={14}/></button>
-          <button className="icon-button danger" disabled={!!busy} title={t('settings.ai.deleteChannel')} onClick={() => setDialog('delete')}><Trash2 size={15}/></button>
+    <section className="sc-card channel-card-section" data-setting="ai.channels">
+      <header className="sc-card-head">
+        <Layers size={16} />
+        <div className="sc-card-copy">
+          <h3>{t('settings.ai.channels')}</h3>
+          <p>{t('settings.ai.channelsSummaryNew', { count: ai.channels.length, models: totalModels })}</p>
         </div>
-        <div className="sc-grid-2">
-          <SettingsField setting="ai.baseUrl">
-            <input className="input" type="url" defaultValue={active.baseUrl} disabled={!!busy} placeholder="https://api.openai.com/v1"
-              onBlur={event => {
-                const baseUrl = event.target.value.trim()
-                if (baseUrl !== active.baseUrl) updateChannel({ baseUrl })
-              }}/>
-          </SettingsField>
-          <SettingsField setting="ai.apiKey">
-            <input className="input" type="password" autoComplete="new-password" disabled={!!busy}
-              placeholder={t('settings.ai.apiKeyPlaceholder')} onBlur={event => {
-                const apiKey = event.target.value.trim()
-                if (apiKey) updateChannel({ apiKey })
-                event.target.value = ''
-              }}/>
-          </SettingsField>
-        </div>
-        <div className="model-toolbar model-actions">
-          <button className="btn primary" disabled={!!busy} onClick={() => void connect('read')}>
-            <RefreshCw size={14} className={busy === 'read' ? 'spin' : ''}/>{t('settings.ai.loadModels')}
-          </button>
-          <button className="btn" disabled={!!busy || !effective?.model} onClick={() => void connect('test')}>
+        <div className="sc-card-actions">
+          <button className="btn" disabled={!!busy} onClick={() => void testConnection()}>
             {busy === 'test' && <span className="spinner"/>}{t('settings.ai.testConnection')}
           </button>
-          <span>{active.models.length ? t('settings.ai.modelsLoaded', { count: active.models.length }) : t('settings.ai.modelsNotLoaded')}</span>
+          <button className="btn primary" onClick={() => setDialog('add')}><Plus size={14}/>{t('settings.ai.addChannel')}</button>
         </div>
-        {error && <div role="alert" className="field-error">{error}</div>}
-      </div> : <p className="sc-note">{t('settings.ai.noChannels')}</p>}
-    </SettingsCard>
-    {active && effective && <SettingsCard icon={Bot} setting="ai.models" className="model-roles" actions={
-      <button className="btn" disabled={!custom} onClick={() => change({ model: effective.model, ...followDefault })}>{t('settings.ai.resetRoles')}</button>
+      </header>
+      <div className="channel-grid">
+        {ai.channels.map(channel => {
+          const ready = channel.models.length > 0
+          return <article className="channel-card" key={channel.id} data-channel={channel.id}>
+            <div className="channel-card-top">
+              <AIProviderIcon preset={inferPresetId(channel)} size={28} />
+              <span className="channel-card-name" title={channel.name || channel.baseUrl}>{channel.name || channel.baseUrl}</span>
+              <span className={cn('channel-status', ready ? 'ok' : 'warn')}><i/>{t(ready ? 'settings.ai.statusReady' : 'settings.ai.statusPending')}</span>
+              <div className="channel-menu-wrap">
+                <button className="icon-button channel-more" aria-label={t('settings.ai.channelActions')} aria-expanded={menuFor === channel.id}
+                  onClick={() => setMenuFor(menuFor === channel.id ? undefined : channel.id)}><MoreHorizontal size={16}/></button>
+                {menuFor === channel.id && <div className="channel-menu" onPointerDown={event => event.stopPropagation()}>
+                  <button onClick={() => { setMenuFor(undefined); setTarget(channel.id); setDialog('edit') }}><Pencil size={14}/>{t('settings.ai.editChannel')}</button>
+                  <button className="danger" onClick={() => { setMenuFor(undefined); setTarget(channel.id); setDialog('delete') }}><Trash2 size={14}/>{t('settings.ai.deleteChannel')}</button>
+                </div>}
+              </div>
+            </div>
+            <div className="channel-url" title={channel.baseUrl}>{channel.baseUrl.replace(/^https?:\/\//, '')}</div>
+            {ready ? <div className="channel-models">
+              {channel.models.slice(0, 3).map(model => <span className="model-chip" key={model} title={model}>{model}</span>)}
+              {channel.models.length > 3 && <span className="model-chip more">+{channel.models.length - 3}</span>}
+            </div> : <div className="channel-empty">{t('settings.ai.channelEmptyHint')}</div>}
+            <div className="channel-card-foot">
+              <span>{ready ? t('settings.ai.modelsLoaded', { count: channel.models.length }) : t('settings.ai.modelsNotLoaded')}</span>
+              <button className="link-btn" disabled={busy === channel.id} onClick={() => void refreshModels(channel)}>
+                <RefreshCw size={13} className={busy === channel.id ? 'spin' : ''}/>{t('settings.ai.loadModels')}
+              </button>
+            </div>
+            {errors[channel.id] && <div role="alert" className="field-error">{errors[channel.id]}</div>}
+          </article>
+        })}
+        {!ai.channels.length && <p className="sc-note channel-grid-empty">{t('settings.ai.noChannels')}</p>}
+      </div>
+    </section>
+
+    <SettingsCard icon={Bot} setting="ai.models" className="model-roles" description={t('settings.ai.modelsHint')} actions={
+      <button className="btn" disabled={!ai.channels.length} onClick={resetRoles}>{t('settings.ai.resetRoles')}</button>
     }>
-      {(Object.keys(roles) as Role[]).map(key => {
-        const Icon = roleIcons[key]
-        const fallback = key === 'classificationModel' && effective.summaryModel ? effective.summaryModel : effective.model
-        const value = effective[key] || fallback
-        const label = t(`settings.${roles[key]}`)
-        return <div className="model-role" data-setting={roles[key]} key={key}>
-          <span><Icon size={15}/>{label}</span>
-          <button className="model-choice" onClick={event => { trigger.current = event.currentTarget; setRole(key) }} aria-label={label}>
-            {key !== 'model' && !effective[key] && <small>{inherited(key)}</small>}
-            <span title={value}>{value || t('settings.ai.findModel')}</span>
-            <ChevronDown size={14}/>
-          </button>
-        </div>
-      })}
+      <div className="model-role-list" ref={listRef}>
+        {(Object.keys(roles) as Role[]).map(key => {
+          const Icon = roleIcons[key]
+          const refKey = roleToRef[key]
+          const item = resolved[refKey]
+          const channel = item.ref ? ai.channels.find(entry => entry.id === item.ref!.channelId) : undefined
+          const label = t(`settings.${roles[key]}`)
+          const explicit = !!(ai.modelRefs ?? {})[refKey]
+          const inheritedLabel = item.inherited === 'summary' ? t('settings.ai.followSummary') : t('settings.ai.options.followDefault')
+          const showInherited = key !== 'model' && !explicit
+          return <div className="model-role" data-setting={roles[key]} key={key}>
+            <span className="model-role-icon"><Icon size={15}/></span>
+            <span className="model-role-copy"><b>{label}</b><small>{t(`settings.ai.roleHints.${key}`)}</small></span>
+            <button className={cn('model-choice', showInherited && 'is-inherited')} aria-label={label}
+              onClick={() => setRole(key)}>
+              {channel ? <AIProviderIcon preset={inferPresetId(channel)} size={20}/> : <Server size={16}/>}
+              <span className="model-choice-text" title={showInherited ? inheritedLabel : item.ref?.model}>
+                {showInherited ? inheritedLabel : item.ref?.model || t('settings.ai.findModel')}
+              </span>
+              <ChevronDown size={14}/>
+            </button>
+          </div>
+        })}
+      </div>
+    </SettingsCard>
+
+    {accounts.length > 0 && <SettingsCard icon={Mail} setting="ai.accountChannels" title={t('settings.ai.accountBinding')} description={t('settings.ai.accountBindingHint')}>
+      <div className="account-bind-list">
+        {accounts.map(account => {
+          const boundId = ai.accountChannels?.[account.id]
+          const bound = boundId ? ai.channels.find(channel => channel.id === boundId) : undefined
+          const defaultChannel = resolved.default.ref ? ai.channels.find(channel => channel.id === resolved.default.ref!.channelId) : undefined
+          const effectiveChannel = bound ?? defaultChannel
+          return <div className="account-bind-row" key={account.id}>
+            <span className="account-bind-avatar">{(account.displayName || account.email).slice(0, 1).toUpperCase()}</span>
+            <span className="account-bind-email" title={account.email}>{account.email}</span>
+            <button className={cn('model-choice account-bind-choice', !bound && 'is-inherited')}
+              aria-label={t('settings.ai.accountBindingFor', { email: account.email })}
+              onClick={() => { setTarget(account.id); setDialog('bind') }}>
+              {effectiveChannel ? <AIProviderIcon preset={inferPresetId(effectiveChannel)} size={20}/> : <Mail size={16}/>}
+              <span className="model-choice-text">{bound ? (bound.name || bound.baseUrl) : t('settings.ai.followDefaultChannel')}</span>
+              <ChevronDown size={14}/>
+            </button>
+          </div>
+        })}
+      </div>
     </SettingsCard>}
-    {role && active && effective && <ModelPicker title={t(`settings.${roles[role]}`)}
-      models={catalog} current={effective[role]} fallback={role === 'model' ? undefined : inherited(role)}
-      select={selectModel} close={() => setRole(undefined)}/>}
-    {dialog === 'add' && <AddChannel close={() => setDialog(undefined)} add={channel => activate(channel, [...ai.channels, channel])}/>}
-    {dialog === 'rename' && active && <PromptDialog
-      title={t('settings.ai.rename')}
-      placeholder={t('settings.ai.channelNamePlaceholder')}
-      initialValue={active.name}
-      submitLabel={t('common.prompt.ok')}
-      validate={value => value.trim() ? undefined : t('settings.ai.channelNamePlaceholder')}
-      onCancel={() => setDialog(undefined)}
-      onSubmit={value => {
-        updateChannel({ name: value.trim() })
-        setDialog(undefined)
-      }}/>}
-    {dialog === 'delete' && active && <ConfirmDialog danger title={t('settings.ai.deleteChannel')}
-      description={t('settings.ai.deletePrompt', { name: active.name })} confirmLabel={t('settings.ai.deleteChannel')}
-      onCancel={() => setDialog(undefined)} onConfirm={() => {
-        const remaining = ai.channels.filter(item => item.id !== active.id)
-        activate(remaining[0], remaining)
-      }}/>}
+
+    {role && <ModelPicker title={t(`settings.${roles[role]}`)} ai={ai} role={roleToRef[role]}
+      current={(ai.modelRefs ?? {})[roleToRef[role]]}
+      select={(ref, custom) => applyRole(roleToRef[role], ref, custom)} close={() => setRole(undefined)}/>}
+
+    {dialog === 'add' && <AddChannel close={() => setDialog(undefined)} add={addNewChannel}/>}
+
+    {dialog === 'edit' && editingChannel && <ChannelEditDialog channel={editingChannel} save={saveChannelEdit} close={() => {
+      setDialog(undefined)
+      setTarget(undefined)
+    }}/>}
+
+    {dialog === 'delete' && deletingChannel && <ConfirmDialog danger title={t('settings.ai.deleteChannel')}
+      description={t('settings.ai.deletePrompt', { name: deletingChannel.name })}
+      confirmLabel={t('settings.ai.deleteChannel')}
+      onCancel={() => { setDialog(undefined); setTarget(undefined) }}
+      onConfirm={() => deleteChannel(deletingChannel)}/>}
+
+    {dialog === 'bind' && bindAccount && <AccountChannelPicker account={bindAccount} ai={ai} close={() => {
+      setDialog(undefined)
+      setTarget(undefined)
+    }} select={channelId => {
+      const next = { ...(ai.accountChannels ?? {}) }
+      if (channelId) next[bindAccount.id] = channelId
+      else delete next[bindAccount.id]
+      change({ accountChannels: next })
+      setDialog(undefined)
+      setTarget(undefined)
+    }}/>}
   </>
 }

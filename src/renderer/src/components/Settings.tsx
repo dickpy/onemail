@@ -141,6 +141,7 @@ export function SettingsModal({ tab }: { tab: string }) {
   const apply = (patch: Partial<SettingsType>) => {
     const next = { ...local, ...patch }
     setLocal(next)
+    useApp.getState().setSettings(next)
     void window.onemail.saveSettings(next).catch(report)
   }
 
