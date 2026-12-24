@@ -320,6 +320,8 @@ export default {
     alignLeft: '左对齐',
     alignCenter: '居中',
     alignRight: '右对齐',
+    aiReply: 'AI 起草回复',
+    aiReplyHint: '描述想怎么回复，交给 AI 直接写进回复正文',
     aiTools: 'AI 润色',
     aiMenu: 'AI 写作工具',
     recipientPlaceholder: '输入邮箱地址',

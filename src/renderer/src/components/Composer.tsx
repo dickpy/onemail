@@ -973,9 +973,7 @@ export function Composer() {
     }
     const originalHtml = html()
     const scope: ComposeAIScope = mode === 'draft' ? 'insert' : selected?.text ? 'selection' : 'body'
-    const title = option.id === 'generate' || option.id === 'generate-request'
-      ? t('compose.ai.slash.generating')
-      : option.id === 'translate' ? t('compose.ai.slash.translating') : t('compose.ai.slash.polishing')
+    const title = t('compose.ai.slash.title')
     setRevision({
       original: source,
       originalHtml,

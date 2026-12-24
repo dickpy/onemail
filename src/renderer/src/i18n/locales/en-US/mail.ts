@@ -320,6 +320,8 @@ export default {
     alignLeft: 'Align left',
     alignCenter: 'Center',
     alignRight: 'Align right',
+    aiReply: 'Draft a reply with AI',
+    aiReplyHint: 'Describe the reply you want AI to write into this message',
     aiTools: 'AI polish',
     aiMenu: 'AI writing tools',
     recipientPlaceholder: 'Enter email address',

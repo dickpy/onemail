@@ -1,11 +1,12 @@
 import {
-  useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent
+  useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent,
+  type ReactNode
 } from 'react'
 import {
-  AlignCenter, AlignJustify, AlignLeft, AlignRight, Baseline, Bold, BriefcaseBusiness, Check,
-  ChevronDown, Eye, FileText, Highlighter, IndentDecrease, IndentIncrease, Italic, Languages,
-  List, ListOrdered, Maximize2, Minimize2, Paperclip, PenLine, Plus, Redo2, RemoveFormatting, Reply,
-  Send, Sparkles, Star, Strikethrough, Trash2, Underline, Undo2, UserRoundPlus, Users, X
+  AlignCenter, AlignJustify, AlignLeft, AlignRight, Baseline, Bold, Check, Eye, FileText,
+  Highlighter, IndentDecrease, IndentIncrease, Italic, List, ListOrdered, Maximize2, Minimize2,
+  Paperclip, Plus, Redo2, RemoveFormatting, Reply, Send, Smile, Sparkles, Star, Strikethrough,
+  Trash2, Underline, Undo2, UserRoundPlus, Users, X
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type {
@@ -16,8 +17,9 @@ import { deliveryWarnings, replyDraft, report, submitMessage } from '../mailActi
 import { addressLine, escapeHtml, formatBytes, htmlDocument, parseAddresses } from '../utils'
 import { RichPreviewFrame } from './ui/RichPreviewFrame'
 import { FollowUpOptions } from './FollowUpOptions'
-import { RevisionPreview, styles, useWriting, type Revision } from './WritingTools'
+import { useWriting } from './WritingTools'
 import { Avatar } from './Avatar'
+import { ComposerAIResult } from './ComposerAi'
 
 const DEFAULT_BODY_STYLE: MailBodyStyle = {
   fontSize: 15,
@@ -48,6 +50,35 @@ const FONT_SIZES = [10, 11, 12, 14, 16, 18, 20, 24, 28, 32]
 const TEXT_COLORS = ['#111827', '#374151', '#dc2626', '#ea580c', '#d97706', '#16a34a', '#2563eb', '#7c3aed', '#db2777', '#ffffff']
 const HIGHLIGHT_COLORS = ['transparent', '#fef08a', '#bbf7d0', '#bfdbfe', '#fbcfe8', '#fed7aa', '#e9d5ff']
 const VALID_EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
+
+type ReplySlashAction = 'reply' | 'rewrite' | 'translate'
+
+interface ReplySlashState {
+  query: string
+  range: Range
+  left: number
+  top: number
+}
+
+interface ReplySlashOption {
+  id: string
+  label: string
+  description: string
+  icon: ReactNode
+  action: ReplySlashAction
+  instruction?: string
+  language?: string
+  badge?: string
+}
+
+interface ReplyAIDraft {
+  original: string
+  next: string
+  title: string
+  kind: string
+  scope: 'body' | 'selection'
+  range?: Range
+}
 
 function plainTextFragment(text: string): string {
   return escapeHtml(text).replace(/\n/g, '<br>')
@@ -288,7 +319,7 @@ function ReplyRecipientField({
 }
 
 export function InlineReply({ message }: { message: MessageDetail }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const settings = useApp(state => state.settings)
   const accounts = useApp(state => state.accounts)
   const account = accounts.find(item => item.id === message.accountId)
@@ -307,7 +338,9 @@ export function InlineReply({ message }: { message: MessageDetail }) {
   const [subjectText, setSubjectText] = useState('')
   const [bodyStyle, setBodyStyle] = useState<MailBodyStyle>(DEFAULT_BODY_STYLE)
   const [formatMenu, setFormatMenu] = useState<'color' | 'highlight' | null>(null)
-  const [aiMenuOpen, setAiMenuOpen] = useState(false)
+  const [slash, setSlash] = useState<ReplySlashState | null>(null)
+  const [slashIndex, setSlashIndex] = useState(0)
+  const slashSelected = useRef<{ text: string; before: string } | null>(null)
   const [review, setReview] = useState(false)
   const [sending, setSending] = useState(false)
   const [followUpDays, setFollowUpDays] = useState(0)
@@ -316,7 +349,7 @@ export function InlineReply({ message }: { message: MessageDetail }) {
   const [loaded, setLoaded] = useState(false)
   const [saving, setSaving] = useState(false)
   const [discarding, setDiscarding] = useState(false)
-  const [revision, setRevision] = useState<Revision>()
+  const [revision, setRevision] = useState<ReplyAIDraft>()
   const [original, setOriginal] = useState<string>()
   const [attachments, setAttachments] = useState<DraftAttachment[]>([])
   const [savedContacts, setSavedContacts] = useState<Contact[]>([])
@@ -330,14 +363,14 @@ export function InlineReply({ message }: { message: MessageDetail }) {
   })
   const replyRef = useRef<HTMLElement>(null)
   const replyWidthRef = useRef(replyWidth)
+  const editorStageRef = useRef<HTMLDivElement>(null)
   const editor = useRef<HTMLDivElement>(null)
   const formatBarRef = useRef<HTMLDivElement>(null)
   const savedSelection = useRef<Range | null>(null)
-  const aiMenuRef = useRef<HTMLDivElement>(null)
   const dirty = useRef(false)
   const latest = useRef<Draft | undefined>(undefined)
   const pending = useRef(Promise.resolve())
-  const { request, busy, cancel } = useWriting(message.accountId)
+  const { request, busy, cancel, failure: aiFailure } = useWriting(message.accountId)
   const reply = replyDraft(message, 'reply', '')
   const defaultStyle = (): MailBodyStyle => ({
     ...DEFAULT_BODY_STYLE,
@@ -484,7 +517,8 @@ export function InlineReply({ message }: { message: MessageDetail }) {
     setRevision(undefined)
     setOriginal(undefined)
     setFormatMenu(null)
-    setAiMenuOpen(false)
+    setSlash(null)
+    slashSelected.current = null
     if (useApp.getState().replyId === message.id) useApp.setState({ replyId: '' })
   }
 
@@ -728,7 +762,8 @@ export function InlineReply({ message }: { message: MessageDetail }) {
     if (!editing) {
       setReview(false)
       setFormatMenu(null)
-      setAiMenuOpen(false)
+      setSlash(null)
+      slashSelected.current = null
       setRevision(undefined)
       void save()
       return
@@ -742,33 +777,272 @@ export function InlineReply({ message }: { message: MessageDetail }) {
   }, [editing, loaded])
 
   useEffect(() => {
-    if (!formatMenu && !aiMenuOpen) return
+    if (!formatMenu) return
     const close = (event: MouseEvent) => {
-      if (formatMenu && !formatBarRef.current?.contains(event.target as Node)) setFormatMenu(null)
-      if (aiMenuOpen && !aiMenuRef.current?.contains(event.target as Node)) setAiMenuOpen(false)
+      if (!formatBarRef.current?.contains(event.target as Node)) setFormatMenu(null)
     }
     document.addEventListener('mousedown', close)
     return () => document.removeEventListener('mousedown', close)
-  }, [formatMenu, aiMenuOpen])
+  }, [formatMenu])
 
   useEffect(() => () => { void save() }, [])
 
-  const revise = async (mode: keyof typeof styles) => {
-    if (!text.trim()) return
-    setAiMenuOpen(false)
+  const detectReplySlash = (): ReplySlashState | null => {
+    const node = editor.current
+    const stage = editorStageRef.current
     const selection = window.getSelection()
-    const selected = selection && !selection.isCollapsed && editor.current?.contains(selection.anchorNode)
-    const source = selected ? selection.toString() : text
-    const next = await request({
-      kind: mode === 'translate' ? 'translate' : 'rewrite',
-      text: source,
-      instruction: styles[mode],
-      language: settings?.reading.translationTarget
+    if (!node || !stage || !selection?.rangeCount) return null
+    const range = selection.getRangeAt(0)
+    if (!range.collapsed || !node.contains(range.startContainer) || range.startContainer.nodeType !== Node.TEXT_NODE) return null
+    const textNode = range.startContainer as Text
+    const before = textNode.textContent?.slice(0, range.startOffset) ?? ''
+    const start = before.lastIndexOf('/')
+    if (start < 0) return null
+    const query = before.slice(start + 1)
+    const previous = start > 0 ? before[start - 1] : ''
+    if (query.length > 160 || query.includes('/') || query.includes('\n') || /[A-Za-z0-9:/._%+-]/.test(previous)) return null
+    const trigger = document.createRange()
+    trigger.setStart(textNode, start)
+    trigger.setEnd(textNode, range.startOffset)
+    const rect = trigger.getBoundingClientRect()
+    const stageRect = stage.getBoundingClientRect()
+    const width = Math.min(430, Math.max(260, stageRect.width - 24))
+    const estimatedHeight = Math.min(380, 128 + query.trim().split(/\s+/).filter(Boolean).length * 2)
+    const left = Math.max(4, Math.min(rect.left - stageRect.left, stageRect.width - width - 4))
+    const below = rect.bottom - stageRect.top + 8
+    const above = rect.top - stageRect.top - estimatedHeight - 8
+    const top = below + estimatedHeight <= stageRect.height || above < 4 ? below : above
+    return { query, range: trigger, left, top }
+  }
+
+  const removeReplySlash = (state: ReplySlashState, restoreText = ''): Range => {
+    const node = editor.current
+    const selection = window.getSelection()
+    if (!node || !selection) return document.createRange()
+    node.focus()
+    selection.removeAllRanges()
+    selection.addRange(state.range)
+    if (restoreText) document.execCommand('insertText', false, restoreText)
+    else document.execCommand('delete', false)
+    return selection.rangeCount ? selection.getRangeAt(0).cloneRange() : document.createRange()
+  }
+
+  const cancelReplySlash = () => {
+    if (!slash) return
+    removeReplySlash(slash, slashSelected.current?.text ?? '')
+    slashSelected.current = null
+    setSlash(null)
+    setSlashIndex(0)
+    saveEditorSelection()
+  }
+
+  const replySlashOptionsFor = (query: string): ReplySlashOption[] => {
+    const defaultTarget = i18n.language.startsWith('zh') ? 'English' : 'Simplified Chinese'
+    const commands: (ReplySlashOption & { aliases: string[] })[] = [
+      {
+        id: 'reply', aliases: ['ai ', '帮我回', '写回复', '起草回复'],
+        label: t('mail.reply.aiReply'), description: t('mail.reply.aiReplyHint'),
+        icon: <Sparkles size={15} />, action: 'reply', instruction: '', badge: 'AI'
+      },
+      {
+        id: 'polish', aliases: ['润色', '优化表达', 'polish'],
+        label: t('compose.ai.slash.polish'), description: t('compose.ai.slash.polishHint'),
+        icon: <Sparkles size={15} />, action: 'rewrite', instruction: t('compose.ai.slash.polishRule')
+      },
+      {
+        id: 'shorter', aliases: ['精简', '更短', '缩写', 'shorten'],
+        label: t('compose.ai.slash.shorter'), description: t('compose.ai.slash.shorterHint'),
+        icon: <Minimize2 size={15} />, action: 'rewrite', instruction: 'Make the text noticeably shorter while keeping every fact, date and figure.'
+      },
+      {
+        id: 'formal', aliases: ['正式', '更正式', 'formal'],
+        label: t('compose.ai.slash.formal'), description: t('compose.ai.slash.formalHint'),
+        icon: <Star size={15} />, action: 'rewrite', instruction: 'Make the text more formal and polite with a professional register.'
+      },
+      {
+        id: 'natural', aliases: ['自然', '口语化', 'natural'],
+        label: t('compose.ai.slash.natural'), description: t('compose.ai.slash.naturalHint'),
+        icon: <Smile size={15} />, action: 'rewrite', instruction: 'Rewrite the text so it sounds natural, clear and human, without changing its meaning.'
+      },
+      {
+        id: 'expand', aliases: ['扩写', '展开', '更详细', 'expand'],
+        label: t('compose.ai.slash.expand'), description: t('compose.ai.slash.expandHint'),
+        icon: <Maximize2 size={15} />, action: 'rewrite', instruction: 'Expand the text with useful, concrete detail while keeping the same intent and tone.'
+      },
+      {
+        id: 'translate', aliases: ['翻译成', '翻译为', '翻译', '译成', '翻成', 'translate'],
+        label: t('compose.ai.slash.translate'), description: t('compose.ai.slash.translateHint'),
+        icon: <Baseline size={15} />, action: 'translate', language: defaultTarget
+      }
+    ]
+    const trimmed = query.trim()
+    const normalized = trimmed.toLowerCase()
+    if (!trimmed) return commands.filter(command => command.id !== 'reply')
+    const aliasMatch = commands
+      .flatMap(command => command.aliases.map(alias => ({ command, alias })))
+      .sort((left, right) => right.alias.length - left.alias.length)
+      .find(({ alias }) => normalized.startsWith(alias.toLowerCase()))
+    if (aliasMatch) {
+      const remainder = trimmed.slice(aliasMatch.alias.length).trim()
+      const command = { ...aliasMatch.command }
+      if (command.action === 'reply') command.instruction = remainder || trimmed
+      if (command.action === 'rewrite') {
+        if (remainder) command.label = `${command.label} · ${remainder.slice(0, 24)}`
+        command.instruction = remainder
+          ? `${command.instruction} ${t('compose.ai.slash.extraInstruction', { instruction: remainder })}`
+          : command.instruction
+      }
+      if (command.action === 'translate') {
+        command.language = remainder.replace(/^(?:成|为|到)\s*/, '') || defaultTarget
+        command.label = `${t('compose.ai.slash.translate')} → ${command.language}`
+      }
+      return [command]
+    }
+    const matching = commands
+      .filter(command => command.aliases.some(alias => alias.toLowerCase().startsWith(normalized)))
+      .map(command => ({ ...command, instruction: command.action === 'reply' ? trimmed : command.instruction }))
+    matching.push({
+      id: 'reply-request', aliases: [],
+      label: t('compose.ai.slash.generateWith', { query: trimmed }),
+      description: t('mail.reply.aiReplyHint'),
+      icon: <Sparkles size={15} />, action: 'reply', instruction: trimmed, badge: 'AI'
     })
-    if (next && latest.current?.text === text) {
-      setRevision({ original: text, next: selected ? text.replace(source, next) : next })
+    return matching
+  }
+
+  const runReplySlashOption = async (option: ReplySlashOption) => {
+    if (!slash || busy || !editor.current) return
+    const currentSlash = slash
+    const selected = slashSelected.current
+    setSlash(null)
+    setSlashIndex(0)
+    const caret = removeReplySlash(currentSlash)
+    slashSelected.current = null
+    const bodyAfterCommand = editorPlainText(editor.current).trim()
+    const source = selected?.text || bodyAfterCommand
+    if (option.action !== 'reply' && !source.trim()) {
+      toast('info', t('compose.ai.empty'))
+      return
+    }
+    const scope = option.action !== 'reply' && selected?.text ? 'selection' : 'body'
+    const title = t('compose.ai.slash.title')
+    setRevision({
+      original: selected?.before ?? bodyAfterCommand,
+      next: '',
+      title,
+      kind: option.label,
+      scope,
+      range: scope === 'selection' ? caret.cloneRange() : undefined
+    })
+    setOriginal(undefined)
+    let input: Parameters<typeof request>[0]
+    if (option.action === 'reply') {
+      input = { kind: 'reply', messageIds: [message.id], instruction: option.instruction ?? '' }
+    } else if (option.action === 'translate') {
+      input = { kind: 'translate', text: source, language: option.language }
+    } else {
+      input = { kind: 'rewrite', text: source, instruction: option.instruction }
+    }
+    const next = await request(input, streamed => {
+      setRevision(current => current ? { ...current, next: streamed } : current)
+    })
+    if (next) setRevision(current => current ? { ...current, next } : current)
+  }
+
+  const applyReplyRevision = () => {
+    const current = revision
+    const next = current?.next.trim()
+    if (!current || !next || busy) return
+    setRevision(undefined)
+    if (current.scope === 'selection' && current.range && editor.current) {
+      const selection = window.getSelection()
+      editor.current.focus()
+      selection?.removeAllRanges()
+      selection?.addRange(current.range)
+      document.execCommand('insertText', false, next)
+      syncEditorDraft()
+    } else {
+      write(next)
+    }
+    setOriginal(current.original)
+  }
+
+  const discardReplyRevision = () => {
+    if (busy) cancel()
+    setRevision(undefined)
+  }
+
+  const handleReplyEditorKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.nativeEvent.isComposing) return
+    if (event.key === '/' && !event.ctrlKey && !event.altKey && !event.metaKey) {
+      const selection = window.getSelection()
+      const range = selection?.rangeCount ? selection.getRangeAt(0) : null
+      slashSelected.current = range && !range.collapsed && event.currentTarget.contains(range.commonAncestorContainer)
+        ? { text: range.toString(), before: text }
+        : null
+    }
+    const options = slash ? replySlashOptionsFor(slash.query) : []
+    if (slash && options.length) {
+      const selected = Math.min(slashIndex, options.length - 1)
+      if (event.key === 'ArrowDown') {
+        event.preventDefault()
+        setSlashIndex((selected + 1) % options.length)
+        return
+      }
+      if (event.key === 'ArrowUp') {
+        event.preventDefault()
+        setSlashIndex((selected - 1 + options.length) % options.length)
+        return
+      }
+      if (event.key === 'Enter' && !event.shiftKey && !event.ctrlKey && !event.metaKey) {
+        event.preventDefault()
+        void runReplySlashOption(options[selected])
+        return
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        event.stopPropagation()
+        cancelReplySlash()
+        return
+      }
+    }
+    if (event.ctrlKey && event.key === 'Enter' && text.trim() && !busy && !slash) {
+      event.preventDefault()
+      openReview()
     }
   }
+
+  const handleReplyEditorInput = (event: React.FormEvent<HTMLDivElement>) => {
+    if ((event.nativeEvent as InputEvent).isComposing) return
+    if (slash) {
+      const next = detectReplySlash()
+      if (!next) {
+        setSlash(null)
+        setSlashIndex(0)
+        slashSelected.current = null
+      } else {
+        if (next.query !== slash.query) setSlashIndex(0)
+        setSlash(next)
+      }
+    } else {
+      const next = detectReplySlash()
+      if (next) {
+        setSlash(next)
+        setSlashIndex(0)
+      }
+    }
+    syncEditorDraft()
+  }
+
+  useEffect(() => {
+    if (!slash) return
+    const outside = (event: PointerEvent) => {
+      if ((event.target as Element | null)?.closest('.composer-slash-menu')) return
+      cancelReplySlash()
+    }
+    document.addEventListener('pointerdown', outside, true)
+    return () => document.removeEventListener('pointerdown', outside, true)
+  }, [slash])
 
   async function send() {
     const payload = latest.current
@@ -870,6 +1144,7 @@ export function InlineReply({ message }: { message: MessageDetail }) {
       ? t('mail.reply.replyTo', { recipient: primaryRecipient.name || primaryRecipient.email })
       : t('mail.reply.reply')
   const previewHtml = latest.current?.html || composeReplyHtml(editor.current?.innerHTML || '', text, bodyStyle)
+  const replySlashOptions = slash ? replySlashOptionsFor(slash.query) : []
   const openReview = () => {
     if (!recipients.length) {
       toast('error', t('mail.reply.recipientInvalid'))
@@ -877,26 +1152,21 @@ export function InlineReply({ message }: { message: MessageDetail }) {
     }
     if (!text.trim() || busy) return
     syncEditorDraft()
-    setAiMenuOpen(false)
+    setSlash(null)
+    slashSelected.current = null
     setFormatMenu(null)
     setReview(true)
   }
-  const aiActions = [
-    { mode: 'rewrite' as const, label: t('mail.writing.rewrite'), Icon: PenLine },
-    { mode: 'shorter' as const, label: t('mail.writing.shorter'), Icon: Minimize2 },
-    { mode: 'formal' as const, label: t('mail.writing.formal'), Icon: BriefcaseBusiness },
-    { mode: 'translate' as const, label: t('mail.writing.translate'), Icon: Languages }
-  ]
 
   return <aside ref={replyRef} className="inline-compose" inert={discarding} aria-label={previewLabel} onKeyDown={event => {
     if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
     event.preventDefault()
     event.stopPropagation()
     if (sending) return
-    if (formatMenu) setFormatMenu(null)
-    else if (aiMenuOpen) setAiMenuOpen(false)
+    if (slash) cancelReplySlash()
+    else if (formatMenu) setFormatMenu(null)
     else if (review) setReview(false)
-    else if (revision) setRevision(undefined)
+    else if (revision) discardReplyRevision()
     else void close()
   }}>
     <div className="reply-resize-handle" role="separator" aria-orientation="vertical"
@@ -1096,64 +1366,85 @@ export function InlineReply({ message }: { message: MessageDetail }) {
         </button>
       </footer>
     </div> : <>
-      {revision ? <RevisionPreview revision={revision} cancel={() => setRevision(undefined)} apply={() => {
-        write(revision.next)
-        setOriginal(revision.original)
-      }} /> : <div
-        ref={editor}
-        className="reply-rich-editor"
-        contentEditable={!sending}
-        suppressContentEditableWarning
-        role="textbox"
-        aria-multiline="true"
-        aria-label={t('mail.reply.bodyAria')}
-        data-placeholder={t('mail.reply.placeholder')}
-        style={{ fontFamily: BODY_FONTS[bodyStyle.fontFamily], fontSize: bodyStyle.fontSize, lineHeight: bodyStyle.lineHeight, textAlign: bodyStyle.textAlign }}
-        onInput={syncEditorDraft}
-        onKeyUp={saveEditorSelection}
-        onMouseUp={saveEditorSelection}
-        onBlur={saveEditorSelection}
-        onKeyDown={event => {
-          if (event.ctrlKey && event.key === 'Enter' && !event.nativeEvent.isComposing && text.trim() && !busy) {
-            event.preventDefault()
-            openReview()
-          }
-        }}
-      />}
-      {!revision && <footer className="reply-footer">
-        <div className="reply-ai-tools" ref={aiMenuRef}>
-          {busy ? <button type="button" className="reply-ai-trigger" onClick={cancel}>
-            <span className="spinner" /><span>{t('mail.writing.stop')}</span>
-          </button> : (!!settings?.ai.channels.length || original !== undefined) && <>
-            <button type="button" className="reply-ai-trigger" aria-expanded={aiMenuOpen}
-              aria-haspopup="menu" title={t('mail.reply.aiMenu')}
-              onClick={() => setAiMenuOpen(value => !value)}>
-              <Sparkles size={15} /><span>{t('mail.reply.aiTools')}</span><ChevronDown size={12} />
-            </button>
-            {aiMenuOpen && <div className="reply-ai-popover" role="menu" aria-label={t('mail.reply.aiMenu')}>
-              {!!settings?.ai.channels.length && aiActions.map(({ mode, label, Icon }) => (
-                <button type="button" role="menuitem" key={mode} disabled={!text.trim()} onClick={() => void revise(mode)}>
-                  <Icon size={14} /><span>{label}</span>
+      <div className="reply-editor-stage" ref={editorStageRef}>
+        <div
+          ref={editor}
+          className={`reply-rich-editor${busy ? ' ai-writing' : ''}`}
+          contentEditable={!sending && !busy}
+          suppressContentEditableWarning
+          role="textbox"
+          aria-multiline="true"
+          aria-busy={busy}
+          aria-label={t('mail.reply.bodyAria')}
+          data-placeholder={t('mail.reply.placeholder')}
+          style={{ fontFamily: BODY_FONTS[bodyStyle.fontFamily], fontSize: bodyStyle.fontSize, lineHeight: bodyStyle.lineHeight, textAlign: bodyStyle.textAlign }}
+          onInput={handleReplyEditorInput}
+          onCompositionEnd={handleReplyEditorInput}
+          onKeyUp={saveEditorSelection}
+          onMouseUp={saveEditorSelection}
+          onBlur={saveEditorSelection}
+          onKeyDown={handleReplyEditorKeyDown}
+        />
+        {slash && replySlashOptions.length ? (
+          <div
+            className="composer-slash-menu reply-slash-menu"
+            style={{ left: slash.left, top: slash.top }}
+            role="listbox"
+            aria-label={t('compose.ai.slash.title')}
+            onMouseDown={event => event.preventDefault()}
+          >
+            <header className="composer-slash-head">
+              <span><Sparkles size={13} />{t('compose.ai.slash.title')}</span>
+              <small>{t('compose.ai.slash.hint')}</small>
+            </header>
+            <div className="composer-slash-list">
+              {replySlashOptions.map((option, index) => {
+                const active = index === Math.min(slashIndex, replySlashOptions.length - 1)
+                return <button
+                  type="button"
+                  key={option.id}
+                  role="option"
+                  aria-selected={active}
+                  className={`composer-slash-row${active ? ' active' : ''}`}
+                  onMouseEnter={() => setSlashIndex(index)}
+                  onClick={() => void runReplySlashOption(option)}
+                >
+                  <span className="composer-slash-icon">{option.icon}</span>
+                  <span className="composer-slash-copy">
+                    <b>{option.label}</b>
+                    <small>{option.description}</small>
+                  </span>
+                  {option.badge ? <em>{option.badge}</em> : null}
+                  <kbd>↵</kbd>
                 </button>
-              ))}
-              {original !== undefined && <button type="button" role="menuitem" onClick={() => {
-                setAiMenuOpen(false)
-                write(original)
-              }}>
-                <Undo2 size={14} /><span>{t('mail.writing.restore')}</span>
-              </button>}
-            </div>}
-            {original !== undefined && <button type="button" className="reply-ai-undo" title={t('mail.writing.restore')}
-              onClick={() => write(original)}><Undo2 size={14} /></button>}
-          </>}
-        </div>
+              })}
+            </div>
+            <footer>{t('compose.ai.slash.footer')}</footer>
+          </div>
+        ) : null}
+      </div>
+      {revision ? <ComposerAIResult
+        title={revision.title}
+        kind={revision.kind}
+        text={revision.next}
+        original={revision.original || undefined}
+        busy={busy}
+        error={busy ? undefined : aiFailure || undefined}
+        applyLabel={t('compose.ai.applyReplace')}
+        onApply={applyReplyRevision}
+        onDiscard={discardReplyRevision}
+        onStop={() => { cancel(); setRevision(undefined) }}
+      /> : null}
+      <footer className="reply-footer">
+        {original !== undefined ? <button type="button" className="composer-ai-undo" title={t('mail.writing.restore')}
+          onClick={() => write(original)}><Undo2 size={13}/>{t('compose.ai.undo')}</button> : null}
         <span className="spacer" />
         {draft && !dirty.current && !saving && <small className="reply-saved"><Check size={12} />{t('mail.reply.saved')}</small>}
-        <button type="button" className="btn reply-save-draft" onClick={() => void close()}>{t('mail.reply.saveDraft')}</button>
-        <button type="button" className="btn primary reply-preview" disabled={!text.trim() || busy} onClick={openReview}>
+        <button type="button" className="btn reply-save-draft" disabled={busy} onClick={() => void close()}>{t('mail.reply.saveDraft')}</button>
+        <button type="button" className="btn primary reply-preview" disabled={!text.trim() || busy || Boolean(revision)} onClick={openReview}>
           <Eye size={15} />{t('mail.reply.preview')}
         </button>
-      </footer>}
+      </footer>
     </>}
 
   </aside>

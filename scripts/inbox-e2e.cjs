@@ -852,12 +852,11 @@ async function main() {
       originalBox && replyBox && originalBox.x + originalBox.width <= replyBox.x + 1 &&
       !await page.locator('.inbox-nav').isVisible() && !await page.locator('.list-pane').isVisible())
     const attachBox = await page.locator('.reply-attach-trigger').boundingBox()
-    const aiBox = await page.locator('.reply-ai-trigger').boundingBox()
     const saveBox = await page.locator('.reply-save-draft').boundingBox()
     const previewBox = await page.locator('.reply-preview').boundingBox()
-    check('Attach sits above the editor while AI, save and preview share the footer row',
-      attachBox && aiBox && saveBox && previewBox && attachBox.y + attachBox.height < aiBox.y &&
-      Math.abs((aiBox.y + aiBox.height / 2) - (saveBox.y + saveBox.height / 2)) < 2 &&
+    check('Attach sits above the editor while save and preview share the footer without a standalone AI button',
+      attachBox && saveBox && previewBox && attachBox.y + attachBox.height < saveBox.y &&
+      await page.locator('.reply-ai-trigger').count() === 0 &&
       Math.abs((saveBox.y + saveBox.height / 2) - (previewBox.y + previewBox.height / 2)) < 2)
     const initialText = '你好，我们已经仔细看过两版主视觉方案，最终决定采用 A 版，并会按约定时间完成后续工作，非常感谢。'
     await inline.fill(initialText)
@@ -876,14 +875,29 @@ async function main() {
     await inline.click()
     await page.keyboard.press('Control+End')
     const initial = await inline.innerText()
-    await hit('.reply-ai-trigger')
-    await clickText('.reply-ai-popover button','更短')
-    await page.locator('.revision-preview').waitFor()
+    await page.keyboard.type('/精简')
+    await page.locator('.reply-slash-menu').filter({hasText:'删去重复表达'}).waitFor()
+    await page.keyboard.press('Enter')
+    const replyAiResult = page.locator('.inline-compose .composer-ai-result')
+    await replyAiResult.waitFor()
+    await replyAiResult.locator('.composer-ai-caret[data-running="true"]').waitFor()
+    await replyAiResult.locator('.composer-ai-copy').filter({hasText:'请按 A 版定稿'}).waitFor()
     await screenshot('rewrite')
-    await button('采用修改')
+    await button('采用并替换')
     check('Shorter reply', (await inline.innerText()).trim().length < initial.trim().length)
-    await hit('.reply-ai-undo')
+    await hit('.inline-compose .composer-ai-undo')
     assert.equal((await inline.innerText()).trim(),initial.trim())
+    await inline.fill('')
+    await inline.click()
+    await page.keyboard.type('/帮我回：确认采用 A 版')
+    await page.locator('.reply-slash-menu').filter({hasText:'AI 起草回复'}).waitFor()
+    await page.keyboard.press('Enter')
+    await replyAiResult.locator('.composer-ai-copy').filter({hasText:'知夏'}).waitFor()
+    await button('采用并替换')
+    assert.match(await inline.innerText(),/知夏/)
+    await hit('.inline-compose .composer-ai-undo')
+    assert.equal((await inline.innerText()).trim(),'')
+    await inline.fill(initialText)
     await button('预览')
     await page.locator('.inline-review').waitFor()
     assert.equal(await page.locator('.reply-files b').innerText(), '合同说明.txt')
