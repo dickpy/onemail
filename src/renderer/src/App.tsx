@@ -100,16 +100,23 @@ export default function App() {
   }, [openPalette,openComposer,t])
 
   useEffect(() => {
+    let clearTimer: number | undefined
+    const hasFiles = (event: DragEvent) => Array.from(event.dataTransfer?.types ?? []).includes('Files')
+    const scheduleClear = () => {
+      window.clearTimeout(clearTimer)
+      clearTimer = window.setTimeout(() => setDragOver(false), 900)
+    }
     const drag = (event: DragEvent) => {
-      if (event.dataTransfer?.types.includes('Files')) {
-        event.preventDefault()
-        if (useApp.getState().settingsTab) return
-        setDragOver(true)
-      }
+      if (!hasFiles(event)) return
+      event.preventDefault()
+      if (useApp.getState().settingsTab) return
+      setDragOver(true)
+      scheduleClear()
     }
     const drop = (event: DragEvent) => {
-      if (!event.dataTransfer?.types.includes('Files')) return
+      if (!hasFiles(event)) return
       event.preventDefault()
+      window.clearTimeout(clearTimer)
       setDragOver(false)
       if (useApp.getState().settingsTab) return
       const files = [...(event.dataTransfer?.files ?? [])]
@@ -127,14 +134,34 @@ export default function App() {
       if (useApp.getState().composer) window.dispatchEvent(new CustomEvent('onemail:append-files',{detail:attachments}))
       else openComposer({ mode: 'new', attachments })
     }
-    const leave = () => setDragOver(false)
+    const leave = (event: DragEvent) => {
+      if (event.relatedTarget) return
+      window.clearTimeout(clearTimer)
+      setDragOver(false)
+    }
+    const clear = () => {
+      window.clearTimeout(clearTimer)
+      setDragOver(false)
+    }
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') clear()
+    }
     window.addEventListener('dragover', drag)
     window.addEventListener('drop', drop)
     window.addEventListener('dragleave', leave)
+    window.addEventListener('dragend', clear)
+    window.addEventListener('blur', clear)
+    window.addEventListener('mouseup', clear)
+    window.addEventListener('keydown', escape)
     return () => {
+      window.clearTimeout(clearTimer)
       window.removeEventListener('dragover', drag)
       window.removeEventListener('drop', drop)
       window.removeEventListener('dragleave', leave)
+      window.removeEventListener('dragend', clear)
+      window.removeEventListener('blur', clear)
+      window.removeEventListener('mouseup', clear)
+      window.removeEventListener('keydown', escape)
     }
   }, [openComposer])
 

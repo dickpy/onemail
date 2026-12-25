@@ -138,7 +138,7 @@ export function TodayHome({ tasks, now, busy, refresh, add, complete, showTasks,
         </div>}
         {messages?.slice(0, limit).map(mail => <button key={mail.id} className="day-mail" onClick={() => openInbox(mail.id)}>
           <i className={mail.unread ? 'unseen' : ''}/>
-          <Avatar name={Array.from((mail.from.name || mail.from.email).trim())[0] || '?'} email={mail.from.email} size="small"/>
+          {state.settings?.appearance.showAvatars ? <Avatar name={Array.from((mail.from.name || mail.from.email).trim())[0] || '?'} email={mail.from.email} size="small"/> : null}
           <strong>{mail.from.name || mail.from.email}</strong>
           <span>{mail.subject || t('mail.common.noSubject')}</span>
           <time>{formatMessageDate(mail.date)}</time>

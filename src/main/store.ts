@@ -69,7 +69,7 @@ export const defaultSettings: Settings = {
     density: 'standard',
     fontSize: 14,
     messageList: 'comfortable',
-    showAvatars: true,
+    showAvatars: false,
     accountColorInList: false,
     readingPane: 'right',
     sidebarWidth: 210,
@@ -227,13 +227,23 @@ export function getSettings(): Settings {
     if (settingsCache.appearance.listWidth === 390) settingsCache.appearance.listWidth = 320
     if (settingsCache.appearance.sidebarWidth === 268) settingsCache.appearance.sidebarWidth = 252
     if (settingsCache.appearance.accent.toLowerCase() === '#4b6bfb') settingsCache.appearance.accent = '#0f81fe'
-    const migrations = readJson<{ oauthBrandReset?: boolean }>('migrations', {})
+    const migrations = readJson<{ oauthBrandReset?: boolean; avatarsDefaultOff?: boolean }>('migrations', {})
+    let migrated = false
     if (!migrations.oauthBrandReset) {
       settingsCache.oauth.microsoftClientId = DEFAULT_MICROSOFT_CLIENT_ID
       settingsCache.oauth.googleClientId = ''
       settingsCache.oauth.tenant = settingsCache.oauth.tenant || 'common'
+      migrations.oauthBrandReset = true
+      migrated = true
+    }
+    if (!migrations.avatarsDefaultOff) {
+      settingsCache.appearance.showAvatars = false
+      migrations.avatarsDefaultOff = true
+      migrated = true
+    }
+    if (migrated) {
       writeJson('settings', settingsCache)
-      writeJson('migrations', { ...migrations, oauthBrandReset: true })
+      writeJson('migrations', migrations)
     }
     const ai = settingsCache.ai
     if ((!Array.isArray(ai.channels) || ai.channels.length === 0) && (ai.baseUrl || ai.model)) {

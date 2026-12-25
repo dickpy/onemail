@@ -3,9 +3,9 @@ import {
   type ReactNode
 } from 'react'
 import {
-  AlignCenter, AlignJustify, AlignLeft, AlignRight, Baseline, Bold, Check, Eye, FileText,
+  AlignCenter, AlignJustify, AlignLeft, AlignRight, Baseline, Bold, Check, Eye, Feather, FileText,
   Highlighter, IndentDecrease, IndentIncrease, Italic, List, ListOrdered, Maximize2, Minimize2,
-  Paperclip, Plus, Redo2, RemoveFormatting, Reply, Send, Smile, Sparkles, Star, Strikethrough,
+  Languages, Paperclip, PenLine, Plus, Redo2, RemoveFormatting, Reply, Send, Smile, Star, Strikethrough,
   Trash2, Underline, Undo2, UserRoundPlus, Users, X
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -19,7 +19,6 @@ import { RichPreviewFrame } from './ui/RichPreviewFrame'
 import { FollowUpOptions } from './FollowUpOptions'
 import { useWriting } from './WritingTools'
 import { Avatar } from './Avatar'
-import { ComposerAIResult } from './ComposerAi'
 
 const DEFAULT_BODY_STYLE: MailBodyStyle = {
   fontSize: 15,
@@ -50,6 +49,7 @@ const FONT_SIZES = [10, 11, 12, 14, 16, 18, 20, 24, 28, 32]
 const TEXT_COLORS = ['#111827', '#374151', '#dc2626', '#ea580c', '#d97706', '#16a34a', '#2563eb', '#7c3aed', '#db2777', '#ffffff']
 const HIGHLIGHT_COLORS = ['transparent', '#fef08a', '#bbf7d0', '#bfdbfe', '#fbcfe8', '#fed7aa', '#e9d5ff']
 const VALID_EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
+const REPLY_TAB = '    '
 
 type ReplySlashAction = 'reply' | 'rewrite' | 'translate'
 
@@ -69,15 +69,6 @@ interface ReplySlashOption {
   instruction?: string
   language?: string
   badge?: string
-}
-
-interface ReplyAIDraft {
-  original: string
-  next: string
-  title: string
-  kind: string
-  scope: 'body' | 'selection'
-  range?: Range
 }
 
 function plainTextFragment(text: string): string {
@@ -339,7 +330,6 @@ export function InlineReply({ message }: { message: MessageDetail }) {
   const [bodyStyle, setBodyStyle] = useState<MailBodyStyle>(DEFAULT_BODY_STYLE)
   const [formatMenu, setFormatMenu] = useState<'color' | 'highlight' | null>(null)
   const [slash, setSlash] = useState<ReplySlashState | null>(null)
-  const [slashIndex, setSlashIndex] = useState(0)
   const slashSelected = useRef<{ text: string; before: string } | null>(null)
   const [review, setReview] = useState(false)
   const [sending, setSending] = useState(false)
@@ -349,7 +339,6 @@ export function InlineReply({ message }: { message: MessageDetail }) {
   const [loaded, setLoaded] = useState(false)
   const [saving, setSaving] = useState(false)
   const [discarding, setDiscarding] = useState(false)
-  const [revision, setRevision] = useState<ReplyAIDraft>()
   const [original, setOriginal] = useState<string>()
   const [attachments, setAttachments] = useState<DraftAttachment[]>([])
   const [savedContacts, setSavedContacts] = useState<Contact[]>([])
@@ -370,7 +359,7 @@ export function InlineReply({ message }: { message: MessageDetail }) {
   const dirty = useRef(false)
   const latest = useRef<Draft | undefined>(undefined)
   const pending = useRef(Promise.resolve())
-  const { request, busy, cancel, failure: aiFailure } = useWriting(message.accountId)
+  const { request, busy, cancel } = useWriting(message.accountId)
   const reply = replyDraft(message, 'reply', '')
   const defaultStyle = (): MailBodyStyle => ({
     ...DEFAULT_BODY_STYLE,
@@ -382,7 +371,7 @@ export function InlineReply({ message }: { message: MessageDetail }) {
     let active = true
     void Promise.all([
       window.onemail.listContacts(),
-      window.onemail.listMessages({ limit: 200 })
+      window.onemail.listMessages({ limit: -1, newestFirst: true })
     ]).then(([contacts, messages]) => {
       if (!active) return
       setSavedContacts(contacts)
@@ -395,20 +384,28 @@ export function InlineReply({ message }: { message: MessageDetail }) {
     const own = new Set(accounts.flatMap(item => [item.email, ...item.aliases]).map(email => email.toLowerCase()))
     const map = new Map<string, Contact>()
     for (const mail of contactMessages) {
-      const email = mail.from?.email?.trim()
-      if (!email || own.has(email.toLowerCase())) continue
-      const key = email.toLowerCase()
-      const existing = map.get(key)
-      if (!existing) {
-        map.set(key, {
-          id: `mail:${key}`, name: mail.from.name || email, email, vip: false, blocked: false,
-          messageCount: 1, lastSeenAt: mail.date
-        })
-      } else {
-        existing.messageCount += 1
-        if (mail.date > (existing.lastSeenAt ?? 0)) {
-          existing.lastSeenAt = mail.date
-          if (mail.from.name) existing.name = mail.from.name
+      const fromOwn = own.has((mail.from?.email || '').trim().toLowerCase())
+      const people = fromOwn ? [...(mail.to || []), ...(mail.cc || [])] : [mail.from]
+      const unique = new Map<string, typeof mail.from>()
+      for (const person of people) {
+        const address = person?.email?.trim()
+        if (address) unique.set(address.toLowerCase(), person)
+      }
+      for (const [key, person] of unique) {
+        const email = person.email.trim()
+        if (own.has(key)) continue
+        const existing = map.get(key)
+        if (!existing) {
+          map.set(key, {
+            id: `mail:${key}`, name: person.name || email, email, vip: false, blocked: false,
+            messageCount: 1, lastSeenAt: mail.date
+          })
+        } else {
+          existing.messageCount += 1
+          if (mail.date > (existing.lastSeenAt ?? 0)) {
+            existing.lastSeenAt = mail.date
+            if (person.name) existing.name = person.name
+          }
         }
       }
     }
@@ -421,6 +418,8 @@ export function InlineReply({ message }: { message: MessageDetail }) {
         existing.name = contact.name || existing.name
         existing.vip = contact.vip
         existing.messageCount = Math.max(existing.messageCount, contact.messageCount)
+        existing.company = contact.company ?? existing.company
+        existing.notes = contact.notes ?? existing.notes
         if (!existing.lastSeenAt) existing.lastSeenAt = contact.lastSeenAt
       } else {
         map.set(key, { ...contact })
@@ -514,7 +513,6 @@ export function InlineReply({ message }: { message: MessageDetail }) {
 
   const finish = () => {
     setReview(false)
-    setRevision(undefined)
     setOriginal(undefined)
     setFormatMenu(null)
     setSlash(null)
@@ -565,7 +563,6 @@ export function InlineReply({ message }: { message: MessageDetail }) {
     setText(plain)
     setEditorRevision(value => value + 1)
     setReview(false)
-    setRevision(undefined)
     setOriginal(undefined)
   }
 
@@ -607,7 +604,6 @@ export function InlineReply({ message }: { message: MessageDetail }) {
     dirty.current = true
     setText(body)
     setReview(false)
-    setRevision(undefined)
     setOriginal(undefined)
     if (editor.current) editor.current.innerHTML = plainTextFragment(body)
   }
@@ -704,7 +700,7 @@ export function InlineReply({ message }: { message: MessageDetail }) {
   }
 
   useEffect(() => {
-    if (!editing || !loaded || !editor.current || review || revision) return
+    if (!editing || !loaded || !editor.current || review) return
     const source = latest.current?.html || composeReplyHtml('', text, bodyStyle)
     editor.current.innerHTML = unwrapReplyBodyHtml(source)
     const frame = window.requestAnimationFrame(() => {
@@ -720,7 +716,7 @@ export function InlineReply({ message }: { message: MessageDetail }) {
       savedSelection.current = range.cloneRange()
     })
     return () => window.cancelAnimationFrame(frame)
-  }, [editing, loaded, review, revision])
+  }, [editing, loaded, review])
 
   useEffect(() => {
     const onSelectionChange = () => saveEditorSelection()
@@ -764,7 +760,6 @@ export function InlineReply({ message }: { message: MessageDetail }) {
       setFormatMenu(null)
       setSlash(null)
       slashSelected.current = null
-      setRevision(undefined)
       void save()
       return
     }
@@ -806,8 +801,8 @@ export function InlineReply({ message }: { message: MessageDetail }) {
     trigger.setEnd(textNode, range.startOffset)
     const rect = trigger.getBoundingClientRect()
     const stageRect = stage.getBoundingClientRect()
-    const width = Math.min(430, Math.max(260, stageRect.width - 24))
-    const estimatedHeight = Math.min(380, 128 + query.trim().split(/\s+/).filter(Boolean).length * 2)
+    const width = Math.min(380, Math.max(220, stageRect.width - 24))
+    const estimatedHeight = 42
     const left = Math.max(4, Math.min(rect.left - stageRect.left, stageRect.width - width - 4))
     const below = rect.bottom - stageRect.top + 8
     const above = rect.top - stageRect.top - estimatedHeight - 8
@@ -832,7 +827,38 @@ export function InlineReply({ message }: { message: MessageDetail }) {
     removeReplySlash(slash, slashSelected.current?.text ?? '')
     slashSelected.current = null
     setSlash(null)
-    setSlashIndex(0)
+    saveEditorSelection()
+  }
+
+  const indentReplySelection = (outdent = false) => {
+    const node = editor.current
+    const selection = window.getSelection()
+    if (!node || !selection?.rangeCount) return
+    const range = selection.getRangeAt(0)
+    if (!node.contains(range.commonAncestorContainer)) return
+    if (outdent) {
+      if (!range.collapsed) range.collapse(true)
+      const start = range.startContainer
+      if (start.nodeType !== Node.TEXT_NODE) return
+      const textNode = start as Text
+      const before = textNode.textContent?.slice(0, range.startOffset) ?? ''
+      const whitespace = before.match(/[ \u00a0]{1,4}$/)?.[0]
+      if (!whitespace) return
+      const remove = document.createRange()
+      remove.setStart(textNode, range.startOffset - whitespace.length)
+      remove.setEnd(textNode, range.startOffset)
+      selection.removeAllRanges()
+      selection.addRange(remove)
+      document.execCommand('delete', false)
+    } else {
+      if (!range.collapsed) {
+        range.collapse(false)
+        selection.removeAllRanges()
+        selection.addRange(range)
+      }
+      document.execCommand('insertText', false, REPLY_TAB)
+    }
+    syncEditorDraft()
     saveEditorSelection()
   }
 
@@ -842,12 +868,12 @@ export function InlineReply({ message }: { message: MessageDetail }) {
       {
         id: 'reply', aliases: ['ai ', '帮我回', '写回复', '起草回复'],
         label: t('mail.reply.aiReply'), description: t('mail.reply.aiReplyHint'),
-        icon: <Sparkles size={15} />, action: 'reply', instruction: '', badge: 'AI'
+        icon: <PenLine size={15} />, action: 'reply', instruction: ''
       },
       {
         id: 'polish', aliases: ['润色', '优化表达', 'polish'],
         label: t('compose.ai.slash.polish'), description: t('compose.ai.slash.polishHint'),
-        icon: <Sparkles size={15} />, action: 'rewrite', instruction: t('compose.ai.slash.polishRule')
+        icon: <Feather size={15} />, action: 'rewrite', instruction: t('compose.ai.slash.polishRule')
       },
       {
         id: 'shorter', aliases: ['精简', '更短', '缩写', 'shorten'],
@@ -872,12 +898,12 @@ export function InlineReply({ message }: { message: MessageDetail }) {
       {
         id: 'translate', aliases: ['翻译成', '翻译为', '翻译', '译成', '翻成', 'translate'],
         label: t('compose.ai.slash.translate'), description: t('compose.ai.slash.translateHint'),
-        icon: <Baseline size={15} />, action: 'translate', language: defaultTarget
+        icon: <Languages size={15} />, action: 'translate', language: defaultTarget
       }
     ]
     const trimmed = query.trim()
     const normalized = trimmed.toLowerCase()
-    if (!trimmed) return commands.filter(command => command.id !== 'reply')
+    if (!trimmed) return commands.filter(command => ['reply', 'polish', 'translate'].includes(command.id))
     const aliasMatch = commands
       .flatMap(command => command.aliases.map(alias => ({ command, alias })))
       .sort((left, right) => right.alias.length - left.alias.length)
@@ -899,13 +925,13 @@ export function InlineReply({ message }: { message: MessageDetail }) {
       return [command]
     }
     const matching = commands
-      .filter(command => command.aliases.some(alias => alias.toLowerCase().startsWith(normalized)))
+      .filter(command => command.aliases.some(alias => alias.toLowerCase().includes(normalized)))
       .map(command => ({ ...command, instruction: command.action === 'reply' ? trimmed : command.instruction }))
     matching.push({
       id: 'reply-request', aliases: [],
       label: t('compose.ai.slash.generateWith', { query: trimmed }),
       description: t('mail.reply.aiReplyHint'),
-      icon: <Sparkles size={15} />, action: 'reply', instruction: trimmed, badge: 'AI'
+      icon: <PenLine size={15} />, action: 'reply', instruction: trimmed
     })
     return matching
   }
@@ -915,8 +941,7 @@ export function InlineReply({ message }: { message: MessageDetail }) {
     const currentSlash = slash
     const selected = slashSelected.current
     setSlash(null)
-    setSlashIndex(0)
-    const caret = removeReplySlash(currentSlash)
+    removeReplySlash(currentSlash)
     slashSelected.current = null
     const bodyAfterCommand = editorPlainText(editor.current).trim()
     const source = selected?.text || bodyAfterCommand
@@ -924,17 +949,36 @@ export function InlineReply({ message }: { message: MessageDetail }) {
       toast('info', t('compose.ai.empty'))
       return
     }
-    const scope = option.action !== 'reply' && selected?.text ? 'selection' : 'body'
-    const title = t('compose.ai.slash.title')
-    setRevision({
-      original: selected?.before ?? bodyAfterCommand,
-      next: '',
-      title,
-      kind: option.label,
-      scope,
-      range: scope === 'selection' ? caret.cloneRange() : undefined
-    })
-    setOriginal(undefined)
+    const useSelection = option.action !== 'reply' && !!selected?.text
+    const before = selected?.before ?? bodyAfterCommand
+    const selectedText = selected?.text ?? ''
+    setOriginal(before)
+    const composeBody = (value: string) => {
+      if (!useSelection) return value
+      const index = before.indexOf(selectedText)
+      if (index < 0) return value
+      return before.slice(0, index) + value + before.slice(index + selectedText.length)
+    }
+    let streamed = ''
+    const writeStreamed = (value: string) => {
+      const node = editor.current
+      if (!node) return
+      streamed = value
+      const nextBody = composeBody(value)
+      node.innerHTML = plainTextFragment(nextBody)
+      node.scrollTop = node.scrollHeight
+      const plain = editorPlainText(node)
+      const payload = {
+        ...(latest.current ?? makeDraft(plain)),
+        text: plain,
+        html: composeReplyHtml(node.innerHTML, plain, bodyStyle),
+        bodyStyle,
+        updatedAt: Date.now()
+      }
+      latest.current = payload
+      dirty.current = true
+      setText(plain)
+    }
     let input: Parameters<typeof request>[0]
     if (option.action === 'reply') {
       input = { kind: 'reply', messageIds: [message.id], instruction: option.instruction ?? '' }
@@ -943,33 +987,15 @@ export function InlineReply({ message }: { message: MessageDetail }) {
     } else {
       input = { kind: 'rewrite', text: source, instruction: option.instruction }
     }
-    const next = await request(input, streamed => {
-      setRevision(current => current ? { ...current, next: streamed } : current)
-    })
-    if (next) setRevision(current => current ? { ...current, next } : current)
-  }
-
-  const applyReplyRevision = () => {
-    const current = revision
-    const next = current?.next.trim()
-    if (!current || !next || busy) return
-    setRevision(undefined)
-    if (current.scope === 'selection' && current.range && editor.current) {
-      const selection = window.getSelection()
-      editor.current.focus()
-      selection?.removeAllRanges()
-      selection?.addRange(current.range)
-      document.execCommand('insertText', false, next)
-      syncEditorDraft()
-    } else {
-      write(next)
+    const next = await request(input, writeStreamed)
+    if (next) {
+      if (next !== streamed) writeStreamed(next)
+    } else if (!streamed.trim() && editor.current) {
+      write(before)
+      setOriginal(undefined)
+      return
     }
-    setOriginal(current.original)
-  }
-
-  const discardReplyRevision = () => {
-    if (busy) cancel()
-    setRevision(undefined)
+    editor.current?.focus()
   }
 
   const handleReplyEditorKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
@@ -981,30 +1007,27 @@ export function InlineReply({ message }: { message: MessageDetail }) {
         ? { text: range.toString(), before: text }
         : null
     }
-    const options = slash ? replySlashOptionsFor(slash.query) : []
-    if (slash && options.length) {
-      const selected = Math.min(slashIndex, options.length - 1)
-      if (event.key === 'ArrowDown') {
-        event.preventDefault()
-        setSlashIndex((selected + 1) % options.length)
-        return
-      }
-      if (event.key === 'ArrowUp') {
-        event.preventDefault()
-        setSlashIndex((selected - 1 + options.length) % options.length)
-        return
-      }
-      if (event.key === 'Enter' && !event.shiftKey && !event.ctrlKey && !event.metaKey) {
-        event.preventDefault()
-        void runReplySlashOption(options[selected])
-        return
-      }
+    if (slash) {
       if (event.key === 'Escape') {
         event.preventDefault()
         event.stopPropagation()
         cancelReplySlash()
         return
       }
+      if (event.key === 'Enter' && !event.shiftKey && !event.ctrlKey && !event.metaKey) {
+        event.preventDefault()
+        if (!slash.query.trim()) return
+        const option = replySlashOptionsFor(slash.query)[0]
+        if (option) void runReplySlashOption(option)
+        return
+      }
+    }
+    if (event.key === 'Tab' && !event.ctrlKey && !event.altKey && !event.metaKey) {
+      if (!busy) {
+        event.preventDefault()
+        indentReplySelection(event.shiftKey)
+      }
+      return
     }
     if (event.ctrlKey && event.key === 'Enter' && text.trim() && !busy && !slash) {
       event.preventDefault()
@@ -1012,26 +1035,35 @@ export function InlineReply({ message }: { message: MessageDetail }) {
     }
   }
 
-  const handleReplyEditorInput = (event: React.FormEvent<HTMLDivElement>) => {
-    if ((event.nativeEvent as InputEvent).isComposing) return
+  const handleReplyEditorInput = (event?: React.FormEvent<HTMLDivElement>) => {
+    if ((event?.nativeEvent as InputEvent | undefined)?.isComposing) return
     if (slash) {
       const next = detectReplySlash()
       if (!next) {
         setSlash(null)
-        setSlashIndex(0)
         slashSelected.current = null
       } else {
-        if (next.query !== slash.query) setSlashIndex(0)
         setSlash(next)
       }
     } else {
       const next = detectReplySlash()
-      if (next) {
-        setSlash(next)
-        setSlashIndex(0)
-      }
+      if (next) setSlash(next)
     }
     syncEditorDraft()
+  }
+
+  const openSlashFromHint = () => {
+    const node = editor.current
+    if (!node || sending || busy) return
+    node.focus()
+    const selection = window.getSelection()
+    const range = document.createRange()
+    range.selectNodeContents(node)
+    range.collapse(false)
+    selection?.removeAllRanges()
+    selection?.addRange(range)
+    document.execCommand('insertText', false, '/')
+    handleReplyEditorInput()
   }
 
   useEffect(() => {
@@ -1144,7 +1176,7 @@ export function InlineReply({ message }: { message: MessageDetail }) {
       ? t('mail.reply.replyTo', { recipient: primaryRecipient.name || primaryRecipient.email })
       : t('mail.reply.reply')
   const previewHtml = latest.current?.html || composeReplyHtml(editor.current?.innerHTML || '', text, bodyStyle)
-  const replySlashOptions = slash ? replySlashOptionsFor(slash.query) : []
+  const slashPreview = slash ? replySlashOptionsFor(slash.query)[0] : undefined
   const openReview = () => {
     if (!recipients.length) {
       toast('error', t('mail.reply.recipientInvalid'))
@@ -1166,7 +1198,7 @@ export function InlineReply({ message }: { message: MessageDetail }) {
     if (slash) cancelReplySlash()
     else if (formatMenu) setFormatMenu(null)
     else if (review) setReview(false)
-    else if (revision) discardReplyRevision()
+    else if (busy) cancel()
     else void close()
   }}>
     <div className="reply-resize-handle" role="separator" aria-orientation="vertical"
@@ -1385,63 +1417,37 @@ export function InlineReply({ message }: { message: MessageDetail }) {
           onBlur={saveEditorSelection}
           onKeyDown={handleReplyEditorKeyDown}
         />
-        {slash && replySlashOptions.length ? (
-          <div
-            className="composer-slash-menu reply-slash-menu"
-            style={{ left: slash.left, top: slash.top }}
-            role="listbox"
-            aria-label={t('compose.ai.slash.title')}
-            onMouseDown={event => event.preventDefault()}
-          >
-            <header className="composer-slash-head">
-              <span><Sparkles size={13} />{t('compose.ai.slash.title')}</span>
-              <small>{t('compose.ai.slash.hint')}</small>
-            </header>
-            <div className="composer-slash-list">
-              {replySlashOptions.map((option, index) => {
-                const active = index === Math.min(slashIndex, replySlashOptions.length - 1)
-                return <button
-                  type="button"
-                  key={option.id}
-                  role="option"
-                  aria-selected={active}
-                  className={`composer-slash-row${active ? ' active' : ''}`}
-                  onMouseEnter={() => setSlashIndex(index)}
-                  onClick={() => void runReplySlashOption(option)}
-                >
-                  <span className="composer-slash-icon">{option.icon}</span>
-                  <span className="composer-slash-copy">
-                    <b>{option.label}</b>
-                    <small>{option.description}</small>
-                  </span>
-                  {option.badge ? <em>{option.badge}</em> : null}
-                  <kbd>↵</kbd>
-                </button>
-              })}
-            </div>
-            <footer>{t('compose.ai.slash.footer')}</footer>
+        {!text.trim() && !busy && !slash && !sending ? (
+          <button type="button" className="reply-slash-hint" onMouseDown={event => event.preventDefault()}
+            onClick={openSlashFromHint} title={t('compose.ai.slash.hintButton')}>
+            <kbd>/</kbd><span>{t('compose.ai.slash.hintButton')}</span>
+          </button>
+        ) : null}
+        {busy ? (
+          <div className="reply-ai-status" role="status">
+            <span className="spinner" />
+            <span>{t('mail.reply.aiWriting')}</span>
+            <button type="button" onClick={() => cancel()}>{t('mail.writing.stop')}</button>
+          </div>
+        ) : slash && slashPreview ? (
+          <div className="reply-slash-prompt" style={{ left: slash.left, top: slash.top }} role="status">
+            <kbd>↵</kbd>
+            <span>{!slash.query.trim()
+              ? t('compose.ai.slash.continueHint')
+              : slashPreview.id === 'reply' || slashPreview.id === 'reply-request'
+                ? t('mail.reply.aiReply')
+                : slashPreview.label}</span>
+            <small>{t('compose.ai.slash.escHint')}</small>
           </div>
         ) : null}
       </div>
-      {revision ? <ComposerAIResult
-        title={revision.title}
-        kind={revision.kind}
-        text={revision.next}
-        original={revision.original || undefined}
-        busy={busy}
-        error={busy ? undefined : aiFailure || undefined}
-        applyLabel={t('compose.ai.applyReplace')}
-        onApply={applyReplyRevision}
-        onDiscard={discardReplyRevision}
-        onStop={() => { cancel(); setRevision(undefined) }}
-      /> : null}
       <footer className="reply-footer">
-        {original !== undefined ? <button type="button" className="composer-ai-undo" title={t('mail.writing.restore')}
+        {original !== undefined && !busy ? <button type="button" className="composer-ai-undo" title={t('mail.writing.restore')}
           onClick={() => write(original)}><Undo2 size={13}/>{t('compose.ai.undo')}</button> : null}
         <span className="spacer" />
         {draft && !dirty.current && !saving && <small className="reply-saved"><Check size={12} />{t('mail.reply.saved')}</small>}
         <button type="button" className="btn reply-save-draft" disabled={busy} onClick={() => void close()}>{t('mail.reply.saveDraft')}</button>
-        <button type="button" className="btn primary reply-preview" disabled={!text.trim() || busy || Boolean(revision)} onClick={openReview}>
+        <button type="button" className="btn primary reply-preview" disabled={!text.trim() || busy} onClick={openReview}>
           <Eye size={15} />{t('mail.reply.preview')}
         </button>
       </footer>

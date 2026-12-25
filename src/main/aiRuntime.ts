@@ -168,7 +168,7 @@ export async function aiFetch(url: string, init: RequestInit): Promise<Response>
     validateEndpoint(url)
     try {
       const response = await fetch(url, {
-        ...init, redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(90_000)])
+        ...init, redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(240_000)])
       })
       if (attempt || ![429, 502, 503, 504].includes(response.status)) return response
       await response.body?.cancel()

@@ -13,6 +13,7 @@ import { InlineReply } from './InlineReply'
 import { highlightQuote } from './MailInsights'
 import { CoreInfoCard } from './CoreInfoCard'
 import { AssistantPeek } from './AssistantPeek'
+import { SenderContextMenu, type SenderMenuTarget } from './SenderContextMenu'
 import { cardCandidates } from '../../../shared/mailInfo'
 import { imageSources } from '../../../shared/inlineImages'
 
@@ -82,6 +83,7 @@ export function Reader({
   const [tucked, setTucked] = useState(false)
   const [selectionAsk, setSelectionAsk] = useState<{ x: number; y: number; text: string } | null>(null)
   const [selectionAnswer, setSelectionAnswer] = useState<{ text: string; busy: boolean; title: string } | null>(null)
+  const [senderMenu, setSenderMenu] = useState<SenderMenuTarget | null>(null)
   const [linkWarning, setLinkWarning] = useState<{ url: string; label: string } | null>(null)
   const askRequest = useRef('')
   const autoTranslateTried = useRef('')
@@ -594,11 +596,20 @@ export function Reader({
         </div>
         <h1 className="reader-subject">{message.subject || t('mail.common.noSubject')}</h1>
         <div className="reader-sender-row">
-          <Avatar name={message.from.name} email={message.from.email} />
+          {settings?.appearance.showAvatars ? <Avatar name={message.from.name} email={message.from.email} /> : null}
           <div className="sender-info">
             <div className="sender-name">
-              <span className="sender-name-text">{message.from.name || message.from.email}</span>
-              <button className="sender-email" onClick={() => setShowDetails((value) => !value)}>
+              <span className="sender-name-text" onClick={() => setShowDetails((value) => !value)}>{message.from.name || message.from.email}</span>
+              <button className="sender-email" aria-haspopup="menu" onClick={(event) => {
+                const rect = event.currentTarget.getBoundingClientRect()
+                setSenderMenu({
+                  x: rect.left,
+                  y: rect.bottom + 4,
+                  name: message.from.name || '',
+                  email: message.from.email,
+                  accountId: message.accountId
+                })
+              }}>
                 {message.from.email}
                 <ChevronDown size={11} />
               </button>
@@ -752,6 +763,7 @@ export function Reader({
         />
       ) : null}
       <AssistantPeek />
+      {senderMenu ? <SenderContextMenu target={senderMenu} onClose={() => setSenderMenu(null)} /> : null}
     </section>
   )
 }

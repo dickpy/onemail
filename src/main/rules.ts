@@ -7,7 +7,7 @@ import { exactAddress, manualRule, normalizeRule, ruleSchema, senderList } from 
 import { invoiceFor } from '../shared/mailInfo'
 import { mailText, redactCodes } from '../shared/mailTasks'
 import { getAccount } from './accounts'
-import { getFolders, getLabels, saveLabel } from './folders'
+import { getFolders, getLabels, saveFolders, saveLabel } from './folders'
 import { loadRules, saveRules } from './store'
 import {
   getMessage,
@@ -250,8 +250,44 @@ async function runAction(action: RuleAction, account: Account, mail: MessageDeta
       return
     }
     case 'move': {
-      const folder = getFolders(account.id).find((item) => item.name === action.value || item.path === action.value)
-      if (!folder) throw new Error(mainT('err.missingTarget', { email: account.email }))
+      let folder = getFolders(account.id).find((item) => item.name === action.value || item.path === action.value)
+      if (!folder) {
+        const name = (action.value || '').trim()
+        if (!name) throw new Error(mainT('err.missingTarget', { email: account.email }))
+        if (account.sync === 'imap') {
+          const { connect } = await import('./imap')
+          const client = await connect(account)
+          await client.mailboxCreate(name)
+          folder = {
+            accountId: account.id, path: name, name: name.split('/').pop() || name,
+            delimiter: '/', kind: 'custom', total: 0, unread: 0
+          }
+          saveFolders(account.id, [...getFolders(account.id), folder])
+        } else if (account.sync === 'graph' && (account.oauth || account.sharedMailboxOwnerId)) {
+          const { graphCreateFolder, listGraphFolders } = await import('./graph')
+          await graphCreateFolder(account, name)
+          const list = await listGraphFolders(account)
+          saveFolders(account.id, list)
+          folder = list.find((item) => item.path === name || item.name === name)
+        } else if (account.sync === 'ews') {
+          const { ewsCreateFolder, listEwsFolders } = await import('./ews')
+          await ewsCreateFolder(account, name)
+          const list = await listEwsFolders(account)
+          saveFolders(account.id, list)
+          folder = list.find((item) => item.path === name || item.name === name)
+        } else if (account.sync === 'gmail' && account.oauth) {
+          const { listGmailFolders } = await import('./gmail')
+          await gmailCreateLabel(account, name)
+          const list = await listGmailFolders(account)
+          saveFolders(account.id, list)
+          folder = list.find((item) => item.path === name || item.name === name)
+        }
+        if (!folder) {
+          folder = getFolders(account.id).find((item) => item.name === name || item.path === name)
+          if (!folder) throw new Error(mainT('err.missingTarget', { email: account.email }))
+        }
+        emit({ type: 'folders', payload: getFolders() })
+      }
       return moveMail([mail.id], 'move', folder.path)
     }
     default:

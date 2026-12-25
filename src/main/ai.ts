@@ -167,6 +167,16 @@ function estimateTokens(text: string): number {
   return Math.max(1, Math.ceil(text.replace(/\s+/g, ' ').length / 4))
 }
 
+function providerError(value: unknown): string {
+  if (typeof value === 'string') return value
+  if (value && typeof value === 'object') {
+    const item = value as { message?: unknown; error?: unknown }
+    if (typeof item.message === 'string' && item.message) return item.message
+    if (item.error) return providerError(item.error)
+  }
+  return ''
+}
+
 async function callOpenAICompatible(prompt: string, model: string, baseUrl: string, key: string, temperature: number): Promise<ProviderReply> {
   if (!key && !localUrl(baseUrl)) throw new Error(mainT('err.aiNoKey'))
   const response = await aiFetch(`${baseUrl}/chat/completions`, {
@@ -178,7 +188,7 @@ async function callOpenAICompatible(prompt: string, model: string, baseUrl: stri
     body: JSON.stringify({
       model,
       temperature,
-      max_tokens: 1600,
+      max_tokens: 4096,
       messages: [
         { role: 'system', content: SYSTEM_PROMPT },
         { role: 'user', content: prompt }
@@ -212,7 +222,7 @@ async function callAnthropic(prompt: string, model: string, baseUrl: string, key
     },
     body: JSON.stringify({
       model,
-      max_tokens: 1600,
+      max_tokens: 4096,
       temperature,
       system: SYSTEM_PROMPT,
       messages: [{ role: 'user', content: prompt }]
@@ -347,7 +357,7 @@ async function streamOpenAICompatible(
     body: JSON.stringify({
       model,
       temperature,
-      max_tokens: 1600,
+      max_tokens: 4096,
       stream: true,
       messages: [
         { role: 'system', content: SYSTEM_PROMPT },
@@ -383,12 +393,14 @@ async function streamOpenAICompatible(
     let json: {
       choices?: { delta?: { content?: unknown }; message?: { content?: unknown } }[]
       usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number }
+      error?: unknown
     }
     try {
       json = JSON.parse(payload)
     } catch {
       return
     }
+    if (json.error) throw new Error(providerError(json.error) || mainT('err.aiEmpty'))
     if (json.usage) {
       promptTokens = json.usage.prompt_tokens ?? promptTokens
       completionTokens = json.usage.completion_tokens ?? completionTokens
@@ -422,7 +434,7 @@ async function streamAnthropic(
     },
     body: JSON.stringify({
       model,
-      max_tokens: 1600,
+      max_tokens: 4096,
       temperature,
       system: SYSTEM_PROMPT,
       messages: [{ role: 'user', content: prompt }],
@@ -458,12 +470,14 @@ async function streamAnthropic(
       content_block?: { type?: string; text?: string }
       delta?: { type?: string; text?: string }
       usage?: { output_tokens?: number }
+      error?: unknown
     }
     try {
       event = JSON.parse(payload)
     } catch {
       return
     }
+    if (event.type === 'error') throw new Error(providerError(event.error) || mainT('err.aiEmpty'))
     if (event.type === 'message_start') promptTokens = event.message?.usage?.input_tokens ?? promptTokens
     if (event.type === 'message_delta') completionTokens = event.usage?.output_tokens ?? completionTokens
     const delta = event.type === 'content_block_start'
@@ -488,9 +502,19 @@ async function generate(request: AIRequest): Promise<AIResult> {
 
 async function generateStreaming(request: AIRequest, signal: AbortSignal, onDelta: (delta: string) => void): Promise<AIResult> {
   const prepared = prepareGeneration(request)
-  const reply = isAnthropic(prepared.baseUrl, prepared.model)
+  const anthropic = isAnthropic(prepared.baseUrl, prepared.model)
+  const reply = anthropic
     ? await streamAnthropic(prepared.prompt, prepared.model, prepared.baseUrl, prepared.key, prepared.settings.temperature, signal, onDelta)
     : await streamOpenAICompatible(prepared.prompt, prepared.model, prepared.baseUrl, prepared.key, prepared.settings.temperature, signal, onDelta)
+  if (!reply.text.trim() && !signal.aborted) {
+    const fallback = anthropic
+      ? await callAnthropic(prepared.prompt, prepared.model, prepared.baseUrl, prepared.key, prepared.settings.temperature)
+      : await callOpenAICompatible(prepared.prompt, prepared.model, prepared.baseUrl, prepared.key, prepared.settings.temperature)
+    if (fallback.text.trim()) {
+      onDelta(fallback.text)
+      return finishGeneration(prepared, fallback)
+    }
+  }
   return finishGeneration(prepared, reply)
 }
 

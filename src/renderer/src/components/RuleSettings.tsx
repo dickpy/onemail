@@ -250,7 +250,7 @@ export function RuleSettings() {
                   {t('work.pause')}
                 </button>
               ) : (
-                <span className="faint">{t(manualRule(rule) ? 'work.manual' : 'work.paused')}</span>
+                <span className="faint">{t(manualRule(rule) ? 'work.manualRun' : 'work.paused')}</span>
               )}
               <button className="icon-button" title={t('work.edit')} onClick={() => edit(rule)}>
                 <ChevronRight size={16} />
@@ -494,21 +494,12 @@ export function RuleSettings() {
               {t('work.preview')}
             </button>
             <button
-              className="btn"
-              disabled={!matches}
-              onClick={() => void execute(() => save({ ...draft, enabled: false }))}
+              className="btn primary"
+              disabled={!valid}
+              onClick={() => void execute(() => save({ ...draft, enabled: true }))}
             >
-              {t('work.savePaused')}
+              {t('work.saveRule')}
             </button>
-            {!manualRule(draft) && (
-              <button
-                className="btn primary"
-                disabled={!matches}
-                onClick={() => void execute(() => save({ ...draft, enabled: true }))}
-              >
-                {t('work.saveEnabled')}
-              </button>
-            )}
           </div>
           {matches && (
             <div className="rule-preview" ref={previewRef}>
