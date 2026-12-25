@@ -153,6 +153,7 @@ export function TodayView() {
           refresh={() => { void load(); void state.loadMail() }}
           add={() => setAdding(true)}
           complete={item => void setStatus(item, 'done')}
+          snooze={item => void setStatus(item, 'snoozed', Date.now() + 3600000)}
           dueLabel={dueLabel}
           showTasks={item => {
             setSelectedId(item?.id ?? '')

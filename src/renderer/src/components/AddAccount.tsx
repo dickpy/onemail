@@ -1,6 +1,6 @@
 import {
-  ArrowLeft, ArrowRight, ArrowUpRight, Check, CheckCircle2, ChevronDown, ChevronRight, Download,
-  Eye, EyeOff, Info, Mail, MoreHorizontal, Plus, Search, Server, ShieldCheck, Sparkles, X
+  ArrowLeft, ArrowRight, ArrowUpRight, CheckCircle2, ChevronDown, ChevronRight,
+  Eye, EyeOff, Info, Mail, MoreHorizontal, Server, ShieldCheck, X
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -9,9 +9,7 @@ import { useApp } from '../store'
 import { cn } from '../utils'
 import { BrandMark } from './Brand'
 import { ProviderLogo } from './ProviderLogo'
-import { AddChannel, fetchMagpieModels } from './ModelSettings'
-import { AIProviderIcon } from './AIProviderIcon'
-import { inferPresetId } from './aiPresets'
+import { AddChannel } from './ModelSettings'
 
 const commonProviders: ProviderId[] = ['gmail', 'outlook', 'qq', 'netease', 'feishu', 'aliyun', 'exmail', 'exchange', 'icloud']
 const moreProviders: ProviderId[] = ['netease-enterprise', 'mail189', 'yahoo', 'fastmail', 'zoho', 'aol', 'spacemail', 'proton']
@@ -50,174 +48,13 @@ function providerForDomain(domain: string): ProviderId | undefined {
   return undefined
 }
 
-function AccountAISetup({ account, onDone, onSkip }: { account: Account; onDone(): void; onSkip(): void }) {
-  const { t } = useTranslation()
-  const setSettings = useApp(state => state.setSettings)
-  const [channels, setChannels] = useState<AIChannel[]>(useApp.getState().settings?.ai.channels ?? [])
-  const [selected, setSelected] = useState(() => {
-    const ai = useApp.getState().settings?.ai
-    return ai?.activeChannelId || ai?.channels[0]?.id || ''
-  })
-  const [adding, setAdding] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [magpieBusy, setMagpieBusy] = useState(false)
-  const [magpieError, setMagpieError] = useState('')
-  const [query, setQuery] = useState('')
-  const term = query.trim().toLowerCase()
-  const magpieChannel = channels.find(channel => inferPresetId(channel) === 'magpie')
-  const visibleChannels = channels.filter(channel => inferPresetId(channel) !== 'magpie' &&
-    (!term || `${channel.name} ${channel.baseUrl} ${channel.preset ?? ''}`.toLowerCase().includes(term))
-  )
-
-  const addChannel = async (channel: AIChannel) => {
-    const current = useApp.getState().settings
-    if (!current) return
-    const nextChannels = [...current.ai.channels, channel]
-    const first = !current.ai.channels.length || !current.ai.model
-    const modelRefs = first && channel.models[0]
-      ? { ...(current.ai.modelRefs ?? {}), default: { channelId: channel.id, model: channel.models[0] } }
-      : current.ai.modelRefs
-    const next = {
-      ...current,
-      ai: {
-        ...current.ai,
-        channels: nextChannels,
-        ...(first ? { activeChannelId: channel.id, model: channel.models[0] || current.ai.model, ...(modelRefs ? { modelRefs } : {}) } : {})
-      }
-    }
-    setSettings(next)
-    await window.onemail.saveSettings(next).catch(() => undefined)
-    setChannels(nextChannels)
-    setSelected(channel.id)
-    setAdding(false)
-    if (channel.loginProvider || channel.preset === 'magpie' || channel.preset === 'ollama') return
-    try {
-      const result = await window.onemail.listAIModels({ channelId: channel.id, baseUrl: channel.baseUrl, apiKey: channel.apiKey })
-      if (!result.models.length) return
-      const latest = useApp.getState().settings
-      if (!latest) return
-      const updatedChannels = latest.ai.channels.map(item => item.id === channel.id
-        ? { ...item, models: [...new Set([...result.models, ...(item.manualModels ?? [])])] }
-        : item)
-      const updated = { ...latest, ai: { ...latest.ai, channels: updatedChannels } }
-      setSettings(updated)
-      await window.onemail.saveSettings(updated).catch(() => undefined)
-      setChannels(updatedChannels)
-    } catch {
-      // keep preset models when the model list cannot be fetched
-    }
-  }
-
-  const finish = async () => {
-    if (!selected) return onSkip()
-    const current = useApp.getState().settings
-    if (!current) return onSkip()
-    setBusy(true)
-    const next = {
-      ...current,
-      ai: { ...current.ai, accountChannels: { ...(current.ai.accountChannels ?? {}), [account.id]: selected } }
-    }
-    setSettings(next)
-    await window.onemail.saveSettings(next).catch(() => undefined)
-    setBusy(false)
-    onDone()
-  }
-
-  const importMagpie = async () => {
-    if (magpieBusy) return
-    setMagpieBusy(true)
-    setMagpieError('')
-    try {
-      const { baseUrl, models } = await fetchMagpieModels()
-      if (!models.length) throw new Error(t('settings.ai.emptyModels'))
-      await addChannel({ id: crypto.randomUUID(), name: 'Magpie', baseUrl, apiKey: '', models, preset: 'magpie' })
-    } catch (reason) {
-      const message = reason instanceof Error ? reason.message : String(reason)
-      setMagpieError(/fetch failed|timeout|timed out/i.test(message)
-        ? t('settings.ai.serviceOffline', { service: 'Magpie' })
-        : message)
-    } finally {
-      setMagpieBusy(false)
-    }
-  }
-
-  return <div className="account-sheet acct-setup-sheet acct-ai-sheet" onKeyDown={event => {
-    if (event.key !== 'Escape') return
-    event.preventDefault()
-    event.stopPropagation()
-    if (adding) setAdding(false)
-    else onSkip()
-  }}>
-    <div className="ai-setup-head">
-      <span className="ai-setup-hero" aria-hidden="true"><Sparkles size={19} /></span>
-      <div>
-        <h1>{t('account.aiStep.title')}</h1>
-        <p className="acct-ai-lead">{t('account.aiStep.description', { email: account.email })}</p>
-      </div>
-    </div>
-    <button type="button" role="radio" aria-checked={magpieChannel ? selected === magpieChannel.id : false}
-      className="ai-channel-card ai-magpie-card" disabled={magpieBusy || busy}
-      onClick={() => magpieChannel ? setSelected(magpieChannel.id) : void importMagpie()}>
-      <span className="ai-magpie-mark"><AIProviderIcon preset="magpie" size={38}/></span>
-      <span className="ai-channel-copy">
-        <b>Magpie</b>
-        <small>{magpieBusy
-          ? t('account.aiStep.magpieSyncing')
-          : magpieChannel
-            ? t('account.aiStep.magpieModels', { count: magpieChannel.models.length })
-            : t('account.aiStep.magpieReady')}</small>
-      </span>
-      <span className="ai-magpie-action">
-        {magpieBusy ? <span className="spinner"/> : magpieChannel
-          ? selected === magpieChannel.id ? <Check size={15}/> : null
-          : <><Download size={14}/>{t('account.aiStep.importMagpie')}</>}
-      </span>
-    </button>
-    {magpieError ? <p className="ai-setup-error" role="alert">{magpieError}</p> : null}
-    <div className="ai-setup-divider"><span>{t('account.aiStep.otherChannels')}</span></div>
-    {channels.length > 6 && <label className="model-search ai-setup-search">
-      <Search size={15} />
-      <input value={query} onChange={event => setQuery(event.target.value)} placeholder={t('account.aiStep.search')} />
-    </label>}
-    <div className="ai-setup-grid" role="radiogroup" aria-label={t('account.aiStep.title')}>
-      {visibleChannels.map(channel => {
-        const isSelected = selected === channel.id
-        return <button type="button" key={channel.id} role="radio" aria-checked={isSelected} className="ai-channel-card"
-          onClick={() => setSelected(channel.id)}>
-          <AIProviderIcon preset={inferPresetId(channel)} size={38} />
-          <span className="ai-channel-copy">
-            <b>{channel.name || channel.baseUrl}</b>
-            <small>{channel.models[0] ? t('account.aiStep.modelHint', { model: channel.models[0] }) : channel.baseUrl}</small>
-          </span>
-          {isSelected && <span className="ai-channel-check"><Check size={12} /></span>}
-        </button>
-      })}
-      <button type="button" className="ai-channel-card ai-channel-add" onClick={() => setAdding(true)}>
-        <span className="ai-channel-add-icon"><Plus size={19} /></span>
-        <span className="ai-channel-copy">
-          <b>{t('account.aiStep.addChannel')}</b>
-          <small>{t('account.aiStep.addChannelHint')}</small>
-        </span>
-      </button>
-    </div>
-    {!channels.length && !magpieBusy && <p className="ai-setup-empty">{t('account.aiStep.empty')}</p>}
-    <p className="ai-setup-hint">{t('account.aiStep.hint')}</p>
-    <div className="acct-ai-actions">
-      <button type="button" className="btn ai-setup-skip" disabled={busy} onClick={onSkip}>{t('account.aiStep.skip')}</button>
-      <button type="button" className="btn primary acct-primary" disabled={busy || !selected} onClick={() => void finish()}>
-        {t('account.aiStep.finish')}<ArrowRight size={16} />
-      </button>
-    </div>
-    {adding && <AddChannel close={() => setAdding(false)} add={channel => void addChannel(channel)} />}
-  </div>
-}
-
 export function AddAccount() {
   const { t, i18n } = useTranslation()
   const accounts = useApp((state) => state.accounts)
   const form = useApp((state) => state.accountForm)
   const closeAccountForm = useApp((state) => state.closeAccountForm)
   const toast = useApp((state) => state.toast)
+  const setSettings = useApp((state) => state.setSettings)
   const editing = form?.mode === 'edit' ? accounts.find((account) => account.id === form.accountId) : undefined
   const [provider, setProvider] = useState<ProviderId>(editing?.provider ?? 'imap')
   const [email, setEmail] = useState(editing?.email ?? '')
@@ -242,8 +79,9 @@ export function AddAccount() {
   const [ewsUsername, setEwsUsername] = useState(editing?.ews?.username ?? '')
   const [ewsInsecure, setEwsInsecure] = useState(editing?.ews?.insecureTls ?? false)
   const [busy, setBusy] = useState(false)
-  const [step, setStep] = useState<'provider' | 'details' | 'ai'>(editing ? 'details' : 'provider')
+  const [step, setStep] = useState<'provider' | 'details'>(editing ? 'details' : 'provider')
   const [pendingAccount, setPendingAccount] = useState<Account | null>(null)
+  const [addingChannel, setAddingChannel] = useState(false)
   const [oauthTokens, setOauthTokens] = useState<{ accessToken: string; refreshToken?: string; expiresAt?: number } | null>(editing?.oauth ?? null)
   const [deviceCode, setDeviceCode] = useState<OAuthDeviceCode | null>(null)
   const oauthSessionRef = useRef<string | null>(null)
@@ -469,7 +307,7 @@ export function AddAccount() {
         toast('success', t('account.toast.added'))
         await useApp.getState().refreshSnapshot()
         setPendingAccount(created)
-        setStep('ai')
+        setAddingChannel(true)
         return
       }
       await useApp.getState().refreshSnapshot()
@@ -485,9 +323,51 @@ export function AddAccount() {
     stopDetection()
     setTestResult(undefined)
     setAddressError(false)
-    if (step === 'ai') closeAccountForm()
-    else if (!editing && step === 'details') setStep('provider')
+    if (!editing && step === 'details') setStep('provider')
     else closeAccountForm()
+  }
+
+  const addChannelFromSetup = (channel: AIChannel) => {
+    const current = useApp.getState().settings
+    if (!current) return closeAccountForm()
+    const nextChannels = [...current.ai.channels, channel]
+    const first = !current.ai.channels.length || !current.ai.model
+    const modelRefs = first && channel.models[0]
+      ? { ...(current.ai.modelRefs ?? {}), default: { channelId: channel.id, model: channel.models[0] } }
+      : current.ai.modelRefs
+    const accountChannels = pendingAccount
+      ? { ...(current.ai.accountChannels ?? {}), [pendingAccount.id]: channel.id }
+      : current.ai.accountChannels
+    const next = {
+      ...current,
+      ai: {
+        ...current.ai,
+        channels: nextChannels,
+        accountChannels,
+        ...(first ? { activeChannelId: channel.id, model: channel.models[0] || current.ai.model, ...(modelRefs ? { modelRefs } : {}) } : {})
+      }
+    }
+    setSettings(next)
+    void window.onemail.saveSettings(next).catch(() => undefined)
+    setAddingChannel(false)
+    closeAccountForm()
+    if (channel.loginProvider || channel.preset === 'magpie' || channel.preset === 'ollama') return
+    void (async () => {
+      try {
+        const result = await window.onemail.listAIModels({ channelId: channel.id, baseUrl: channel.baseUrl, apiKey: channel.apiKey })
+        if (!result.models.length) return
+        const latest = useApp.getState().settings
+        if (!latest) return
+        const updatedChannels = latest.ai.channels.map(item => item.id === channel.id
+          ? { ...item, models: [...new Set([...result.models, ...(item.manualModels ?? [])])] }
+          : item)
+        const updated = { ...latest, ai: { ...latest.ai, channels: updatedChannels } }
+        setSettings(updated)
+        await window.onemail.saveSettings(updated).catch(() => undefined)
+      } catch {
+        // keep preset models when the model list cannot be fetched
+      }
+    })()
   }
   const openWebmail = () => void window.onemail.openExternal(
     isGmailAccount
@@ -579,8 +459,10 @@ export function AddAccount() {
       if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
       event.preventDefault()
       event.stopPropagation()
-      if (deviceCode) void cancelOAuth()
-      else if (step === 'ai') closeAccountForm()
+      if (addingChannel) {
+        setAddingChannel(false)
+        closeAccountForm()
+      } else if (deviceCode) void cancelOAuth()
       else if (!busy && (accounts.length || step === 'details')) back()
     }}>
       {step === 'provider' ? (
@@ -605,8 +487,6 @@ export function AddAccount() {
             {t('account.setup.more')}<ChevronRight size={15} />
           </button>
         </form>
-      ) : step === 'ai' && pendingAccount ? (
-        <AccountAISetup account={pendingAccount} onDone={closeAccountForm} onSkip={closeAccountForm} />
       ) : (
         <main className="account-sheet acct-detail-sheet" inert={!!deviceCode}>
           {close}
@@ -881,6 +761,13 @@ export function AddAccount() {
           </div>
         </div>
       ) : null}
+      {addingChannel && <AddChannel
+        close={() => {
+          setAddingChannel(false)
+          closeAccountForm()
+        }}
+        add={addChannelFromSetup}
+      />}
     </div>
   )
 }

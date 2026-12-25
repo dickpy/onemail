@@ -190,7 +190,7 @@ export default function App() {
       const target = event.target as HTMLElement | null
       const state = useApp.getState()
       const shortcuts = settings?.shortcuts
-      if (state.mcpApproval || state.composer || document.querySelector('.context-menu,.prompt-dialog,.file-preview,dialog[open],:popover-open')) return
+      if (state.mcpApproval || state.composer || document.querySelector('.context-menu,.prompt-dialog,.file-preview,dialog[open],:popover-open,.task-peek')) return
       if (state.paletteOpen || state.settingsTab || state.view === 'add-account') return
       if (event.key === 'Escape') {
         if (state.replyId) useApp.setState({replyId:''})

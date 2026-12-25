@@ -6,7 +6,9 @@ import { useApp, visibleAccounts } from '../store'
 import { formatMessageDate } from '../utils'
 import { report } from '../mailActions'
 import { Avatar } from './Avatar'
+import { MailPeek } from './MailPeek'
 import { ProviderLogo } from './ProviderLogo'
+import { TaskPeek } from './TaskPeek'
 import './today.css'
 
 interface HomeProps {
@@ -16,6 +18,7 @@ interface HomeProps {
   refresh(): void
   add(): void
   complete(item: FlowItem): void
+  snooze(item: FlowItem): void
   showTasks(item?: FlowItem): void
   dueLabel(item: FlowItem): string
 }
@@ -30,8 +33,9 @@ function timeOfDay(hour: number) {
 
 const metrics = ['inbox', 'needsReply', 'receivedToday'] as const
 const pageSize = 5
+type Peek = { kind: 'task' | 'mail'; id: string }
 
-export function TodayHome({ tasks, now, busy, refresh, add, complete, showTasks, dueLabel }: HomeProps) {
+export function TodayHome({ tasks, now, busy, refresh, add, complete, snooze, showTasks, dueLabel }: HomeProps) {
   const { t, i18n } = useTranslation()
   const state = useApp()
   const accounts = visibleAccounts(state)
@@ -39,16 +43,29 @@ export function TodayHome({ tasks, now, busy, refresh, add, complete, showTasks,
   const [metric, setMetric] = useState<(typeof metrics)[number]>('inbox')
   const [limit, setLimit] = useState(pageSize)
   const [messages, setMessages] = useState<MessageSummary[]>()
+  const [peek, setPeek] = useState<Peek | null>(null)
   const accountId = accounts.find(account => account.id === filter)?.id
   const date = new Date(now)
   const period = timeOfDay(date.getHours())
   const dayStart = new Date(now).setHours(0, 0, 0, 0)
   const dayEnd = new Date(now).setHours(24, 0, 0, 0)
+  const listed = tasks.slice(0, 5)
+  const shown = messages?.slice(0, limit)
+  const peekTaskIndex = peek?.kind === 'task' ? listed.findIndex(item => item.id === peek.id) : -1
+  const peekTask = peekTaskIndex >= 0 ? listed[peekTaskIndex] : undefined
+  const peekMailIndex = peek?.kind === 'mail' && shown ? shown.findIndex(mail => mail.id === peek.id) : -1
+  const peekMail = peekMailIndex >= 0 ? shown![peekMailIndex] : undefined
 
   useEffect(() => {
     const timer = window.setTimeout(() => void useApp.getState().loadMail(), Math.max(0, dayEnd - Date.now()))
     return () => window.clearTimeout(timer)
   }, [dayEnd])
+
+  useEffect(() => {
+    if (!peek) return
+    if (peek.kind === 'task' && !peekTask) setPeek(null)
+    if (peek.kind === 'mail' && !peekMail) setPeek(null)
+  }, [peek, peekTask, peekMail])
 
   const unread = state.counts.inbox ?? 0
   const accountScope = accountId || state.accountFilter
@@ -82,9 +99,48 @@ export function TodayHome({ tasks, now, busy, refresh, add, complete, showTasks,
     setMessages(undefined)
     setFilter(id)
     setLimit(pageSize)
+    setPeek(null)
   }
 
-  return <main className="today-home">
+  function openTaskPeek(item: FlowItem) {
+    state.setAiOpen(false)
+    setPeek({ kind: 'task', id: item.id })
+  }
+
+  function openMailPeek(mail: MessageSummary) {
+    state.setAiOpen(false)
+    setPeek({ kind: 'mail', id: mail.id })
+  }
+
+  function stepPeek(offset: number) {
+    if (!peek) return
+    if (peek.kind === 'task') {
+      const next = listed[peekTaskIndex + offset]
+      if (next) setPeek({ kind: 'task', id: next.id })
+    } else {
+      const next = shown?.[peekMailIndex + offset]
+      if (next) setPeek({ kind: 'mail', id: next.id })
+    }
+  }
+
+  function advancePeek(item: FlowItem) {
+    if (peek?.kind !== 'task' || peek.id !== item.id) return
+    const next = listed[peekTaskIndex + 1] ?? listed[peekTaskIndex - 1]
+    setPeek(next && next.id !== item.id ? { kind: 'task', id: next.id } : null)
+  }
+
+  function finishTask(item: FlowItem) {
+    advancePeek(item)
+    complete(item)
+  }
+
+  function snoozeTask(item: FlowItem) {
+    advancePeek(item)
+    snooze(item)
+  }
+
+  return <>
+  <main className="today-home">
     <div className="today-column">
       <header className={'daybreak ' + period}>
         <div className="day-art" aria-hidden="true">
@@ -113,6 +169,7 @@ export function TodayHome({ tasks, now, busy, refresh, add, complete, showTasks,
           setMessages(undefined)
           setFilter('')
           setLimit(pageSize)
+          setPeek(null)
         }}>
           <b>{(state.counts[key] ?? 0).toLocaleString(i18n.language)}</b>{t(`mail.today.${key}`)}
         </button>)}
@@ -136,7 +193,8 @@ export function TodayHome({ tasks, now, busy, refresh, add, complete, showTasks,
             {metric === 'inbox' && <small>{(state.unreadByAccount[account.id] ?? 0).toLocaleString(i18n.language)}</small>}
           </button>)}
         </div>}
-        {messages?.slice(0, limit).map(mail => <button key={mail.id} className="day-mail" onClick={() => openInbox(mail.id)}>
+        {shown?.map(mail => <button key={mail.id} className={'day-mail' + (peekMail?.id === mail.id ? ' active' : '')}
+          aria-pressed={peekMail?.id === mail.id} onClick={() => openMailPeek(mail)}>
           <i className={mail.unread ? 'unseen' : ''}/>
           {state.settings?.appearance.showAvatars ? <Avatar name={Array.from((mail.from.name || mail.from.email).trim())[0] || '?'} email={mail.from.email} size="small"/> : null}
           <strong>{mail.from.name || mail.from.email}</strong>
@@ -155,9 +213,9 @@ export function TodayHome({ tasks, now, busy, refresh, add, complete, showTasks,
           <button className="day-add" onClick={add} disabled={!accounts.length}><Plus size={15}/>{t('mail.today.add')}</button>
         </div>
         {!tasks.length && <p className="day-empty">{t('mail.today.emptyOpen')}</p>}
-        {tasks.slice(0, 5).map(item => <div className="day-task" key={item.id}>
-          <button className="day-check" aria-label={t('mail.today.complete') + ' ' + item.title} onClick={() => complete(item)}/>
-          <button onClick={() => showTasks(item)}>
+        {listed.map(item => <div className={'day-task' + (peekTask?.id === item.id ? ' active' : '')} key={item.id}>
+          <button className="day-check" title={t('mail.today.complete')} aria-label={t('mail.today.complete') + ' ' + item.title} onClick={() => finishTask(item)}/>
+          <button aria-pressed={peekTask?.id === item.id} onClick={() => openTaskPeek(item)}>
             <span>{item.title || t('mail.common.noSubject')}</span>
             <time>{dueLabel(item)}</time>
           </button>
@@ -165,4 +223,36 @@ export function TodayHome({ tasks, now, busy, refresh, add, complete, showTasks,
       </section>
     </div>
   </main>
+  {peekTask && <TaskPeek
+    item={peekTask}
+    index={peekTaskIndex}
+    total={listed.length}
+    dueLabel={dueLabel(peekTask)}
+    onPrev={() => stepPeek(-1)}
+    onNext={() => stepPeek(1)}
+    onClose={() => setPeek(null)}
+    onComplete={() => finishTask(peekTask)}
+    onSnooze={() => snoozeTask(peekTask)}
+    onOpenFull={() => {
+      setPeek(null)
+      if (peekTask.messageId) void state.openMessage(peekTask.messageId)
+    }}
+    onOpenTask={() => {
+      setPeek(null)
+      showTasks(peekTask)
+    }}
+  />}
+  {peekMail && <MailPeek
+    mail={peekMail}
+    index={peekMailIndex}
+    total={shown?.length ?? 0}
+    onPrev={() => stepPeek(-1)}
+    onNext={() => stepPeek(1)}
+    onClose={() => setPeek(null)}
+    onOpenFull={() => {
+      setPeek(null)
+      void state.openMessage(peekMail.id)
+    }}
+  />}
+  </>
 }

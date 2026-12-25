@@ -360,6 +360,7 @@ export default {
     modelsLoaded_one: 'Loaded {{count}} model',
     modelsLoaded_other: 'Loaded {{count}} models',
     modelsNotLoaded: 'Models not loaded yet',
+    modelList: 'Available models',
     addChannel: 'Add channel',
     defaultModel: 'Default model',
     summaryModel: 'Summary model',

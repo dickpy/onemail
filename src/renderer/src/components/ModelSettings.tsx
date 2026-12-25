@@ -133,7 +133,7 @@ export function AddChannel({ add, close }: { add(channel: AIChannel): void; clos
   return createPortal(<div className="mini-modal-backdrop" onMouseDown={event => {
     if (event.target === event.currentTarget) close()
   }}>
-    <form className="mini-modal model-create" onSubmit={event => {
+    <form className="mini-modal model-create channel-add" onSubmit={event => {
       event.preventDefault()
       const data = new FormData(event.currentTarget)
       if (pending) return
@@ -164,80 +164,107 @@ export function AddChannel({ add, close }: { add(channel: AIChannel): void; clos
         void connect(channel, submitter?.getAttribute('name') === 'login')
       } else add(channel)
     }}>
-      <div className="model-create-head">
-        <h3>{t('settings.ai.addChannel')}</h3>
-        <p>{t('settings.ai.addChannelSubtitle')}</p>
-      </div>
-      <label className="model-search provider-search">
-        <Search size={15} />
-        <input value={query} onChange={event => setQuery(event.target.value)} placeholder={t('settings.ai.searchProvider')} />
-      </label>
-      <div className="provider-grid" role="radiogroup" aria-label={t('settings.ai.choosePreset')}>
-        {visiblePresets.map(item => {
-          const selected = item.id === preset.id
-          return <button type="button" key={item.id} role="radio" aria-checked={selected} disabled={!!pending} className="provider-tile"
-            onClick={() => {
-              if (item.id === 'magpie') {
-                void importMagpie()
-                return
-              }
-              setUseLogin(!!item.loginOnly)
-              setPresetId(item.id)
-              setError('')
-              setShowKey(false)
-            }}>
-            <AIProviderIcon preset={item.id} size={30} />
-            <span>{item.id === 'custom' ? t('settings.ai.presetCustom') : item.short}</span>
-            {item.id === 'magpie' && pending === 'import'
-              ? <span className="provider-tile-check"><span className="spinner" /></span>
-              : selected && <span className="provider-tile-check"><Check size={11} /></span>}
-          </button>
-        })}
-        {!visiblePresets.length && <p className="provider-empty">{t('settings.ai.noMatch')}</p>}
-      </div>
-      {provider && (preset.loginOnly
-        ? <div className="model-mode">
-            <button type="button" aria-pressed="true">{t('settings.ai.accountLogin')}</button>
-          </div>
-        : <div className="model-mode">
-            <button type="button" disabled={!!pending} aria-pressed={!login} onClick={() => { setUseLogin(false); setError('') }}>API Key</button>
-            <button type="button" disabled={!!pending} aria-pressed={!!login} onClick={() => { setUseLogin(true); setError('') }}>{t('settings.ai.accountLogin')}</button>
-          </div>)}
-      <div className="model-create-fields" key={preset.id + (login || '')}>
-        {login && <div className="model-login">
-          <p className="sc-note">{t('settings.ai.loginTip', { provider: preset.short })}</p>
-          <button className="btn" name="login" type="submit" disabled={!!pending || !endpoint}>
-            {t(pending === 'login' ? 'settings.ai.loggingIn' : 'settings.ai.newLogin')}
-          </button>
-        </div>}
-        {service && !login && <label>{t('settings.ai.baseUrl')}
-          <input className="input" required type="url" name="baseUrl" value={endpoint} disabled={!!pending} onChange={event => setEndpoint(event.target.value)}/>
-        </label>}
-        {custom && <label>{t('settings.ai.baseUrl')}<input className="input" required type="url" pattern="https?://.+" name="baseUrl" placeholder="https://api.openai.com/v1"/></label>}
-        {custom && <label>{t('settings.ai.customModel')}<input className="input" name="model" placeholder="gpt-4o-mini"/></label>}
-        {!login && <label>{t('settings.ai.apiKey')}
-          <span className="secret-input">
-            <input autoFocus className="input" type={showKey ? 'text' : 'password'} name="apiKey" autoComplete="new-password"
-              placeholder={preset.needsKey ? 'sk-...' : t('settings.ai.apiKeyOptional')}/>
-            <button type="button" className="secret-toggle" onClick={() => setShowKey(!showKey)}
-              aria-label={showKey ? t('settings.ai.hideKey') : t('settings.ai.showKey')}>
-              {showKey ? <EyeOff size={15} /> : <Eye size={15} />}
-            </button>
-          </span>
-        </label>}
-        <label>{t('settings.ai.channelNamePlaceholder')}<input className="input" name="name"
-          placeholder={custom ? t('settings.ai.autoName') : preset.name}/></label>
-      </div>
-      {!custom && !service && <div className="provider-endpoint"><span>{t('settings.ai.baseUrl')}</span><code>{preset.baseUrl}</code></div>}
-      {!login && <p className="model-create-note">{t('settings.ai.keyStoredLocally')}</p>}
-      {error && <div role="alert" className="field-error">{error}</div>}
-      <div className="model-toolbar model-create-actions">
-        <button type="button" className="btn" data-cancel onClick={close}>{t('common.prompt.cancel')}</button>
-        <button className="btn primary" type="submit" disabled={!!pending || (!!service && !endpoint)}>
-          {pending && <span className="spinner"/>}
-          {t(login ? 'settings.ai.useLogin' : service ? 'settings.ai.syncAdd' : 'settings.ai.addActive')}
+      <header className="channel-add-head">
+        <div>
+          <h3>{t('settings.ai.addChannel')}</h3>
+          <p>{t('settings.ai.addChannelSubtitle')}</p>
+        </div>
+        <button type="button" className="icon-button channel-add-close" aria-label={t('common.prompt.cancel')} onClick={close}>
+          <X size={16} />
         </button>
+      </header>
+      <div className="channel-add-body">
+        <aside className="channel-add-list">
+          <label className="model-search provider-search">
+            <Search size={15} />
+            <input value={query} onChange={event => setQuery(event.target.value)} placeholder={t('settings.ai.searchProvider')} />
+          </label>
+          <div className="provider-grid" role="radiogroup" aria-label={t('settings.ai.choosePreset')}>
+            {visiblePresets.map(item => {
+              const selected = item.id === preset.id
+              return <button type="button" key={item.id} role="radio" aria-checked={selected} disabled={!!pending} className="provider-tile"
+                title={item.name}
+                onClick={() => {
+                  if (item.id === 'magpie') {
+                    void importMagpie()
+                    return
+                  }
+                  setUseLogin(!!item.loginOnly)
+                  setPresetId(item.id)
+                  setError('')
+                  setShowKey(false)
+                }}>
+                <span className="provider-tile-logo"><AIProviderIcon preset={item.id} size={38} /></span>
+                <span className="provider-tile-name">{item.id === 'custom' ? t('settings.ai.presetCustom') : item.short}</span>
+                {item.id === 'magpie' && pending === 'import'
+                  ? <span className="provider-tile-check"><span className="spinner" /></span>
+                  : selected && <span className="provider-tile-check"><Check size={11} /></span>}
+              </button>
+            })}
+            {!visiblePresets.length && <p className="provider-empty">{t('settings.ai.noMatch')}</p>}
+          </div>
+        </aside>
+        <section className="channel-add-panel">
+          <div className="channel-picked">
+            <AIProviderIcon preset={preset.id} size={44} />
+            <div className="channel-picked-copy">
+              <b>{custom ? t('settings.ai.presetCustom') : preset.name}</b>
+              <span>{login
+                ? t('settings.ai.accountLogin')
+                : service
+                  ? (preset.id === 'magpie' ? 'Magpie' : 'Ollama')
+                  : custom
+                    ? t('settings.ai.presetCustom')
+                    : preset.baseUrl.replace(/^https?:\/\//, '')}</span>
+            </div>
+          </div>
+          {provider && (preset.loginOnly
+            ? <div className="model-mode">
+                <button type="button" aria-pressed="true">{t('settings.ai.accountLogin')}</button>
+              </div>
+            : <div className="model-mode">
+                <button type="button" disabled={!!pending} aria-pressed={!login} onClick={() => { setUseLogin(false); setError('') }}>API Key</button>
+                <button type="button" disabled={!!pending} aria-pressed={!!login} onClick={() => { setUseLogin(true); setError('') }}>{t('settings.ai.accountLogin')}</button>
+              </div>)}
+          <div className="model-create-fields" key={preset.id + (login || '')}>
+            {login && <div className="model-login">
+              <p className="sc-note">{t('settings.ai.loginTip', { provider: preset.short })}</p>
+              <button className="btn" name="login" type="submit" disabled={!!pending || !endpoint}>
+                {t(pending === 'login' ? 'settings.ai.loggingIn' : 'settings.ai.newLogin')}
+              </button>
+            </div>}
+            {service && !login && <label>{t('settings.ai.baseUrl')}
+              <input className="input" required type="url" name="baseUrl" value={endpoint} disabled={!!pending} onChange={event => setEndpoint(event.target.value)}/>
+            </label>}
+            {custom && <label>{t('settings.ai.baseUrl')}<input className="input" required type="url" pattern="https?://.+" name="baseUrl" placeholder="https://api.openai.com/v1"/></label>}
+            {custom && <label>{t('settings.ai.customModel')}<input className="input" name="model" placeholder="gpt-4o-mini"/></label>}
+            {!login && <label>{t('settings.ai.apiKey')}
+              <span className="secret-input">
+                <input autoFocus className="input" type={showKey ? 'text' : 'password'} name="apiKey" autoComplete="new-password"
+                  placeholder={preset.needsKey ? 'sk-...' : t('settings.ai.apiKeyOptional')}/>
+                <button type="button" className="secret-toggle" onClick={() => setShowKey(!showKey)}
+                  aria-label={showKey ? t('settings.ai.hideKey') : t('settings.ai.showKey')}>
+                  {showKey ? <EyeOff size={15} /> : <Eye size={15} />}
+                </button>
+              </span>
+            </label>}
+            <label>{t('settings.ai.channelNamePlaceholder')}<input className="input" name="name"
+              placeholder={custom ? t('settings.ai.autoName') : preset.name}/></label>
+          </div>
+          {!custom && !service && <div className="provider-endpoint"><span>{t('settings.ai.baseUrl')}</span><code>{preset.baseUrl}</code></div>}
+          {!login && <p className="model-create-note">{t('settings.ai.keyStoredLocally')}</p>}
+          {error && <div role="alert" className="field-error">{error}</div>}
+        </section>
       </div>
+      <footer className="channel-add-foot">
+        <div className="model-toolbar model-create-actions">
+          <button type="button" className="btn" data-cancel onClick={close}>{t('common.prompt.cancel')}</button>
+          <button className="btn primary" type="submit" disabled={!!pending || (!!service && !endpoint)}>
+            {pending && <span className="spinner"/>}
+            {t(login ? 'settings.ai.useLogin' : service ? 'settings.ai.syncAdd' : 'settings.ai.addActive')}
+          </button>
+        </div>
+      </footer>
     </form>
   </div>, document.querySelector('.settings-screen') ?? document.querySelector('.account-onboarding') ?? document.body)
 }
@@ -699,11 +726,16 @@ export function ModelSettings({ ai, change }: { ai: AISettings; change(patch: Pa
       <div className="channel-grid">
         {ai.channels.map(channel => {
           const ready = channel.models.length > 0
-          return <article className="channel-card" key={channel.id} data-channel={channel.id}>
-            <div className="channel-card-top">
-              <AIProviderIcon preset={inferPresetId(channel)} size={28} />
-              <span className="channel-card-name" title={channel.name || channel.baseUrl}>{channel.name || channel.baseUrl}</span>
-              <span className={cn('channel-status', ready ? 'ok' : 'warn')}><i/>{t(ready ? 'settings.ai.statusReady' : 'settings.ai.statusPending')}</span>
+          return <article className={cn('channel-card', !ready && 'is-empty')} key={channel.id} data-channel={channel.id}>
+            <div className="channel-card-main">
+              <span className="channel-card-logo"><AIProviderIcon preset={inferPresetId(channel)} size={40} /></span>
+              <div className="channel-card-copy">
+                <div className="channel-card-title">
+                  <b title={channel.name || channel.baseUrl}>{channel.name || channel.baseUrl}</b>
+                  <span className={cn('channel-status', ready ? 'ok' : 'warn')}><i/>{t(ready ? 'settings.ai.statusReady' : 'settings.ai.statusPending')}</span>
+                </div>
+                <div className="channel-url" title={channel.baseUrl}>{channel.loginProvider ? t('settings.ai.viaLogin') : inferPresetId(channel) === 'magpie' ? 'Magpie · ' : ''}{channel.baseUrl.replace(/^https?:\/\//, '')}</div>
+              </div>
               <div className="channel-menu-wrap">
                 <button className="icon-button channel-more" aria-label={t('settings.ai.channelActions')} aria-expanded={menuFor === channel.id}
                   onClick={() => setMenuFor(menuFor === channel.id ? undefined : channel.id)}><MoreHorizontal size={16}/></button>
@@ -713,17 +745,24 @@ export function ModelSettings({ ai, change }: { ai: AISettings; change(patch: Pa
                 </div>}
               </div>
             </div>
-            <div className="channel-url" title={channel.baseUrl}>{channel.loginProvider ? t('settings.ai.viaLogin') : inferPresetId(channel) === 'magpie' ? 'Magpie · ' : ''}{channel.baseUrl.replace(/^https?:\/\//, '')}</div>
-            {ready ? <div className="channel-models">
-              {channel.models.slice(0, 3).map(model => <span className="model-chip" key={model} title={model}><ModelIcon model={model} preset={inferPresetId(channel)} size={18}/><span>{model}</span></span>)}
-              {channel.models.length > 3 && <span className="model-chip more">+{channel.models.length - 3}</span>}
-            </div> : <div className="channel-empty">{t('settings.ai.channelEmptyHint')}</div>}
+            {!ready && <div className="channel-empty">{t('settings.ai.channelEmptyHint')}</div>}
             <div className="channel-card-foot">
-              <span>{ready ? t('settings.ai.modelsLoaded', { count: channel.models.length }) : t('settings.ai.modelsNotLoaded')}</span>
+              <span className="channel-model-count">{ready ? t('settings.ai.modelsLoaded', { count: channel.models.length }) : t('settings.ai.modelsNotLoaded')}</span>
               <button className="link-btn" disabled={!!busy} onClick={() => void refreshModels(channel)}>
                 <RefreshCw size={13} className={busy === channel.id ? 'spin' : ''}/>{t(isSynced(channel) ? 'settings.ai.syncModels' : 'settings.ai.loadModels')}
               </button>
             </div>
+            {ready && <div className="channel-model-pop" role="tooltip">
+              <div className="channel-model-pop-head">
+                <span>{t('settings.ai.modelList')}</span>
+                <em>{channel.models.length}</em>
+              </div>
+              <div className="channel-model-pop-list">
+                {channel.models.map(model => <span className="model-chip" key={model} title={model}>
+                  <ModelIcon model={model} preset={inferPresetId(channel)} size={18}/><span>{model}</span>
+                </span>)}
+              </div>
+            </div>}
             {errors[channel.id] && <div role="alert" className="field-error">{errors[channel.id]}</div>}
           </article>
         })}

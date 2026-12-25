@@ -102,6 +102,8 @@
 .day-mail .avatar.small { width: 25px; height: 25px; font-size: 12px; }
 .day-mail .unseen { width: 7px; height: 7px; border-radius: 50%; background: var(--link); }
 .day-mail:hover, .day-task:hover { background: var(--content-soft); }
+.day-mail.active { background: var(--selection); border-radius: 8px; }
+.day-task.active { background: var(--selection); border-radius: 8px; }
 .day-mail strong, .day-mail > span, .day-task span, .day-accounts span {
   overflow: hidden;
   white-space: nowrap;

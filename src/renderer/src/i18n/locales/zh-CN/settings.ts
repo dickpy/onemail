@@ -360,6 +360,7 @@ export default {
     modelsLoaded_one: '已读取 {{count}} 个模型',
     modelsLoaded_other: '已读取 {{count}} 个模型',
     modelsNotLoaded: '尚未读取模型',
+    modelList: '可用模型',
     addChannel: '添加渠道',
     defaultModel: '默认模型',
     summaryModel: '摘要模型',

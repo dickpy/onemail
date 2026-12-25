@@ -24,15 +24,28 @@ import grok from '../assets/ai/grok.svg'
 import together from '../assets/ai/together.svg'
 import perplexity from '../assets/ai/perplexity.svg'
 import nvidia from '../assets/ai/nvidia.svg'
+import copilot from '../assets/ai/copilot.svg'
+import magpie from '../assets/ai/magpie.svg'
+import workbuddy from '../assets/ai/workbuddy.svg'
+import qoder from '../assets/ai/qoder.svg'
+import qwenwork from '../assets/ai/qwenwork.png'
+import opencode from '../assets/ai/opencode.png'
 
 const icons: Record<string, string> = {
   deepseek, qwen, openai, anthropic: claude, gemini, zai: zhipu, bigmodel: zhipu, kimi, minimax, siliconflow,
   openrouter, ollama, doubao, hunyuan, wenxin, spark, stepfun, baichuan, yi, groq, mistral, grok, together,
-  perplexity, nvidia
+  perplexity, nvidia, copilot, magpie, workbuddy, 'workbuddy-ai': workbuddy, qoder, 'qoder-cn': qoder,
+  'qoder-team': qoder, qwenwork, 'qwenwork-enterprise': qwenwork, 'qwenwork-intl': qwenwork, 'opencode-zen': opencode
 }
+
+const appIcons = new Set([
+  'qoder', 'qoder-cn', 'qoder-team', 'qwenwork', 'qwenwork-enterprise', 'qwenwork-intl',
+  'workbuddy', 'workbuddy-ai', 'opencode-zen'
+])
 
 export function AIProviderIcon({ preset, size = 28, className }: { preset?: string; size?: number; className?: string }) {
   const icon = preset ? icons[preset] : undefined
+  const ratio = preset && appIcons.has(preset) ? 0.92 : 0.62
   const Fallback = preset === 'magpie' ? Bird : preset === 'model' ? Box : Server
   return <span
     className={cn('ai-provider-icon', !icon && 'is-custom', className)}
@@ -41,7 +54,7 @@ export function AIProviderIcon({ preset, size = 28, className }: { preset?: stri
     aria-hidden="true"
   >
     {icon
-      ? <img src={icon} alt="" width={Math.round(size * 0.62)} height={Math.round(size * 0.62)} draggable={false} />
+      ? <img src={icon} alt="" width={Math.round(size * ratio)} height={Math.round(size * ratio)} draggable={false} />
       : <Fallback size={Math.round(size * 0.74)} />}
   </span>
 }
