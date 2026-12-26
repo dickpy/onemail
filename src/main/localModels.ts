@@ -5,6 +5,8 @@ import path from 'node:path'
 import { promisify } from 'node:util'
 import { loginProviders, type LoginProvider } from '../shared/aiProviders'
 import { localUrl } from './aiRuntime'
+import { isNativeLogin } from '../shared/aiProviders'
+import { signInNative } from './aiLogin'
 
 const run = promisify(execFile)
 
@@ -46,8 +48,10 @@ async function magpieBinary() {
 let pendingLogin = false
 const builtInLogin = new Set<LoginProvider>(['codex', 'claude', 'gemini', 'copilot'])
 
-export async function signInAI(provider: LoginProvider) {
-  if (!Object.values(loginProviders).includes(provider) || pendingLogin) return false
+export async function signInAI(provider: LoginProvider, inputs?: Record<string, string>): Promise<{ ok: boolean; message?: string }> {
+  if (isNativeLogin(provider)) return signInNative(provider, inputs)
+  if (!Object.values(loginProviders).includes(provider)) return { ok: false, message: 'unsupported provider' }
+  if (pendingLogin) return { ok: false, message: 'sign-in already in progress' }
   pendingLogin = true
   try {
     // Built-in subscriptions and community plugins keep their credentials in Magpie.
@@ -55,9 +59,9 @@ export async function signInAI(provider: LoginProvider) {
       ? ['accounts', 'add', provider]
       : ['plugin', 'login', provider]
     await run(await magpieBinary(), args, { windowsHide: true, timeout: 180_000 })
-    return true
-  } catch {
-    return false
+    return { ok: true }
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : String(error) }
   } finally {
     pendingLogin = false
   }

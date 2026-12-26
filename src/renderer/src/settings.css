@@ -684,6 +684,7 @@ html[data-theme="dark"] .settings-screen { box-shadow: 0 0 0 1px var(--border-st
 .model-chip > span:last-child { overflow: hidden; text-overflow: ellipsis; }
 .model-login { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .model-login .sc-note { flex: 1; margin: 0; min-width: 170px; }
+.model-login-domain { flex: 1 1 100%; display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
 .model-mode { display: flex; gap: 3px; background: var(--content-soft); border-radius: 9px; padding: 3px; width: fit-content; }
 .model-mode button { font-size: 12px; padding: 6px 16px; border-radius: 7px; color: var(--muted); }
 .model-mode button[aria-pressed=true] { background: var(--card-bg); color: var(--text); box-shadow: 0 1px 3px #0001; }

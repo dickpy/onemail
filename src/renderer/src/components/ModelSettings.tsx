@@ -1,4 +1,4 @@
-import { loginProviders, providerModels, type LoginProvider } from '../../../shared/aiProviders'
+import { isNativeLogin, loginProviders, nativeLoginSites, providerModels, type LoginProvider } from '../../../shared/aiProviders'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
@@ -72,13 +72,16 @@ export function AddChannel({ add, close }: { add(channel: AIChannel): void; clos
   const [showKey, setShowKey] = useState(false)
   const [query, setQuery] = useState('')
   const [error, setError] = useState('')
+  const [confirmChannel, setConfirmChannel] = useState<AIChannel | null>(null)
+  const [enterpriseDomain, setEnterpriseDomain] = useState('')
   const preset = AI_PRESETS.find(item => item.id === presetId) ?? AI_PRESETS[0]
   const custom = preset.id === 'custom'
   const provider = loginProviders[preset.id as keyof typeof loginProviders] as LoginProvider | undefined
   const login = useLogin ? provider : undefined
+  const nativeLogin = isNativeLogin(login)
   const service = login || preset.id === 'magpie' ? 'magpie' : preset.id === 'ollama' ? 'ollama' : undefined
   useEffect(() => {
-    if (!service) return
+    if (!service || nativeLogin) return
     let cancelled = false
     setEndpoint('')
     window.onemail.localAIEndpoint(service).then(url => {
@@ -87,7 +90,7 @@ export function AddChannel({ add, close }: { add(channel: AIChannel): void; clos
       if (!cancelled) setEndpoint(service === 'magpie' ? 'http://127.0.0.1:3425/v1' : 'http://127.0.0.1:11434/v1')
     })
     return () => { cancelled = true }
-  }, [service])
+  }, [service, nativeLogin])
   async function importMagpie() {
     setError('')
     setPending('import')
@@ -104,18 +107,24 @@ export function AddChannel({ add, close }: { add(channel: AIChannel): void; clos
       if (mounted.current) setPending(undefined)
     }
   }
-  async function connect(channel: AIChannel, newLogin: boolean) {
+  async function connect(channel: AIChannel, newLogin: boolean, inputs?: Record<string, string>) {
+    if (newLogin && (login === 'workbuddy' || login === 'workbuddy-ai') && !inputs?.confirmed) {
+      setConfirmChannel(channel)
+      return
+    }
     setError('')
     setPending(newLogin ? 'login' : 'sync')
     try {
       if (newLogin && login) {
-        if (!await window.onemail.signInAI(login)) throw new Error(t('settings.ai.loginFailed'))
+        const signed = await window.onemail.signInAI(login, inputs)
+        if (!signed.ok) throw new Error(signed.message || t('settings.ai.loginFailed'))
         if (!mounted.current) return
         setPending('sync')
       }
-      const result = await window.onemail.listAIModels({ baseUrl: channel.baseUrl, apiKey: channel.apiKey })
+      const result = await window.onemail.listAIModels({ baseUrl: channel.baseUrl, apiKey: channel.apiKey, loginProvider: login })
       if (!mounted.current) return
-      const models = providerModels(result.models, login)
+      let models = providerModels(result.models, login)
+      if (login && !models.length) models = result.models
       if (!models.length) throw new Error(t(login ? 'settings.ai.noLoginModels' : 'settings.ai.emptyModels'))
       add({ ...channel, models })
     } catch (reason) {
@@ -137,7 +146,7 @@ export function AddChannel({ add, close }: { add(channel: AIChannel): void; clos
       event.preventDefault()
       const data = new FormData(event.currentTarget)
       if (pending) return
-      let baseUrl = login ? endpoint : custom || service ? String(data.get('baseUrl') || '').trim() : preset.baseUrl
+      let baseUrl = login ? (nativeLoginSites[login] ?? endpoint) : custom || service ? String(data.get('baseUrl') || '').trim() : preset.baseUrl
       if (!URL.canParse(baseUrl) || !/^https?:\/\//i.test(baseUrl)) {
         setError(t('settings.ai.presetUrlRequired'))
         return
@@ -161,7 +170,8 @@ export function AddChannel({ add, close }: { add(channel: AIChannel): void; clos
       }
       if (service) {
         const submitter = (event.nativeEvent as SubmitEvent).submitter
-        void connect(channel, submitter?.getAttribute('name') === 'login')
+        const inputs = preset.id === 'qwenwork-enterprise' ? { domain: enterpriseDomain.trim() } : undefined
+        void connect(channel, submitter?.getAttribute('name') === 'login', inputs)
       } else add(channel)
     }}>
       <header className="channel-add-head">
@@ -229,7 +239,12 @@ export function AddChannel({ add, close }: { add(channel: AIChannel): void; clos
           <div className="model-create-fields" key={preset.id + (login || '')}>
             {login && <div className="model-login">
               <p className="sc-note">{t('settings.ai.loginTip', { provider: preset.short })}</p>
-              <button className="btn" name="login" type="submit" disabled={!!pending || !endpoint}>
+              {preset.id === 'qwenwork-enterprise' && <label className="model-login-domain">{t('settings.ai.enterpriseDomain')}
+                <input className="input" value={enterpriseDomain} onChange={event => setEnterpriseDomain(event.target.value)}
+                  placeholder="your-company.vpc.qwenwork.cn" />
+              </label>}
+              <button className="btn" name="login" type="submit"
+                disabled={!!pending || (!nativeLogin && !endpoint) || (preset.id === 'qwenwork-enterprise' && !enterpriseDomain.trim())}>
                 {t(pending === 'login' ? 'settings.ai.loggingIn' : 'settings.ai.newLogin')}
               </button>
             </div>}
@@ -259,13 +274,24 @@ export function AddChannel({ add, close }: { add(channel: AIChannel): void; clos
       <footer className="channel-add-foot">
         <div className="model-toolbar model-create-actions">
           <button type="button" className="btn" data-cancel onClick={close}>{t('common.prompt.cancel')}</button>
-          <button className="btn primary" type="submit" disabled={!!pending || (!!service && !endpoint)}>
+          <button className="btn primary" type="submit" disabled={!!pending || (!!service && !nativeLogin && !endpoint)}>
             {pending && <span className="spinner"/>}
             {t(login ? 'settings.ai.useLogin' : service ? 'settings.ai.syncAdd' : 'settings.ai.addActive')}
           </button>
         </div>
       </footer>
     </form>
+    {confirmChannel && <ConfirmDialog
+      title={t('settings.ai.workbuddyRiskTitle')}
+      description={t('settings.ai.workbuddyRisk')}
+      confirmLabel={t('settings.ai.workbuddyRiskConfirm')}
+      onCancel={() => setConfirmChannel(null)}
+      onConfirm={() => {
+        const target = confirmChannel
+        setConfirmChannel(null)
+        void connect(target, true, { confirmed: '1' })
+      }}
+    />}
   </div>, document.querySelector('.settings-screen') ?? document.querySelector('.account-onboarding') ?? document.body)
 }
 
@@ -588,12 +614,13 @@ export function ModelSettings({ ai, change }: { ai: AISettings; change(patch: Pa
       return next
     })
     try {
-      const result = await window.onemail.listAIModels({ channelId: channel.id, baseUrl: channel.baseUrl, apiKey: options?.apiKey })
+      const result = await window.onemail.listAIModels({ channelId: channel.id, baseUrl: channel.baseUrl, apiKey: options?.apiKey, loginProvider: channel.loginProvider })
       if (version !== request.current) return
       const { ai: current, change: save } = latest.current
       const stored = current.channels.find(item => item.id === channel.id)
       if (!stored || stored.baseUrl !== channel.baseUrl) return
-      const fetched = providerModels(result.models, stored.loginProvider)
+      let fetched = providerModels(result.models, stored.loginProvider)
+      if (stored.loginProvider && !fetched.length) fetched = result.models
       if (!fetched.length) throw new Error(t(stored.loginProvider ? 'settings.ai.noLoginModels' : 'settings.ai.emptyModels'))
       const synced = isSynced(stored)
       const models = [...new Set([...fetched, ...(stored.manualModels ?? []), ...(synced ? [] : stored.models)])]

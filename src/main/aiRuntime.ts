@@ -6,6 +6,7 @@ import { getSettings } from './store'
 import { activeAccountIds, agentSource, getMessageSummary } from './db'
 import { listAIUsage } from './aiUsage'
 import { emit } from './events'
+import { LOGIN_ORIGIN, nativeLoginFetch } from './aiLogin'
 import { mainT } from './i18n'
 
 interface Job {
@@ -167,6 +168,9 @@ export async function aiFetch(url: string, init: RequestInit): Promise<Response>
     if (job) checkPolicy(job)
     validateEndpoint(url)
     try {
+      if (url.startsWith(LOGIN_ORIGIN + '/')) {
+        return await nativeLoginFetch(url, { ...init, signal: AbortSignal.any([signal, AbortSignal.timeout(240_000)]) })
+      }
       const response = await fetch(url, {
         ...init, redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(240_000)])
       })

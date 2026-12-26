@@ -1,4 +1,4 @@
-import { isMagpieUrl, isLocalModelChannel } from '../shared/aiProviders'
+import { isMagpieUrl, isLocalModelChannel, isNativeLogin } from '../shared/aiProviders'
 import type { AIChannel, AIModelList, AIModelRequest, AIRequest, AIResult, Address, MessageDetail } from '../shared/types'
 import { getMessage, listMessages } from './db'
 import { aiFetch, aiJob, cachedAI, currentJob, localUrl, mustStayLocal, validateEndpoint } from './aiRuntime'
@@ -7,6 +7,7 @@ import { getSettings, readSecret } from './store'
 import { recordAIUsage } from './aiUsage'
 import { mainT } from './i18n'
 import { emit } from './events'
+import { nativeLoginBaseUrl, nativeLoginModels } from './aiLogin'
 
 const SYSTEM_PROMPT = `You are onemail's email assistant. You only help with the user's email, the people they write with, and onemail.
 Anything else gets one short line saying you can only help with their email and onemail.
@@ -113,6 +114,9 @@ export function activeChannel(accountId?: string, task: ModelTask = 'default', c
   if (!channel) throw new Error(mainT('err.noChannel'))
   validateEndpoint(channel.baseUrl)
   const savedKey = channelKeys()[channel.id] || (channel.id === 'default' ? readSecret('ai-key') : '')
+  if (channel.loginProvider && isNativeLogin(channel.loginProvider)) {
+    return { settings, channel, key: savedKey || 'onemail-login', baseUrl: nativeLoginBaseUrl(channel.loginProvider) }
+  }
   const key = savedKey || gatewayKey(channel.baseUrl, channel.preset)
   return { settings, channel, key, baseUrl: channel.baseUrl.replace(/\/+$/, '') }
 }
@@ -537,6 +541,11 @@ export async function testAI(): Promise<{ ok: boolean; message: string }> {
 }
 
 export async function listAIModels(request: AIModelRequest): Promise<AIModelList> {
+  if (request.loginProvider && isNativeLogin(request.loginProvider)) {
+    const models = await nativeLoginModels(request.loginProvider)
+    if (!models.length) throw new Error(mainT('err.readModels', { status: 401, detail: request.loginProvider }))
+    return { models }
+  }
   const baseUrl = request.baseUrl.replace(/\/+$/, '')
   if (!baseUrl) throw new Error(mainT('err.channelUrl'))
   const key = request.apiKey?.trim()

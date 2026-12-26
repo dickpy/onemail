@@ -16,6 +16,21 @@ export const loginProviders = {
 
 export type LoginProvider = typeof loginProviders[keyof typeof loginProviders]
 
+export const nativeLoginSites: Record<string, string> = {
+  workbuddy: 'https://www.workbuddy.cn',
+  'workbuddy-ai': 'https://www.workbuddy.ai',
+  qoder: 'https://qoder.com',
+  'qoder-cn': 'https://qoder.cn',
+  'qoder-team': 'https://qoder.com.cn',
+  qwenwork: 'https://qwenwork.cn',
+  'qwenwork-enterprise': 'https://qwenwork.cn',
+  'qwenwork-intl': 'https://qwenwork.ai'
+}
+
+export function isNativeLogin(provider: string | undefined) {
+  return Boolean(provider && Object.hasOwn(nativeLoginSites, provider))
+}
+
 export function isLocalModelChannel(channel: { baseUrl: string; preset?: string; loginProvider?: LoginProvider }) {
   if (channel.loginProvider || channel.preset === 'magpie' || isMagpieUrl(channel.baseUrl)) return false
   return /^https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?(?:\/|$)/i.test(channel.baseUrl)
