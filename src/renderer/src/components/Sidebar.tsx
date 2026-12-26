@@ -4,6 +4,7 @@ import {
   Bookmark,
   ChevronDown,
   ChevronRight,
+  ChevronUp,
   ContactRound,
   FileText,
   Folder,
@@ -28,6 +29,8 @@ import { useTranslation } from 'react-i18next'
 import { useApp, visibleAccounts, type MailScope } from '../store'
 import { cn, displayCategory, displayLabel } from '../utils'
 import { dragType, handleDrop } from '../mailActions'
+import type { Folder as MailFolder } from '../../../shared/types'
+import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 
 const links = {
   today: Sun,
@@ -41,6 +44,18 @@ const links = {
 type Entry = keyof typeof links
 const footer = [['spam', ShieldAlert], ['trash', Trash2], ['archive', Archive], ['attachments', Paperclip]] as const
 const labelColors = ['#4b6bfb', '#0ea5e9', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6']
+const FOLDER_DRAG_TYPE = 'application/x-onemail-folder'
+const EMPTY_STRINGS: string[] = []
+
+interface FolderNode {
+  key: string
+  folder: MailFolder
+  index: number
+  parentKey: string | null
+  children: FolderNode[]
+}
+
+const folderKeyOf = (folder: MailFolder) => `${folder.accountId}:${folder.path}`
 
 function targetScope(key: 'inbox' | 'sent' | 'drafts' | 'archive' | 'spam' | 'trash' | 'starred' | 'vip'): MailScope {
   if (key === 'starred') return { kind: 'starred' }
@@ -78,6 +93,8 @@ export function Sidebar() {
   const [sidebarQuery, setSidebarQuery] = useState('')
   const [savedCounts, setSavedCounts] = useState<Record<string, number>>({})
   const folderHold = useRef<number | undefined>(undefined)
+  const [folderDragKey, setFolderDragKey] = useState<string | null>(null)
+  const [folderDrop, setFolderDrop] = useState<{ key: string; position: 'before' | 'after' } | null>(null)
   const visible = visibleAccounts({ accounts, accountFilter })
   const ids = new Set(visible.map(account => account.id))
   const searches = savedSearches.filter(saved =>
@@ -86,21 +103,13 @@ export function Sidebar() {
   const accountName = (id: string) => visible.find(item => item.id === id)?.displayName
   const normalizedQuery = sidebarQuery.trim().toLowerCase()
   const folderVisibility = settings?.folderVisibility || {}
-  const folderPins = settings?.folderPins ?? []
+  const folderPins = settings?.folderPins ?? EMPTY_STRINGS
+  const folderOrder = settings?.folderOrder ?? EMPTY_STRINGS
   const folderList = folders.filter(folder => {
     if (!ids.has(folder.accountId) || folder.kind !== 'custom') return false
     const visibility = folderVisibility[`${folder.accountId}:${folder.path}`]
     if (visibility === 'hidden' || (visibility === 'nonempty' && folder.total === 0)) return false
     return !normalizedQuery || `${folder.name} ${accountName(folder.accountId) || ''} ${folder.path}`.toLowerCase().includes(normalizedQuery)
-  })
-  const pinOrder = new Map(folderPins.map((key, index) => [key, index]))
-  const orderedFolderList = [...folderList].sort((left, right) => {
-    const leftOrder = pinOrder.get(`${left.accountId}:${left.path}`)
-    const rightOrder = pinOrder.get(`${right.accountId}:${right.path}`)
-    if (leftOrder === undefined && rightOrder === undefined) return 0
-    if (leftOrder === undefined) return 1
-    if (rightOrder === undefined) return -1
-    return leftOrder - rightOrder
   })
   const labelList = labels.filter(label => ids.has(label.accountId) && (
     !normalizedQuery || `${label.name} ${displayLabel(label.name)} ${accountName(label.accountId) || ''}`.toLowerCase().includes(normalizedQuery)
@@ -110,22 +119,83 @@ export function Sidebar() {
   const hasSmart = smartCategories.length > 0 || searches.length > 0
   const targetAccount = accountFilter || (scope.kind === 'folder' || scope.kind === 'label' ? scope.accountId : '') || visible[0]?.id
   const activeFolderKey = scope.kind === 'folder' ? `${scope.accountId}:${scope.folderPath}` : ''
-  const pinnedFolders = orderedFolderList.filter(folder => {
-    const key = `${folder.accountId}:${folder.path}`
-    return folderVisibility[key] === 'always' || folderVisibility[key] === 'nonempty'
-  })
-  const defaultFolders = orderedFolderList
-    .filter(folder => folderVisibility[`${folder.accountId}:${folder.path}`] !== 'more')
-    .slice(0, Math.max(3, pinnedFolders.length))
-  const shownFolderKeys = new Set([
-    ...folderPins,
-    ...pinnedFolders.map(folder => `${folder.accountId}:${folder.path}`),
-    ...defaultFolders.map(folder => `${folder.accountId}:${folder.path}`),
-    ...(activeFolderKey ? [activeFolderKey] : [])
-  ])
-  const shownFolders = normalizedQuery || foldersOpen
-    ? orderedFolderList
-    : orderedFolderList.filter(folder => shownFolderKeys.has(`${folder.accountId}:${folder.path}`))
+  const folderListKey = folderList.map(folder => `${folderKeyOf(folder)}|${folder.parentPath ?? ''}|${folder.name}`).join('§')
+  const pinKey = folderPins.join('|')
+  const orderKey = folderOrder.join('|')
+  const pinnedSet = useMemo(() => new Set(folderPins), [pinKey])
+  const folderTree = useMemo(() => {
+    const pins = new Map(folderPins.map((key, index) => [key, index]))
+    const ranks = new Map(folderOrder.map((key, index) => [key, index]))
+    const nodes = new Map<string, FolderNode>()
+    folderList.forEach((folder, index) => {
+      const key = folderKeyOf(folder)
+      nodes.set(key, { key, folder, index, parentKey: null, children: [] })
+    })
+    const roots: FolderNode[] = []
+    for (const node of nodes.values()) {
+      const parentKey = node.folder.parentPath ? `${node.folder.accountId}:${node.folder.parentPath}` : ''
+      if (parentKey && parentKey !== node.key && nodes.has(parentKey)) {
+        node.parentKey = parentKey
+        nodes.get(parentKey)!.children.push(node)
+      } else {
+        roots.push(node)
+      }
+    }
+    const compare = (left: FolderNode, right: FolderNode) => {
+      const leftRank = ranks.get(left.key)
+      const rightRank = ranks.get(right.key)
+      if (leftRank !== undefined && rightRank !== undefined) return leftRank - rightRank
+      if (leftRank !== undefined) return -1
+      if (rightRank !== undefined) return 1
+      const leftPin = pins.get(left.key)
+      const rightPin = pins.get(right.key)
+      if (leftPin !== undefined && rightPin !== undefined) return leftPin - rightPin
+      if (leftPin !== undefined) return -1
+      if (rightPin !== undefined) return 1
+      return left.index - right.index
+    }
+    roots.sort(compare)
+    for (const node of nodes.values()) node.children.sort(compare)
+    return { nodes, roots }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [folderListKey, pinKey, orderKey])
+  const autoExpandedKeys = useMemo(() => {
+    const keys = new Set<string>()
+    const addAncestors = (startKey: string) => {
+      let node = folderTree.nodes.get(startKey)
+      while (node?.parentKey) {
+        keys.add(node.parentKey)
+        node = folderTree.nodes.get(node.parentKey)
+      }
+    }
+    if (activeFolderKey && !pinnedSet.has(activeFolderKey)) addAncestors(activeFolderKey)
+    return keys
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [folderTree, pinKey, activeFolderKey])
+  const [folderExpandOverrides, setFolderExpandOverrides] = useState<Record<string, boolean>>({})
+  const isFolderExpanded = (key: string) => folderExpandOverrides[key] ?? autoExpandedKeys.has(key)
+  const pinnedNodes = useMemo(
+    () => folderPins.map(key => folderTree.nodes.get(key)).filter((node): node is FolderNode => Boolean(node)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [folderTree, pinKey]
+  )
+  const shownRoots = useMemo(() => {
+    if (normalizedQuery || foldersOpen) return folderTree.roots
+    const keep = new Set<string>()
+    const addRoot = (startKey: string) => {
+      let node = folderTree.nodes.get(startKey)
+      while (node?.parentKey) node = folderTree.nodes.get(node.parentKey)
+      if (node) keep.add(node.key)
+    }
+    if (activeFolderKey && !pinnedSet.has(activeFolderKey)) addRoot(activeFolderKey)
+    for (const root of folderTree.roots) {
+      if (pinnedSet.has(root.key)) continue
+      if (keep.size >= 3) break
+      keep.add(root.key)
+    }
+    return folderTree.roots.filter(root => keep.has(root.key) && !pinnedSet.has(root.key))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [folderTree, foldersOpen, normalizedQuery, pinKey, activeFolderKey])
   const shownLabels = normalizedQuery || labelsOpen ? labelList : labelList.slice(0, 3)
 
   useEffect(() => {
@@ -214,7 +284,7 @@ export function Sidebar() {
 
   const creatorForm = (kind: 'folder' | 'label') => {
     if (creator !== kind) return null
-    return <form className="nav-create-card" onSubmit={event => { event.preventDefault(); void submitCreator() }}>
+    return <form className="nav-create-card nav-create-pop" onSubmit={event => { event.preventDefault(); void submitCreator() }}>
       <div className="nav-create-title">
         <span>{t(kind === 'folder' ? 'common.nav.newFolder' : 'common.nav.newLabel')}</span>
         <button type="button" className="icon-button" onClick={() => setCreator(null)} aria-label={t('common.common.cancel')}><X size={12}/></button>
@@ -251,6 +321,146 @@ export function Sidebar() {
     })
   }
 
+  const reorderFolders = (draggedKey: string, targetKey: string, position: 'before' | 'after') => {
+    const dragged = folderTree.nodes.get(draggedKey)
+    const target = folderTree.nodes.get(targetKey)
+    if (!dragged || !target || dragged.key === target.key) return
+    const current = useApp.getState().settings
+    if (!current) return
+    const draggedPinned = pinnedSet.has(draggedKey)
+    const targetPinned = pinnedSet.has(targetKey)
+    if (draggedPinned && targetPinned) {
+      const nextPins = folderPins.filter(key => key !== draggedKey)
+      const at = nextPins.indexOf(targetKey)
+      if (at < 0) return
+      nextPins.splice(position === 'before' ? at : at + 1, 0, draggedKey)
+      const next = { ...current, folderPins: nextPins }
+      useApp.setState({ settings: next })
+      void window.onemail.saveSettings(next).catch(error => {
+        useApp.setState({ settings: current })
+        toast('error', error instanceof Error ? error.message : String(error))
+      })
+      return
+    }
+    if (draggedPinned || targetPinned) return
+    if (dragged.folder.accountId !== target.folder.accountId || dragged.parentKey !== target.parentKey) return
+    const siblings = target.parentKey ? folderTree.nodes.get(target.parentKey)?.children ?? [] : folderTree.roots
+    const nextSiblings = siblings.map(node => node.key).filter(key => key !== draggedKey)
+    const targetIndex = nextSiblings.indexOf(targetKey)
+    if (targetIndex < 0) return
+    nextSiblings.splice(position === 'before' ? targetIndex : targetIndex + 1, 0, draggedKey)
+    const group = new Set(nextSiblings)
+    const allKeys = folders.filter(folder => folder.kind === 'custom').map(folderKeyOf)
+    const base = current.folderOrder?.length ? [...current.folderOrder] : allKeys
+    for (const key of allKeys) if (!base.includes(key)) base.push(key)
+    const nextOrder: string[] = []
+    let inserted = false
+    for (const key of base) {
+      if (group.has(key)) {
+        if (!inserted) {
+          nextOrder.push(...nextSiblings)
+          inserted = true
+        }
+        continue
+      }
+      nextOrder.push(key)
+    }
+    if (!inserted) nextOrder.push(...nextSiblings)
+    const next = { ...current, folderOrder: nextOrder }
+    useApp.setState({ settings: next })
+    void window.onemail.saveSettings(next).catch(error => {
+      useApp.setState({ settings: current })
+      toast('error', error instanceof Error ? error.message : String(error))
+    })
+  }
+
+  const canDropFolder = (source: FolderNode, target: FolderNode) => {
+    const sourcePinned = pinnedSet.has(source.key)
+    const targetPinned = pinnedSet.has(target.key)
+    if (sourcePinned && targetPinned) return true
+    if (sourcePinned || targetPinned) return false
+    return source.parentKey === target.parentKey
+  }
+
+  const renderFolderNode = (node: FolderNode, depth: number) => {
+    const { folder, key, children } = node
+    const pinned = folderPins.includes(key)
+    const selected = scope.kind === 'folder' && scope.folderPath === folder.path && scope.accountId === folder.accountId
+    const hasChildren = children.length > 0
+    const expanded = isFolderExpanded(key)
+    const dropPosition = folderDrop?.key === key ? folderDrop.position : null
+    return <div className="folder-tree-node" key={key}>
+      <div className={cn('folder-nav-row', folderDragKey === key && 'dragging', dropPosition === 'before' && 'drop-before', dropPosition === 'after' && 'drop-after')}
+        data-folder-row={key}>
+        {hasChildren
+          ? <button type="button" className="folder-tree-toggle" style={{ marginLeft: depth * 14 }} aria-expanded={expanded}
+              aria-label={t('common.nav.groupFolders')}
+              onClick={() => setFolderExpandOverrides(prev => ({ ...prev, [key]: !(prev[key] ?? autoExpandedKeys.has(key)) }))}>
+              {expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+            </button>
+          : <span className="folder-tree-toggle-spacer" style={{ marginLeft: depth * 14 }} />}
+        <button className={cn('nav-link', 'secondary-nav', selected && 'active')}
+          data-folder-key={key}
+          aria-current={selected ? 'page' : undefined}
+          title={`${accountName(folder.accountId)} · ${folder.name}`}
+          draggable
+          {...dropProps('folder', folder.path, folder.accountId)}
+          onDragStart={event => {
+            event.stopPropagation()
+            event.dataTransfer.effectAllowed = 'move'
+            event.dataTransfer.setData(FOLDER_DRAG_TYPE, key)
+            setFolderDragKey(key)
+          }}
+          onDragEnd={() => { setFolderDragKey(null); setFolderDrop(null) }}
+          onDragLeave={event => event.currentTarget.classList.remove('drop-target')}
+          onDragOver={event => {
+            if (folderDragKey && folderDragKey !== key) {
+              const source = folderTree.nodes.get(folderDragKey)
+              if (source && canDropFolder(source, node)) {
+                event.preventDefault()
+                event.stopPropagation()
+                event.dataTransfer.dropEffect = 'move'
+                const rect = event.currentTarget.getBoundingClientRect()
+                const position = event.clientY < rect.top + rect.height / 2 ? 'before' : 'after'
+                if (folderDrop?.key !== key || folderDrop.position !== position) setFolderDrop({ key, position })
+                return
+              }
+            }
+            if (!event.dataTransfer.types.includes(dragType)) return
+            event.preventDefault()
+            event.currentTarget.classList.add('drop-target')
+          }}
+          onDrop={event => {
+            if (folderDragKey && folderDragKey !== key) {
+              const source = folderTree.nodes.get(folderDragKey)
+              if (source && canDropFolder(source, node)) {
+                event.preventDefault()
+                event.stopPropagation()
+                const rect = event.currentTarget.getBoundingClientRect()
+                const position = event.clientY < rect.top + rect.height / 2 ? 'before' : 'after'
+                reorderFolders(folderDragKey, key, position)
+                setFolderDragKey(null)
+                setFolderDrop(null)
+                return
+              }
+            }
+            event.currentTarget.classList.remove('drop-target')
+            handleDrop(event, 'folder', folder.path, folder.accountId)
+          }}
+          onClick={() => setScope({ kind: 'folder', accountId: folder.accountId, folderPath: folder.path, name: folder.name })}>
+          <Folder size={15}/><span>{folder.name}</span>{visible.length > 1 && <small>{accountName(folder.accountId)}</small>}
+        </button>
+        <button type="button" className={cn('folder-pin-button', pinned && 'active')} aria-pressed={pinned}
+          title={pinned ? t('common.nav.unpinFolder') : t('common.nav.pinFolder')}
+          aria-label={pinned ? t('common.nav.unpinFolder') : t('common.nav.pinFolder')}
+          onClick={event => { event.stopPropagation(); toggleFolderPin(key) }}>
+          <Pin size={13} fill={pinned ? 'currentColor' : 'none'}/>
+        </button>
+      </div>
+      {hasChildren && expanded && children.filter(child => !pinnedSet.has(child.key)).map(child => renderFolderNode(child, depth + 1))}
+    </div>
+  }
+
   return <aside className="sidebar inbox-nav" tabIndex={-1}>
     <button className="new-message" title={t('common.nav.newMessage')} onClick={() => visible.length ? openComposer({ mode: 'new' }) : openAccountForm('add')}>
       <SquarePen size={16}/><span>{t('common.nav.compose')}</span>
@@ -267,31 +477,16 @@ export function Sidebar() {
       <div className="nav-section">
         <span>{t('common.nav.groupFolders')}</span>
         <button className="nav-section-action manage-section" title={t('common.nav.manageFolders')} onClick={() => openSettings('folders')}><Settings2 size={13}/></button>
-        <button className="nav-section-action" title={t('common.nav.newFolder')} onClick={() => openCreator('folder')}><Plus size={13}/></button>
+        <Popover open={creator === 'folder'} onOpenChange={open => { if (open) openCreator('folder'); else if (creator === 'folder') setCreator(null) }}>
+          <PopoverTrigger asChild>
+            <button type="button" className="nav-section-action" title={t('common.nav.newFolder')} aria-label={t('common.nav.newFolder')}><Plus size={13}/></button>
+          </PopoverTrigger>
+          <PopoverContent side="top" align="start" sideOffset={8} collisionPadding={12} className="w-[300px] p-0">
+            {creator === 'folder' && creatorForm('folder')}
+          </PopoverContent>
+        </Popover>
       </div>
-      {creatorForm('folder')}
-      {shownFolders.map(folder => {
-        const key = `${folder.accountId}:${folder.path}`
-        const pinned = folderPins.includes(key)
-        return <div className="folder-nav-row" key={key} data-folder-row={key}>
-        <button className={cn('nav-link', 'secondary-nav', scope.kind === 'folder' && scope.folderPath === folder.path &&
-        scope.accountId === folder.accountId && 'active')}
-        data-folder-key={`${folder.accountId}:${folder.path}`}
-        aria-current={scope.kind === 'folder' && scope.folderPath === folder.path && scope.accountId === folder.accountId ? 'page' : undefined}
-        title={`${accountName(folder.accountId)} · ${folder.name}`}
-        {...dropProps('folder', folder.path, folder.accountId)}
-        onClick={() => setScope({ kind: 'folder', accountId: folder.accountId, folderPath: folder.path, name: folder.name })}>
-        <Folder size={15}/><span>{folder.name}</span>{visible.length > 1 && <small>{accountName(folder.accountId)}</small>}
-        </button>
-        <button type="button" className={cn('folder-pin-button', pinned && 'active')} aria-pressed={pinned}
-          title={pinned ? t('common.nav.unpinFolder') : t('common.nav.pinFolder')}
-          aria-label={pinned ? t('common.nav.unpinFolder') : t('common.nav.pinFolder')}
-          onClick={event => { event.stopPropagation(); toggleFolderPin(key) }}>
-          <Pin size={13} fill={pinned ? 'currentColor' : 'none'}/>
-        </button>
-        </div>
-      })}
-      {(folderList.length > shownFolders.length || foldersOpen) && <button className="nav-link subtle secondary-nav" onClick={() => setFoldersOpen(!foldersOpen)} aria-expanded={foldersOpen}
+      {!normalizedQuery && (folderTree.roots.filter(root => !pinnedSet.has(root.key)).length > shownRoots.length || foldersOpen) && <button className="nav-link subtle secondary-nav folder-tree-toggle-all" onClick={() => setFoldersOpen(!foldersOpen)} aria-expanded={foldersOpen}
         onDragOver={event => {
           if (!event.dataTransfer.types.includes(dragType)) return
           event.preventDefault()
@@ -299,16 +494,24 @@ export function Sidebar() {
         }}
         onDragLeave={() => { window.clearTimeout(folderHold.current); folderHold.current = undefined }}
         onDrop={() => { window.clearTimeout(folderHold.current); folderHold.current = undefined }}>
-        {foldersOpen ? <ChevronDown size={12}/> : <ChevronRight size={12}/>}
+        {foldersOpen ? <ChevronUp size={12}/> : <ChevronRight size={12}/>}
         <span>{foldersOpen ? t('common.nav.collapseFolders') : t('common.nav.allFolders', { count: folderList.length })}</span>
       </button>}
+      {pinnedNodes.map(node => renderFolderNode(node, 0))}
+      {shownRoots.filter(root => !pinnedSet.has(root.key)).map(root => renderFolderNode(root, 0))}
 
       <div className="nav-section">
         <span>{t('common.nav.tags')}</span>
         <button className="nav-section-action manage-section" title={t('common.nav.manageTags')} onClick={() => openSettings('labels')}><Settings2 size={13}/></button>
-        <button className="nav-section-action" title={t('common.nav.newLabel')} onClick={() => openCreator('label')}><Plus size={13}/></button>
+        <Popover open={creator === 'label'} onOpenChange={open => { if (open) openCreator('label'); else if (creator === 'label') setCreator(null) }}>
+          <PopoverTrigger asChild>
+            <button type="button" className="nav-section-action" title={t('common.nav.newLabel')} aria-label={t('common.nav.newLabel')}><Plus size={13}/></button>
+          </PopoverTrigger>
+          <PopoverContent side="top" align="start" sideOffset={8} collisionPadding={12} className="w-[300px] p-0">
+            {creator === 'label' && creatorForm('label')}
+          </PopoverContent>
+        </Popover>
       </div>
-      {creatorForm('label')}
       {shownLabels.map(label => <button key={label.id}
         title={`${accountName(label.accountId)} · ${displayLabel(label.name)}`}
         className={cn('nav-link', 'secondary-nav', scope.kind === 'label' && scope.label === label.name && scope.accountId === label.accountId && 'active')}

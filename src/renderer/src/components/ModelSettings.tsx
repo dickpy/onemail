@@ -60,6 +60,10 @@ export async function fetchMagpieModels() {
 
 export function AddChannel({ add, close }: { add(channel: AIChannel): void; close(): void }) {
   const { t } = useTranslation()
+  const installedPlugins = useApp(state => state.plugins)
+  const setView = useApp(state => state.setView)
+  const closeSettings = useApp(state => state.closeSettings)
+  const installedProviders = new Set(installedPlugins.filter(plugin => plugin.kind === 'provider').map(plugin => plugin.id.replace(/^provider-/, '')))
   const [presetId, setPresetId] = useState('deepseek')
   const [useLogin, setUseLogin] = useState(false)
   const [pending, setPending] = useState<'sync' | 'login' | 'import'>()
@@ -137,7 +141,8 @@ export function AddChannel({ add, close }: { add(channel: AIChannel): void; clos
   }
   const term = query.trim().toLowerCase()
   const visiblePresets = AI_PRESETS.filter(item =>
-    !term || `${item.short} ${item.name} ${item.id}`.toLowerCase().includes(term)
+    (!item.loginOnly || installedProviders.has(item.id)) &&
+    (!term || `${item.short} ${item.name} ${item.id}`.toLowerCase().includes(term))
   )
   return createPortal(<div className="mini-modal-backdrop" onMouseDown={event => {
     if (event.target === event.currentTarget) close()
@@ -213,6 +218,10 @@ export function AddChannel({ add, close }: { add(channel: AIChannel): void; clos
             })}
             {!visiblePresets.length && <p className="provider-empty">{t('settings.ai.noMatch')}</p>}
           </div>
+          <p className="provider-market-hint">
+            {t('settings.ai.providerPluginHint')}
+            <button type="button" onClick={() => { close(); closeSettings(); setView('plugins') }}>{t('settings.ai.openPluginMarket')}</button>
+          </p>
         </aside>
         <section className="channel-add-panel">
           <div className="channel-picked">

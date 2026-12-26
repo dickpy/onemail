@@ -310,6 +310,8 @@ export default {
     serviceOffline: 'Cannot connect to {{service}}. Check the service and endpoint.',
     searchProvider: 'Search providers',
     noMatch: 'No matching providers',
+    providerPluginHint: 'More model providers are available as plugins',
+    openPluginMarket: 'Open plugin market',
     keyStoredLocally: 'Your key is stored only on this device and encrypted with Windows credentials.',
     showKey: 'Show API key',
     hideKey: 'Hide API key',

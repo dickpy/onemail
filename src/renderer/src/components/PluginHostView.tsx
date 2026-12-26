@@ -3,13 +3,13 @@ import { useTranslation } from 'react-i18next'
 import { RefreshCw, Store } from 'lucide-react'
 import { useApp } from '../store'
 import { cn } from '../utils'
-import { pluginIcon, pluginTone } from '../plugins/icons'
+import { pluginIcon, pluginLogo, pluginTone } from '../plugins/icons'
 import { AIMonitorView } from './AIMonitorView'
 import { NotesView } from './NotesView'
 
 export function PluginHostView() {
   const { t, i18n } = useTranslation()
-  const plugin = useApp(state => state.plugins.find(item => item.id === state.activePluginId))
+  const plugin = useApp(state => state.plugins.find(item => item.id === state.activePluginId && item.kind !== 'provider'))
   const openMessage = useApp(state => state.openMessage)
   const setView = useApp(state => state.setView)
   const toast = useApp(state => state.toast)
@@ -51,11 +51,14 @@ export function PluginHostView() {
 
   if (!plugin) return null
   const Icon = pluginIcon(plugin.icon)
+  const logo = pluginLogo(plugin.icon)
   return (
     <section className="plugin-host">
       <header className="plugin-host-bar">
         <span className="plugin-host-name">
-          <span className={cn('plugin-host-icon', pluginTone(plugin.tone))}><Icon size={14} /></span>
+          <span className={cn('plugin-host-icon', pluginTone(plugin.tone), logo && 'logo')}>
+            {logo ? <img src={logo} alt="" className="size-[16px]" draggable={false} /> : <Icon size={15} weight="duotone" />}
+          </span>
           {name}
           <span className="plugin-host-version">v{plugin.version}</span>
         </span>

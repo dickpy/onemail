@@ -34,7 +34,6 @@ Microsoft Graph 和 OAuth；界面采用账户导航、邮件列表、阅读区�
 ## 运行
 
 ```powershell
-cd windows
 npm install
 npm run dev
 ```
@@ -177,7 +176,7 @@ url = "http://127.0.0.1:8765/mcp"
 ```toml
 [mcp_servers.onemail]
 command = "node"
-args = ["<repo>\\windows\\scripts\\onemail-mcp-bridge.mjs"]
+args = ["<repo>\\scripts\\onemail-mcp-bridge.mjs"]
 ```
 
 ## AI Agent 与智能功能

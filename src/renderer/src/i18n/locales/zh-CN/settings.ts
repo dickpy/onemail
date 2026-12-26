@@ -310,6 +310,8 @@ export default {
     serviceOffline: '无法连接 {{service}}，请确认服务已启动并检查接口地址。',
     searchProvider: '搜索服务商',
     noMatch: '没有匹配的服务商',
+    providerPluginHint: '更多模型渠道以插件形式提供',
+    openPluginMarket: '去插件市场安装',
     keyStoredLocally: '密钥只保存在本机，并使用 Windows 凭据加密。',
     showKey: '显示 API Key',
     hideKey: '隐藏 API Key',

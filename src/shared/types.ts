@@ -655,6 +655,7 @@ export interface Settings {
   }
   folderVisibility?: Record<string, 'auto' | 'always' | 'nonempty' | 'more' | 'hidden'>
   folderPins?: string[]
+  folderOrder?: string[]
   folderSync?: Record<string, boolean>
   translationPreferences?: Record<string, 'always' | 'never'>
   signatureProfiles?: Record<string, SignatureProfile[]>
@@ -1204,6 +1205,7 @@ export interface InstalledPlugin {
   icon?: string
   tone?: string
   builtin?: boolean
+  kind?: 'provider'
 }
 
 export interface MarketPlugin {
@@ -1215,7 +1217,7 @@ export interface MarketPlugin {
   author?: string
   authorEn?: string
   version: string
-  category: 'office' | 'mail' | 'data' | 'dev' | 'life'
+  category: 'office' | 'mail' | 'data' | 'dev' | 'life' | 'model'
   icon?: string
   tone?: string
   verified?: boolean
@@ -1224,6 +1226,7 @@ export interface MarketPlugin {
   installs?: string
   permissions?: string[]
   builtin?: boolean
+  kind?: 'provider'
 }
 
 export interface MarketState {

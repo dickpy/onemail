@@ -412,6 +412,7 @@ export default {
     neverSynced: 'Not synced yet',
     syncHint: 'Pull the latest plugin list from the GitHub repository',
     builtin: 'Built-in',
+    builtinUninstall: 'Disable built-in plugin',
     tabs: {
       market: 'Marketplace',
       installed: 'Installed',
@@ -422,6 +423,7 @@ export default {
       all: 'All',
       office: 'Productivity',
       mail: 'Mail',
+      model: 'Model providers',
       data: 'Data & reports',
       dev: 'Developer',
       life: 'Lifestyle'

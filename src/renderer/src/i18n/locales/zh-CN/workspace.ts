@@ -412,6 +412,7 @@ export default {
     neverSynced: '尚未同步',
     syncHint: '从 GitHub 仓库同步最新插件列表',
     builtin: '内置',
+    builtinUninstall: '停用内置插件',
     tabs: {
       market: '插件市场',
       installed: '已安装',
@@ -422,6 +423,7 @@ export default {
       all: '全部',
       office: '办公效率',
       mail: '邮件增强',
+      model: '模型渠道',
       data: '数据与报表',
       dev: '开发工具',
       life: '生活服务'

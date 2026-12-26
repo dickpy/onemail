@@ -505,7 +505,7 @@ export const useApp = create<State>((set, get) => ({
   },
 
   openPlugin(id) {
-    if (!get().plugins.some(plugin => plugin.id === id)) return
+    if (!get().plugins.some(plugin => plugin.id === id && plugin.kind !== 'provider')) return
     set({ view: 'plugin', activePluginId: id, aiOpen: false })
   },
 

@@ -196,6 +196,7 @@ export const defaultSettings: Settings = {
   },
   folderVisibility: {},
   folderPins: [],
+  folderOrder: [],
   folderSync: {},
   translationPreferences: {}
 }
