@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>onemail · 插件市场 v4</title>
+<style>
+  :root {
+    --text: #1b1b20; --muted: #75757d; --faint: #a3a3aa;
+    --border: #e7e7eb; --hair: #f0f0f3; --soft: #f5f5f6;
+    --blue: #0f81fe; --blue-strong: #0a6fe6; --blue-soft: #eaf3ff; --navy: #1c2333;
+    --card-shadow: 0 6px 24px rgba(40, 50, 80, .07), 0 1px 2px rgba(40, 50, 80, .04);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #cfd6e2; font-family: "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", sans-serif; color: var(--text); font-size: 13px; }
+  .shot { width: 1560px; height: 980px; overflow: hidden; display: flex; flex-direction: column; margin: 0 auto; position: relative;
+    background:
+      radial-gradient(1100px 700px at 12% 8%, #d9eefb 0%, transparent 60%),
+      radial-gradient(1000px 700px at 88% 20%, #e3ddf7 0%, transparent 62%),
+      radial-gradient(900px 600px at 60% 100%, #f6e6ee 0%, transparent 60%),
+      linear-gradient(120deg, #e3f1fb 0%, #e9edf9 45%, #e7e2f5 100%);
+  }
+  .shot + .shot { margin-top: 40px; }
+  svg { display: block; }
+  .ic { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .ic.sm { width: 14px; height: 14px; } .ic.xs { width: 12px; height: 12px; }
+  .tbar { height: 46px; flex: none; display: flex; align-items: center; padding: 0 8px 0 16px; gap: 8px; }
+  .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; margin-right: 10px; }
+  .brand .mark { width: 24px; height: 24px; border-radius: 7px; background: linear-gradient(140deg, #ff7a59, #f0432f); display: flex; align-items: center; justify-content: center; color: #fff; box-shadow: 0 2px 6px rgba(240, 67, 47, .35); }
+  .tabs { display: flex; align-items: center; gap: 6px; }
+  .tab { height: 30px; padding: 0 12px; border-radius: 10px; background: rgba(255,255,255,.55); display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: #4c4c55; border: 1px solid rgba(255,255,255,.7); }
+  .tab.on { background: #fff; color: var(--text); font-weight: 600; box-shadow: 0 2px 8px rgba(40,50,80,.08); border-color: transparent; }
+  .tab .x { color: var(--faint); margin-left: 3px; font-size: 13px; }
+  .tab-add { width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; color: #7c8492; }
+  .tbar .grow { flex: 1; }
+  .tbar .tb { width: 32px; height: 30px; display: flex; align-items: center; justify-content: center; color: #5f6672; }
+  .ws { flex: 1; min-height: 0; display: flex; gap: 8px; padding: 0 10px 10px 0; }
+  .rail { width: 52px; flex: none; display: flex; flex-direction: column; align-items: center; padding: 6px 0 8px; gap: 8px; position: relative; }
+  .rail .applogo { width: 30px; height: 30px; border-radius: 9px; background: linear-gradient(140deg, #ff7a59, #f0432f); display: flex; align-items: center; justify-content: center; color: #fff; margin-bottom: 6px; box-shadow: 0 2px 6px rgba(240,67,47,.3); }
+  .rail .acct { width: 30px; height: 30px; border-radius: 9px; background: #2f6bff; color: #fff; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center; position: relative; }
+  .rail .acct.g { background: #1aa36b; }
+  .rail .acct .b { position: absolute; top: -6px; right: -8px; background: var(--blue); color: #fff; font-size: 9px; font-weight: 700; padding: 1px 4px; border-radius: 999px; border: 1.5px solid #e6eefb; }
+  .rail .plus { width: 30px; height: 30px; border-radius: 50%; background: rgba(255,255,255,.75); display: flex; align-items: center; justify-content: center; color: #5f6672; box-shadow: 0 1px 4px rgba(40,50,80,.1); }
+  .rail .grow { flex: 1; }
+  .rail .ric { width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; color: #4c4c55; }
+  .rail .ric.on { color: var(--blue-strong); }
+  .rail .me { width: 28px; height: 28px; border-radius: 50%; background: #f0b429; color: #fff; font-size: 10.5px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+  .card { background: #fff; border-radius: 16px; box-shadow: var(--card-shadow); }
+  .page { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; padding: 0; }
+
+  /* ============ Trae 式：标题 + 页签 + 搜索 + 分类 + 分组列表 ============ */
+  .wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 30px 54px 0; }
+  .head { display: flex; align-items: flex-start; gap: 20px; }
+  .head h1 { margin: 0; font-size: 27px; font-weight: 700; letter-spacing: -.4px; }
+  .head p { margin: 7px 0 0; font-size: 12.5px; color: var(--muted); }
+  .head .grow { flex: 1; }
+  .head .right { display: flex; align-items: center; gap: 12px; padding-top: 5px; }
+  .search { display: flex; align-items: center; gap: 8px; height: 36px; width: 236px; padding: 0 12px; border-radius: 10px; background: #f6f6f8; border: 1px solid transparent; color: var(--faint); font-size: 12.5px; }
+  .search kbd { margin-left: auto; font-family: inherit; font-size: 10px; color: var(--faint); border: 1px solid #e3e3e8; border-radius: 5px; padding: 1px 5px; background: #fff; }
+  .ghost { font-size: 12px; color: var(--muted); display: inline-flex; align-items: center; gap: 5px; height: 34px; padding: 0 4px; }
+  .tabsrow { display: flex; align-items: center; gap: 24px; margin-top: 22px; border-bottom: 1px solid var(--hair); }
+  .tabsrow .t { padding: 0 0 11px; font-size: 13px; color: var(--muted); position: relative; display: inline-flex; align-items: center; gap: 6px; }
+  .tabsrow .t.on { color: var(--text); font-weight: 650; }
+  .tabsrow .t.on::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--text); border-radius: 2px; }
+  .tabsrow .t .n { font-size: 10.5px; color: var(--faint); }
+  .tabsrow .t .hot { background: var(--text); color: #fff; border-radius: 999px; padding: 1px 6px; font-size: 10px; font-weight: 700; }
+  .tabsrow .grow { flex: 1; }
+  .tabsrow .sort { font-size: 11.5px; color: var(--faint); padding-bottom: 11px; display: inline-flex; align-items: center; gap: 5px; }
+  .chips { display: flex; gap: 6px; margin-top: 16px; }
+  .chip { height: 28px; padding: 0 12px; border-radius: 999px; font-size: 12px; color: var(--muted); display: inline-flex; align-items: center; border: 1px solid transparent; }
+  .chip.on { background: var(--soft); color: var(--text); font-weight: 600; }
+  .body { flex: 1; min-height: 0; overflow: hidden; padding-top: 6px; }
+  .grp { display: flex; align-items: baseline; gap: 8px; margin: 18px 0 9px; }
+  .grp h2 { margin: 0; font-size: 13px; font-weight: 650; }
+  .grp span { font-size: 11px; color: var(--faint); }
+  .grp .grow { flex: 1; }
+  .grp a { font-size: 11px; color: var(--faint); }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .item { display: flex; align-items: center; gap: 11px; border: 1px solid #ececf0; border-radius: 12px; padding: 11px 12px; background: #fff; min-height: 64px; }
+  .item.hot { background: #fbfaf8; border-color: #eae7e1; }
+  .item .tile { width: 34px; height: 34px; border-radius: 9px; display: flex; align-items: center; justify-content: center; flex: none; }
+  .tile.blue { background: #e9f2ff; color: #1668d9; } .tile.green { background: #e7f6ee; color: #148a5a; }
+  .tile.purple { background: #f0ecfd; color: #6247c9; } .tile.amber { background: #fdf3e1; color: #b37412; }
+  .tile.teal { background: #e5f6f6; color: #0f868e; } .tile.rose { background: #fdecef; color: #c24360; }
+  .tile.slate { background: #eef0f4; color: #4f5b70; }
+  .item .c { flex: 1; min-width: 0; }
+  .item .nm { font-size: 12.5px; font-weight: 650; display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+  .item .nm .by { font-size: 10px; font-weight: 400; color: var(--faint); margin-left: 2px; }
+  .item .desc { font-size: 11px; color: var(--muted); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .verified { display: inline-flex; align-items: center; color: var(--blue-strong); font-size: 10.5px; font-weight: 600; }
+  .add { width: 26px; height: 26px; border-radius: 50%; border: 1px solid #e3e3e8; display: flex; align-items: center; justify-content: center; color: #5f6672; flex: none; }
+  .add.done { border-color: transparent; background: var(--soft); color: var(--muted); width: auto; border-radius: 8px; padding: 0 8px; height: 24px; font-size: 10.5px; font-weight: 600; }
+  .add.installed { border-color: transparent; background: #e7f6ee; color: #148a5a; }
+  .footnote { flex: none; margin: auto -54px 0; padding: 11px 54px; display: flex; align-items: center; gap: 7px; font-size: 11px; color: var(--faint); border-top: 1px solid var(--hair); }
+</style>
+</head>
+<body>
+
+<section class="shot" id="market-trae">
+  <div class="tbar">
+    <div class="brand"><span class="mark"><svg class="ic sm" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M4 7l8 6 8-6"/></svg></span>onemail</div>
+    <div class="tabs">
+      <div class="tab on"><svg class="ic sm" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg>插件市场</div>
+      <div class="tab"><svg class="ic sm" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 7l8.5 6 8.5-6"/></svg>收件箱<span class="x">×</span></div>
+      <div class="tab-add"><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div>
+    </div>
+    <div class="grow"></div>
+    <div class="tb"><svg class="ic" viewBox="0 0 24 24"><path d="M18 9a6 6 0 10-12 0c0 6-2 6-2 7h16c0-1-2-1-2-7M10 20a2 2 0 004 0"/></svg></div>
+    <div class="tb"><svg class="ic sm" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></div>
+    <div class="tb"><svg class="ic sm" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/></svg></div>
+    <div class="tb"><svg class="ic sm" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></div>
+  </div>
+  <div class="ws">
+    <div class="rail">
+      <div class="applogo"><svg class="ic sm" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M4 7l8 6 8-6"/></svg></div>
+      <div class="acct">YG<span class="b">99+</span></div>
+      <div class="acct g">Q<span class="b">1</span></div>
+      <div class="plus"><svg class="ic sm" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div>
+      <div class="grow"></div>
+      <div class="ric"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></svg></div>
+      <div class="ric"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></div>
+      <div class="ric"><svg class="ic" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></div>
+      <div class="ric"><svg class="ic" viewBox="0 0 24 24"><path d="M3 12h4l2-6 4 12 2-6h6"/></svg></div>
+      <div class="ric on"><svg class="ic" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg></div>
+      <div class="ric"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19 12a7 7 0 00-.1-1.2l2-1.5-2-3.4-2.3.9a7 7 0 00-2.1-1.2L14 3h-4l-.5 2.6a7 7 0 00-2.1 1.2l-2.3-.9-2 3.4 2 1.5A7 7 0 005 12c0 .4 0 .8.1 1.2l-2 1.5 2 3.4 2.3-.9a7 7 0 002.1 1.2L10 21h4l.5-2.6a7 7 0 002.1-1.2l2.3.9 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z"/></svg></div>
+      <div class="me">YG</div>
+    </div>
+    <div class="card page">
+      <div class="wrap">
+        <div class="head">
+          <div>
+            <h1>插件市场</h1>
+            <p>安装和管理插件，为 onemail 解锁全新能力。</p>
+          </div>
+          <div class="grow"></div>
+          <div class="right">
+            <div class="search"><svg class="ic sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>搜索插件、作者或功能<kbd>Ctrl K</kbd></div>
+            <div class="ghost"><svg class="ic sm" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>上传插件</div>
+          </div>
+        </div>
+        <div class="tabsrow">
+          <div class="t on">插件市场</div>
+          <div class="t">已安装 <span class="n">6</span></div>
+          <div class="t">可更新 <span class="hot">1</span></div>
+          <div class="t">我的发布</div>
+          <div class="grow"></div>
+          <div class="sort">本周热门 <svg class="ic xs" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></div>
+        </div>
+        <div class="chips">
+          <div class="chip on">全部</div>
+          <div class="chip">办公效率</div>
+          <div class="chip">邮件增强</div>
+          <div class="chip">数据与报表</div>
+          <div class="chip">开发工具</div>
+          <div class="chip">生活服务</div>
+        </div>
+        <div class="body">
+          <div class="grp"><h2>编辑精选</h2><span>由 onemail 团队挑选</span><div class="grow"></div><a>查看全部 →</a></div>
+          <div class="grid">
+            <div class="item hot">
+              <div class="tile blue"><svg class="ic sm" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M9 11h6M9 15h6"/></svg></div>
+              <div class="c"><div class="nm">发票助手 <span class="verified">✓ 已验证</span></div><div class="desc">从邮件里自动归集发票，按月汇总与报销</div></div>
+              <div class="add installed"><svg class="ic xs" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></div>
+            </div>
+            <div class="item hot">
+              <div class="tile green"><svg class="ic sm" viewBox="0 0 24 24"><path d="M5 4h14v16H5z"/><path d="M8.5 9h7M8.5 13h7"/></svg></div>
+              <div class="c"><div class="nm">待办清单 <span class="verified">✓ 已验证</span></div><div class="desc">把邮件一键转成待办，按项目与截止日期管理</div></div>
+              <div class="add installed"><svg class="ic xs" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></div>
+            </div>
+            <div class="item hot">
+              <div class="tile amber"><svg class="ic sm" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 19c.6-3 2.8-4.6 6-4.6s5.4 1.6 6 4.6"/></svg></div>
+              <div class="c"><div class="nm">CRM 客户助手 <span class="verified">✓ 已验证</span></div><div class="desc">在邮件里查看客户档案、往来记录与跟进任务</div></div>
+              <div class="add"><svg class="ic sm" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div>
+            </div>
+          </div>
+          <div class="grp"><h2>办公效率</h2><span>46 个插件</span><div class="grow"></div><a>查看全部 →</a></div>
+          <div class="grid">
+            <div class="item">
+              <div class="tile purple"><svg class="ic sm" viewBox="0 0 24 24"><path d="M5 19V9M12 19V5M19 19v-7"/></svg></div>
+              <div class="c"><div class="nm">周报生成 <span class="by">云效工作室</span></div><div class="desc">汇总本周邮件与日程，生成可编辑的周报草稿</div></div>
+              <div class="add installed"><svg class="ic xs" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></div>
+            </div>
+            <div class="item">
+              <div class="tile slate"><svg class="ic sm" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM8 9h8M8 13h5"/></svg></div>
+              <div class="c"><div class="nm">合同审查 <span class="verified">✓</span></div><div class="desc">标出合同中的关键条款、付款节点与风险点</div></div>
+              <div class="add"><svg class="ic sm" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div>
+            </div>
+            <div class="item">
+              <div class="tile rose"><svg class="ic sm" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg></div>
+              <div class="c"><div class="nm">会议室预定 <span class="by">onemail 官方</span></div><div class="desc">从会议邀请里提取时间地点，查找并预定会议室</div></div>
+              <div class="add installed"><svg class="ic xs" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></div>
+            </div>
+            <div class="item">
+              <div class="tile teal"><svg class="ic sm" viewBox="0 0 24 24"><path d="M5 4h14v16H5zM8 9h8M8 13h8M8 17h5"/></svg></div>
+              <div class="c"><div class="nm">会议纪要 <span class="by">社区插件</span></div><div class="desc">把会议邀请与往来邮件整理成纪要和待办</div></div>
+              <div class="add"><svg class="ic sm" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div>
+            </div>
+            <div class="item">
+              <div class="tile blue"><svg class="ic sm" viewBox="0 0 24 24"><path d="M5 4h14v16H5zM9 8h6M9 12h6M9 16h3"/></svg></div>
+              <div class="c"><div class="nm">报销单生成 <span class="by">云效工作室</span></div><div class="desc">从发票记录生成标准报销单，自动填好明细</div></div>
+              <div class="add"><svg class="ic sm" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div>
+            </div>
+            <div class="item">
+              <div class="tile amber"><svg class="ic sm" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg></div>
+              <div class="c"><div class="nm">日程同步 <span class="by">onemail 官方</span></div><div class="desc">把邮件里的会议与截止时间同步到日历</div></div>
+              <div class="add"><svg class="ic sm" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div>
+            </div>
+          </div>
+          <div class="grp"><h2>邮件增强</h2><span>32 个插件</span><div class="grow"></div><a>查看全部 →</a></div>
+          <div class="grid">
+            <div class="item">
+              <div class="tile slate"><svg class="ic sm" viewBox="0 0 24 24"><path d="M4 5h9M4 10h13M4 15h7"/><path d="M17 14l3 3-3 3"/></svg></div>
+              <div class="c"><div class="nm">翻译助手 <span class="by">Lingua</span></div><div class="desc">选中正文即可翻译，保留原有排版与引用结构</div></div>
+              <div class="add"><svg class="ic sm" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div>
+            </div>
+            <div class="item">
+              <div class="tile teal"><svg class="ic sm" viewBox="0 0 24 24"><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7z"/></svg></div>
+              <div class="c"><div class="nm">快递查询 <span class="by">社区插件</span></div><div class="desc">自动识别邮件里的运单号，追踪物流进度</div></div>
+              <div class="add installed"><svg class="ic xs" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></div>
+            </div>
+            <div class="item">
+              <div class="tile green"><svg class="ic sm" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 7l8.5 6 8.5-6"/></svg></div>
+              <div class="c"><div class="nm">智能归档 <span class="by">onemail 官方</span></div><div class="desc">按发件人、主题与内容自动归类邮件</div></div>
+              <div class="add"><svg class="ic sm" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div>
+            </div>
+            <div class="item">
+              <div class="tile blue"><svg class="ic sm" viewBox="0 0 24 24"><path d="M5 4h14v16H5zM8 9h8M8 13h6"/></svg></div>
+              <div class="c"><div class="nm">邮件模板 <span class="by">社区插件</span></div><div class="desc">常用回复模板，一键插入到写信页</div></div>
+              <div class="add"><svg class="ic sm" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div>
+            </div>
+            <div class="item">
+              <div class="tile teal"><svg class="ic sm" viewBox="0 0 24 24"><path d="M6 4h12v16l-6-4-6 4z"/></svg></div>
+              <div class="c"><div class="nm">订阅管理 <span class="by">onemail 官方</span></div><div class="desc">汇总订阅邮件，一键退订不再阅读的订阅</div></div>
+              <div class="add"><svg class="ic sm" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div>
+            </div>
+            <div class="item">
+              <div class="tile purple"><svg class="ic sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg></div>
+              <div class="c"><div class="nm">邮件追踪 <span class="by">社区插件</span></div><div class="desc">查看发出的邮件是否已被对方打开阅读</div></div>
+              <div class="add"><svg class="ic sm" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div>
+            </div>
+          </div>
+          <div class="grp"><h2>数据与报表</h2><span>21 个插件</span><div class="grow"></div><a>查看全部 →</a></div>
+          <div class="grid">
+            <div class="item">
+              <div class="tile blue"><svg class="ic sm" viewBox="0 0 24 24"><path d="M5 19V9M12 19V5M19 19v-7"/></svg></div>
+              <div class="c"><div class="nm">邮件统计 <span class="by">onemail 官方</span></div><div class="desc">按发件人、时间统计收发量与响应时长</div></div>
+              <div class="add"><svg class="ic sm" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div>
+            </div>
+            <div class="item">
+              <div class="tile amber"><svg class="ic sm" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 19c.6-3 2.8-4.6 6-4.6s5.4 1.6 6 4.6"/></svg></div>
+              <div class="c"><div class="nm">客户看板 <span class="by">Growth Labs</span></div><div class="desc">把往来邮件整理成客户卡片，跟进状态一目了然</div></div>
+              <div class="add installed"><svg class="ic xs" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></div>
+            </div>
+            <div class="item">
+              <div class="tile green"><svg class="ic sm" viewBox="0 0 24 24"><path d="M4 6h16v12H4zM8 10h8M8 14h5"/></svg></div>
+              <div class="c"><div class="nm">账单分析 <span class="by">云效工作室</span></div><div class="desc">汇总账单与订阅支出，按月生成支出报表</div></div>
+              <div class="add"><svg class="ic sm" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div>
+            </div>
+          </div>
+          <div class="grp"><h2>开发工具</h2><span>18 个插件</span><div class="grow"></div><a>查看全部 →</a></div>
+          <div class="grid">
+            <div class="item">
+              <div class="tile slate"><svg class="ic sm" viewBox="0 0 24 24"><path d="M8 5l-5 7 5 7M16 5l5 7-5 7"/></svg></div>
+              <div class="c"><div class="nm">Webhook 转发 <span class="by">社区插件</span></div><div class="desc">把新邮件转发到 Webhook 或 IM 机器人</div></div>
+              <div class="add"><svg class="ic sm" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div>
+            </div>
+            <div class="item">
+              <div class="tile purple"><svg class="ic sm" viewBox="0 0 24 24"><path d="M12 4v11M8 11l4 4 4-4M5 20h14"/></svg></div>
+              <div class="c"><div class="nm">邮件导出 <span class="by">onemail 官方</span></div><div class="desc">批量导出邮件为 EML 或 PDF，保留附件</div></div>
+              <div class="add"><svg class="ic sm" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div>
+            </div>
+            <div class="item">
+              <div class="tile teal"><svg class="ic sm" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg></div>
+              <div class="c"><div class="nm">正则规则 <span class="by">社区插件</span></div><div class="desc">用正则表达式编写高级过滤与自动处理规则</div></div>
+              <div class="add"><svg class="ic sm" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="footnote">
+        <svg class="ic xs" viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4.2-2.8 7.3-7 9-4.2-1.7-7-4.8-7-9V6z"/><path d="M9 12l2 2 4-4"/></svg>
+        插件运行在沙箱中，只能访问你明确授权的数据
+      </div>
+    </div>
+  </div>
+</section>
+
+</body>
+</html>

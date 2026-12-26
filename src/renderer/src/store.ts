@@ -8,6 +8,8 @@ import type {
   Label,
   MessageDetail,
   MessageSummary,
+  InstalledPlugin,
+  MarketState,
   McpApproval,
   MailRange,
   SearchQuery,
@@ -28,7 +30,7 @@ export type MailScope =
   | { kind: TaskView }
   | { kind: 'search'; text: string; query?: SearchQuery }
 
-export type AppView = 'mail' | 'today' | 'attachments' | 'outbox' | 'cleanup' | 'contacts' | 'calendar' | 'notes' | 'ai-monitor' | 'add-account'
+export type AppView = 'mail' | 'today' | 'attachments' | 'outbox' | 'cleanup' | 'contacts' | 'calendar' | 'notes' | 'ai-monitor' | 'plugins' | 'plugin' | 'add-account'
 
 export interface MailTab {
   id: string
@@ -96,8 +98,16 @@ interface State {
   activeTabId: string
   closedTabs: MailTab[]
   accountForm: { email?: string; mode?: 'add' | 'edit'; accountId?: string } | null
+  plugins: InstalledPlugin[]
+  activePluginId: string | null
+  market: MarketState | null
+  marketSyncing: boolean
   init(): Promise<void>
   setView(view: AppView): void
+  loadPlugins(): Promise<void>
+  openPlugin(id: string): void
+  loadMarket(): Promise<void>
+  syncMarket(force?: boolean): Promise<void>
   setScope(scope: MailScope): void
   syncScope(scope: MailScope): Promise<void>
   filter(category: string, onlyUnread: boolean): void
@@ -348,6 +358,10 @@ export const useApp = create<State>((set, get) => ({
   tabs: initialTabs.tabs,
   activeTabId: initialTabs.activeTabId,
   closedTabs: initialTabs.closedTabs,
+  plugins: [],
+  activePluginId: null,
+  market: null,
+  marketSyncing: false,
 
   async init() {
     const snapshot = await window.onemail.getSnapshot()
@@ -388,6 +402,8 @@ export const useApp = create<State>((set, get) => ({
     })
     if (activeTab) get().updateTab(activeTab.id, { accountFilter, scope: initialScope }, false)
     await get().loadMail(initialScope)
+    void get().loadPlugins()
+    void get().loadMarket()
     if (activeTab) void get().syncScope(initialScope)
     window.onemail.onEvent((event: AppEvent) => {
       if (event.type === 'snapshot') {
@@ -472,6 +488,49 @@ export const useApp = create<State>((set, get) => ({
     }
     set({ view, aiOpen: false, ...(view === 'today' && { loadingMessage: false }) })
     if (view === 'mail') void get().loadMail(get().scope)
+  },
+
+  async loadPlugins() {
+    try {
+      const plugins = await window.onemail.pluginList()
+      const active = get().activePluginId
+      const stillInstalled = active && plugins.some(plugin => plugin.id === active)
+      set({
+        plugins,
+        ...(active && !stillInstalled ? { activePluginId: null, view: get().view === 'plugin' ? 'plugins' : get().view } : {})
+      })
+    } catch {
+      // ignore plugin listing failures
+    }
+  },
+
+  openPlugin(id) {
+    if (!get().plugins.some(plugin => plugin.id === id)) return
+    set({ view: 'plugin', activePluginId: id, aiOpen: false })
+  },
+
+  async loadMarket() {
+    try {
+      const market = await window.onemail.marketState()
+      set({ market })
+      void get().syncMarket(false)
+    } catch {
+      // ignore market cache failures
+    }
+  },
+
+  async syncMarket(force = false) {
+    if (get().marketSyncing) return
+    set({ marketSyncing: true })
+    try {
+      const market = await window.onemail.marketSync(force)
+      set({ market, marketSyncing: false })
+      void get().loadPlugins()
+      if (market.error && force) get().toast('error', market.error)
+    } catch (error) {
+      set({ marketSyncing: false })
+      if (force) get().toast('error', error instanceof Error ? error.message : String(error))
+    }
   },
 
   setScope(scope) {

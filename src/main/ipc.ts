@@ -2,6 +2,7 @@ import { localAIEndpoint, signInAI } from './localModels'
 import { registerRules } from './rules'
 import { moveMail, updateFlags } from './mailActions'
 import { mainT, setMainLanguage } from './i18n'
+import { getMarketState, installPlugin, invokePlugin, listPlugins, syncMarket, uninstallPlugin, updatePlugin } from './plugins'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -969,7 +970,7 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
   ipcMain.on('ai:cancel',(_event,id:string) => cancelAI(id))
   ipcMain.handle('ai:usage', (_event, limit?: number) => listAIUsage(limit))
   ipcMain.handle('ai:local-endpoint', (_event, service) => localAIEndpoint(service))
-  ipcMain.handle('ai:sign-in', (_event, provider) => signInAI(provider))
+  ipcMain.handle('ai:sign-in', (_event, provider, inputs) => signInAI(provider, inputs))
   ipcMain.handle('ai:models', (_event, request: { channelId?: string; baseUrl: string; apiKey?: string }) => listAIModels(request))
   ipcMain.handle('ai:test', () => testAI())
   ipcMain.handle('agent:start', (_event, request: AgentStartRequest) => startAgent(request))
@@ -1104,6 +1105,13 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
     getWindow()?.show()
     send('app:compose', draft ?? {})
   })
+  ipcMain.handle('plugin:list', () => listPlugins())
+  ipcMain.handle('plugin:install', (_event, id: string) => installPlugin(id))
+  ipcMain.handle('plugin:uninstall', (_event, id: string) => uninstallPlugin(id))
+  ipcMain.handle('plugin:update', (_event, id: string) => updatePlugin(id))
+  ipcMain.handle('plugin:invoke', (_event, id: string, method: string, args: Record<string, unknown>) => invokePlugin(id, method, args))
+  ipcMain.handle('plugin:market-state', () => getMarketState())
+  ipcMain.handle('plugin:market-sync', (_event, force?: boolean) => syncMarket(Boolean(force)))
   ipcMain.on('window:minimize', (event) => BrowserWindow.fromWebContents(event.sender)?.minimize())
   ipcMain.on('window:maximize', (event) => {
     const window = BrowserWindow.fromWebContents(event.sender)

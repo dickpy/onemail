@@ -12,6 +12,7 @@ import { startLanSync } from './lanSync'
 import { registerNotchIpc, setNotchMainWindow } from './notch'
 import { mainT, setMainLanguage } from './i18n'
 import { emit, onEvent } from './events'
+import { handlePluginProtocol, registerPluginScheme } from './plugins'
 
 let mainWindow: BrowserWindow | null = null
 let tray: Tray | null = null
@@ -51,6 +52,7 @@ if (!gotLock) {
 }
 
 app.setAppUserModelId('local.onemail.windows')
+registerPluginScheme()
 
 function iconPath(): string {
   return path.join(__dirname, '../../resources/icon.png')
@@ -193,6 +195,7 @@ app.on('second-instance', (_event, argv) => {
 
 app.whenReady().then(async () => {
   Menu.setApplicationMenu(null)
+  handlePluginProtocol()
   await initDatabase()
   const settings = getSettings()
   setMainLanguage(settings.general.language)

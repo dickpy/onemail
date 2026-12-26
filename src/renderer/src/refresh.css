@@ -733,6 +733,8 @@ html[data-theme="dark"] .app-shell {
 .workspace > .cleanup-view,
 .workspace > .contacts-view,
 .workspace > .ai-monitor,
+.workspace > .plugin-market,
+.workspace > .plugin-host,
 .workspace > .content:not(.mail-content) {
   border: 1px solid color-mix(in srgb, var(--border) 64%, transparent);
   border-radius: var(--panel-radius);

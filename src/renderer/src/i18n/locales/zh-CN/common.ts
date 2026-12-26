@@ -57,6 +57,7 @@ export default {
     allTags: '查看全部 {{count}} 个标签',
     noTags: '还没有标签',
     aiMonitor: 'AI 用量',
+    plugins: '插件市场',
     compose: '写邮件',
     newMessage: '新建邮件',
     moreFolders: '更多文件夹',
@@ -190,7 +191,12 @@ export default {
     allMailboxes: '全部邮箱 · {{count}} 封未读',
     unread: '{{count}} 封未读',
     accounts: '{{count}} 个邮箱',
-    addAccount: '添加邮箱'
+    addAccount: '添加邮箱',
+    openPlugin: '打开 {{name}}',
+    morePlugins: '更多插件',
+    allPlugins: '全部插件 · {{count}} 个',
+    opened: '已打开',
+    browsePlugins: '浏览插件市场'
     ,syncError: '{{email}} 同步失败，点击查看原因并重试'
   },
   store: {

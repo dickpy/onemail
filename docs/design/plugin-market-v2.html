@@ -1,0 +1,429 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>onemail · 插件市场 v2</title>
+<style>
+  :root {
+    --text: #1b1b20;
+    --muted: #75757d;
+    --faint: #a3a3aa;
+    --border: #e7e7eb;
+    --hair: #f0f0f3;
+    --soft: #f5f5f6;
+    --blue: #0f81fe;
+    --blue-strong: #0a6fe6;
+    --blue-soft: #eaf3ff;
+    --navy: #1c2333;
+    --green: #1aa36b;
+    --amber: #c07a12;
+    --card-shadow: 0 6px 24px rgba(40, 50, 80, .07), 0 1px 2px rgba(40, 50, 80, .04);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #cfd6e2; font-family: "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", sans-serif; color: var(--text); font-size: 13px; }
+  .shot { width: 1560px; height: 980px; overflow: hidden; display: flex; flex-direction: column; margin: 0 auto; position: relative;
+    background:
+      radial-gradient(1100px 700px at 12% 8%, #d9eefb 0%, transparent 60%),
+      radial-gradient(1000px 700px at 88% 20%, #e3ddf7 0%, transparent 62%),
+      radial-gradient(900px 600px at 60% 100%, #f6e6ee 0%, transparent 60%),
+      linear-gradient(120deg, #e3f1fb 0%, #e9edf9 45%, #e7e2f5 100%);
+  }
+  .shot + .shot { margin-top: 40px; }
+  svg { display: block; }
+  .ic { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .ic.sm { width: 14px; height: 14px; }
+  .ic.xs { width: 12px; height: 12px; }
+
+  .tbar { height: 46px; flex: none; display: flex; align-items: center; padding: 0 8px 0 16px; gap: 8px; }
+  .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; margin-right: 10px; }
+  .brand .mark { width: 24px; height: 24px; border-radius: 7px; background: linear-gradient(140deg, #ff7a59, #f0432f); display: flex; align-items: center; justify-content: center; color: #fff; box-shadow: 0 2px 6px rgba(240, 67, 47, .35); }
+  .tabs { display: flex; align-items: center; gap: 6px; }
+  .tab { height: 30px; padding: 0 12px; border-radius: 10px; background: rgba(255,255,255,.55); display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: #4c4c55; border: 1px solid rgba(255,255,255,.7); }
+  .tab.on { background: #fff; color: var(--text); font-weight: 600; box-shadow: 0 2px 8px rgba(40,50,80,.08); border-color: transparent; }
+  .tab .x { color: var(--faint); margin-left: 3px; font-size: 13px; }
+  .tab-add { width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; color: #7c8492; }
+  .tbar .grow { flex: 1; }
+  .tbar .tb { width: 32px; height: 30px; display: flex; align-items: center; justify-content: center; color: #5f6672; }
+
+  .ws { flex: 1; min-height: 0; display: flex; gap: 8px; padding: 0 10px 10px 0; }
+  .rail { width: 52px; flex: none; display: flex; flex-direction: column; align-items: center; padding: 6px 0 8px; gap: 8px; }
+  .rail .applogo { width: 30px; height: 30px; border-radius: 9px; background: linear-gradient(140deg, #ff7a59, #f0432f); display: flex; align-items: center; justify-content: center; color: #fff; margin-bottom: 6px; box-shadow: 0 2px 6px rgba(240,67,47,.3); }
+  .rail .acct { width: 30px; height: 30px; border-radius: 9px; background: #2f6bff; color: #fff; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center; position: relative; }
+  .rail .acct.g { background: #1aa36b; }
+  .rail .acct .b { position: absolute; top: -6px; right: -8px; background: var(--blue); color: #fff; font-size: 9px; font-weight: 700; padding: 1px 4px; border-radius: 999px; border: 1.5px solid #e6eefb; }
+  .rail .plus { width: 30px; height: 30px; border-radius: 50%; background: rgba(255,255,255,.75); display: flex; align-items: center; justify-content: center; color: #5f6672; box-shadow: 0 1px 4px rgba(40,50,80,.1); }
+  .rail .grow { flex: 1; }
+  .rail .ric { width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; color: #4c4c55; }
+  .rail .ric.on { color: var(--blue-strong); }
+  .rail .me { width: 28px; height: 28px; border-radius: 50%; background: #f0b429; color: #fff; font-size: 10.5px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+
+  .card { background: #fff; border-radius: 16px; box-shadow: var(--card-shadow); }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 15px; border-radius: 10px; border: 1px solid var(--border); background: #fff; color: var(--text); font-size: 12.5px; font-weight: 550; white-space: nowrap; }
+  .btn.primary { background: var(--navy); border-color: var(--navy); color: #fff; font-weight: 600; }
+  .btn.sm { height: 28px; padding: 0 11px; font-size: 12px; border-radius: 8px; }
+  .btn.installed { background: var(--soft); border-color: transparent; color: var(--muted); }
+  .verified { display: inline-flex; align-items: center; gap: 3px; color: var(--blue-strong); font-size: 11px; font-weight: 600; }
+  .tile { border-radius: 11px; display: flex; align-items: center; justify-content: center; flex: none; }
+  .tile.blue { background: #e9f2ff; color: #1668d9; }
+  .tile.green { background: #e7f6ee; color: #148a5a; }
+  .tile.purple { background: #f0ecfd; color: #6247c9; }
+  .tile.amber { background: #fdf3e1; color: #b37412; }
+  .tile.teal { background: #e5f6f6; color: #0f868e; }
+  .tile.rose { background: #fdecef; color: #c24360; }
+  .tile.slate { background: #eef0f4; color: #4f5b70; }
+
+  /* ================= market v2 ================= */
+  .page { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; padding: 30px 38px 0; }
+  .mk-top { display: flex; align-items: flex-start; gap: 20px; }
+  .overline { font-size: 10.5px; letter-spacing: 2.2px; font-weight: 700; color: var(--faint); }
+  .mk-top h1 { margin: 7px 0 0; font-size: 27px; font-weight: 700; letter-spacing: -.4px; }
+  .mk-top p { margin: 7px 0 0; font-size: 12.5px; color: var(--muted); }
+  .mk-top .grow { flex: 1; }
+  .mk-top .right { display: flex; align-items: center; gap: 14px; padding-top: 6px; }
+  .mk-search { display: flex; align-items: center; gap: 8px; height: 36px; width: 230px; padding: 0 12px; border-radius: 10px; background: #f6f6f8; color: var(--faint); font-size: 12.5px; }
+  .mk-search kbd { margin-left: auto; font-family: inherit; font-size: 10.5px; color: var(--faint); border: 1px solid #e3e3e8; border-radius: 5px; padding: 1px 5px; background: #fff; }
+  .mk-dev { font-size: 12px; color: var(--muted); display: inline-flex; align-items: center; gap: 5px; }
+  .mk-nav { display: flex; align-items: center; gap: 22px; margin-top: 20px; border-bottom: 1px solid var(--hair); }
+  .mk-nav .t { padding: 0 0 11px; font-size: 13px; color: var(--muted); position: relative; display: inline-flex; align-items: center; gap: 6px; }
+  .mk-nav .t.on { color: var(--text); font-weight: 650; }
+  .mk-nav .t.on::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--text); border-radius: 2px; }
+  .mk-nav .t .n { font-size: 10.5px; color: var(--faint); }
+  .mk-nav .t .hot { background: var(--text); color: #fff; border-radius: 999px; padding: 1px 6px; font-size: 10px; font-weight: 700; }
+  .mk-nav .grow { flex: 1; }
+  .mk-nav .sort { font-size: 11.5px; color: var(--faint); padding-bottom: 11px; display: inline-flex; align-items: center; gap: 5px; }
+  .mk-body { flex: 1; display: flex; gap: 34px; padding-top: 22px; min-height: 0; overflow: hidden; }
+  .cats { width: 150px; flex: none; display: flex; flex-direction: column; gap: 1px; }
+  .cats .cl { font-size: 10.5px; letter-spacing: 1.6px; font-weight: 700; color: var(--faint); padding: 0 8px 9px; }
+  .cats .c { height: 32px; padding: 0 9px; border-radius: 8px; display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: #4b4b54; }
+  .cats .c .d { width: 5px; height: 5px; border-radius: 50%; background: transparent; flex: none; }
+  .cats .c.on { background: var(--soft); color: var(--text); font-weight: 650; }
+  .cats .c.on .d { background: var(--text); }
+  .cats .c .cnt { margin-left: auto; font-size: 11px; color: var(--faint); font-weight: 400; }
+  .cats .sep { height: 1px; background: var(--hair); margin: 10px 8px; }
+  .cats .c.sub { color: var(--muted); font-size: 12px; }
+
+  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
+  .sec-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 12px; }
+  .sec-head .k { font-size: 10.5px; letter-spacing: 1.8px; font-weight: 700; color: var(--faint); }
+  .sec-head h2 { margin: 0; font-size: 13.5px; font-weight: 650; }
+  .sec-head .grow { flex: 1; }
+  .sec-head a { font-size: 11.5px; color: var(--muted); }
+  .feat { display: flex; border: 1px solid var(--border); border-radius: 18px; overflow: hidden; background: #fbfbfa; height: 268px; flex: none; }
+  .feat .txt { width: 44%; padding: 26px 28px; display: flex; flex-direction: column; }
+  .feat .kicker { font-size: 10.5px; letter-spacing: 1.6px; font-weight: 700; color: var(--blue-strong); }
+  .feat h3 { margin: 10px 0 0; font-size: 30px; font-weight: 700; letter-spacing: -.6px; display: flex; align-items: center; gap: 10px; }
+  .feat .sub { margin-top: 7px; font-size: 12.5px; color: var(--muted); }
+  .feat .desc { margin-top: 12px; font-size: 12.5px; color: #4d4d56; line-height: 1.7; max-width: 330px; }
+  .feat .meta { margin-top: auto; display: flex; align-items: center; gap: 10px; font-size: 11.5px; color: var(--faint); }
+  .feat .meta .who { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+  .feat .meta .who i { width: 18px; height: 18px; border-radius: 50%; background: #e9e4fb; color: #6247c9; font-style: normal; font-size: 9.5px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+  .feat .meta .dot { width: 3px; height: 3px; border-radius: 50%; background: #c9c9cf; }
+  .feat .meta .grow { flex: 1; }
+  .feat .stage { flex: 1; position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center;
+    background:
+      radial-gradient(420px 260px at 70% 20%, #e8f1fd 0%, transparent 70%),
+      radial-gradient(380px 260px at 20% 90%, #f2eefb 0%, transparent 70%),
+      #f4f5f8;
+    border-left: 1px solid var(--hair);
+  }
+  .miniwin { width: 88%; background: #fff; border: 1px solid #e4e6ec; border-radius: 12px; box-shadow: 0 22px 50px rgba(35,45,80,.14), 0 3px 8px rgba(35,45,80,.05); padding: 14px 16px 12px; transform: rotate(-1.2deg); }
+  .miniwin .mh { display: flex; align-items: center; gap: 8px; }
+  .miniwin .mh .mt { width: 22px; height: 22px; border-radius: 6px; background: #e9f2ff; color: #1668d9; display: flex; align-items: center; justify-content: center; }
+  .miniwin .mh b { font-size: 11px; font-weight: 700; }
+  .miniwin .mh .pill { margin-left: auto; font-size: 8.5px; color: #77777f; border: 1px solid #e7e7eb; border-radius: 5px; padding: 2px 6px; }
+  .miniwin .mstats { display: flex; gap: 7px; margin-top: 10px; }
+  .miniwin .mstat { flex: 1; background: #fafafb; border: 1px solid #eef0f3; border-radius: 7px; padding: 6px 8px; }
+  .miniwin .mstat .k { font-size: 7.5px; color: #a3a3aa; }
+  .miniwin .mstat .v { font-size: 13px; font-weight: 700; margin-top: 1px; }
+  .miniwin .mstat .v.blue { color: #0a6fe6; }
+  .miniwin .mtable { margin-top: 9px; border: 1px solid #eef0f3; border-radius: 7px; overflow: hidden; }
+  .miniwin .mtr { display: grid; grid-template-columns: 44px 1.4fr 62px 52px; align-items: center; height: 24px; padding: 0 8px; font-size: 8.5px; border-top: 1px solid #f3f4f6; color: #3d3d45; }
+  .miniwin .mtr:first-child { border-top: none; background: #fafafb; color: #a3a3aa; font-size: 7.5px; }
+  .miniwin .mtr .r { text-align: right; font-variant-numeric: tabular-nums; }
+  .miniwin .mtr .st { justify-self: end; font-size: 7.5px; font-weight: 600; padding: 1px 5px; border-radius: 4px; background: #e7f6ee; color: #148a5a; }
+  .miniwin .mtr .st.w { background: #fdf3e1; color: #b37412; }
+  .list-head { display: flex; align-items: baseline; gap: 10px; margin: 22px 0 4px; }
+  .list-head h3 { margin: 0; font-size: 13.5px; font-weight: 650; }
+  .list-head span { font-size: 11.5px; color: var(--faint); }
+  .list-head .grow { flex: 1; }
+  .list-head a { font-size: 11.5px; color: var(--muted); }
+  .plist { flex: 1; overflow: hidden; }
+  .prow { display: grid; grid-template-columns: 26px 36px 1.15fr 1.55fr 74px 62px 70px; align-items: center; gap: 12px; height: 58px; border-top: 1px solid var(--hair); }
+  .prow .idx { font-size: 10.5px; color: #c2c2c8; font-variant-numeric: tabular-nums; letter-spacing: .5px; }
+  .prow .tile { width: 34px; height: 34px; border-radius: 9px; }
+  .prow .nm { font-size: 12.5px; font-weight: 650; display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+  .prow .by { font-size: 10.5px; color: var(--faint); margin-top: 1px; }
+  .prow .desc { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .prow .cat { font-size: 11px; color: var(--faint); }
+  .prow .rate { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .prow .act { justify-self: end; }
+  .prow.head { height: 26px; border-top: none; font-size: 10px; color: var(--faint); letter-spacing: .4px; }
+  .prow.head .idx { color: transparent; }
+
+  /* ================= entry + full page ================= */
+  .side { width: 198px; flex: none; padding: 12px; display: flex; flex-direction: column; gap: 1px; overflow: hidden; }
+  .side .compose { height: 34px; border-radius: 10px; background: var(--navy); color: #fff; font-size: 12.5px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 6px; margin-bottom: 10px; }
+  .side .ss { height: 30px; border-radius: 9px; background: var(--soft); display: flex; align-items: center; gap: 7px; padding: 0 9px; font-size: 12px; color: var(--faint); margin-bottom: 8px; }
+  .side .it { height: 32px; border-radius: 9px; padding: 0 9px; display: flex; align-items: center; gap: 9px; font-size: 12.5px; color: #44444d; }
+  .side .it.on { background: var(--blue-soft); color: #1656c4; font-weight: 600; }
+  .side .it .cnt { margin-left: auto; font-size: 11px; color: var(--faint); font-weight: 400; }
+  .side .grp { font-size: 11px; color: var(--faint); padding: 13px 9px 5px; display: flex; align-items: center; }
+  .side .grp .grow { flex: 1; }
+  .side .plug { height: 32px; border-radius: 9px; padding: 0 8px; display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: #44444d; }
+  .side .plug.on { background: var(--soft); font-weight: 650; color: var(--text); }
+  .side .plug .pt { width: 20px; height: 20px; border-radius: 6px; display: flex; align-items: center; justify-content: center; flex: none; }
+  .side .plug .open { margin-left: auto; font-size: 10.5px; color: var(--faint); }
+  .side .manage { margin-top: auto; height: 32px; border-top: 1px solid var(--hair); padding: 10px 9px 0; display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--muted); }
+  .plugpage { flex: 1; min-width: 0; overflow: hidden; display: flex; flex-direction: column; padding: 22px 26px 0; }
+  .pp-head { display: flex; align-items: center; gap: 12px; }
+  .pp-head .pt { width: 38px; height: 38px; border-radius: 10px; background: #e9f2ff; color: #1668d9; display: flex; align-items: center; justify-content: center; }
+  .pp-head h2 { margin: 0; font-size: 17px; font-weight: 700; }
+  .pp-head .sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+  .pp-head .grow { flex: 1; }
+  .pp-head .month { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 11px; border: 1px solid var(--border); border-radius: 9px; font-size: 12px; }
+  .stat-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 11px; margin-top: 18px; }
+  .stat { border: 1px solid #ececf0; border-radius: 13px; padding: 12px 15px; background: #fbfbfd; }
+  .stat .k { font-size: 11.5px; color: var(--muted); }
+  .stat .v { font-size: 22px; font-weight: 700; margin-top: 3px; letter-spacing: -.3px; }
+  .stat .v small { font-size: 11.5px; font-weight: 500; color: var(--faint); margin-left: 4px; }
+  .stat .v.blue { color: var(--blue-strong); }
+  .ptable { margin-top: 15px; border: 1px solid #ececf0; border-radius: 13px; overflow: hidden; }
+  .ptable .tr { display: grid; grid-template-columns: 74px 1.5fr 108px 1.2fr 88px 72px; align-items: center; padding: 0 14px; height: 42px; font-size: 12px; border-top: 1px solid #f2f2f5; }
+  .ptable .tr.th { height: 34px; background: #fafafc; border-top: none; font-size: 11px; color: var(--faint); }
+  .ptable .tr .nm { font-weight: 550; }
+  .ptable .tr .link { color: var(--blue-strong); font-size: 11.5px; }
+  .ptable .tr .r { text-align: right; font-variant-numeric: tabular-nums; }
+  .badge { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 6px; font-size: 11px; font-weight: 600; }
+  .badge.green { background: #e7f6ee; color: #148a5a; }
+  .badge.amber { background: #fdf3e1; color: #b37412; }
+  .badge.gray { background: #eef0f3; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<!-- ============ A. 插件市场 v2 ============ -->
+<section class="shot" id="market2">
+  <div class="tbar">
+    <div class="brand"><span class="mark"><svg class="ic sm" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M4 7l8 6 8-6"/></svg></span>onemail</div>
+    <div class="tabs">
+      <div class="tab on"><svg class="ic sm" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg>插件市场</div>
+      <div class="tab"><svg class="ic sm" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 7l8.5 6 8.5-6"/></svg>收件箱<span class="x">×</span></div>
+      <div class="tab-add"><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div>
+    </div>
+    <div class="grow"></div>
+    <div class="tb"><svg class="ic" viewBox="0 0 24 24"><path d="M18 9a6 6 0 10-12 0c0 6-2 6-2 7h16c0-1-2-1-2-7M10 20a2 2 0 004 0"/></svg></div>
+    <div class="tb"><svg class="ic sm" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></div>
+    <div class="tb"><svg class="ic sm" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/></svg></div>
+    <div class="tb"><svg class="ic sm" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></div>
+  </div>
+  <div class="ws">
+    <div class="rail">
+      <div class="applogo"><svg class="ic sm" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M4 7l8 6 8-6"/></svg></div>
+      <div class="acct">YG<span class="b">99+</span></div>
+      <div class="acct g">Q<span class="b">1</span></div>
+      <div class="plus"><svg class="ic sm" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div>
+      <div class="grow"></div>
+      <div class="ric"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></svg></div>
+      <div class="ric"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></div>
+      <div class="ric"><svg class="ic" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></div>
+      <div class="ric"><svg class="ic" viewBox="0 0 24 24"><path d="M3 12h4l2-6 4 12 2-6h6"/></svg></div>
+      <div class="ric on"><svg class="ic" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg></div>
+      <div class="ric"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19 12a7 7 0 00-.1-1.2l2-1.5-2-3.4-2.3.9a7 7 0 00-2.1-1.2L14 3h-4l-.5 2.6a7 7 0 00-2.1 1.2l-2.3-.9-2 3.4 2 1.5A7 7 0 005 12c0 .4 0 .8.1 1.2l-2 1.5 2 3.4 2.3-.9a7 7 0 002.1 1.2L10 21h4l.5-2.6a7 7 0 002.1-1.2l2.3.9 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z"/></svg></div>
+      <div class="me">YG</div>
+    </div>
+    <div class="card page">
+      <div class="mk-top">
+        <div>
+          <div class="overline">MARKETPLACE</div>
+          <h1>插件市场</h1>
+          <p>由社区和官方共同打造，让邮箱变成你自己的样子</p>
+        </div>
+        <div class="grow"></div>
+        <div class="right">
+          <div class="mk-search"><svg class="ic sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>搜索插件、作者或功能<kbd>Ctrl K</kbd></div>
+          <div class="mk-dev"><svg class="ic sm" viewBox="0 0 24 24"><path d="M9 8l-4 4 4 4M15 8l4 4-4 4"/></svg>开发者模式</div>
+        </div>
+      </div>
+      <div class="mk-nav">
+        <div class="t on">发现</div>
+        <div class="t">已安装 <span class="n">6</span></div>
+        <div class="t">可更新 <span class="hot">1</span></div>
+        <div class="t">我的发布</div>
+        <div class="grow"></div>
+        <div class="sort">本周热门 <svg class="ic xs" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></div>
+      </div>
+      <div class="mk-body">
+        <div class="cats">
+          <div class="cl">分类</div>
+          <div class="c on"><span class="d"></span>全部<span class="cnt">128</span></div>
+          <div class="c"><span class="d"></span>办公效率<span class="cnt">46</span></div>
+          <div class="c"><span class="d"></span>邮件增强<span class="cnt">32</span></div>
+          <div class="c"><span class="d"></span>数据与报表<span class="cnt">21</span></div>
+          <div class="c"><span class="d"></span>开发工具<span class="cnt">18</span></div>
+          <div class="c"><span class="d"></span>生活服务<span class="cnt">11</span></div>
+          <div class="sep"></div>
+          <div class="cl">我的</div>
+          <div class="c sub">已安装</div>
+          <div class="c sub">待更新</div>
+          <div class="c sub">收藏</div>
+        </div>
+        <div class="main">
+          <div class="sec-head"><span class="k">EDITOR'S PICK</span><h2>本期精选</h2><div class="grow"></div><a>查看全部 →</a></div>
+          <div class="feat">
+            <div class="txt">
+              <div class="kicker">邮件增强 · 本周上升最快</div>
+              <h3>发票助手 <span class="verified">✓ 已验证</span></h3>
+              <div class="sub">云效工作室 · v1.4.2</div>
+              <div class="desc">自动从邮件里识别发票，汇总金额、开票方和报销状态，按月生成一张干净的清单。</div>
+              <div class="meta">
+                <span class="who"><i>云</i>云效工作室</span><span class="dot"></span><span>★ 4.8</span><span class="dot"></span><span>1.2k 安装</span>
+                <span class="grow"></span>
+                <div class="btn sm installed">已安装</div>
+                <div class="btn primary sm">打开</div>
+              </div>
+            </div>
+            <div class="stage">
+              <div class="miniwin">
+                <div class="mh"><div class="mt"><svg class="ic xs" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M9 11h6M9 15h6"/></svg></div><b>发票助手</b><span class="pill">2026 年 12 月</span></div>
+                <div class="mstats">
+                  <div class="mstat"><div class="k">本月发票</div><div class="v">12 张</div></div>
+                  <div class="mstat"><div class="k">合计金额</div><div class="v blue">¥41,860</div></div>
+                  <div class="mstat"><div class="k">待报销</div><div class="v">5 张</div></div>
+                </div>
+                <div class="mtable">
+                  <div class="mtr"><span>日期</span><span>开票方</span><span class="r">金额</span><span></span></div>
+                  <div class="mtr"><span>12-22</span><span>云启科技 · 技术服务费</span><span class="r">¥12,800.00</span><span class="st">已报销</span></div>
+                  <div class="mtr"><span>12-19</span><span>顺丰速运 · 运费</span><span class="r">¥86.00</span><span class="st w">待报销</span></div>
+                  <div class="mtr"><span>12-18</span><span>阿里云 · 云服务器</span><span class="r">¥3,420.00</span><span class="st w">待报销</span></div>
+                  <div class="mtr"><span>12-15</span><span>携程 · 差旅住宿</span><span class="r">¥1,256.00</span><span class="st">已报销</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="list-head"><h3>全部插件</h3><span>128 个</span><div class="grow"></div><a>按分类浏览 →</a></div>
+          <div class="plist">
+            <div class="prow head"><span class="idx">01</span><span></span><span>插件</span><span>简介</span><span>分类</span><span>评分</span><span></span></div>
+            <div class="prow">
+              <span class="idx">01</span>
+              <div class="tile green"><svg class="ic sm" viewBox="0 0 24 24"><path d="M5 4h14v16H5z"/><path d="M8.5 9h7M8.5 13h7"/></svg></div>
+              <div><div class="nm">待办清单 <span class="verified">✓</span></div><div class="by">onemail 官方</div></div>
+              <div class="desc">把邮件一键转成待办，按项目、优先级和截止日期管理</div>
+              <span class="cat">办公效率</span><span class="rate">4.9</span><div class="act"><div class="btn sm installed">已安装</div></div>
+            </div>
+            <div class="prow">
+              <span class="idx">02</span>
+              <div class="tile amber"><svg class="ic sm" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 19c.6-3 2.8-4.6 6-4.6s5.4 1.6 6 4.6M16 8.5a2.5 2.5 0 100-5"/></svg></div>
+              <div><div class="nm">CRM 客户助手 <span class="verified">✓</span></div><div class="by">Growth Labs</div></div>
+              <div class="desc">在邮件里直接查看客户档案、往来记录与跟进任务</div>
+              <span class="cat">邮件增强</span><span class="rate">4.7</span><div class="act"><div class="btn sm">安装</div></div>
+            </div>
+            <div class="prow">
+              <span class="idx">03</span>
+              <div class="tile purple"><svg class="ic sm" viewBox="0 0 24 24"><path d="M5 19V9M12 19V5M19 19v-7"/></svg></div>
+              <div><div class="nm">周报生成</div><div class="by">云效工作室</div></div>
+              <div class="desc">汇总本周邮件与日程，自动生成一份可编辑的周报草稿</div>
+              <span class="cat">办公效率</span><span class="rate">4.6</span><div class="act"><div class="btn sm installed">已安装</div></div>
+            </div>
+            <div class="prow">
+              <span class="idx">04</span>
+              <div class="tile slate"><svg class="ic sm" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM8 9h8M8 13h5"/></svg></div>
+              <div><div class="nm">合同审查 <span class="verified">✓</span></div><div class="by">LegalX</div></div>
+              <div class="desc">标出合同中的关键条款、付款节点与风险点，生成审查意见</div>
+              <span class="cat">办公效率</span><span class="rate">4.9</span><div class="act"><div class="btn sm">安装</div></div>
+            </div>
+            <div class="prow">
+              <span class="idx">05</span>
+              <div class="tile teal"><svg class="ic sm" viewBox="0 0 24 24"><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7z"/><circle cx="7" cy="18" r="1.6"/><circle cx="17" cy="18" r="1.6"/></svg></div>
+              <div><div class="nm">快递查询</div><div class="by">社区插件</div></div>
+              <div class="desc">自动识别邮件里的运单号，追踪物流进度并提醒签收</div>
+              <span class="cat">生活服务</span><span class="rate">4.5</span><div class="act"><div class="btn sm installed">已安装</div></div>
+            </div>
+            <div class="prow">
+              <span class="idx">06</span>
+              <div class="tile rose"><svg class="ic sm" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg></div>
+              <div><div class="nm">会议室预定 <span class="verified">✓</span></div><div class="by">onemail 官方</div></div>
+              <div class="desc">从会议邀请里提取时间地点，查找并预定会议室</div>
+              <span class="cat">办公效率</span><span class="rate">4.8</span><div class="act"><div class="btn sm installed">已安装</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ B. 插件入口 + 全页打开 ============ -->
+<section class="shot" id="entry">
+  <div class="tbar">
+    <div class="brand"><span class="mark"><svg class="ic sm" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M4 7l8 6 8-6"/></svg></span>onemail</div>
+    <div class="tabs">
+      <div class="tab"><svg class="ic sm" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 7l8.5 6 8.5-6"/></svg>收件箱</div>
+      <div class="tab on"><span class="tile blue" style="width:16px;height:16px;border-radius:4px"><svg class="ic" viewBox="0 0 24 24" style="width:10px;height:10px"><path d="M6 3h9l4 4v14H6z"/><path d="M9 11h6M9 15h6"/></svg></span>发票助手<span class="x">×</span></div>
+      <div class="tab"><span class="tile green" style="width:16px;height:16px;border-radius:4px"></span>待办清单</div>
+      <div class="tab-add"><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div>
+    </div>
+    <div class="grow"></div>
+    <div class="tb"><svg class="ic" viewBox="0 0 24 24"><path d="M18 9a6 6 0 10-12 0c0 6-2 6-2 7h16c0-1-2-1-2-7M10 20a2 2 0 004 0"/></svg></div>
+    <div class="tb"><svg class="ic sm" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></div>
+    <div class="tb"><svg class="ic sm" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/></svg></div>
+    <div class="tb"><svg class="ic sm" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></div>
+  </div>
+  <div class="ws">
+    <div class="rail">
+      <div class="applogo"><svg class="ic sm" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M4 7l8 6 8-6"/></svg></div>
+      <div class="acct">YG<span class="b">99+</span></div>
+      <div class="acct g">Q<span class="b">1</span></div>
+      <div class="plus"><svg class="ic sm" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div>
+      <div class="grow"></div>
+      <div class="ric"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></svg></div>
+      <div class="ric"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></div>
+      <div class="ric"><svg class="ic" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></div>
+      <div class="ric"><svg class="ic" viewBox="0 0 24 24"><path d="M3 12h4l2-6 4 12 2-6h6"/></svg></div>
+      <div class="ric on"><svg class="ic" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg></div>
+      <div class="ric"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19 12a7 7 0 00-.1-1.2l2-1.5-2-3.4-2.3.9a7 7 0 00-2.1-1.2L14 3h-4l-.5 2.6a7 7 0 00-2.1 1.2l-2.3-.9-2 3.4 2 1.5A7 7 0 005 12c0 .4 0 .8.1 1.2l-2 1.5 2 3.4 2.3-.9a7 7 0 002.1 1.2L10 21h4l.5-2.6a7 7 0 002.1-1.2l2.3.9 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z"/></svg></div>
+      <div class="me">YG</div>
+    </div>
+    <div class="card side">
+      <div class="compose"><svg class="ic sm" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>写邮件</div>
+      <div class="ss"><svg class="ic sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>查找文件夹或标签</div>
+      <div class="it"><svg class="ic sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2"/></svg>今日<span class="cnt">3</span></div>
+      <div class="it"><svg class="ic sm" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 7l8.5 6 8.5-6"/></svg>收件箱<span class="cnt">3,339</span></div>
+      <div class="it"><svg class="ic sm" viewBox="0 0 24 24"><path d="M12 4l2.5 5 5.5.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.5-.8z"/></svg>星标<span class="cnt">1</span></div>
+      <div class="it"><svg class="ic sm" viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-2.5-6.5z"/></svg>已发送</div>
+      <div class="it"><svg class="ic sm" viewBox="0 0 24 24"><path d="M5 4h14v16H5zM8 9h8M8 13h8"/></svg>草稿<span class="cnt">1</span></div>
+      <div class="grp">插件<span class="grow"></span>管理</div>
+      <div class="plug on"><span class="pt tile blue"><svg class="ic" viewBox="0 0 24 24" style="width:11px;height:11px"><path d="M6 3h9l4 4v14H6z"/><path d="M9 11h6M9 15h6"/></svg></span>发票助手</div>
+      <div class="plug"><span class="pt tile green"><svg class="ic" viewBox="0 0 24 24" style="width:11px;height:11px"><path d="M5 4h14v16H5zM8.5 9h7M8.5 13h7"/></svg></span>待办清单</div>
+      <div class="plug"><span class="pt tile amber"><svg class="ic" viewBox="0 0 24 24" style="width:11px;height:11px"><circle cx="9" cy="8" r="3"/><path d="M3 19c.6-3 2.8-4.6 6-4.6s5.4 1.6 6 4.6"/></svg></span>客户看板</div>
+      <div class="plug"><span class="pt tile teal"><svg class="ic" viewBox="0 0 24 24" style="width:11px;height:11px"><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7z"/></svg></span>快递查询</div>
+      <div class="plug"><span class="pt tile purple"><svg class="ic" viewBox="0 0 24 24" style="width:11px;height:11px"><path d="M5 19V9M12 19V5M19 19v-7"/></svg></span>周报生成</div>
+      <div class="plug"><span class="pt tile rose"><svg class="ic" viewBox="0 0 24 24" style="width:11px;height:11px"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17"/></svg></span>会议室预定</div>
+      <div class="manage"><svg class="ic sm" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>浏览插件市场</div>
+    </div>
+    <div class="card plugpage">
+      <div class="pp-head">
+        <div class="pt"><svg class="ic" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M9 11h6M9 15h6"/></svg></div>
+        <div><h2>发票助手</h2><div class="sub">从邮件中自动归集的发票</div></div>
+        <div class="grow"></div>
+        <div class="month">2026 年 12 月 <svg class="ic xs" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></div>
+        <div class="btn primary"><svg class="ic sm" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 7l8.5 6 8.5-6"/></svg>从邮箱提取</div>
+      </div>
+      <div class="stat-row">
+        <div class="stat"><div class="k">本月发票</div><div class="v">12 <small>张</small></div></div>
+        <div class="stat"><div class="k">合计金额</div><div class="v blue">¥41,860</div></div>
+        <div class="stat"><div class="k">待报销</div><div class="v">5 <small>张 · ¥16,240</small></div></div>
+      </div>
+      <div class="ptable">
+        <div class="tr th"><span>日期</span><span>开票方</span><span class="r">金额</span><span>来源邮件</span><span>状态</span><span></span></div>
+        <div class="tr"><span>12-22</span><span class="nm">云启科技 · 技术服务费</span><span class="r">¥12,800.00</span><span>张伟 · Q4 供应商合同…</span><span><span class="badge green">已报销</span></span><span class="link">查看邮件</span></div>
+        <div class="tr"><span>12-19</span><span class="nm">顺丰速运 · 运费</span><span class="r">¥86.00</span><span>顺丰电子发票</span><span><span class="badge amber">待报销</span></span><span class="link">查看邮件</span></div>
+        <div class="tr"><span>12-18</span><span class="nm">阿里云 · 云服务器</span><span class="r">¥3,420.00</span><span>阿里云账单</span><span><span class="badge amber">待报销</span></span><span class="link">查看邮件</span></div>
+        <div class="tr"><span>12-15</span><span class="nm">携程 · 差旅住宿</span><span class="r">¥1,256.00</span><span>携程订单确认</span><span><span class="badge green">已报销</span></span><span class="link">查看邮件</span></div>
+        <div class="tr"><span>12-12</span><span class="nm">未识别 · 缺少发票附件</span><span class="r">—</span><span>财务共享中心</span><span><span class="badge gray">待补充</span></span><span class="link">查看邮件</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+</body>
+</html>

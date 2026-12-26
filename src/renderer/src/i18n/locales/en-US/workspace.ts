@@ -392,5 +392,64 @@ export default {
       placeholder: 'e.g. Write a short, polite delay notice to the client',
       submit: 'Start drafting'
     }
+  },
+  plugins: {
+    title: 'Plugin market',
+    subtitle: 'Install and manage plugins to unlock more in onemail.',
+    searchPlaceholder: 'Search plugins, authors or features',
+    upload: 'Upload plugin',
+    sortWeekly: 'Trending this week',
+    install: 'Install',
+    uninstall: 'Uninstall',
+    update: 'Update',
+    updateTo: 'Update to v{{version}}',
+    count: '{{count}} plugins',
+    clearSearch: 'Clear search',
+    sandboxNote: 'Plugins run in a sandbox and can only access data you explicitly allow',
+    sync: 'Sync market',
+    syncing: 'Syncing…',
+    syncedAt: 'Synced · {{time}}',
+    neverSynced: 'Not synced yet',
+    syncHint: 'Pull the latest plugin list from the GitHub repository',
+    builtin: 'Built-in',
+    tabs: {
+      market: 'Marketplace',
+      installed: 'Installed',
+      updates: 'Updates',
+      mine: 'My plugins'
+    },
+    categories: {
+      all: 'All',
+      office: 'Productivity',
+      mail: 'Mail',
+      data: 'Data & reports',
+      dev: 'Developer',
+      life: 'Lifestyle'
+    },
+    groups: {
+      featured: "Editor's pick",
+      featuredHint: 'Hand-picked by the onemail team'
+    },
+    empty: {
+      search: 'No plugins match your search',
+      installed: 'No plugins installed yet',
+      updates: 'All plugins are up to date',
+      market: 'No plugins in the market yet, try Sync market'
+    },
+    mine: {
+      title: 'You have not published any plugins',
+      desc: 'Package and upload a plugin, and it will appear here once it passes review.',
+      action: 'Package and upload'
+    },
+    toast: {
+      installed: '{{name}} installed',
+      uninstalled: '{{name}} uninstalled',
+      updated: '{{name}} updated to v{{version}}',
+      uploadSoon: 'Plugin publishing is coming soon'
+    },
+    host: {
+      market: 'Plugin market',
+      reload: 'Reload'
+    }
   }
 }

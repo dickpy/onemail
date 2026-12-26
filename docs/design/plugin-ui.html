@@ -1,0 +1,955 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>onemail · 插件系统设计稿</title>
+<style>
+  :root {
+    --text: #1b1b20;
+    --muted: #77777f;
+    --faint: #a3a3aa;
+    --border: #e5e5ea;
+    --soft: #f4f4f6;
+    --blue: #0f81fe;
+    --blue-strong: #0a6fe6;
+    --blue-soft: #e9f2ff;
+    --navy: #1c2333;
+    --green: #1aa36b;
+    --green-soft: #e6f6ee;
+    --amber: #c07a12;
+    --amber-soft: #fdf2df;
+    --purple: #7a5cf0;
+    --purple-soft: #efeafd;
+    --red: #e5484d;
+    --card-shadow: 0 6px 24px rgba(40, 50, 80, .07), 0 1px 2px rgba(40, 50, 80, .04);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #cfd6e2; font-family: "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", sans-serif; color: var(--text); font-size: 13px; }
+  .shot { width: 1560px; height: 980px; overflow: hidden; display: flex; flex-direction: column; margin: 0 auto; position: relative;
+    background:
+      radial-gradient(1100px 700px at 12% 8%, #d9eefb 0%, transparent 60%),
+      radial-gradient(1000px 700px at 88% 20%, #e3ddf7 0%, transparent 62%),
+      radial-gradient(900px 600px at 60% 100%, #f6e6ee 0%, transparent 60%),
+      linear-gradient(120deg, #e3f1fb 0%, #e9edf9 45%, #e7e2f5 100%);
+  }
+  .shot + .shot { margin-top: 40px; }
+  svg { display: block; }
+  .ic { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .ic.sm { width: 14px; height: 14px; }
+  .ic.xs { width: 12px; height: 12px; }
+
+  /* top bar */
+  .tbar { height: 46px; flex: none; display: flex; align-items: center; padding: 0 8px 0 16px; gap: 8px; }
+  .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; margin-right: 10px; }
+  .brand .mark { width: 24px; height: 24px; border-radius: 7px; background: linear-gradient(140deg, #ff7a59, #f0432f); display: flex; align-items: center; justify-content: center; color: #fff; box-shadow: 0 2px 6px rgba(240, 67, 47, .35); }
+  .tabs { display: flex; align-items: center; gap: 6px; }
+  .tab { height: 30px; padding: 0 12px; border-radius: 10px; background: rgba(255,255,255,.55); display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: #4c4c55; border: 1px solid rgba(255,255,255,.7); }
+  .tab.on { background: #fff; color: var(--text); font-weight: 600; box-shadow: 0 2px 8px rgba(40,50,80,.08); border-color: transparent; }
+  .tab .x { color: var(--faint); margin-left: 3px; font-size: 13px; }
+  .tab-add { width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; color: #7c8492; }
+  .tbar .grow { flex: 1; }
+  .tbar .tb { width: 32px; height: 30px; display: flex; align-items: center; justify-content: center; color: #5f6672; }
+
+  /* workspace */
+  .ws { flex: 1; min-height: 0; display: flex; gap: 8px; padding: 0 10px 10px 0; }
+  .rail { width: 52px; flex: none; display: flex; flex-direction: column; align-items: center; padding: 6px 0 8px; gap: 8px; }
+  .rail .applogo { width: 30px; height: 30px; border-radius: 9px; background: linear-gradient(140deg, #ff7a59, #f0432f); display: flex; align-items: center; justify-content: center; color: #fff; margin-bottom: 6px; box-shadow: 0 2px 6px rgba(240,67,47,.3); }
+  .rail .acct { width: 30px; height: 30px; border-radius: 9px; background: #2f6bff; color: #fff; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center; position: relative; }
+  .rail .acct.g { background: #1aa36b; }
+  .rail .acct .b { position: absolute; top: -6px; right: -8px; background: var(--blue); color: #fff; font-size: 9px; font-weight: 700; padding: 1px 4px; border-radius: 999px; border: 1.5px solid #e6eefb; }
+  .rail .plus { width: 30px; height: 30px; border-radius: 50%; background: rgba(255,255,255,.75); display: flex; align-items: center; justify-content: center; color: #5f6672; box-shadow: 0 1px 4px rgba(40,50,80,.1); }
+  .rail .grow { flex: 1; }
+  .rail .ric { width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; color: #4c4c55; position: relative; }
+  .rail .ric.on { color: var(--blue-strong); }
+  .rail .ric .dot { position: absolute; top: 3px; right: 3px; width: 6px; height: 6px; border-radius: 50%; background: var(--blue); }
+  .rail .me { width: 28px; height: 28px; border-radius: 50%; background: #f0b429; color: #fff; font-size: 10.5px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+
+  .card { background: #fff; border-radius: 16px; box-shadow: var(--card-shadow); }
+  .page { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; padding: 26px 32px 0; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 15px; border-radius: 10px; border: 1px solid var(--border); background: #fff; color: var(--text); font-size: 12.5px; font-weight: 550; white-space: nowrap; }
+  .btn.primary { background: var(--navy); border-color: var(--navy); color: #fff; font-weight: 600; }
+  .btn.blue { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 600; }
+  .btn.sm { height: 28px; padding: 0 11px; font-size: 12px; border-radius: 8px; }
+  .btn.installed { background: var(--soft); border-color: transparent; color: var(--muted); }
+  .chip { display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border-radius: 999px; font-size: 12px; color: var(--muted); background: transparent; white-space: nowrap; }
+  .chip.on { background: #fff; border: 1px solid var(--border); color: var(--text); font-weight: 600; box-shadow: 0 1px 3px rgba(40,50,80,.06); }
+  .search { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 11px; border-radius: 10px; background: var(--soft); color: var(--faint); font-size: 12.5px; }
+  .tile { width: 42px; height: 42px; border-radius: 12px; display: flex; align-items: center; justify-content: center; color: #fff; flex: none; }
+  .tile.lg { width: 64px; height: 64px; border-radius: 17px; }
+  .tile.blue { background: linear-gradient(140deg, #55a8ff, #0b6fe8); }
+  .tile.green { background: linear-gradient(140deg, #4fc98f, #189158); }
+  .tile.purple { background: linear-gradient(140deg, #9783ec, #5e44c4); }
+  .tile.amber { background: linear-gradient(140deg, #f4b454, #cb7c10); }
+  .tile.teal { background: linear-gradient(140deg, #49c6cb, #128c94); }
+  .tile.rose { background: linear-gradient(140deg, #f08398, #cb4a65); }
+  .tile.slate { background: linear-gradient(140deg, #8493a9, #4d5b71); }
+  .verified { display: inline-flex; align-items: center; gap: 3px; color: var(--blue-strong); font-size: 11px; font-weight: 600; }
+  .badge { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 6px; font-size: 11px; font-weight: 600; }
+  .badge.blue { background: var(--blue-soft); color: var(--blue-strong); }
+  .badge.green { background: var(--green-soft); color: var(--green); }
+  .badge.amber { background: var(--amber-soft); color: var(--amber); }
+  .badge.gray { background: #eef0f3; color: var(--muted); }
+
+  /* ============ 1. workbench home ============ */
+  .wb-head { display: flex; align-items: flex-end; gap: 14px; padding-bottom: 20px; border-bottom: 1px solid #f0f0f3; }
+  .wb-head h1 { margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -.3px; }
+  .wb-head p { margin: 5px 0 0; font-size: 12.5px; color: var(--muted); }
+  .wb-head .grow { flex: 1; }
+  .wb-head .search { width: 220px; }
+  .wb-body { flex: 1; overflow: hidden; padding-top: 22px; }
+  .sec-title { display: flex; align-items: baseline; gap: 9px; margin: 0 0 13px; }
+  .sec-title h2 { margin: 0; font-size: 14px; font-weight: 700; }
+  .sec-title span { font-size: 12px; color: var(--faint); }
+  .sec-title .grow { flex: 1; }
+  .sec-title a { font-size: 12px; color: var(--blue-strong); font-weight: 550; }
+  .app-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 13px; }
+  .app { border: 1px solid #ececf0; border-radius: 14px; padding: 15px 15px 12px; display: flex; flex-direction: column; gap: 11px; min-height: 140px; position: relative; background: #fff; }
+  .app.hot { border-color: rgba(15,129,254,.45); box-shadow: 0 0 0 3px rgba(15,129,254,.08); }
+  .app .more { position: absolute; top: 12px; right: 12px; color: var(--faint); }
+  .app .top { display: flex; gap: 11px; align-items: center; }
+  .app .top .tile { width: 40px; height: 40px; border-radius: 11px; }
+  .app .nm { font-size: 13.5px; font-weight: 650; display: flex; align-items: center; gap: 5px; }
+  .app .by { font-size: 11px; color: var(--faint); margin-top: 2px; }
+  .app .desc { font-size: 12px; color: var(--muted); line-height: 1.55; }
+  .app .foot { margin-top: auto; display: flex; align-items: center; font-size: 11px; color: var(--faint); }
+  .app .foot .grow { flex: 1; }
+  .app .foot .open { color: var(--blue-strong); font-weight: 600; font-size: 12px; }
+  .app.add { border-style: dashed; border-color: #d6d8de; align-items: center; justify-content: center; color: var(--muted); gap: 8px; background: #fbfbfc; }
+  .app.add .plus { width: 36px; height: 36px; border-radius: 11px; background: #fff; border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; }
+  .wb-sec { margin-top: 26px; }
+  .rec-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 13px; }
+  .rec { border: 1px solid #ececf0; border-radius: 14px; padding: 13px 14px; display: flex; gap: 11px; align-items: center; }
+  .rec .tile { width: 38px; height: 38px; border-radius: 10px; }
+  .rec .t { font-size: 13px; font-weight: 650; }
+  .rec .d { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+  .rec .meta { font-size: 10.5px; color: var(--faint); margin-top: 3px; }
+  .rec .grow { flex: 1; min-width: 0; }
+  .wb-foot { margin: auto -32px 0; padding: 12px 32px; display: flex; align-items: center; gap: 7px; font-size: 11.5px; color: var(--faint); border-top: 1px solid #f0f0f3; }
+
+  /* ============ 2. market ============ */
+  .mk-head { display: flex; align-items: center; gap: 18px; padding-bottom: 16px; border-bottom: 1px solid #f0f0f3; }
+  .mk-head h1 { margin: 0; font-size: 21px; font-weight: 700; }
+  .mk-tabs { display: flex; gap: 4px; }
+  .mk-tab { height: 32px; padding: 0 12px; border-radius: 9px; display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); }
+  .mk-tab.on { background: var(--soft); color: var(--text); font-weight: 650; }
+  .mk-tab .n { font-size: 11px; color: var(--faint); }
+  .mk-tab .n.hot { background: var(--blue); color: #fff; border-radius: 999px; padding: 1px 6px; font-weight: 700; }
+  .mk-head .grow { flex: 1; }
+  .mk-head .search { width: 220px; }
+  .mk-head .dev { font-size: 12px; color: var(--muted); display: inline-flex; align-items: center; gap: 5px; }
+  .mk-body { flex: 1; padding-top: 14px; overflow: hidden; }
+  .chips { display: flex; gap: 5px; margin-bottom: 14px; }
+  .feature { height: 136px; border-radius: 16px; background: linear-gradient(105deg, #eaf3ff 0%, #f2f7ff 50%, #fdf7ee 100%); border: 1px solid #dce8fa; display: flex; align-items: center; padding: 0 26px; gap: 20px; overflow: hidden; }
+  .feature .txt { flex: 1; }
+  .feature .kicker { font-size: 11px; font-weight: 700; color: var(--blue-strong); letter-spacing: .4px; }
+  .feature h2 { margin: 6px 0 5px; font-size: 20px; font-weight: 700; }
+  .feature p { margin: 0 0 11px; font-size: 12.5px; color: #5b6472; line-height: 1.55; max-width: 520px; }
+  .feature .preview { display: flex; gap: 9px; align-items: center; }
+  .feature .pc { width: 104px; height: 76px; background: #fff; border: 1px solid #e4eaf3; border-radius: 10px; box-shadow: 0 8px 18px rgba(40,70,120,.08); padding: 9px; }
+  .feature .pc .l { height: 6px; border-radius: 3px; background: #e9eef5; margin-bottom: 6px; }
+  .feature .pc .l.b { background: #bfd9ff; width: 55%; }
+  .feature .pc .l.s { width: 70%; }
+  .feature .pc.big { width: 136px; height: 92px; }
+  .mk-sec { margin: 20px 0 11px; display: flex; align-items: baseline; gap: 9px; }
+  .mk-sec h3 { margin: 0; font-size: 13.5px; font-weight: 700; }
+  .mk-sec span { font-size: 11.5px; color: var(--faint); }
+  .mk-sec .grow { flex: 1; }
+  .mk-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 13px; }
+  .pc2 { border: 1px solid #ececf0; border-radius: 14px; padding: 14px 14px 12px; display: flex; flex-direction: column; min-height: 168px; background: #fff; }
+  .pc2 .top { display: flex; gap: 10px; align-items: flex-start; }
+  .pc2 .tile { width: 38px; height: 38px; border-radius: 10px; }
+  .pc2 .nm { font-size: 13px; font-weight: 650; display: flex; align-items: center; gap: 5px; }
+  .pc2 .by { font-size: 10.5px; color: var(--faint); margin-top: 2px; }
+  .pc2 .desc { font-size: 11.5px; color: var(--muted); line-height: 1.55; margin: 9px 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .pc2 .foot { margin-top: auto; display: flex; align-items: center; gap: 7px; font-size: 11px; color: var(--faint); }
+  .pc2 .foot .grow { flex: 1; }
+  .pc2 .tag { font-size: 10.5px; color: var(--muted); background: var(--soft); padding: 2px 6px; border-radius: 5px; }
+
+  /* ============ 3. detail ============ */
+  .dt-bar { padding-bottom: 12px; display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); border-bottom: 1px solid #f0f0f3; }
+  .dt-body { flex: 1; padding-top: 18px; display: flex; gap: 20px; overflow: hidden; }
+  .dt-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+  .hero { border: 1px solid #ececf0; border-radius: 16px; padding: 20px 22px; display: flex; gap: 16px; align-items: center; background: linear-gradient(100deg, #fff 55%, #f4f9ff 100%); }
+  .hero .info { flex: 1; min-width: 0; }
+  .hero h1 { margin: 0; font-size: 20px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+  .hero .l2 { margin-top: 6px; font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 7px; }
+  .hero .l3 { margin-top: 9px; display: flex; gap: 5px; }
+  .hero .acts { display: flex; flex-direction: column; gap: 8px; }
+  .hero .acts .btn { height: 36px; padding: 0 30px; }
+  .shots { border: 1px solid #ececf0; border-radius: 16px; padding: 16px 18px; }
+  .shots .cap { font-size: 13px; font-weight: 650; margin-bottom: 11px; }
+  .shots .row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 11px; }
+  .thumb { height: 132px; border-radius: 10px; border: 1px solid var(--border); background: #f7f9fc; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+  .thumb .h { height: 8px; width: 42%; border-radius: 4px; background: #c9d6e8; }
+  .thumb .row2 { display: flex; gap: 6px; flex: 1; }
+  .thumb .box { flex: 1; background: #fff; border: 1px solid #e7ecf3; border-radius: 6px; padding: 6px; display: flex; flex-direction: column; gap: 4px; }
+  .thumb .l { height: 5px; border-radius: 3px; background: #e7ecf3; }
+  .thumb .l.b { background: #b9d8ff; width: 60%; }
+  .thumb .l.s { width: 75%; }
+  .thumb .pill { height: 13px; width: 38px; border-radius: 7px; background: #dff0e6; }
+  .about { border: 1px solid #ececf0; border-radius: 16px; padding: 16px 18px; }
+  .about h4 { margin: 0 0 7px; font-size: 13px; font-weight: 650; }
+  .about p { margin: 0 0 7px; font-size: 12px; color: #4b5563; line-height: 1.7; }
+  .about ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+  .about li { font-size: 12px; color: #4b5563; display: flex; gap: 8px; align-items: baseline; }
+  .about li::before { content: ""; width: 4px; height: 4px; border-radius: 50%; background: var(--blue); flex: none; transform: translateY(-2px); }
+  .dt-side { width: 288px; flex: none; display: flex; flex-direction: column; gap: 14px; }
+  .side-card { border: 1px solid #ececf0; border-radius: 16px; padding: 15px 16px; }
+  .side-card h4 { margin: 0 0 8px; font-size: 12.5px; font-weight: 650; }
+  .perm { display: flex; gap: 9px; align-items: flex-start; padding: 6px 0; }
+  .perm .pi { width: 26px; height: 26px; border-radius: 8px; background: var(--soft); display: flex; align-items: center; justify-content: center; color: var(--muted); flex: none; }
+  .perm .pt { font-size: 12px; font-weight: 600; }
+  .perm .pd { font-size: 11px; color: var(--muted); margin-top: 1px; line-height: 1.45; }
+  .kv { display: flex; justify-content: space-between; font-size: 12px; padding: 5px 0; color: var(--muted); }
+  .kv b { color: var(--text); font-weight: 500; }
+  .devline { display: flex; gap: 9px; align-items: center; padding-top: 9px; margin-top: 3px; border-top: 1px solid #f0f0f3; font-size: 12px; }
+  .devline .av { width: 28px; height: 28px; border-radius: 50%; background: var(--purple-soft); color: var(--purple); display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; }
+
+  /* ============ 4. install dialog ============ */
+  .dim { position: absolute; inset: 0; background: rgba(238, 242, 249, .62); backdrop-filter: blur(2.5px); z-index: 5; display: flex; align-items: center; justify-content: center; }
+  .dialog { width: 520px; background: #fff; border-radius: 20px; box-shadow: 0 28px 80px rgba(25,35,60,.22), 0 2px 8px rgba(25,35,60,.08); padding: 26px 26px 20px; }
+  .dialog .dh { display: flex; gap: 14px; align-items: center; }
+  .dialog .dh .tile { width: 52px; height: 52px; border-radius: 14px; }
+  .dialog h2 { margin: 0; font-size: 18px; font-weight: 700; }
+  .dialog .sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .dialog .lead { margin: 18px 0 8px; font-size: 12.5px; font-weight: 650; }
+  .dialog .plist { border: 1px solid var(--border); border-radius: 13px; padding: 3px 14px; }
+  .dialog .perm { padding: 8px 0; }
+  .dialog .perm + .perm { border-top: 1px solid #f1f1f4; }
+  .dialog .note { margin-top: 12px; display: flex; gap: 8px; font-size: 11.5px; color: var(--muted); line-height: 1.55; background: var(--soft); border-radius: 11px; padding: 10px 12px; }
+  .dialog .dfoot { margin-top: 18px; display: flex; gap: 10px; justify-content: flex-end; }
+  .dialog .dfoot .btn { height: 36px; padding: 0 18px; }
+  .dialog .dfoot .btn.blue { padding: 0 22px; }
+
+  /* ============ 5. running plugin ============ */
+  .run-col { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+  .run-card { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; padding: 22px 26px 0; }
+  .plug-head { display: flex; align-items: center; gap: 12px; }
+  .plug-head .tile { width: 38px; height: 38px; border-radius: 10px; }
+  .plug-head h2 { margin: 0; font-size: 17px; font-weight: 700; }
+  .plug-head .sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+  .plug-head .grow { flex: 1; }
+  .plug-head .month { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 11px; border: 1px solid var(--border); border-radius: 9px; font-size: 12px; }
+  .stat-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 11px; margin-top: 18px; }
+  .stat { border: 1px solid #ececf0; border-radius: 13px; padding: 12px 15px; background: #fbfbfd; }
+  .stat .k { font-size: 11.5px; color: var(--muted); }
+  .stat .v { font-size: 22px; font-weight: 700; margin-top: 3px; letter-spacing: -.3px; }
+  .stat .v small { font-size: 11.5px; font-weight: 500; color: var(--faint); margin-left: 4px; }
+  .stat .v.blue { color: var(--blue-strong); }
+  .ptable { margin-top: 15px; border: 1px solid #ececf0; border-radius: 13px; overflow: hidden; }
+  .ptable .tr { display: grid; grid-template-columns: 78px 1.5fr 108px 1.15fr 92px 78px; align-items: center; padding: 0 14px; height: 42px; font-size: 12px; border-top: 1px solid #f2f2f5; }
+  .ptable .tr.th { height: 34px; background: #fafafc; border-top: none; font-size: 11px; color: var(--faint); }
+  .ptable .tr .nm { font-weight: 550; }
+  .ptable .tr .link { color: var(--blue-strong); font-size: 11.5px; }
+  .ptable .tr .r { text-align: right; font-variant-numeric: tabular-nums; }
+  .sandbox { flex: none; height: 38px; border-radius: 12px; display: flex; align-items: center; gap: 7px; padding: 0 14px; font-size: 11.5px; color: var(--muted); background: rgba(255,255,255,.72); border: 1px solid rgba(255,255,255,.9); }
+  .sandbox .grow { flex: 1; }
+  .sandbox .act { color: var(--muted); }
+
+  /* ============ 6. mail with plugin slot ============ */
+  .side { width: 196px; flex: none; padding: 12px; display: flex; flex-direction: column; gap: 1px; overflow: hidden; }
+  .side .compose { height: 34px; border-radius: 10px; background: var(--navy); color: #fff; font-size: 12.5px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 6px; margin-bottom: 10px; }
+  .side .ss { height: 30px; border-radius: 9px; background: var(--soft); display: flex; align-items: center; gap: 7px; padding: 0 9px; font-size: 12px; color: var(--faint); margin-bottom: 8px; }
+  .side .it { height: 32px; border-radius: 9px; padding: 0 9px; display: flex; align-items: center; gap: 9px; font-size: 12.5px; color: #44444d; }
+  .side .it.on { background: var(--blue-soft); color: #1656c4; font-weight: 600; }
+  .side .it .cnt { margin-left: auto; font-size: 11px; color: var(--faint); font-weight: 400; }
+  .side .grp { font-size: 11px; color: var(--faint); padding: 11px 9px 4px; display: flex; align-items: center; }
+  .side .grp .grow { flex: 1; }
+  .mlist { width: 296px; flex: none; display: flex; flex-direction: column; overflow: hidden; padding: 12px 8px 0; }
+  .mlist .mh { padding: 0 8px 10px; display: flex; align-items: center; gap: 8px; }
+  .mlist .mh b { font-size: 14px; font-weight: 700; }
+  .mlist .mh span { font-size: 11px; color: var(--faint); }
+  .mlist .ms { margin: 0 4px 8px; height: 32px; border-radius: 10px; background: var(--soft); display: flex; align-items: center; gap: 7px; padding: 0 10px; font-size: 12px; color: var(--faint); }
+  .mrow { padding: 10px 8px 10px 10px; display: flex; gap: 9px; border-radius: 11px; }
+  .mrow.on { background: var(--blue-soft); }
+  .mrow .av { width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 11.5px; font-weight: 700; flex: none; }
+  .mrow .c { flex: 1; min-width: 0; }
+  .mrow .l1 { display: flex; align-items: baseline; gap: 6px; font-size: 12.5px; }
+  .mrow .l1 b { font-weight: 600; }
+  .mrow .l1 .t { margin-left: auto; font-size: 10.5px; color: var(--faint); font-weight: 400; }
+  .mrow .l2 { font-size: 12px; color: #3f3f48; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mrow .l3 { font-size: 11px; color: var(--faint); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .reader { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; padding: 16px 24px 0; position: relative; }
+  .reader .rtools { display: flex; align-items: center; gap: 2px; color: #4c4c55; height: 32px; }
+  .reader .rtools .grow { flex: 1; }
+  .reader .rtools .ti { width: 30px; height: 30px; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: #4c4c55; }
+  .reader .rtools .ti.on { background: var(--blue-soft); color: var(--blue-strong); }
+  .reader h2 { margin: 14px 0 0; font-size: 21px; font-weight: 700; letter-spacing: -.2px; }
+  .reader .rsub { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 12px; color: var(--muted); }
+  .reader .rsub .av { width: 30px; height: 30px; border-radius: 50%; background: #1aa36b; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; }
+  .reader .rsub .nm { color: var(--text); font-weight: 600; font-size: 12.5px; }
+  .reader .rbody { flex: 1; padding: 22px 0 16px; font-size: 13px; line-height: 1.9; color: #2b2b33; overflow: hidden; }
+  .reader .rbody p { margin: 0 0 11px; }
+  .reader .att { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--border); border-radius: 10px; padding: 7px 11px; font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .plug-menu { position: absolute; top: 50px; right: 16px; width: 262px; background: #fff; border: 1px solid var(--border); border-radius: 13px; box-shadow: 0 16px 44px rgba(25,35,60,.16); padding: 6px; z-index: 3; }
+  .plug-menu .pmt { font-size: 10.5px; color: var(--faint); padding: 6px 9px 4px; }
+  .plug-menu .pmi { display: flex; align-items: center; gap: 9px; padding: 7px 9px; border-radius: 9px; font-size: 12px; }
+  .plug-menu .pmi.hover { background: var(--soft); }
+  .plug-menu .pmi .tile { width: 26px; height: 26px; border-radius: 7px; }
+  .plug-menu .pmi .d { font-size: 10.5px; color: var(--faint); margin-top: 1px; }
+  .plug-menu .pmf { border-top: 1px solid #f1f1f4; margin-top: 4px; padding: 8px 9px 4px; font-size: 11.5px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  .slot { width: 306px; flex: none; display: flex; flex-direction: column; gap: 8px; overflow: hidden; padding: 12px; }
+  .slot-card { background: #fff; border: 1px solid #ececf0; border-radius: 14px; overflow: hidden; box-shadow: var(--card-shadow); }
+  .slot-head { display: flex; align-items: center; gap: 7px; padding: 10px 12px; border-bottom: 1px solid #f2f2f5; font-size: 12px; font-weight: 650; }
+  .slot-head .tile { width: 22px; height: 22px; border-radius: 6px; }
+  .slot-head .grow { flex: 1; }
+  .slot-head .more { color: var(--faint); }
+  .slot-body { padding: 12px 13px; }
+  .contact { display: flex; align-items: center; gap: 10px; }
+  .contact .av { width: 36px; height: 36px; border-radius: 50%; background: #2f6bff; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; }
+  .contact .nm { font-size: 13px; font-weight: 650; }
+  .contact .ti { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .slot-kv { margin-top: 11px; display: flex; flex-direction: column; gap: 6px; font-size: 11.5px; }
+  .slot-kv .r { display: flex; justify-content: space-between; color: var(--muted); }
+  .slot-kv .r b { color: var(--text); font-weight: 550; }
+  .slot-body .btn { width: 100%; margin-top: 11px; height: 32px; }
+  .slot-note { padding: 0 13px 11px; font-size: 10.5px; color: var(--faint); line-height: 1.55; }
+  .slot-card.mini .slot-body { padding: 9px 13px; display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--muted); }
+  .slot-card.mini .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); flex: none; }
+  .slot-empty { border: 1px dashed #d3d7e0; border-radius: 14px; padding: 14px; text-align: center; font-size: 11px; color: var(--faint); line-height: 1.6; background: rgba(255,255,255,.4); }
+</style>
+</head>
+<body>
+
+<!-- ============ 1. 工作台首页 ============ -->
+<section class="shot" id="workbench">
+  <div class="tbar">
+    <div class="brand"><span class="mark"><svg class="ic sm" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M4 7l8 6 8-6"/></svg></span>onemail</div>
+    <div class="tabs">
+      <div class="tab on"><svg class="ic sm" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg>工作台</div>
+      <div class="tab"><svg class="ic sm" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 7l8.5 6 8.5-6"/></svg>收件箱<span class="x">×</span></div>
+      <div class="tab-add"><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div>
+    </div>
+    <div class="grow"></div>
+    <div class="tb"><svg class="ic" viewBox="0 0 24 24"><path d="M18 9a6 6 0 10-12 0c0 6-2 6-2 7h16c0-1-2-1-2-7M10 20a2 2 0 004 0"/></svg></div>
+    <div class="tb"><svg class="ic sm" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></div>
+    <div class="tb"><svg class="ic sm" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/></svg></div>
+    <div class="tb"><svg class="ic sm" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></div>
+  </div>
+  <div class="ws">
+    <div class="rail">
+      <div class="applogo"><svg class="ic sm" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M4 7l8 6 8-6"/></svg></div>
+      <div class="acct">YG<span class="b">99+</span></div>
+      <div class="acct g">Q<span class="b">1</span></div>
+      <div class="plus"><svg class="ic sm" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div>
+      <div class="grow"></div>
+      <div class="ric"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></svg></div>
+      <div class="ric"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></div>
+      <div class="ric"><svg class="ic" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></div>
+      <div class="ric"><svg class="ic" viewBox="0 0 24 24"><path d="M3 12h4l2-6 4 12 2-6h6"/></svg></div>
+      <div class="ric on"><svg class="ic" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg></div>
+      <div class="ric"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19 12a7 7 0 00-.1-1.2l2-1.5-2-3.4-2.3.9a7 7 0 00-2.1-1.2L14 3h-4l-.5 2.6a7 7 0 00-2.1 1.2l-2.3-.9-2 3.4 2 1.5A7 7 0 005 12c0 .4 0 .8.1 1.2l-2 1.5 2 3.4 2.3-.9a7 7 0 002.1 1.2L10 21h4l.5-2.6a7 7 0 002.1-1.2l2.3.9 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z"/></svg></div>
+      <div class="me">YG</div>
+    </div>
+    <div class="card page">
+      <div class="wb-head">
+        <div>
+          <h1>工作台</h1>
+          <p>你的插件应用都在这里，点开即用</p>
+        </div>
+        <div class="grow"></div>
+        <div class="search"><svg class="ic sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>搜索插件与应用</div>
+        <div class="btn"><svg class="ic sm" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 9h16"/></svg>浏览插件市场</div>
+        <div class="btn primary"><svg class="ic sm" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>添加插件</div>
+      </div>
+      <div class="wb-body">
+        <div class="sec-title"><h2>我的应用</h2><span>6 个</span><div class="grow"></div><a>管理已安装</a></div>
+        <div class="app-grid">
+          <div class="app hot">
+            <div class="more">⋯</div>
+            <div class="top">
+              <div class="tile blue"><svg class="ic" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M9 11h6M9 15h6M9 7h3"/></svg></div>
+              <div><div class="nm">发票助手</div><div class="by">云效工作室</div></div>
+            </div>
+            <div class="desc">从邮件里自动识别发票，汇总金额与开票方，一键导出报销单。</div>
+            <div class="foot"><span>最近使用 · 2 小时前</span><span class="grow"></span><span class="open">打开</span></div>
+          </div>
+          <div class="app">
+            <div class="more">⋯</div>
+            <div class="top">
+              <div class="tile green"><svg class="ic" viewBox="0 0 24 24"><path d="M5 4h14v16H5z"/><path d="M8.5 9h7M8.5 13h7M8.5 17h4"/></svg></div>
+              <div><div class="nm">待办清单</div><div class="by">onemail 官方</div></div>
+            </div>
+            <div class="desc">把邮件一键转成待办，按项目和截止日期管理。</div>
+            <div class="foot"><span>最近使用 · 昨天</span><span class="grow"></span><span class="open">打开</span></div>
+          </div>
+          <div class="app">
+            <div class="more">⋯</div>
+            <div class="top">
+              <div class="tile purple"><svg class="ic" viewBox="0 0 24 24"><path d="M5 19V9M12 19V5M19 19v-7"/></svg></div>
+              <div><div class="nm">周报生成</div><div class="by">云效工作室</div></div>
+            </div>
+            <div class="desc">汇总本周邮件与日程，生成一份可编辑的周报草稿。</div>
+            <div class="foot"><span>最近使用 · 3 天前</span><span class="grow"></span><span class="open">打开</span></div>
+          </div>
+          <div class="app">
+            <div class="more">⋯</div>
+            <div class="top">
+              <div class="tile amber"><svg class="ic" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 19c.6-3 2.8-4.6 6-4.6s5.4 1.6 6 4.6M16 8.5a2.5 2.5 0 100-5M21 18.5c-.4-2-1.6-3.3-3.5-3.9"/></svg></div>
+              <div><div class="nm">客户看板</div><div class="by">Growth Labs</div></div>
+            </div>
+            <div class="desc">把往来邮件整理成客户卡片，跟进状态一目了然。</div>
+            <div class="foot"><span>最近使用 · 上周</span><span class="grow"></span><span class="open">打开</span></div>
+          </div>
+          <div class="app">
+            <div class="more">⋯</div>
+            <div class="top">
+              <div class="tile teal"><svg class="ic" viewBox="0 0 24 24"><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7z"/><circle cx="7" cy="18" r="1.6"/><circle cx="17" cy="18" r="1.6"/></svg></div>
+              <div><div class="nm">快递查询</div><div class="by">社区插件</div></div>
+            </div>
+            <div class="desc">自动识别邮件里的运单号，追踪物流进度。</div>
+            <div class="foot"><span>最近使用 · 上周</span><span class="grow"></span><span class="open">打开</span></div>
+          </div>
+          <div class="app">
+            <div class="more">⋯</div>
+            <div class="top">
+              <div class="tile rose"><svg class="ic" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg></div>
+              <div><div class="nm">会议室预定</div><div class="by">onemail 官方</div></div>
+            </div>
+            <div class="desc">从会议邀请里提取时间地点，查找并预定会议室。</div>
+            <div class="foot"><span>最近使用 · 2 周前</span><span class="grow"></span><span class="open">打开</span></div>
+          </div>
+          <div class="app add">
+            <div class="plus"><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div>
+            从市场添加应用
+          </div>
+        </div>
+        <div class="wb-sec">
+          <div class="sec-title"><h2>为你推荐</h2><span>根据你的使用习惯</span><div class="grow"></div><a>查看全部</a></div>
+          <div class="rec-row">
+            <div class="rec">
+              <div class="tile amber"><svg class="ic" viewBox="0 0 24 24"><path d="M4 6h16v12H4zM8 10h8M8 14h5"/></svg></div>
+              <div class="grow"><div class="t">合同审查</div><div class="d">标出合同里的关键条款与风险点</div><div class="meta">法律 · 4.9 分</div></div>
+              <div class="btn sm">安装</div>
+            </div>
+            <div class="rec">
+              <div class="tile blue"><svg class="ic" viewBox="0 0 24 24"><path d="M5 4h14v16H5zM9 8h6M9 12h6M9 16h3"/></svg></div>
+              <div class="grow"><div class="t">报销单生成</div><div class="d">从发票记录生成标准报销单</div><div class="meta">财务 · 4.7 分</div></div>
+              <div class="btn sm">安装</div>
+            </div>
+            <div class="rec">
+              <div class="tile slate"><svg class="ic" viewBox="0 0 24 24"><path d="M4 5h9M4 10h13M4 15h7M4 20h11"/><path d="M17 14l3 3-3 3"/></svg></div>
+              <div class="grow"><div class="t">翻译助手</div><div class="d">选中邮件正文即可翻译并保留格式</div><div class="meta">效率 · 4.8 分</div></div>
+              <div class="btn sm">安装</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="wb-foot">
+        <svg class="ic xs" viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4.2-2.8 7.3-7 9-4.2-1.7-7-4.8-7-9V6z"/><path d="M9 12l2 2 4-4"/></svg>
+        插件运行在沙箱中，只能访问你明确授权的数据
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 2. 插件市场 ============ -->
+<section class="shot" id="market">
+  <div class="tbar">
+    <div class="brand"><span class="mark"><svg class="ic sm" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M4 7l8 6 8-6"/></svg></span>onemail</div>
+    <div class="tabs">
+      <div class="tab on"><svg class="ic sm" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg>插件市场</div>
+      <div class="tab"><svg class="ic sm" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 7l8.5 6 8.5-6"/></svg>收件箱<span class="x">×</span></div>
+      <div class="tab-add"><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div>
+    </div>
+    <div class="grow"></div>
+    <div class="tb"><svg class="ic" viewBox="0 0 24 24"><path d="M18 9a6 6 0 10-12 0c0 6-2 6-2 7h16c0-1-2-1-2-7M10 20a2 2 0 004 0"/></svg></div>
+    <div class="tb"><svg class="ic sm" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></div>
+    <div class="tb"><svg class="ic sm" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/></svg></div>
+    <div class="tb"><svg class="ic sm" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></div>
+  </div>
+  <div class="ws">
+    <div class="rail">
+      <div class="applogo"><svg class="ic sm" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M4 7l8 6 8-6"/></svg></div>
+      <div class="acct">YG<span class="b">99+</span></div>
+      <div class="acct g">Q<span class="b">1</span></div>
+      <div class="plus"><svg class="ic sm" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div>
+      <div class="grow"></div>
+      <div class="ric"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></svg></div>
+      <div class="ric"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></div>
+      <div class="ric"><svg class="ic" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></div>
+      <div class="ric"><svg class="ic" viewBox="0 0 24 24"><path d="M3 12h4l2-6 4 12 2-6h6"/></svg></div>
+      <div class="ric on"><svg class="ic" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg></div>
+      <div class="ric"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19 12a7 7 0 00-.1-1.2l2-1.5-2-3.4-2.3.9a7 7 0 00-2.1-1.2L14 3h-4l-.5 2.6a7 7 0 00-2.1 1.2l-2.3-.9-2 3.4 2 1.5A7 7 0 005 12c0 .4 0 .8.1 1.2l-2 1.5 2 3.4 2.3-.9a7 7 0 002.1 1.2L10 21h4l.5-2.6a7 7 0 002.1-1.2l2.3.9 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z"/></svg></div>
+      <div class="me">YG</div>
+    </div>
+    <div class="card page">
+      <div class="mk-head">
+        <h1>插件市场</h1>
+        <div class="mk-tabs">
+          <div class="mk-tab on">发现</div>
+          <div class="mk-tab">已安装 <span class="n">6</span></div>
+          <div class="mk-tab">可更新 <span class="n hot">1</span></div>
+        </div>
+        <div class="grow"></div>
+        <div class="search"><svg class="ic sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>搜索插件</div>
+        <div class="dev"><svg class="ic sm" viewBox="0 0 24 24"><path d="M9 8l-4 4 4 4M15 8l4 4-4 4"/></svg>开发者模式</div>
+      </div>
+      <div class="mk-body">
+        <div class="chips">
+          <div class="chip on">全部</div>
+          <div class="chip">办公效率</div>
+          <div class="chip">邮件增强</div>
+          <div class="chip">数据与报表</div>
+          <div class="chip">开发工具</div>
+          <div class="chip">生活服务</div>
+        </div>
+        <div class="feature">
+          <div class="tile blue" style="width:54px;height:54px;border-radius:15px"><svg class="ic" viewBox="0 0 24 24" style="width:25px;height:25px"><path d="M6 3h9l4 4v14H6z"/><path d="M9 11h6M9 15h6M9 7h3"/></svg></div>
+          <div class="txt">
+            <div class="kicker">本周精选</div>
+            <h2>发票助手 · 把报销这件事交给邮箱</h2>
+            <p>自动从邮件中提取发票信息，按月汇总、去重、生成报销单。已服务 1,200+ 团队。</p>
+            <div class="btn primary sm" style="height:30px">查看详情</div>
+          </div>
+          <div class="preview">
+            <div class="pc"><div class="l b"></div><div class="l"></div><div class="l s"></div><div class="l"></div></div>
+            <div class="pc big"><div class="l b"></div><div class="l"></div><div class="l s"></div><div class="l"></div><div class="l s"></div></div>
+            <div class="pc"><div class="l b"></div><div class="l"></div><div class="l s"></div><div class="l"></div></div>
+          </div>
+        </div>
+        <div class="mk-sec" style="margin-top:18px"><h3>全部插件</h3><span>128 个</span><div class="grow"></div><span>按热度排序</span></div>
+        <div class="mk-grid">
+          <div class="pc2">
+            <div class="top">
+              <div class="tile blue"><svg class="ic" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M9 11h6M9 15h6"/></svg></div>
+              <div><div class="nm">发票助手 <span class="verified">✓ 已验证</span></div><div class="by">云效工作室</div></div>
+            </div>
+            <div class="desc">自动识别邮件中的发票，汇总金额与开票方，一键导出报销单。</div>
+            <div class="foot"><span class="tag">邮件增强</span><span>★ 4.8 · 1.2k</span><span class="grow"></span><div class="btn sm installed">已安装</div></div>
+          </div>
+          <div class="pc2">
+            <div class="top">
+              <div class="tile green"><svg class="ic" viewBox="0 0 24 24"><path d="M5 4h14v16H5z"/><path d="M8.5 9h7M8.5 13h7M8.5 17h4"/></svg></div>
+              <div><div class="nm">待办清单 <span class="verified">✓ 已验证</span></div><div class="by">onemail 官方</div></div>
+            </div>
+            <div class="desc">把邮件一键转成待办，按项目、优先级和截止日期管理。</div>
+            <div class="foot"><span class="tag">办公效率</span><span>★ 4.9 · 2.4k</span><span class="grow"></span><div class="btn sm installed">已安装</div></div>
+          </div>
+          <div class="pc2">
+            <div class="top">
+              <div class="tile amber"><svg class="ic" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 19c.6-3 2.8-4.6 6-4.6s5.4 1.6 6 4.6M16 8.5a2.5 2.5 0 100-5M21 18.5c-.4-2-1.6-3.3-3.5-3.9"/></svg></div>
+              <div><div class="nm">CRM 客户助手 <span class="verified">✓ 已验证</span></div><div class="by">Growth Labs</div></div>
+            </div>
+            <div class="desc">在邮件里直接查看客户档案、往来记录与跟进任务，支持同步到 CRM。</div>
+            <div class="foot"><span class="tag">邮件增强</span><span>★ 4.7 · 860</span><span class="grow"></span><div class="btn sm">安装</div></div>
+          </div>
+          <div class="pc2">
+            <div class="top">
+              <div class="tile purple"><svg class="ic" viewBox="0 0 24 24"><path d="M5 19V9M12 19V5M19 19v-7"/></svg></div>
+              <div><div class="nm">周报生成</div><div class="by">云效工作室</div></div>
+            </div>
+            <div class="desc">汇总本周邮件与日程，自动生成可编辑的周报草稿。</div>
+            <div class="foot"><span class="tag">办公效率</span><span>★ 4.6 · 540</span><span class="grow"></span><div class="btn sm installed">已安装</div></div>
+          </div>
+          <div class="pc2">
+            <div class="top">
+              <div class="tile slate"><svg class="ic" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM8 9h8M8 13h5"/></svg></div>
+              <div><div class="nm">合同审查 <span class="verified">✓ 已验证</span></div><div class="by">LegalX</div></div>
+            </div>
+            <div class="desc">标出合同中的关键条款、付款节点与风险点，并生成审查意见。</div>
+            <div class="foot"><span class="tag">办公效率</span><span>★ 4.9 · 720</span><span class="grow"></span><div class="btn sm">安装</div></div>
+          </div>
+          <div class="pc2">
+            <div class="top">
+              <div class="tile teal"><svg class="ic" viewBox="0 0 24 24"><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7z"/><circle cx="7" cy="18" r="1.6"/><circle cx="17" cy="18" r="1.6"/></svg></div>
+              <div><div class="nm">快递查询</div><div class="by">社区插件</div></div>
+            </div>
+            <div class="desc">自动识别邮件里的运单号，追踪物流进度并提醒签收。</div>
+            <div class="foot"><span class="tag">生活服务</span><span>★ 4.5 · 430</span><span class="grow"></span><div class="btn sm installed">已安装</div></div>
+          </div>
+          <div class="pc2">
+            <div class="top">
+              <div class="tile rose"><svg class="ic" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg></div>
+              <div><div class="nm">会议室预定 <span class="verified">✓ 已验证</span></div><div class="by">onemail 官方</div></div>
+            </div>
+            <div class="desc">从会议邀请里提取时间地点，查找并预定会议室。</div>
+            <div class="foot"><span class="tag">办公效率</span><span>★ 4.8 · 610</span><span class="grow"></span><div class="btn sm installed">已安装</div></div>
+          </div>
+          <div class="pc2">
+            <div class="top">
+              <div class="tile slate"><svg class="ic" viewBox="0 0 24 24"><path d="M4 5h9M4 10h13M4 15h7M4 20h11"/><path d="M17 14l3 3-3 3"/></svg></div>
+              <div><div class="nm">翻译助手</div><div class="by">Lingua</div></div>
+            </div>
+            <div class="desc">选中邮件正文即可翻译，保留原有排版与引用结构。</div>
+            <div class="foot"><span class="tag">邮件增强</span><span>★ 4.8 · 980</span><span class="grow"></span><div class="btn sm">安装</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 3. 插件详情 ============ -->
+<section class="shot" id="detail">
+  <div class="tbar">
+    <div class="brand"><span class="mark"><svg class="ic sm" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M4 7l8 6 8-6"/></svg></span>onemail</div>
+    <div class="tabs">
+      <div class="tab on"><svg class="ic sm" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg>插件市场</div>
+      <div class="tab"><svg class="ic sm" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 7l8.5 6 8.5-6"/></svg>收件箱<span class="x">×</span></div>
+      <div class="tab-add"><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div>
+    </div>
+    <div class="grow"></div>
+    <div class="tb"><svg class="ic" viewBox="0 0 24 24"><path d="M18 9a6 6 0 10-12 0c0 6-2 6-2 7h16c0-1-2-1-2-7M10 20a2 2 0 004 0"/></svg></div>
+    <div class="tb"><svg class="ic sm" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></div>
+    <div class="tb"><svg class="ic sm" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/></svg></div>
+    <div class="tb"><svg class="ic sm" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></div>
+  </div>
+  <div class="ws">
+    <div class="rail">
+      <div class="applogo"><svg class="ic sm" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M4 7l8 6 8-6"/></svg></div>
+      <div class="acct">YG<span class="b">99+</span></div>
+      <div class="acct g">Q<span class="b">1</span></div>
+      <div class="plus"><svg class="ic sm" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div>
+      <div class="grow"></div>
+      <div class="ric"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></svg></div>
+      <div class="ric"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></div>
+      <div class="ric"><svg class="ic" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></div>
+      <div class="ric"><svg class="ic" viewBox="0 0 24 24"><path d="M3 12h4l2-6 4 12 2-6h6"/></svg></div>
+      <div class="ric on"><svg class="ic" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg></div>
+      <div class="ric"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19 12a7 7 0 00-.1-1.2l2-1.5-2-3.4-2.3.9a7 7 0 00-2.1-1.2L14 3h-4l-.5 2.6a7 7 0 00-2.1 1.2l-2.3-.9-2 3.4 2 1.5A7 7 0 005 12c0 .4 0 .8.1 1.2l-2 1.5 2 3.4 2.3-.9a7 7 0 002.1 1.2L10 21h4l.5-2.6a7 7 0 002.1-1.2l2.3.9 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z"/></svg></div>
+      <div class="me">YG</div>
+    </div>
+    <div class="card page">
+      <div class="dt-bar"><svg class="ic sm" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>返回插件市场</div>
+      <div class="dt-body">
+        <div class="dt-main">
+          <div class="hero">
+            <div class="tile blue lg"><svg class="ic" viewBox="0 0 24 24" style="width:28px;height:28px"><path d="M6 3h9l4 4v14H6z"/><path d="M9 11h6M9 15h6M9 7h3"/></svg></div>
+            <div class="info">
+              <h1>发票助手 <span class="verified">✓ 已验证</span></h1>
+              <div class="l2"><span>云效工作室</span><span>·</span><span>v1.4.2</span><span>·</span><span>3 天前更新</span><span>·</span><span>★ 4.8（326 评价）</span><span>·</span><span>1.2k 安装</span></div>
+              <div class="l3"><span class="badge blue">邮件增强</span><span class="badge gray">办公效率</span><span class="badge green">支持 AI 调用</span></div>
+            </div>
+            <div class="acts">
+              <div class="btn primary">安装</div>
+              <div class="btn">在线预览</div>
+            </div>
+          </div>
+          <div class="shots">
+            <div class="cap">界面预览</div>
+            <div class="row">
+              <div class="thumb">
+                <div class="h"></div>
+                <div class="row2">
+                  <div class="box"><div class="l b"></div><div class="l"></div><div class="l s"></div></div>
+                  <div class="box"><div class="l b"></div><div class="l"></div><div class="l s"></div></div>
+                </div>
+                <div class="box" style="flex:none;height:32px"><div class="l b"></div><div class="l"></div></div>
+              </div>
+              <div class="thumb">
+                <div class="h"></div>
+                <div class="box" style="flex:none;height:24px"><div class="l b"></div></div>
+                <div class="box" style="flex:none;height:24px"><div class="l"></div></div>
+                <div class="box" style="flex:none;height:24px"><div class="l s"></div></div>
+                <div class="box" style="flex:none;height:24px"><div class="pill"></div></div>
+              </div>
+              <div class="thumb">
+                <div class="h"></div>
+                <div class="row2">
+                  <div class="box"><div class="pill"></div><div class="l b"></div><div class="l"></div></div>
+                  <div class="box"><div class="pill"></div><div class="l b"></div><div class="l"></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="about">
+            <h4>关于这个插件</h4>
+            <p>发票助手会读取你授权的邮箱，自动识别发票邮件与 PDF 附件，提取开票方、金额、日期和发票号，按月汇总成一张清晰的清单。</p>
+            <ul>
+              <li>自动识别增值税发票、电子发票与行程单</li>
+              <li>按月份、开票方、报销状态筛选和导出</li>
+              <li>可以调用 AI 助手，用一句话生成报销说明</li>
+              <li>所有数据保存在本地，不会上传到第三方服务器</li>
+            </ul>
+          </div>
+          <div class="about">
+            <h4>更新日志</h4>
+            <p style="margin-bottom:3px"><b style="color:var(--text)">v1.4.2</b> · 3 天前</p>
+            <p style="margin:0">修复部分 PDF 发票金额识别错误；新增「缺少发票」提醒。</p>
+          </div>
+        </div>
+        <div class="dt-side">
+          <div class="side-card">
+            <h4>需要的权限</h4>
+            <div class="perm"><div class="pi"><svg class="ic sm" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 7l8.5 6 8.5-6"/></svg></div><div><div class="pt">读取邮件</div><div class="pd">搜索并读取你邮箱中的邮件和附件</div></div></div>
+            <div class="perm"><div class="pi"><svg class="ic sm" viewBox="0 0 24 24"><path d="M4 7h16v12H4zM4 7l8 5 8-5"/></svg></div><div><div class="pt">写入邮件</div><div class="pd">归档、打标签等操作，每次执行前都会询问你</div></div></div>
+            <div class="perm"><div class="pi"><svg class="ic sm" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12h8M12 8v8"/></svg></div><div><div class="pt">本地存储</div><div class="pd">保存你的发票记录与筛选偏好</div></div></div>
+            <div class="perm"><div class="pi"><svg class="ic sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M3.5 12h17M12 4c2.5 2.2 3.8 5 3.8 8s-1.3 5.8-3.8 8c-2.5-2.2-3.8-5-3.8-8s1.3-5.8 3.8-8z"/></svg></div><div><div class="pt">网络访问</div><div class="pd">仅限 api.yunxiao.example</div></div></div>
+          </div>
+          <div class="side-card">
+            <h4>详细信息</h4>
+            <div class="kv"><span>版本</span><b>1.4.2</b></div>
+            <div class="kv"><span>大小</span><b>2.1 MB</b></div>
+            <div class="kv"><span>最近更新</span><b>2026-12-22</b></div>
+            <div class="kv"><span>运行环境</span><b>沙箱 · 独立进程</b></div>
+            <div class="kv"><span>支持平台</span><b>Windows / macOS</b></div>
+            <div class="devline"><div class="av">云</div><div><div style="font-weight:600">云效工作室</div><div style="font-size:11px;color:var(--muted)">查看主页 · 其他 3 个插件</div></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 4. 安装授权 ============ -->
+<section class="shot" id="install">
+  <div class="tbar">
+    <div class="brand"><span class="mark"><svg class="ic sm" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M4 7l8 6 8-6"/></svg></span>onemail</div>
+    <div class="tabs">
+      <div class="tab on"><svg class="ic sm" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg>插件市场</div>
+      <div class="tab-add"><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div>
+    </div>
+    <div class="grow"></div>
+    <div class="tb"><svg class="ic sm" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></div>
+    <div class="tb"><svg class="ic sm" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/></svg></div>
+    <div class="tb"><svg class="ic sm" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></div>
+  </div>
+  <div class="ws">
+    <div class="rail">
+      <div class="applogo"><svg class="ic sm" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M4 7l8 6 8-6"/></svg></div>
+      <div class="acct">YG<span class="b">99+</span></div>
+      <div class="grow"></div>
+      <div class="me">YG</div>
+    </div>
+    <div class="card page">
+      <div class="mk-head"><h1>插件市场</h1><div class="grow"></div><div class="search"><svg class="ic sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>搜索插件</div></div>
+      <div class="mk-body">
+        <div class="chips"><div class="chip on">全部</div><div class="chip">办公效率</div><div class="chip">邮件增强</div><div class="chip">数据与报表</div></div>
+        <div class="feature" style="height:120px"><div class="txt"><div class="kicker">本周精选</div><h2 style="font-size:18px">发票助手 · 把报销这件事交给邮箱</h2><p>自动从邮件中提取发票信息，按月汇总、去重、生成报销单。</p></div></div>
+        <div class="mk-grid" style="margin-top:16px">
+          <div class="pc2" style="min-height:110px"><div class="top"><div class="tile blue"></div><div><div class="nm">发票助手</div><div class="by">云效工作室</div></div></div><div class="desc">自动识别邮件中的发票，汇总金额与开票方。</div></div>
+          <div class="pc2" style="min-height:110px"><div class="top"><div class="tile green"></div><div><div class="nm">待办清单</div><div class="by">onemail 官方</div></div></div><div class="desc">把邮件一键转成待办，按项目与截止日期管理。</div></div>
+          <div class="pc2" style="min-height:110px"><div class="top"><div class="tile amber"></div><div><div class="nm">CRM 客户助手</div><div class="by">Growth Labs</div></div></div><div class="desc">在邮件里直接查看客户档案与往来记录。</div></div>
+          <div class="pc2" style="min-height:110px"><div class="top"><div class="tile purple"></div><div><div class="nm">周报生成</div><div class="by">云效工作室</div></div></div><div class="desc">汇总本周邮件与日程，生成周报草稿。</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="dim">
+    <div class="dialog">
+      <div class="dh">
+        <div class="tile blue"><svg class="ic" viewBox="0 0 24 24" style="width:24px;height:24px"><path d="M6 3h9l4 4v14H6z"/><path d="M9 11h6M9 15h6M9 7h3"/></svg></div>
+        <div>
+          <h2>安装 发票助手？</h2>
+          <div class="sub">云效工作室 发布 · v1.4.2 · <span style="color:var(--blue-strong)">✓ 已验证</span></div>
+        </div>
+      </div>
+      <div class="lead">这个插件将获得以下权限</div>
+      <div class="plist">
+        <div class="perm"><div class="pi"><svg class="ic sm" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 7l8.5 6 8.5-6"/></svg></div><div><div class="pt">读取你的邮件和附件</div><div class="pd">用于识别发票邮件、提取金额和开票方</div></div></div>
+        <div class="perm"><div class="pi"><svg class="ic sm" viewBox="0 0 24 24"><path d="M4 7h16v12H4zM4 7l8 5 8-5"/></svg></div><div><div class="pt">修改邮件（归档、打标签）</div><div class="pd">每次执行前都会弹窗询问，你可以拒绝或撤销</div></div></div>
+        <div class="perm"><div class="pi"><svg class="ic sm" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12h8M12 8v8"/></svg></div><div><div class="pt">保存本地数据</div><div class="pd">发票记录和筛选偏好只保存在这台电脑上</div></div></div>
+        <div class="perm"><div class="pi"><svg class="ic sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M3.5 12h17"/></svg></div><div><div class="pt">访问网络：api.yunxiao.example</div><div class="pd">用于校验发票真伪；不会访问其他地址</div></div></div>
+      </div>
+      <div class="note">
+        <svg class="ic sm" viewBox="0 0 24 24" style="flex:none;margin-top:1px"><path d="M12 3l7 3v6c0 4.2-2.8 7.3-7 9-4.2-1.7-7-4.8-7-9V6z"/><path d="M9 12l2 2 4-4"/></svg>
+        插件界面运行在沙箱中，无法直接访问你的文件系统或其他应用。安装后可以随时在「已安装」里停用或卸载。
+      </div>
+      <div class="dfoot">
+        <div class="btn">取消</div>
+        <div class="btn blue">同意并安装</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 5. 插件运行态 ============ -->
+<section class="shot" id="running">
+  <div class="tbar">
+    <div class="brand"><span class="mark"><svg class="ic sm" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M4 7l8 6 8-6"/></svg></span>onemail</div>
+    <div class="tabs">
+      <div class="tab"><svg class="ic sm" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg>工作台</div>
+      <div class="tab on"><span class="tile blue" style="width:16px;height:16px;border-radius:4px"></span>发票助手<span class="x">×</span></div>
+      <div class="tab"><span class="tile green" style="width:16px;height:16px;border-radius:4px"></span>待办清单</div>
+      <div class="tab-add"><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div>
+    </div>
+    <div class="grow"></div>
+    <div class="tb"><svg class="ic" viewBox="0 0 24 24"><path d="M18 9a6 6 0 10-12 0c0 6-2 6-2 7h16c0-1-2-1-2-7M10 20a2 2 0 004 0"/></svg></div>
+    <div class="tb"><svg class="ic sm" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></div>
+    <div class="tb"><svg class="ic sm" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/></svg></div>
+    <div class="tb"><svg class="ic sm" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></div>
+  </div>
+  <div class="ws">
+    <div class="rail">
+      <div class="applogo"><svg class="ic sm" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M4 7l8 6 8-6"/></svg></div>
+      <div class="acct">YG<span class="b">99+</span></div>
+      <div class="acct g">Q<span class="b">1</span></div>
+      <div class="plus"><svg class="ic sm" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div>
+      <div class="grow"></div>
+      <div class="ric"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></svg></div>
+      <div class="ric"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></div>
+      <div class="ric"><svg class="ic" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></div>
+      <div class="ric"><svg class="ic" viewBox="0 0 24 24"><path d="M3 12h4l2-6 4 12 2-6h6"/></svg></div>
+      <div class="ric on"><svg class="ic" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg></div>
+      <div class="ric"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19 12a7 7 0 00-.1-1.2l2-1.5-2-3.4-2.3.9a7 7 0 00-2.1-1.2L14 3h-4l-.5 2.6a7 7 0 00-2.1 1.2l-2.3-.9-2 3.4 2 1.5A7 7 0 005 12c0 .4 0 .8.1 1.2l-2 1.5 2 3.4 2.3-.9a7 7 0 002.1 1.2L10 21h4l.5-2.6a7 7 0 002.1-1.2l2.3.9 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z"/></svg></div>
+      <div class="me">YG</div>
+    </div>
+    <div class="run-col">
+      <div class="card run-card">
+        <div class="plug-head">
+          <div class="tile blue"><svg class="ic" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M9 11h6M9 15h6"/></svg></div>
+          <div><h2>发票助手</h2><div class="sub">从邮件中自动归集的发票</div></div>
+          <div class="grow"></div>
+          <div class="month">2026 年 12 月 <svg class="ic xs" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></div>
+          <div class="btn blue"><svg class="ic sm" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 7l8.5 6 8.5-6"/></svg>从邮箱提取</div>
+        </div>
+        <div class="stat-row">
+          <div class="stat"><div class="k">本月发票</div><div class="v">12 <small>张</small></div></div>
+          <div class="stat"><div class="k">合计金额</div><div class="v blue">¥41,860</div></div>
+          <div class="stat"><div class="k">待报销</div><div class="v">5 <small>张 · ¥16,240</small></div></div>
+        </div>
+        <div class="ptable">
+          <div class="tr th"><span>日期</span><span>开票方</span><span class="r">金额</span><span>来源邮件</span><span>状态</span><span></span></div>
+          <div class="tr"><span>12-22</span><span class="nm">云启科技 · 技术服务费</span><span class="r">¥12,800.00</span><span>张伟 · Q4 供应商合同…</span><span><span class="badge green">已报销</span></span><span class="link">查看邮件</span></div>
+          <div class="tr"><span>12-19</span><span class="nm">顺丰速运 · 运费</span><span class="r">¥86.00</span><span>顺丰电子发票</span><span><span class="badge amber">待报销</span></span><span class="link">查看邮件</span></div>
+          <div class="tr"><span>12-18</span><span class="nm">阿里云 · 云服务器</span><span class="r">¥3,420.00</span><span>阿里云账单</span><span><span class="badge amber">待报销</span></span><span class="link">查看邮件</span></div>
+          <div class="tr"><span>12-15</span><span class="nm">携程 · 差旅住宿</span><span class="r">¥1,256.00</span><span>携程订单确认</span><span><span class="badge green">已报销</span></span><span class="link">查看邮件</span></div>
+          <div class="tr"><span>12-12</span><span class="nm">未识别 · 缺少发票附件</span><span class="r">—</span><span>财务共享中心</span><span><span class="badge gray">待补充</span></span><span class="link">查看邮件</span></div>
+        </div>
+      </div>
+      <div class="sandbox">
+        <svg class="ic xs" viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4.2-2.8 7.3-7 9-4.2-1.7-7-4.8-7-9V6z"/><path d="M9 12l2 2 4-4"/></svg>
+        发票助手 v1.4.2 · 运行在沙箱中 · 已授权：读取邮件、本地存储
+        <span class="grow"></span>
+        <span class="act">权限</span><span class="act">重新加载</span><span class="act">开发者工具</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 6. 邮件页插件挂载 ============ -->
+<section class="shot" id="mail-slot">
+  <div class="tbar">
+    <div class="brand"><span class="mark"><svg class="ic sm" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M4 7l8 6 8-6"/></svg></span>onemail</div>
+    <div class="tabs">
+      <div class="tab on"><svg class="ic sm" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 7l8.5 6 8.5-6"/></svg>明天的评审能改到下午吗？<span class="x">×</span></div>
+      <div class="tab">收件箱</div>
+      <div class="tab-add"><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div>
+    </div>
+    <div class="grow"></div>
+    <div class="tb"><svg class="ic" viewBox="0 0 24 24"><path d="M18 9a6 6 0 10-12 0c0 6-2 6-2 7h16c0-1-2-1-2-7M10 20a2 2 0 004 0"/></svg></div>
+    <div class="tb"><svg class="ic sm" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></div>
+    <div class="tb"><svg class="ic sm" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/></svg></div>
+    <div class="tb"><svg class="ic sm" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></div>
+  </div>
+  <div class="ws">
+    <div class="rail">
+      <div class="applogo"><svg class="ic sm" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M4 7l8 6 8-6"/></svg></div>
+      <div class="acct">YG<span class="b">99+</span></div>
+      <div class="acct g">Q<span class="b">1</span></div>
+      <div class="plus"><svg class="ic sm" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div>
+      <div class="grow"></div>
+      <div class="ric"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></svg></div>
+      <div class="ric"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></div>
+      <div class="ric"><svg class="ic" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></div>
+      <div class="ric"><svg class="ic" viewBox="0 0 24 24"><path d="M3 12h4l2-6 4 12 2-6h6"/></svg></div>
+      <div class="ric"><svg class="ic" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg></div>
+      <div class="ric on"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19 12a7 7 0 00-.1-1.2l2-1.5-2-3.4-2.3.9a7 7 0 00-2.1-1.2L14 3h-4l-.5 2.6a7 7 0 00-2.1 1.2l-2.3-.9-2 3.4 2 1.5A7 7 0 005 12c0 .4 0 .8.1 1.2l-2 1.5 2 3.4 2.3-.9a7 7 0 002.1 1.2L10 21h4l.5-2.6a7 7 0 002.1-1.2l2.3.9 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z"/></svg></div>
+      <div class="me">YG</div>
+    </div>
+    <div class="card side">
+      <div class="compose"><svg class="ic sm" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>写邮件</div>
+      <div class="ss"><svg class="ic sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>查找文件夹或标签</div>
+      <div class="it"><svg class="ic sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19"/></svg>今日<span class="cnt">3</span></div>
+      <div class="it on"><svg class="ic sm" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 7l8.5 6 8.5-6"/></svg>收件箱<span class="cnt">3,339</span></div>
+      <div class="it"><svg class="ic sm" viewBox="0 0 24 24"><path d="M12 4l2.5 5 5.5.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.5-.8z"/></svg>星标<span class="cnt">1</span></div>
+      <div class="it"><svg class="ic sm" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></svg>重要联系人</div>
+      <div class="it"><svg class="ic sm" viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-2.5-6.5z"/></svg>已发送</div>
+      <div class="it"><svg class="ic sm" viewBox="0 0 24 24"><path d="M5 4h14v16H5zM8 9h8M8 13h8"/></svg>草稿<span class="cnt">1</span></div>
+      <div class="grp">文件夹<span class="grow"></span>+</div>
+      <div class="it"><svg class="ic sm" viewBox="0 0 24 24"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg>Projects</div>
+      <div class="grp">标签<span class="grow"></span>+</div>
+      <div class="it"><span style="width:8px;height:8px;border-radius:50%;background:#2f6bff;margin:0 5px"></span>工作</div>
+      <div class="grp">智能视图<span class="grow"></span>›</div>
+    </div>
+    <div class="card mlist">
+      <div class="mh"><b>收件箱</b><span>3,339</span></div>
+      <div class="ms"><svg class="ic sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>搜索邮件</div>
+      <div class="mrow">
+        <div class="av" style="background:#d94f5c">林</div>
+        <div class="c"><div class="l1"><b>林知夏</b><span class="t">21:05</span></div><div class="l2">发布会主视觉定稿确认</div><div class="l3">已逾期 12月24日 16:00 · 待回复</div></div>
+      </div>
+      <div class="mrow on">
+        <div class="av" style="background:#1aa36b">周</div>
+        <div class="c"><div class="l1"><b>周砚</b><span class="t">20:33</span></div><div class="l2">明天的评审能改到下午吗？</div><div class="l3">已逾期 12月24日 17:30 · 待回复</div></div>
+      </div>
+      <div class="mrow">
+        <div class="av" style="background:#2f6bff">云</div>
+        <div class="c"><div class="l1"><b>云栖财务</b><span class="t">20:01</span></div><div class="l2">11 月差旅报销已到账</div><div class="l3">11 月差旅报销 1,280 元已到账，感谢配合…</div></div>
+      </div>
+      <div class="mrow">
+        <div class="av" style="background:#0e9aa7">孟</div>
+        <div class="c"><div class="l1"><b>孟可</b><span class="t">19:30</span></div><div class="l2">官网改版 · 文案更新记录</div><div class="l3">官网首页的品牌故事已经调整为短版。</div></div>
+      </div>
+      <div class="mrow">
+        <div class="av" style="background:#3f5f9e">山</div>
+        <div class="c"><div class="l1"><b>山野书店</b><span class="t">18:58</span></div><div class="l2">你预订的书到了</div><div class="l3">请在周三闭店前凭订单到一楼服务台取书。</div></div>
+      </div>
+      <div class="mrow">
+        <div class="av" style="background:#c07a12">设</div>
+        <div class="c"><div class="l1"><b>设计周刊</b><span class="t">18:26</span></div><div class="l2">小屏幕上的图标设计</div><div class="l3">我们选了三个案例，聊聊尺寸和视觉平衡。</div></div>
+      </div>
+    </div>
+    <div class="card reader">
+      <div class="rtools">
+        <div class="ti"><svg class="ic sm" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></div>
+        <div class="ti"><svg class="ic sm" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></div>
+        <div class="ti"><svg class="ic sm" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></div>
+        <div class="ti"><svg class="ic sm" viewBox="0 0 24 24"><path d="M4 7h16v12H4zM4 7l8 5 8-5"/></svg></div>
+        <div class="ti"><svg class="ic sm" viewBox="0 0 24 24"><path d="M5 4h14v16H5zM8 9h8M8 13h8"/></svg></div>
+        <div class="ti"><svg class="ic sm" viewBox="0 0 24 24"><path d="M12 4l2.5 5 5.5.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.5-.8z"/></svg></div>
+        <div class="ti"><svg class="ic sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg></div>
+        <div class="grow"></div>
+        <div class="ti on"><svg class="ic sm" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.8"/><rect x="14" y="3" width="7" height="7" rx="1.8"/><rect x="3" y="14" width="7" height="7" rx="1.8"/><rect x="14" y="14" width="7" height="7" rx="1.8"/></svg></div>
+        <div class="ti">⋯</div>
+        <div class="plug-menu">
+          <div class="pmt">对当前邮件使用插件</div>
+          <div class="pmi hover"><div class="tile blue"><svg class="ic xs" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M9 11h6M9 15h6"/></svg></div><div><div style="font-weight:600">提取发票</div><div class="d">发票助手 · 识别并加入本月清单</div></div></div>
+          <div class="pmi"><div class="tile amber"><svg class="ic xs" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 19c.6-3 2.8-4.6 6-4.6s5.4 1.6 6 4.6"/></svg></div><div><div style="font-weight:600">查看客户档案</div><div class="d">CRM 客户助手 · 张伟 / 云启科技</div></div></div>
+          <div class="pmi"><div class="tile green"><svg class="ic xs" viewBox="0 0 24 24"><path d="M5 4h14v16H5zM8.5 9h7M8.5 13h7"/></svg></div><div><div style="font-weight:600">转为待办</div><div class="d">待办清单 · 截止日期自动识别</div></div></div>
+          <div class="pmi"><div class="tile slate"><svg class="ic xs" viewBox="0 0 24 24"><path d="M4 5h9M4 10h13M4 15h7"/><path d="M17 14l3 3-3 3"/></svg></div><div><div style="font-weight:600">翻译正文</div><div class="d">翻译助手 · 中文 → 英文</div></div></div>
+          <div class="pmf"><svg class="ic sm" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>从插件市场获取更多</div>
+        </div>
+      </div>
+      <h2>明天的评审能改到下午吗？</h2>
+      <div class="rsub">
+        <div class="av">周</div>
+        <span class="nm">周砚</span>
+        <span>&lt;user1@example.test&gt;</span>
+        <span>· 2026年12月24日 20:33</span>
+      </div>
+      <div class="rbody">
+        <p>明天下午三点你能参加吗？请在今天 17:30 前告诉我。</p>
+        <p>如果下午不方便，上午十点前也可以，我这边会议室都还能订。</p>
+        <p>另外，评审材料我已经更新到最新版本，重点看交互流程和空状态。</p>
+        <p>谢谢！</p>
+        <p>周砚</p>
+      </div>
+    </div>
+    <div class="slot">
+      <div class="slot-card">
+        <div class="slot-head"><div class="tile amber"><svg class="ic xs" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 19c.6-3 2.8-4.6 6-4.6s5.4 1.6 6 4.6"/></svg></div>客户助手<span class="grow"></span><span class="more">⋯</span></div>
+        <div class="slot-body">
+          <div class="contact"><div class="av">周</div><div><div class="nm">周砚</div><div class="ti">设计负责人 · 云栖科技</div></div></div>
+          <div class="slot-kv">
+            <div class="r"><span>客户状态</span><b><span class="badge green">合作中</span></b></div>
+            <div class="r"><span>最近往来</span><b>14 天 6 封</b></div>
+            <div class="r"><span>负责销售</span><b>李萌</b></div>
+            <div class="r"><span>当前商机</span><b>官网改版 · ¥182,000</b></div>
+          </div>
+          <div class="btn">在 CRM 中打开</div>
+        </div>
+        <div class="slot-note">来自邮件与 CRM 同步的数据，最后更新于 2 分钟前。</div>
+      </div>
+      <div class="slot-card mini">
+        <div class="slot-head"><div class="tile green"><svg class="ic xs" viewBox="0 0 24 24"><path d="M5 4h14v16H5zM8.5 9h7M8.5 13h7"/></svg></div>待办清单<span class="grow"></span><span class="more">⋯</span></div>
+        <div class="slot-body"><span class="dot"></span>已根据本邮件创建待办：确认评审时间</div>
+      </div>
+      <div class="slot-empty">这里可以挂载更多邮件插件<br>在「插件市场 → 邮件增强」里添加</div>
+    </div>
+  </div>
+</section>
+
+</body>
+</html>

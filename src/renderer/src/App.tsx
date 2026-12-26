@@ -15,12 +15,12 @@ import { CommandPalette } from './components/CommandPalette'
 import { Composer } from './components/Composer'
 import { Toasts } from './components/Toasts'
 import { CalendarView } from './components/CalendarView'
-import { NotesView } from './components/NotesView'
 import { AgentPanel } from './components/AgentPanel'
 import { LockScreen } from './components/LockScreen'
 import { McpApprovalModal } from './components/McpApprovalModal'
 import { ContactsView } from './components/ContactsView'
-import { AIMonitorView } from './components/AIMonitorView'
+import { PluginMarketView } from './components/PluginMarketView'
+import { PluginHostView } from './components/PluginHostView'
 import { TodayView } from './components/TodayView'
 import { AttachmentCenterView } from './components/AttachmentCenterView'
 import { OutboxView } from './components/OutboxView'
@@ -284,7 +284,7 @@ export default function App() {
 
   if (standaloneId) return <StandaloneConversation messageId={standaloneId} />
 
-  const railApp = ['calendar', 'notes', 'ai-monitor'].includes(view)
+  const railApp = ['calendar', 'plugins', 'plugin'].includes(view)
 
   return (
     <div className="app-shell">
@@ -308,8 +308,8 @@ export default function App() {
           {view === 'cleanup' ? <CleanupView /> : null}
           {view === 'contacts' ? <ContactsView /> : null}
           {view === 'calendar' ? <CalendarView /> : null}
-          {view === 'notes' ? <NotesView /> : null}
-          {view === 'ai-monitor' ? <AIMonitorView /> : null}
+          {view === 'plugins' ? <PluginMarketView /> : null}
+          {view === 'plugin' ? <PluginHostView /> : null}
         </div>
       )}
       {agentOpen ? <AgentPanel key={contextKey} /> : null}

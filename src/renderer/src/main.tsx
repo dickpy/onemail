@@ -8,6 +8,7 @@ import './inbox.css'
 import './agent.css'
 import './writing.css'
 import './settings.css'
+import './plugins.css'
 import './refresh.css'
 import './themes.css'
 

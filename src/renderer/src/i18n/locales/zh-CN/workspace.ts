@@ -392,5 +392,64 @@ export default {
       placeholder: '例如：给客户写一封简短的延期说明，语气礼貌',
       submit: '开始起草'
     }
+  },
+  plugins: {
+    title: '插件市场',
+    subtitle: '安装和管理插件，为 onemail 解锁全新能力。',
+    searchPlaceholder: '搜索插件、作者或功能',
+    upload: '上传插件',
+    sortWeekly: '本周热门',
+    install: '安装',
+    uninstall: '卸载',
+    update: '更新',
+    updateTo: '更新到 v{{version}}',
+    count: '{{count}} 个插件',
+    clearSearch: '清除搜索',
+    sandboxNote: '插件运行在沙箱中，只能访问你明确授权的数据',
+    sync: '同步市场',
+    syncing: '同步中…',
+    syncedAt: '已同步 · {{time}}',
+    neverSynced: '尚未同步',
+    syncHint: '从 GitHub 仓库同步最新插件列表',
+    builtin: '内置',
+    tabs: {
+      market: '插件市场',
+      installed: '已安装',
+      updates: '可更新',
+      mine: '我的发布'
+    },
+    categories: {
+      all: '全部',
+      office: '办公效率',
+      mail: '邮件增强',
+      data: '数据与报表',
+      dev: '开发工具',
+      life: '生活服务'
+    },
+    groups: {
+      featured: '编辑精选',
+      featuredHint: '由 onemail 团队挑选'
+    },
+    empty: {
+      search: '没有找到匹配的插件',
+      installed: '还没有安装任何插件',
+      updates: '所有插件都是最新版本',
+      market: '市场里还没有插件，点「同步市场」试试'
+    },
+    mine: {
+      title: '还没有发布过插件',
+      desc: '把插件打包后上传，审核通过后会出现在插件市场里。',
+      action: '打包并上传插件'
+    },
+    toast: {
+      installed: '已安装 {{name}}',
+      uninstalled: '已卸载 {{name}}',
+      updated: '{{name}} 已更新到 v{{version}}',
+      uploadSoon: '插件发布功能即将开放'
+    },
+    host: {
+      market: '插件市场',
+      reload: '重新加载'
+    }
   }
 }

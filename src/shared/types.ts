@@ -826,6 +826,7 @@ export interface AIModelRequest {
   channelId?: string
   baseUrl: string
   apiKey?: string
+  loginProvider?: string
 }
 
 export interface AIModelList {
@@ -1013,6 +1014,13 @@ export type AppEvent =
 export interface OnemailAPI {
   platform: string
   appVersion: string
+  pluginList(): Promise<InstalledPlugin[]>
+  pluginInstall(id: string): Promise<InstalledPlugin[]>
+  pluginUninstall(id: string): Promise<InstalledPlugin[]>
+  pluginUpdate(id: string): Promise<InstalledPlugin[]>
+  pluginInvoke(id: string, method: string, args: Record<string, unknown>): Promise<unknown>
+  marketState(): Promise<MarketState>
+  marketSync(force?: boolean): Promise<MarketState>
   getSnapshot(): Promise<AppSnapshot>
   detectAccount(email: string): Promise<DetectedConfig>
   addAccount(input: AccountInput): Promise<Account>
@@ -1122,7 +1130,7 @@ export interface OnemailAPI {
   cancelAI(requestId: string): void
   aiUsage(limit?: number): Promise<AIUsageSnapshot>
   localAIEndpoint(service: 'magpie' | 'ollama'): Promise<string>
-  signInAI(provider: import('./aiProviders').LoginProvider): Promise<boolean>
+  signInAI(provider: import('./aiProviders').LoginProvider, inputs?: Record<string, string>): Promise<{ ok: boolean; message?: string }>
   listAIModels(request: AIModelRequest): Promise<AIModelList>
   testAI(): Promise<{ ok: boolean; message: string }>
   agentStart(request: AgentStartRequest): Promise<{ sessionId: string }>
@@ -1178,4 +1186,49 @@ export interface OnemailAPI {
   lanSyncInfo(): Promise<LanSyncInfo>
   lanSyncJoin(link: string): Promise<{ ok: boolean; message: string; info?: LanSyncInfo }>
   lanSyncRegenerate(): Promise<LanSyncInfo>
+}
+
+export interface InstalledPlugin {
+  id: string
+  name: string
+  nameEn?: string
+  desc: string
+  descEn?: string
+  author?: string
+  authorEn?: string
+  version: string
+  permissions: string[]
+  installedAt: number
+  updateAvailable?: boolean
+  updateVersion?: string
+  icon?: string
+  tone?: string
+  builtin?: boolean
+}
+
+export interface MarketPlugin {
+  id: string
+  name: string
+  nameEn?: string
+  desc: string
+  descEn?: string
+  author?: string
+  authorEn?: string
+  version: string
+  category: 'office' | 'mail' | 'data' | 'dev' | 'life'
+  icon?: string
+  tone?: string
+  verified?: boolean
+  featured?: boolean
+  rating?: number
+  installs?: string
+  permissions?: string[]
+  builtin?: boolean
+}
+
+export interface MarketState {
+  syncedAt: number | null
+  source: string
+  plugins: MarketPlugin[]
+  error?: string
 }

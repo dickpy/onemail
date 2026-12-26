@@ -1,13 +1,15 @@
-import { Activity, CalendarDays, Moon, NotebookPen, Palette, Plus, Settings, Sun } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { CalendarDays, Moon, MoreHorizontal, Palette, Plus, Puzzle, Settings, Store, Sun } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useApp } from '../store'
 import { cn } from '../utils'
+import { pluginIcon, pluginTone } from '../plugins/icons'
 import { ProviderLogo } from './ProviderLogo'
+const MAX_RAIL_PLUGINS = 4
 
 const destinations = [
-  ['calendar', CalendarDays],
-  ['notes', NotebookPen],
-  ['ai-monitor', Activity]
+  ['plugins', Store],
+  ['calendar', CalendarDays]
 ] as const
 
 function badge(value: number, unreadLabel: string) {
@@ -47,6 +49,24 @@ export function AccountRail() {
   const openAccountForm = useApp(state => state.openAccountForm)
   const toast = useApp(state => state.toast)
   const syncAll = useApp(state => state.syncAll)
+  const plugins = useApp(state => state.plugins)
+  const activePluginId = useApp(state => state.activePluginId)
+  const openPlugin = useApp(state => state.openPlugin)
+  const [moreOpen, setMoreOpen] = useState(false)
+  const [popPos, setPopPos] = useState({ top: 200, left: 64 })
+  useEffect(() => {
+    if (!moreOpen) return
+    const close = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null
+      if (target?.closest('.rail-plugin-pop, .rail-plugin-more')) return
+      setMoreOpen(false)
+    }
+    window.addEventListener('mousedown', close)
+    return () => window.removeEventListener('mousedown', close)
+  }, [moreOpen])
+  useEffect(() => {
+    if (plugins.length <= MAX_RAIL_PLUGINS) setMoreOpen(false)
+  }, [plugins.length])
   const visible = accounts.filter(account => account.enabled && !account.hidden)
   const allUnread = visible.reduce((sum, account) => sum + (unreadByAccount[account.id] ?? 0), 0)
   const showingMail = !destinations.some(([key]) => key === view)
@@ -103,11 +123,47 @@ export function AccountRail() {
         <Plus size={19}/>
       </button>
     </div>
+    {plugins.length > 0 && <div className="rail-plugins">
+      {plugins.slice(0, MAX_RAIL_PLUGINS).map(plugin => {
+        const Icon = pluginIcon(plugin.icon)
+        const label = t('common.rail.openPlugin', { name: plugin.name })
+        return <button key={plugin.id}
+          className={cn('rail-plugin-button', view === 'plugin' && activePluginId === plugin.id && 'active')}
+          title={label} aria-label={label} aria-pressed={view === 'plugin' && activePluginId === plugin.id}
+          onClick={() => openPlugin(plugin.id)}>
+          <span className={cn('rail-plugin-icon', pluginTone(plugin.tone))}><Icon size={15} /></span>
+        </button>
+      })}
+      {plugins.length > MAX_RAIL_PLUGINS && <button
+        className={cn('rail-plugin-button rail-plugin-more', moreOpen && 'active')}
+        title={t('common.rail.morePlugins')} aria-label={t('common.rail.morePlugins')}
+        onClick={event => {
+          const rect = event.currentTarget.getBoundingClientRect()
+          setPopPos({ top: Math.max(60, Math.min(rect.top - 8, window.innerHeight - 420)), left: rect.right + 10 })
+          setMoreOpen(open => !open)
+        }}>
+        <MoreHorizontal size={17} />
+      </button>}
+    </div>}
+    {moreOpen && <div className="rail-plugin-pop" style={{ top: popPos.top, left: popPos.left }}>
+      <div className="rail-plugin-pop-head">{t('common.rail.allPlugins', { count: plugins.length })}</div>
+      {plugins.map(plugin => {
+        const Icon = pluginIcon(plugin.icon)
+        return <button key={plugin.id} className="rail-plugin-pop-item" onClick={() => { setMoreOpen(false); openPlugin(plugin.id) }}>
+          <span className={cn('rail-plugin-pop-icon', pluginTone(plugin.tone))}><Icon size={13} /></span>
+          <span>{plugin.name}</span>
+          {view === 'plugin' && activePluginId === plugin.id && <span className="rail-plugin-pop-open">{t('common.rail.opened')}</span>}
+        </button>
+      })}
+      <button className="rail-plugin-pop-foot" onClick={() => { setMoreOpen(false); setView('plugins') }}>
+        <Store size={14} />{t('common.rail.browsePlugins')}
+      </button>
+    </div>}
     <div className="rail-footer">
       {destinations.map(([key, Icon]) => <button key={key}
         className={cn('rail-app-button', view === key && 'active')}
-        title={t(`common.nav.${key === 'ai-monitor' ? 'aiMonitor' : key}`)}
-        aria-label={t(`common.nav.${key === 'ai-monitor' ? 'aiMonitor' : key}`)}
+        title={t(`common.nav.${key === 'plugins' ? 'plugins' : key}`)}
+        aria-label={t(`common.nav.${key === 'plugins' ? 'plugins' : key}`)}
         aria-pressed={view === key}
         onClick={() => setView(view === key ? 'mail' : key)}><Icon size={18}/></button>)}
     </div>

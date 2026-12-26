@@ -57,6 +57,7 @@ export default {
     allTags: 'View all {{count}} labels',
     noTags: 'No labels yet',
     aiMonitor: 'AI usage',
+    plugins: 'Plugin market',
     compose: 'Compose',
     newMessage: 'New message',
     moreFolders: 'More folders',
@@ -190,7 +191,12 @@ export default {
     allMailboxes: 'All mailboxes · {{count}} unread',
     unread: '{{count}} unread',
     accounts: '{{count}} mailboxes',
-    addAccount: 'Add mailbox'
+    addAccount: 'Add mailbox',
+    openPlugin: 'Open {{name}}',
+    morePlugins: 'More plugins',
+    allPlugins: 'All plugins · {{count}}',
+    opened: 'Open',
+    browsePlugins: 'Browse plugin market'
     ,syncError: '{{email}} sync failed. Click to see why and retry.'
   },
   store: {
