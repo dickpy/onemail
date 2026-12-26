@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next'
 import { useApp } from './store'
 import { BrandMark } from './components/Brand'
 import { TitleBar } from './components/TitleBar'
+import { adjustments, studioProps } from './Studio'
+import { ThemeLayer, applyThemeDocument, useThemePackage } from './themeEngine'
 import { changeFlags, changePinned, moveOut, navigate, replyDraft, report } from './mailActions'
 import { isSidebarCollapsed, visibleAccounts } from './store'
 import { Sidebar } from './components/Sidebar'
@@ -48,6 +50,13 @@ export default function App() {
   const closeMessage = useApp((state) => state.closeMessage)
   const [locked, setLocked] = useState(false)
   const [systemDark, setSystemDark] = useState(window.matchMedia('(prefers-color-scheme: dark)').matches)
+  const themePkg = useThemePackage(settings?.appearance.themePluginId)
+  const themeMode: 'light' | 'dark' = settings
+    ? (settings.appearance.theme === 'system' ? (systemDark ? 'dark' : 'light') : settings.appearance.theme)
+    : 'light'
+  useEffect(() => {
+    applyThemeDocument(themePkg, Boolean(settings?.appearance.backgroundImage))
+  }, [themePkg, settings?.appearance.backgroundImage])
   const contextKey = useApp(state => JSON.stringify([state.accountFilter,visibleAccounts(state).map(item => item.id)]))
   useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)')
@@ -171,15 +180,15 @@ export default function App() {
       ? (systemDark ? 'dark' : 'light')
       : settings.appearance.theme
     document.documentElement.dataset.theme = effective
-    document.documentElement.dataset.style = settings.appearance.desktopStyle ?? 'mist'
+    document.documentElement.dataset.style = settings.appearance.themePluginId ? 'mist' : settings.appearance.desktopStyle ?? 'mist'
     document.documentElement.style.setProperty('--accent', settings.appearance.accent)
     document.documentElement.style.setProperty('--reading-size', `${settings.reading.textSize}px`)
     document.documentElement.style.setProperty('--sidebar-width', `${settings.appearance.sidebarWidth}px`)
     document.documentElement.style.setProperty('--ui-scale', `${(settings.appearance.fontScale ?? 100) / 100}`)
     document.documentElement.style.setProperty('--corner-base', `${settings.appearance.corners ?? 10}px`)
     document.documentElement.dataset.motion = settings.appearance.reducedMotion ? 'reduced' : 'full'
-    document.documentElement.dataset.listmode = settings.appearance.messageList || 'comfortable'
-    document.documentElement.dataset.density = settings.appearance.density
+    document.documentElement.dataset.listmode = adjustments(settings.appearance)?.rows ? (adjustments(settings.appearance)?.rows === 'line' ? 'single' : 'comfortable') : settings.appearance.messageList || 'comfortable'
+    document.documentElement.dataset.density = adjustments(settings.appearance)?.rows ? 'standard' : settings.appearance.density
     document.documentElement.style.colorScheme = effective
     window.dispatchEvent(new Event('onemail:theme'))
   }, [settings,systemDark])
@@ -257,7 +266,7 @@ export default function App() {
       else if (matches('star') && ids.length) void changeFlags(ids,{flagged:!selectedMessage?.starred}).catch(report)
       else if (matches('unread') && ids.length) void changeFlags(ids,{seen:false}).catch(report)
       else if (matches('pin') && ids.length) void changePinned(ids,!selectedMessage?.pinned).catch(report)
-      else if (matches('reply') && selectedMessage) useApp.setState({replyId:selectedMessage.id})
+      else if (matches('reply') && selectedMessage) useApp.getState().startReply(selectedMessage.id)
       else if (matches('replyAll') && selectedMessage) openComposer(replyDraft(selectedMessage,'replyAll'))
       else if (matches('forward') && selectedMessage) openComposer(replyDraft(selectedMessage,'forward'))
       else if (!event.ctrlKey && !event.altKey && ['j','k'].includes(event.key)) navigate(event.key === 'j' ? 1 : -1)
@@ -270,7 +279,7 @@ export default function App() {
 
   if (!ready) {
     return (
-      <div className="app-shell">
+      <div className="app-shell" {...studioProps(settings?.appearance,themeMode)}>
         <TitleBar />
         <div style={{ flex: 1, display: 'grid', placeItems: 'center' }}>
           <div style={{ textAlign: 'center' }}>
@@ -287,7 +296,8 @@ export default function App() {
   const railApp = ['calendar', 'plugins', 'plugin'].includes(view)
 
   return (
-    <div className="app-shell">
+    <div className="app-shell" {...studioProps(settings?.appearance,themeMode)}>
+      <ThemeLayer pkg={themePkg} mode={themeMode} backgroundImage={themePkg ? undefined : settings?.appearance.backgroundImage} />
       <TitleBar />
       {dragOver ? <div className="drop-overlay"><div><b>{t('common.app.dropTitle')}</b><span>{t('common.app.dropHint')}</span></div></div> : null}
       {locked ? <LockScreen onUnlock={() => setLocked(false)} /> : null}

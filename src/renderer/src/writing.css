@@ -1,18 +1,62 @@
 .reply-dock {
-  margin: 0 clamp(18px, 4cqw, 34px);
-  border-top: 1px solid var(--border);
-  padding: 14px 0 18px;
-  max-height: 45%;
-  overflow: auto;
+  padding: 8px 14px 12px;
   flex-shrink: 0;
+  container-type: inline-size;
 }
-.reply-actions, .revision-preview footer, .inline-compose footer, .inline-compose .composer-ai-bar {
+/* The floating panel sits 18px from the viewport edge. */
+.app-shell:has(.agent-floating:not(.on-left)) .reply-dock {
+  margin-right: calc(var(--floating-width, 564px) + 18px);
+}
+.app-shell:has(.agent-floating.on-left) .reply-dock {
+  margin-left: max(0px, calc(100% - 100vw + var(--floating-width, 564px) + 18px + var(--panel-gap)));
+}
+.revision-preview footer, .inline-compose footer, .inline-compose .composer-ai-bar {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
 }
-.reply-actions { justify-content: flex-end; }
+.reply-actions {
+  --dock-tone: var(--tone, var(--accent));
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.2fr;
+  gap: clamp(6px, 3cqw, 12px);
+  width: min(100%, 344px);
+  margin-inline: auto;
+}
+.reply-actions button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(4px, 2cqw, 8px);
+  height: 38px;
+  padding: 0;
+  border-radius: var(--corner-base);
+  border: 1px solid var(--border);
+  color: var(--text);
+  background: var(--card-bg);
+  font-size: clamp(12px, 4cqw, 14px);
+  font-weight: 500;
+  box-shadow: var(--panel-shadow);
+  cursor: pointer;
+}
+.reply-actions .reply-assistant {
+  background: color-mix(in srgb, var(--dock-tone) 9%, var(--card-bg));
+  border-color: color-mix(in srgb, var(--dock-tone) 18%, var(--border));
+  color: color-mix(in srgb, var(--dock-tone) 68%, var(--text));
+}
+.reply-actions button:hover, .reply-actions button[aria-pressed="true"] {
+  border-color: var(--dock-tone);
+  background: color-mix(in srgb, var(--dock-tone) 21%, var(--card-bg));
+}
+
+html[data-theme-plugin="theme-liquid"] .reply-actions button { border-radius: 30px; }
+.reply-actions button:active { transform: translateY(1px); }
+.reply-actions button:disabled { opacity: .6; cursor: wait; }
+
+@container (max-width: 290px) {
+  .reply-actions svg { display: none; }
+}
 .app-shell .workspace:has(.inline-compose) {
   grid-template-columns: var(--rail-size) minmax(0, 1fr);
 }

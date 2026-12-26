@@ -2,7 +2,7 @@ import { localAIEndpoint, signInAI } from './localModels'
 import { registerRules } from './rules'
 import { moveMail, updateFlags } from './mailActions'
 import { mainT, setMainLanguage } from './i18n'
-import { getMarketState, installPlugin, invokePlugin, listPlugins, syncMarket, uninstallPlugin, updatePlugin } from './plugins'
+import { clearThemeBackground, getMarketState, getThemePackage, installPlugin, invokePlugin, listPlugins, setThemeBackground, syncMarket, uninstallPlugin, updatePlugin } from './plugins'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -1110,6 +1110,9 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
   ipcMain.handle('plugin:uninstall', (_event, id: string) => uninstallPlugin(id))
   ipcMain.handle('plugin:update', (_event, id: string) => updatePlugin(id))
   ipcMain.handle('plugin:invoke', (_event, id: string, method: string, args: Record<string, unknown>) => invokePlugin(id, method, args))
+  ipcMain.handle('theme:get', (_event, id: string) => getThemePackage(id))
+  ipcMain.handle('theme:set-background', (_event, data: number[], ext: string) => setThemeBackground(data, ext))
+  ipcMain.handle('theme:clear-background', () => clearThemeBackground())
   ipcMain.handle('plugin:market-state', () => getMarketState())
   ipcMain.handle('plugin:market-sync', (_event, force?: boolean) => syncMarket(Boolean(force)))
   ipcMain.on('window:minimize', (event) => BrowserWindow.fromWebContents(event.sender)?.minimize())

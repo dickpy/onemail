@@ -470,6 +470,7 @@ export default {
     },
     categories: {
       all: 'All',
+      theme: 'Themes',
       office: 'Productivity',
       mail: 'Mail',
       model: 'Model providers',

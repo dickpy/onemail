@@ -246,7 +246,7 @@ export function AgentPanel() {
       if (target && frame.contains(target)) return
       if (target instanceof Element && target.closest('.app-dialog, .reader-pane, .list-pane, .inbox-nav')) return
       if (!(target instanceof Element)) return
-      if (target.closest('.assistant-peek')) return
+      if (target.closest('.reply-assistant')) return
       if (!target.closest('.workspace, .titlebar')) return
       setOpen(false)
     }

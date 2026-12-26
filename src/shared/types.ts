@@ -541,11 +541,28 @@ export interface NotificationSettings {
   floatingPosition: 'top-right' | 'bottom-right'
 }
 
-export const desktopStyles = ['mist', 'paper', 'carbon', 'forest', 'iris', 'sand', 'codex', 'claude'] as const
+export const desktopStyles = ['mist', 'pure', 'stationery', 'paper', 'carbon', 'forest', 'iris', 'sand', 'codex', 'claude'] as const
+
+export interface ThemeAdjustments {
+  material?: 'solid' | 'glass' | 'paper'
+  font?: 'sans' | 'serif' | 'mono'
+  rows?: 'classic' | 'cards' | 'editorial' | 'line'
+  pane?: 'right' | 'bottom' | 'off'
+  toolbar?: 'plain' | 'float' | 'rule'
+  icons?: 'fine' | 'round' | 'bold'
+  motion?: 'still' | 'lift'
+  radius?: number
+  gap?: number
+  light?: string
+  dark?: string
+}
 
 export interface AppearanceSettings {
+  adjustments?: Partial<Record<(typeof desktopStyles)[number], ThemeAdjustments>>
   desktopStyle?: (typeof desktopStyles)[number]
   theme: 'system' | 'light' | 'dark'
+  themePluginId?: string
+  backgroundImage?: string
   accent: string
   density: 'comfortable' | 'standard' | 'compact'
   fontSize: number
@@ -1019,6 +1036,9 @@ export interface OnemailAPI {
   pluginInstall(id: string): Promise<InstalledPlugin[]>
   pluginUninstall(id: string): Promise<InstalledPlugin[]>
   pluginUpdate(id: string): Promise<InstalledPlugin[]>
+  themeGet(id: string): Promise<ThemePackage | null>
+  themeSetBackground(data: number[], ext: string): Promise<string>
+  themeClearBackground(): Promise<void>
   pluginInvoke(id: string, method: string, args: Record<string, unknown>): Promise<unknown>
   marketState(): Promise<MarketState>
   marketSync(force?: boolean): Promise<MarketState>
@@ -1205,7 +1225,8 @@ export interface InstalledPlugin {
   icon?: string
   tone?: string
   builtin?: boolean
-  kind?: 'provider'
+  kind?: 'provider' | 'theme'
+  preview?: string
 }
 
 export interface MarketPlugin {
@@ -1217,7 +1238,7 @@ export interface MarketPlugin {
   author?: string
   authorEn?: string
   version: string
-  category: 'office' | 'mail' | 'data' | 'dev' | 'life' | 'model'
+  category: 'office' | 'mail' | 'data' | 'dev' | 'life' | 'model' | 'theme'
   icon?: string
   tone?: string
   verified?: boolean
@@ -1226,7 +1247,8 @@ export interface MarketPlugin {
   installs?: string
   permissions?: string[]
   builtin?: boolean
-  kind?: 'provider'
+  kind?: 'provider' | 'theme'
+  preview?: string
 }
 
 export interface MarketState {
@@ -1234,4 +1256,59 @@ export interface MarketState {
   source: string
   plugins: MarketPlugin[]
   error?: string
+}
+
+export interface ThemeBackdropSpec {
+  image?: string
+  gradient?: string
+  fit?: 'cover' | 'contain' | 'auto'
+  position?: string
+  blur?: number
+  dim?: number
+  overlay?: string
+}
+
+export interface ThemeSurfaceSpec {
+  cardOpacity?: number
+  blur?: number
+  radius?: number
+  borderColor?: string
+}
+
+export interface ThemeStickerSpec {
+  src: string
+  anchor?: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right' | 'center'
+  width?: number
+  opacity?: number
+  rotate?: number
+  offsetX?: number
+  offsetY?: number
+  hover?: boolean
+}
+
+export interface ThemeAmbientSpec {
+  effect?: 'petals' | 'snow' | 'stars' | 'orbs' | 'none'
+  count?: number
+  color?: string
+  speed?: number
+  opacity?: number
+}
+
+export interface ThemeVariantSpec {
+  tokens?: Record<string, string>
+  backdrop?: ThemeBackdropSpec
+  surfaces?: ThemeSurfaceSpec
+  stickers?: ThemeStickerSpec[]
+  ambient?: ThemeAmbientSpec
+  css?: string
+}
+
+export interface ThemePackage {
+  schema?: number
+  id: string
+  name: string
+  nameEn?: string
+  author?: string
+  preview?: string
+  variants: { light?: ThemeVariantSpec; dark?: ThemeVariantSpec }
 }

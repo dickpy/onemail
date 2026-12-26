@@ -1,3 +1,19 @@
+[data-style="pure"] {
+  --canvas: light-dark(#e9edf3, #15181f);
+  --surface: light-dark(#ffffff, #20242c);
+  --tone: light-dark(#245ba1, #92bfff);
+}
+[data-style="stationery"] {
+  --canvas: repeating-linear-gradient(0deg,#97643112 0 1px,transparent 1px 5px),light-dark(#e6daca,#27211e);
+  --surface: light-dark(#fffaf0, #342e27);
+  --tone: light-dark(#924429, #ffbb91);
+}
+html[data-style="stationery"] .app-shell {
+  --canvas: light-dark(#e6daca,#27211e);
+  background: repeating-linear-gradient(0deg,#97643112 0 1px,transparent 1px 5px),var(--canvas);
+}
+html[data-style="stationery"] .reader-head {border-bottom:3px double var(--tone)}
+html[data-style="stationery"] .reader-pane:not(.heading-tucked) .reader-subject {font-size:25px;line-height:1.3}
 [data-style="codex"] {
   --canvas: light-dark(#f2f4f7, #12151a);
   --surface: light-dark(#ffffff, #1b1e24);
@@ -336,3 +352,43 @@ html[data-style] :is(button, input, select, textarea):focus-visible { outline-co
 .label-color > button, .color-palette button { width: 23px; height: 23px; border-radius: 50%; }
 .color-palette { display: flex; justify-content: space-between; margin-bottom: 12px; }
 .color-palette button[aria-pressed=true] { outline: 1px solid var(--text); outline-offset: 2px; }
+
+/* Keep shell and mail descendants on the same palette. */
+html[data-style]:not([data-style=mist]) .app-shell,
+html[data-theme-plugin] .app-shell {
+  --accent:var(--highlight,var(--tone));
+  --mail-soft:color-mix(in srgb,var(--tone) 7%,var(--surface));
+  --mail-list:color-mix(in srgb,var(--tone) 3%,var(--surface));
+  --selection:color-mix(in srgb,var(--tone) 15%,var(--surface));
+  --control-radius:calc(var(--corner-base) * .68);
+}
+html[data-theme-plugin] .app-shell {
+  --panel-radius:var(--corner-base);
+  --radius:var(--corner-base);
+  --panel-gap:clamp(4px,calc(var(--corner-base) * .6),11px);
+  --highlight:var(--tone);
+}
+html[data-theme-plugin] .workspace,html[data-theme-plugin] .workspace .mail-content,
+html[data-theme-plugin] .workspace .mail-body {background:transparent!important}
+html[data-theme-plugin] .app-shell .workspace :is(.sidebar,.account-rail,.list-pane,.reader-pane,.agent-panel,.today-home,.reader-placeholder,.plugin-market) {
+  background:var(--surface)!important;border-radius:var(--panel-radius)!important;border:1px solid var(--hairline);
+}
+html[data-theme-plugin] .inbox-top.titlebar {background:var(--surface)!important}
+html[data-theme-plugin] .mail-body .message-row.selected,
+html[data-style]:not([data-style=mist]) .mail-body .message-row.selected {
+  background:var(--selection)!important;color:var(--text)!important;box-shadow:inset 3px 0 var(--tone);
+}
+html[data-theme-plugin] .app-shell .sidebar .nav-link.active,
+html[data-style]:not([data-style=mist]) .app-shell .sidebar .nav-link.active {
+  color:var(--chrome-inverse)!important;background:var(--tone)!important
+}
+html[data-style=forest] .app-shell .workspace .account-rail {background:light-dark(#d0e4d7,#17493f);--chrome-text:light-dark(#163d30,#effff7)}
+html[data-theme-plugin] :is(.settings-screen,.context-menu,.dropdown-menu,.compose-window) {
+  background:color-mix(in srgb,var(--surface),var(--canvas))!important;color:var(--text)
+}
+html[data-theme-plugin] .mail-body,html[data-style]:not([data-style=mist]) .mail-body {--link:var(--highlight,var(--tone))}
+html[data-theme-bg]:not([data-theme-plugin]) body .app-shell {background:transparent!important}
+html[data-theme-bg]:not([data-theme-plugin]) .app-shell .workspace {background:transparent!important}
+@media(max-height:620px) {
+  html[data-theme-plugin] body .app-shell .workspace {padding-top:var(--panel-gap)!important}
+}

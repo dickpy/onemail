@@ -1,0 +1,18 @@
+{
+  "id": "theme-enoden",
+  "name": "镰仓日暮",
+  "nameEn": "Enoden",
+  "desc": "日系手绘海滨电车 · 车票选中态、邮戳信纸",
+  "descEn": "Enoden · onemail",
+  "author": "onemail 官方",
+  "authorEn": "onemail",
+  "version": "1.0.0",
+  "category": "theme",
+  "kind": "theme",
+  "theme": "theme.json",
+  "preview": "assets/wallpaper.png",
+  "icon": "palette",
+  "tone": "slate",
+  "verified": true,
+  "permissions": []
+}

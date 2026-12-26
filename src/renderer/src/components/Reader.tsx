@@ -12,7 +12,6 @@ import { Attachments } from './Attachments'
 import { InlineReply } from './InlineReply'
 import { highlightQuote } from './MailInsights'
 import { CoreInfoCard } from './CoreInfoCard'
-import { AssistantPeek } from './AssistantPeek'
 import { SenderContextMenu, type SenderMenuTarget } from './SenderContextMenu'
 import { cardCandidates } from '../../../shared/mailInfo'
 import { imageSources } from '../../../shared/inlineImages'
@@ -256,7 +255,7 @@ export function Reader({
   }, [translationPref, message.id])
 
   function replyDraft(mode:'reply'|'replyAll'|'forward') {
-    if (mode === 'reply') useApp.setState({replyId:message.id})
+    if (mode === 'reply') useApp.getState().startReply(message.id)
     else onCompose(buildReply(message,mode))
   }
   function locate(text:string) {
@@ -729,7 +728,7 @@ export function Reader({
             locate={locate} translate={()=>void translateMail()} translating={translationBusy} insight={null}/>}
         </div>
       </div>
-      <InlineReply key={message.id} message={message} />
+      <InlineReply key={message.id} message={message} onForward={() => replyDraft('forward')} />
       {selectionAsk ? <div className="selection-ask" style={{ left: selectionAsk.x, top: selectionAsk.y }}>
         <button onMouseDown={event => event.preventDefault()} onClick={() => { void askSelection(selectionAsk.text, t('mail.reader.askExplain')); setSelectionAsk(null) }}><Sparkles size={12}/>{t('mail.reader.askExplain')}</button>
         <button onMouseDown={event => event.preventDefault()} onClick={() => { void askSelection(selectionAsk.text, t('mail.reader.askTranslate')); setSelectionAsk(null) }}><Languages size={12}/>{t('mail.reader.askTranslate')}</button>
@@ -762,7 +761,6 @@ export function Reader({
           onCancel={() => setLabelPromptOpen(false)}
         />
       ) : null}
-      <AssistantPeek />
       {senderMenu ? <SenderContextMenu target={senderMenu} onClose={() => setSenderMenu(null)} /> : null}
     </section>
   )

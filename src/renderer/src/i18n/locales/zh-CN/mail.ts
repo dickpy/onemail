@@ -125,6 +125,7 @@ export default {
     delete: '删除',
     reply: '回复',
     replyAll: '回复所有人',
+    aiAssistant: 'AI 助手',
     forward: '转发',
     removeLabel: '移除标签',
     addOrManageLabels: '添加或管理标签',

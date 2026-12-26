@@ -1,0 +1,97 @@
+.app-shell { isolation: isolate; }
+.theme-layer {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+.theme-backdrop {
+  position: absolute;
+  inset: 0;
+  background-color: var(--canvas);
+  will-change: transform, filter;
+}
+.theme-dim { position: absolute; inset: 0; }
+.theme-sticker {
+  position: absolute;
+  max-width: 72vw;
+  height: auto;
+  object-fit: contain;
+  filter: drop-shadow(0 12px 28px rgba(10, 18, 38, .18));
+}
+.theme-sticker.hover-float { animation: theme-float 5.5s ease-in-out infinite; }
+@keyframes theme-float {
+  0%, 100% { translate: 0 0; }
+  50% { translate: 0 -10px; }
+}
+.theme-ambient { position: absolute; inset: 0; overflow: hidden; }
+.theme-particle {
+  position: absolute;
+  top: -6vh;
+  left: var(--x);
+  width: var(--size);
+  height: var(--size);
+  opacity: var(--alpha);
+  animation: theme-fall var(--dur) linear var(--delay) infinite;
+}
+.effect-petals .theme-particle {
+  width: calc(var(--size) * 1.45);
+  height: var(--size);
+  border-radius: 76% 24% 70% 30% / 62% 38% 62% 38%;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--ambient-color) 82%, white), var(--ambient-color));
+  box-shadow: 0 0 6px color-mix(in srgb, var(--ambient-color) 55%, transparent);
+  animation-name: theme-petal-fall;
+}
+@keyframes theme-petal-fall {
+  0% { transform: translate3d(0, -8vh, 0) rotate(0deg); opacity: 0; }
+  8% { opacity: var(--alpha); }
+  100% { transform: translate3d(var(--drift), 112vh, 0) rotate(calc(var(--rot) + 540deg)); opacity: var(--alpha); }
+}
+@keyframes theme-fall {
+  0% { transform: translate3d(0, -8vh, 0) rotate(0deg); opacity: 0; }
+  10% { opacity: var(--alpha); }
+  100% { transform: translate3d(var(--drift), 112vh, 0) rotate(calc(var(--rot) + 220deg)); opacity: 0; }
+}
+.effect-snow .theme-particle {
+  border-radius: 50%;
+  background: var(--ambient-color);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--ambient-color) 70%, transparent);
+  animation-name: theme-snow-fall;
+}
+@keyframes theme-snow-fall {
+  0% { transform: translate3d(0, -6vh, 0); opacity: 0; }
+  12% { opacity: var(--alpha); }
+  100% { transform: translate3d(var(--drift), 110vh, 0); opacity: 0; }
+}
+.effect-stars .theme-particle {
+  top: var(--y);
+  left: var(--x);
+  border-radius: 50%;
+  background: var(--ambient-color);
+  box-shadow: 0 0 10px 2px color-mix(in srgb, var(--ambient-color) 65%, transparent);
+  animation: theme-twinkle calc(var(--dur) * .35) ease-in-out var(--delay) infinite alternate;
+}
+@keyframes theme-twinkle {
+  0% { opacity: .15; scale: .7; }
+  100% { opacity: var(--alpha); scale: 1.2; }
+}
+.effect-orbs .theme-particle {
+  top: auto;
+  left: var(--x);
+  bottom: -12vh;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, color-mix(in srgb, var(--ambient-color) 80%, white), transparent 72%);
+  filter: blur(34px);
+  opacity: calc(var(--alpha) * .5);
+  animation: theme-orb calc(var(--dur) * 1.6) ease-in-out var(--delay) infinite alternate;
+}
+@keyframes theme-orb {
+  0% { transform: translate3d(0, 6vh, 0) scale(.9); }
+  100% { transform: translate3d(var(--drift), -34vh, 0) scale(1.15); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .theme-particle, .theme-sticker.hover-float { animation: none !important; }
+}
+html[data-motion="reduced"] .theme-particle, html[data-motion="reduced"] .theme-sticker.hover-float { animation: none !important; }

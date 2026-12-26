@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "theme-liquid",
+  "name": "液态玻璃",
+  "nameEn": "Liquid Glass",
+  "variants": {
+    "light": {
+      "tokens": {
+        "--canvas": "#dff3ff",
+        "--surface": "#ffffff",
+        "--tone": "#10568a",
+        "--text": "#102d43",
+        "--muted": "#405e72",
+        "--hairline": "#17213b24"
+      },
+      "backdrop": {
+        "image": "assets/wallpaper.png",
+        "fit": "cover",
+        "dim": 0
+      },
+      "surfaces": {
+        "radius": 19,
+        "cardOpacity": 0.72
+      },
+      "css": "html[data-theme-plugin=\"theme-liquid\"] .reader-actions{border-radius:24px;padding:5px;background:var(--surface);box-shadow:0 5px 16px #142e5520,inset 0 1px #ffffff77}\nhtml[data-theme-plugin=\"theme-liquid\"] .message-row{margin-inline:6px;border-radius:16px!important;box-shadow:inset 0 1px #ffffff55}\nhtml[data-theme-plugin=\"theme-liquid\"] .list-search-box,.sidebar .new-message,.nav-link.active{border-radius:30px!important}\nhtml[data-theme-plugin=\"theme-liquid\"] .workspace :is(.reader-pane,.list-pane,.sidebar,.account-rail){backdrop-filter:blur(20px) saturate(1.3);box-shadow:inset 0 1px 1px #ffffff90,0 8px 30px #102a5220!important}"
+    },
+    "dark": {
+      "tokens": {
+        "--canvas": "#101e30",
+        "--surface": "#112338",
+        "--tone": "#95dcff",
+        "--text": "#effaff",
+        "--muted": "#becee1",
+        "--hairline": "#ffffff29"
+      },
+      "backdrop": {
+        "image": "assets/wallpaper.png",
+        "fit": "cover",
+        "dim": 0.68
+      },
+      "surfaces": {
+        "radius": 19,
+        "cardOpacity": 0.72
+      }
+    }
+  }
+}

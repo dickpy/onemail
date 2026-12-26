@@ -1,0 +1,18 @@
+{
+  "id": "theme-liquid",
+  "name": "液态玻璃",
+  "nameEn": "Liquid Glass",
+  "desc": "冰蓝折射 · 悬浮工具栏、通透卡片",
+  "descEn": "Liquid Glass · onemail",
+  "author": "onemail 官方",
+  "authorEn": "onemail",
+  "version": "1.0.0",
+  "category": "theme",
+  "kind": "theme",
+  "theme": "theme.json",
+  "preview": "assets/wallpaper.png",
+  "icon": "palette",
+  "tone": "slate",
+  "verified": true,
+  "permissions": []
+}

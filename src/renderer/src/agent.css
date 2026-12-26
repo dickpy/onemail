@@ -1007,44 +1007,6 @@ html[data-motion="reduced"] .agent-stream-caret { animation: none; }
 .agent-panel .agent-source-list button { padding: 9px; border-radius: 8px; background: var(--content-soft); }
 .agent-panel .agent-source-list button:hover { background: var(--selection); }
 
-/* ---------- assistant mascot entry (cartoon envelope) ---------- */
-.assistant-peek {
-  position: fixed;
-  right: 14px;
-  top: 50%;
-  z-index: 78;
-  display: grid;
-  place-items: center;
-  width: 38px;
-  height: 38px;
-  padding: 0;
-  background: var(--tone);
-  color: var(--chrome-inverse);
-  border-radius: 50%;
-  box-shadow: var(--shadow);
-  transform: translateY(-50%);
-  transition: transform .16s ease, filter .16s ease, box-shadow .16s ease;
-}
-.assistant-peek:hover, .assistant-peek:focus-visible { filter: brightness(1.1); transform: translateY(-50%) scale(1.05); }
-.assistant-peek > span {
-  position: absolute;
-  right: calc(100% + 11px);
-  top: 50%;
-  padding: 6px 10px;
-  border-radius: 8px;
-  white-space: nowrap;
-  background: var(--text);
-  color: var(--card-bg);
-  font-size: 12px;
-  font-weight: 550;
-  line-height: 1.4;
-  box-shadow: 0 4px 16px #10162424;
-  opacity: 0;
-  pointer-events: none;
-  transform: translate(5px, -50%);
-  transition: opacity .14s ease, transform .14s ease;
-}
-.assistant-peek:is(:hover, :focus-visible) > span { opacity: 1; transform: translate(0, -50%); }
 
 /* ---------- floating assistant panel ---------- */
 .agent-panel.agent-floating {

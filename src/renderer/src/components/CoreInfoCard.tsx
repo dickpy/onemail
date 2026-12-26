@@ -422,7 +422,7 @@ export function CoreInfoCard({
         )}
         {kind === 'request' && (
           <>
-            <button className="btn primary" onClick={() => useApp.setState({ replyId: message.id })}>
+            <button className="btn primary" onClick={() => useApp.getState().startReply(message.id)}>
               <Reply size={14} />
               {t('work.reply')}
             </button>

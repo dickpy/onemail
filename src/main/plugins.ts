@@ -4,7 +4,7 @@ import path from 'node:path'
 import JSZip from 'jszip'
 import { activeAccountIds, getMessage, listMessages, searchMessages } from './db'
 import { listAIUsage } from './aiUsage'
-import type { InstalledPlugin, MarketPlugin, MarketState } from '../shared/types'
+import type { InstalledPlugin, MarketPlugin, MarketState, ThemePackage, ThemeStickerSpec, ThemeVariantSpec } from '../shared/types'
 
 interface PluginManifest {
   id: string
@@ -24,6 +24,9 @@ interface PluginManifest {
   featured?: boolean
   rating?: number
   installs?: string
+  kind?: 'provider' | 'theme'
+  theme?: string
+  preview?: string
 }
 
 interface RepoMarket {
@@ -196,6 +199,7 @@ const HTML_CSP = [
 
 const pluginsRoot = () => path.join(app.getPath('userData'), 'plugins')
 const pluginDataRoot = () => path.join(app.getPath('userData'), 'plugin-data')
+const themeAssetsRoot = () => path.join(app.getPath('userData'), 'theme-assets')
 const repoRoot = () => path.join(app.getPath('userData'), 'plugin-repo')
 const bundledPluginsRoot = () => app.isPackaged
   ? path.join(process.resourcesPath, 'plugins')
@@ -250,7 +254,10 @@ function ensureBundledPlugins(): void {
     const manifest = bundledManifest(id)
     if (!manifest || manifest.id !== id) continue
     const target = path.join(pluginsRoot(), id)
-    if (fs.existsSync(path.join(target, 'plugin.json'))) continue
+    if (fs.existsSync(path.join(target, 'plugin.json'))) {
+      const installed = readManifestFrom(target)
+      if (installed && installed.version === manifest.version) continue
+    }
     fs.rmSync(target, { recursive: true, force: true })
     copyDir(path.join(bundledPluginsRoot(), id), target)
     if (times[id] === undefined) {
@@ -282,7 +289,9 @@ function bundledCatalog(): MarketPlugin[] {
       featured: manifest.featured,
       rating: manifest.rating,
       installs: manifest.installs,
-      permissions: manifest.permissions ?? []
+      permissions: manifest.permissions ?? [],
+      kind: manifest.kind,
+      preview: manifest.preview
     })
   }
   return result
@@ -411,6 +420,7 @@ export function listPlugins(): InstalledPlugin[] {
   const catalog = readRepoCatalog()
   const bundled = bundledCatalog()
   const ids = fs.readdirSync(pluginsRoot(), { withFileTypes: true })
+    .filter(entry => !['theme-glass','theme-sakura'].includes(entry.name))
     .filter(entry => entry.isDirectory() && ID_PATTERN.test(entry.name))
     .map(entry => entry.name)
   const installedIds = new Set(ids)
@@ -460,7 +470,9 @@ export function listPlugins(): InstalledPlugin[] {
       updateAvailable,
       updateVersion: updateAvailable ? repoPlugin?.version : undefined,
       icon: manifest.icon ?? repoPlugin?.icon,
-      tone: manifest.tone ?? repoPlugin?.tone
+      tone: manifest.tone ?? repoPlugin?.tone,
+      kind: manifest.kind ?? repoPlugin?.kind,
+      preview: manifest.preview ?? repoPlugin?.preview
     })
   }
   return plugins.sort((a, b) => a.installedAt - b.installedAt)
@@ -636,19 +648,189 @@ export function registerPluginScheme(): void {
   }])
 }
 
+function pluginDir(id: string): string | null {
+  if (!ID_PATTERN.test(id)) return null
+  for (const root of [pluginsRoot(), bundledPluginsRoot()]) {
+    const dir = path.join(root, id)
+    if (fs.existsSync(path.join(dir, 'plugin.json'))) return dir
+  }
+  return null
+}
+
+function themeAssetUrl(id: string, relative: string): string | undefined {
+  const clean = relative.trim().replace(/^\.?\//, '')
+  if (!clean || clean.includes('..') || /^[a-z]+:/i.test(clean)) return undefined
+  return `${PLUGIN_SCHEME}://${id}/${clean.split('/').map(encodeURIComponent).join('/')}`
+}
+
+function sanitizeTokenValue(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined
+  const text = value.trim()
+  if (!text || text.length > 400) return undefined
+  if (/[;{}<>]|expression\(|javascript:|url\s*\(/i.test(text)) return undefined
+  return text
+}
+
+function clampNumber(value: unknown, min: number, max: number): number | undefined {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return undefined
+  return Math.min(max, Math.max(min, value))
+}
+
+function normalizeThemeVariant(id: string, variant: unknown): ThemeVariantSpec | undefined {
+  if (!variant || typeof variant !== 'object' || Array.isArray(variant)) return undefined
+  const source = variant as Record<string, unknown>
+  const out: ThemeVariantSpec = {}
+  if (source.tokens && typeof source.tokens === 'object') {
+    const tokens: Record<string, string> = {}
+    for (const [key, value] of Object.entries(source.tokens as Record<string, unknown>)) {
+      if (!/^--[a-z0-9-]+$/i.test(key)) continue
+      const clean = sanitizeTokenValue(value)
+      if (clean) tokens[key] = clean
+    }
+    if (Object.keys(tokens).length) out.tokens = tokens
+  }
+  if (source.backdrop && typeof source.backdrop === 'object' && !Array.isArray(source.backdrop)) {
+    const b = source.backdrop as Record<string, unknown>
+    const image = typeof b.image === 'string' ? themeAssetUrl(id, b.image) : undefined
+    const gradient = typeof b.gradient === 'string' && !/url\s*\(|expression\(/i.test(b.gradient) ? b.gradient : undefined
+    const fit: 'cover' | 'contain' | 'auto' | undefined = b.fit === 'contain' || b.fit === 'auto' || b.fit === 'cover' ? b.fit : undefined
+    const backdrop = {
+      ...(image ? { image } : {}),
+      ...(gradient ? { gradient } : {}),
+      ...(fit ? { fit } : {}),
+      ...(typeof b.position === 'string' && b.position.length <= 80 ? { position: b.position } : {}),
+      ...(clampNumber(b.blur, 0, 60) !== undefined ? { blur: clampNumber(b.blur, 0, 60) } : {}),
+      ...(clampNumber(b.dim, 0, 1) !== undefined ? { dim: clampNumber(b.dim, 0, 1) } : {}),
+      ...(typeof b.overlay === 'string' && b.overlay.length <= 300 && !/url\s*\(|expression\(/i.test(b.overlay) ? { overlay: b.overlay } : {})
+    }
+    if (Object.keys(backdrop).length) out.backdrop = backdrop
+  }
+  if (source.surfaces && typeof source.surfaces === 'object' && !Array.isArray(source.surfaces)) {
+    const s = source.surfaces as Record<string, unknown>
+    const surfaces = {
+      ...(clampNumber(s.cardOpacity, 0.1, 1) !== undefined ? { cardOpacity: clampNumber(s.cardOpacity, 0.1, 1) } : {}),
+      ...(clampNumber(s.blur, 0, 60) !== undefined ? { blur: clampNumber(s.blur, 0, 60) } : {}),
+      ...(clampNumber(s.radius, 0, 40) !== undefined ? { radius: clampNumber(s.radius, 0, 40) } : {}),
+      ...(typeof s.borderColor === 'string' && sanitizeTokenValue(s.borderColor) ? { borderColor: sanitizeTokenValue(s.borderColor) } : {})
+    }
+    if (Object.keys(surfaces).length) out.surfaces = surfaces
+  }
+  if (Array.isArray(source.stickers)) {
+    const stickers: ThemeStickerSpec[] = []
+    for (const item of source.stickers.slice(0, 12)) {
+      if (!item || typeof item !== 'object') continue
+      const sticker = item as Record<string, unknown>
+      const src = typeof sticker.src === 'string' ? themeAssetUrl(id, sticker.src) : undefined
+      if (!src) continue
+      const anchor = ['top-left', 'top-right', 'bottom-left', 'bottom-right', 'center'].includes(String(sticker.anchor))
+        ? sticker.anchor as ThemeStickerSpec['anchor'] : undefined
+      stickers.push({
+        src,
+        ...(anchor ? { anchor } : {}),
+        ...(clampNumber(sticker.width, 24, 1200) !== undefined ? { width: clampNumber(sticker.width, 24, 1200) } : {}),
+        ...(clampNumber(sticker.opacity, 0, 1) !== undefined ? { opacity: clampNumber(sticker.opacity, 0, 1) } : {}),
+        ...(clampNumber(sticker.rotate, -180, 180) !== undefined ? { rotate: clampNumber(sticker.rotate, -180, 180) } : {}),
+        ...(clampNumber(sticker.offsetX, -2000, 2000) !== undefined ? { offsetX: clampNumber(sticker.offsetX, -2000, 2000) } : {}),
+        ...(clampNumber(sticker.offsetY, -2000, 2000) !== undefined ? { offsetY: clampNumber(sticker.offsetY, -2000, 2000) } : {}),
+        ...(sticker.hover === true ? { hover: true } : {})
+      })
+    }
+    if (stickers.length) out.stickers = stickers
+  }
+  if (source.ambient && typeof source.ambient === 'object' && !Array.isArray(source.ambient)) {
+    const a = source.ambient as Record<string, unknown>
+    const effect = ['petals', 'snow', 'stars', 'orbs', 'none'].includes(String(a.effect)) ? a.effect as NonNullable<ThemeVariantSpec['ambient']>['effect'] : undefined
+    if (effect) {
+      out.ambient = {
+        effect,
+        ...(clampNumber(a.count, 0, 80) !== undefined ? { count: Math.round(clampNumber(a.count, 0, 80) ?? 0) } : {}),
+        ...(typeof a.color === 'string' && sanitizeTokenValue(a.color) ? { color: sanitizeTokenValue(a.color) } : {}),
+        ...(clampNumber(a.speed, 0.2, 4) !== undefined ? { speed: clampNumber(a.speed, 0.2, 4) } : {}),
+        ...(clampNumber(a.opacity, 0, 1) !== undefined ? { opacity: clampNumber(a.opacity, 0, 1) } : {})
+      }
+    }
+  }
+  if (typeof source.css === 'string' && source.css.trim()) {
+    const css = source.css.trim()
+    if (css.length <= 20000 && !/@import|url\s*\(|expression\s*\(|javascript:|<|>/i.test(css)) out.css = css
+  }
+  return out
+}
+
+export function getThemePackage(id: string): ThemePackage | null {
+  const dir = pluginDir(id)
+  if (!dir) return null
+  const manifest = readManifestFrom(dir)
+  if (!manifest) return null
+  const themeFile = path.normalize(path.join(dir, manifest.theme ?? 'theme.json'))
+  if (!themeFile.startsWith(dir + path.sep) || !fs.existsSync(themeFile)) return null
+  try {
+    const raw = JSON.parse(fs.readFileSync(themeFile, 'utf8')) as Record<string, unknown>
+    const variants = raw.variants
+    if (!variants || typeof variants !== 'object' || Array.isArray(variants)) return null
+    const source = variants as Record<string, unknown>
+    const packageName = typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : manifest.name
+    return {
+      schema: typeof raw.schema === 'number' ? raw.schema : 1,
+      id,
+      name: packageName,
+      nameEn: typeof raw.nameEn === 'string' ? raw.nameEn : manifest.nameEn,
+      author: typeof raw.author === 'string' ? raw.author : manifest.author,
+      preview: manifest.preview ? themeAssetUrl(id, manifest.preview) : (typeof raw.preview === 'string' ? themeAssetUrl(id, raw.preview) : undefined),
+      variants: {
+        light: normalizeThemeVariant(id, source.light),
+        dark: normalizeThemeVariant(id, source.dark)
+      }
+    }
+  } catch {
+    return null
+  }
+}
+
+export function setThemeBackground(data: number[], ext: string): string {
+  const cleanExt = /^(png|jpe?g|webp|gif|avif)$/i.test(ext) ? ext.toLowerCase().replace('jpeg', 'jpg') : ''
+  if (!cleanExt) throw new Error('不支持的图片格式')
+  const buffer = Buffer.from(data)
+  if (!buffer.length) throw new Error('图片为空')
+  if (buffer.length > 16 * 1024 * 1024) throw new Error('图片过大（上限 16MB）')
+  ensureDir(themeAssetsRoot())
+  clearThemeBackground()
+  const name = `background-${Date.now()}.${cleanExt}`
+  fs.writeFileSync(path.join(themeAssetsRoot(), name), buffer)
+  return name
+}
+
+export function clearThemeBackground(): void {
+  try {
+    for (const name of fs.readdirSync(themeAssetsRoot())) {
+      if (name.startsWith('background.')) fs.rmSync(path.join(themeAssetsRoot(), name), { force: true })
+    }
+  } catch {
+    // ignore missing folder
+  }
+}
+
 export function handlePluginProtocol(): void {
   protocol.handle(PLUGIN_SCHEME, async request => {
     try {
       const url = new URL(request.url)
       const id = url.hostname
-      if (!ID_PATTERN.test(id)) return new Response('Not found', { status: 404 })
       if (url.pathname === '/__onemail/sdk.js') {
         return new Response(SDK_SOURCE, {
           headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' }
         })
       }
-      const root = path.join(pluginsRoot(), id)
+      const root = id === 'local'
+        ? themeAssetsRoot()
+        : id === 'market'
+          ? repoPluginsRoot()
+          : ID_PATTERN.test(id) ? path.join(pluginsRoot(), id) : ''
+      if (!root) return new Response('Not found', { status: 404 })
       const relative = url.pathname === '/' ? '/index.html' : decodeURIComponent(url.pathname)
+      if (id === 'market' && /^\/theme-[a-z0-9-]+\/assets\/wallpaper\.png$/.test(relative)) {
+        const bundled = path.join(bundledPluginsRoot(), relative)
+        if (fs.existsSync(bundled)) return new Response(fs.readFileSync(bundled), { headers: { 'content-type': 'image/png' } })
+      }
       const file = path.normalize(path.join(root, relative))
       if (file !== root && !file.startsWith(root + path.sep)) return new Response('Forbidden', { status: 403 })
       if (!fs.existsSync(file) || !fs.statSync(file).isFile()) return new Response('Not found', { status: 404 })

@@ -14,7 +14,7 @@ import {
 import type { MarketPlugin } from '../../../shared/types'
 import { useApp } from '../store'
 import { cn } from '../lib/utils'
-import { pluginIcon, pluginLogo, pluginTone } from '../plugins/icons'
+import { pluginIcon } from '../plugins/icons'
 import { AIProviderIcon } from './AIProviderIcon'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
@@ -24,7 +24,7 @@ import { Tabs, TabsList, TabsTrigger } from './ui/tabs'
 type MarketTab = 'market' | 'installed' | 'updates' | 'mine'
 type CategoryFilter = 'all' | MarketPlugin['category']
 
-const CATEGORIES: MarketPlugin['category'][] = ['office', 'mail', 'model', 'data', 'dev', 'life']
+const CATEGORIES: MarketPlugin['category'][] = ['theme', 'office', 'mail', 'model', 'data', 'dev', 'life']
 
 export function PluginMarketView() {
   const { t, i18n } = useTranslation()
@@ -100,9 +100,19 @@ export function PluginMarketView() {
     }
   }
 
+  const activeTheme = useApp(state => state.settings?.appearance.themePluginId)
+  const selectTheme = async (themePluginId: string) => {
+    const current = useApp.getState().settings
+    if (!current) return
+    const next = { ...current, appearance: { ...current.appearance, themePluginId } }
+    await window.onemail.saveSettings(next)
+    useApp.getState().setSettings(next)
+  }
+
   const uninstall = async (plugin: MarketPlugin) => {
     setBusy(plugin.id)
     try {
+      if (activeTheme === plugin.id) await selectTheme('')
       await window.onemail.pluginUninstall(plugin.id)
       await loadPlugins()
       useApp.getState().toast('info', t('workspace.plugins.toast.uninstalled', { name: nameOf(plugin) }))
@@ -149,7 +159,7 @@ export function PluginMarketView() {
     : t('workspace.plugins.neverSynced')
 
   return (
-    <section className="flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-[var(--panel-shadow)]">
+    <section className="plugin-market flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-[var(--panel-shadow)]">
       <div className="min-h-0 flex-1 overflow-auto">
         <div className="mx-auto max-w-[1400px] px-9 pt-8 pb-7">
           <header className="flex flex-wrap items-start justify-between gap-5">
@@ -278,18 +288,21 @@ export function PluginMarketView() {
                     <h2 className="text-[13px] font-semibold text-foreground">{group.label}</h2>
                     {group.hint && <span className="text-[11px] text-muted-foreground">{group.hint}</span>}
                   </div>
-                  <div className="grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-2.5">
+                  <div className="pm-grid grid gap-2.5">
                     {group.items.map(plugin => {
                       const Icon = pluginIcon(plugin.icon)
                       const installedRecord = installedPlugins.find(item => item.id === plugin.id)
                       const isInstalled = Boolean(installedRecord)
                       const isBuiltin = Boolean(plugin.builtin || installedRecord?.builtin)
                       const providerId = plugin.kind === 'provider' ? plugin.id.replace(/^provider-/, '') : undefined
-                      const logo = providerId ? undefined : pluginLogo(plugin.icon)
+                      const preview = plugin.kind === 'theme' && plugin.preview
+                        ? `onemail-plugin://${installedRecord ? plugin.id : 'market/' + plugin.id}/${plugin.preview.split('/').map(encodeURIComponent).join('/')}`
+                        : ''
                       const isUpdate = tab === 'updates'
                       return (
                         <div
                           className={cn(
+                            plugin.kind === 'theme' && 'pm-theme-card',
                             'group flex items-center gap-2.5 rounded-xl border border-border bg-card p-3 pr-3.5 transition-colors hover:border-foreground/15 hover:shadow-[0_2px_8px_rgb(0_0_0/0.05)]',
                             group.key === 'featured' && 'border-primary/15 bg-primary/[0.03]'
                           )}
@@ -298,10 +311,10 @@ export function PluginMarketView() {
                         >
                           {providerId ? (
                             <span className="pm-tile provider"><AIProviderIcon preset={providerId} size={32} /></span>
-                          ) : logo ? (
-                            <span className="pm-tile logo"><img src={logo} alt="" className="size-[26px]" draggable={false} /></span>
+                          ) : preview ? (
+                            <span className="pm-tile theme"><img src={preview} alt="" draggable={false} /></span>
                           ) : (
-                            <span className={cn('pm-tile', pluginTone(plugin.tone))}><Icon size={20} weight="duotone" /></span>
+                            <span className="pm-tile themed-icon"><Icon size={20} weight="duotone" /></span>
                           )}
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-1 text-[12.5px] font-semibold text-foreground">
@@ -326,6 +339,12 @@ export function PluginMarketView() {
                               {t('workspace.plugins.update')}
                             </Button>
                           ) : isInstalled ? (
+                            <>
+                            {plugin.kind === 'theme' && <Button size="sm" variant="outline"
+                              disabled={activeTheme === plugin.id || busy === plugin.id}
+                              onClick={() => void selectTheme(plugin.id).catch(error => useApp.getState().toast('error', String(error)))}>
+                              {activeTheme === plugin.id ? (english ? 'Active' : '使用中') : (english ? 'Apply' : '启用')}
+                            </Button>}
                             <Button
                               variant="ghost"
                               size="icon"
@@ -336,7 +355,7 @@ export function PluginMarketView() {
                               onClick={() => void uninstall(plugin)}
                             >
                               <Check className="size-3.5" />
-                            </Button>
+                            </Button></>
                           ) : (
                             <Button
                               variant="outline"

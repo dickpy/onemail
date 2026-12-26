@@ -216,6 +216,7 @@ function providerLabel(provider?: string): string {
 
 function normalizeSettings(input: Partial<Settings>): Settings {
   const settings = mergeSettings(defaultSettings, input)
+  if (['theme-glass','theme-sakura'].includes(settings.appearance.themePluginId ?? '')) settings.appearance.themePluginId = ''
   const style = settings.appearance.desktopStyle
   if (style && !desktopStyles.includes(style)) settings.appearance.desktopStyle = 'mist'
   return settings

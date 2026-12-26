@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "theme-orbit",
+  "name": "星轨来信",
+  "nameEn": "Orbit",
+  "variants": {
+    "light": {
+      "tokens": {
+        "--canvas": "#f1efff",
+        "--surface": "#fffaff",
+        "--tone": "#6047ad",
+        "--text": "#241e42",
+        "--muted": "#635c78",
+        "--hairline": "#17213b24"
+      },
+      "backdrop": {
+        "image": "assets/wallpaper.png",
+        "fit": "cover",
+        "dim": 0
+      },
+      "surfaces": {
+        "radius": 14,
+        "cardOpacity": 0.98
+      },
+      "css": "html[data-theme-plugin=\"theme-orbit\"] .workspace{padding-top:clamp(65px,16vh,170px)!important}\nhtml[data-theme-plugin=\"theme-orbit\"] .theme-backdrop{height:clamp(155px,33vh,360px);background-position:50% 16%!important}\nhtml[data-theme-plugin=\"theme-orbit\"] .message-row.unread .message-from:before{content:'✦  ';color:var(--tone)}\nhtml[data-theme-plugin=\"theme-orbit\"] .reader-head{background:linear-gradient(125deg,var(--selection),transparent)}\nhtml[data-theme-plugin=\"theme-orbit\"] .sidebar .new-message{background:linear-gradient(120deg,#6046ae,#894195)!important;color:white!important;border-radius:30px!important}\nhtml[data-theme-plugin=\"theme-orbit\"] .message-row.selected{border-radius:16px 4px 16px 4px!important}"
+    },
+    "dark": {
+      "tokens": {
+        "--canvas": "#15122d",
+        "--surface": "#242039",
+        "--tone": "#c4afff",
+        "--text": "#f5efff",
+        "--muted": "#c1b9d4",
+        "--hairline": "#ffffff29"
+      },
+      "backdrop": {
+        "image": "assets/wallpaper.png",
+        "fit": "cover",
+        "dim": 0.36
+      },
+      "surfaces": {
+        "radius": 14,
+        "cardOpacity": 0.98
+      }
+    }
+  }
+}

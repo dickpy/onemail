@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "theme-enoden",
+  "name": "镰仓日暮",
+  "nameEn": "Enoden",
+  "variants": {
+    "light": {
+      "tokens": {
+        "--canvas": "#f9eae1",
+        "--surface": "#fffaf3",
+        "--tone": "#a53c36",
+        "--text": "#312539",
+        "--muted": "#705c66",
+        "--hairline": "#17213b24"
+      },
+      "backdrop": {
+        "image": "assets/wallpaper.png",
+        "fit": "cover",
+        "dim": 0
+      },
+      "surfaces": {
+        "radius": 10,
+        "cardOpacity": 0.98
+      },
+      "css": "html[data-theme-plugin=\"theme-enoden\"] .workspace{padding-top:clamp(56px,14vh,150px)!important}\nhtml[data-theme-plugin=\"theme-enoden\"] .theme-backdrop{height:clamp(130px,28vh,300px);background-position:center 52%!important}\nhtml[data-theme-plugin=\"theme-enoden\"] .message-row.selected{border:1px dashed var(--tone)!important;mask:radial-gradient(circle at left,transparent 5px,#000 6px) intersect,radial-gradient(circle at right,transparent 5px,#000 6px)}\nhtml[data-theme-plugin=\"theme-enoden\"] .reader-actions{border-bottom:3px solid transparent;border-image:repeating-linear-gradient(120deg,#cb665c 0 9px,transparent 9px 17px,#486890 17px 26px,transparent 26px 34px) 3}\nhtml[data-theme-plugin=\"theme-enoden\"] .sidebar .new-message{background:#b53f39!important;color:white!important}\nhtml[data-theme-plugin=\"theme-enoden\"] .message-time{font-family:Consolas,monospace}"
+    },
+    "dark": {
+      "tokens": {
+        "--canvas": "#211c30",
+        "--surface": "#302739",
+        "--tone": "#ffab94",
+        "--text": "#fff2e8",
+        "--muted": "#cdbbc6",
+        "--hairline": "#ffffff29"
+      },
+      "backdrop": {
+        "image": "assets/wallpaper.png",
+        "fit": "cover",
+        "dim": 0.36
+      },
+      "surfaces": {
+        "radius": 10,
+        "cardOpacity": 0.98
+      }
+    }
+  }
+}

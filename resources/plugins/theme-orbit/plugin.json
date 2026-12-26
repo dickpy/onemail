@@ -1,0 +1,18 @@
+{
+  "id": "theme-orbit",
+  "name": "星轨来信",
+  "nameEn": "Orbit",
+  "desc": "星空与观星少女 · 星芒未读标记、渐变信笺",
+  "descEn": "Orbit · onemail",
+  "author": "onemail 官方",
+  "authorEn": "onemail",
+  "version": "1.0.0",
+  "category": "theme",
+  "kind": "theme",
+  "theme": "theme.json",
+  "preview": "assets/wallpaper.png",
+  "icon": "palette",
+  "tone": "slate",
+  "verified": true,
+  "permissions": []
+}

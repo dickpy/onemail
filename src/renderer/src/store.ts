@@ -127,6 +127,7 @@ interface State {
   openSettings(tab?: string): void
   closeSettings(): void
   openPalette(open: boolean): void
+  startReply(messageId: string): void
   setAiOpen(open: boolean): void
   setAccountFilter(id: string): void
   toggleSidebar(): void
@@ -505,7 +506,7 @@ export const useApp = create<State>((set, get) => ({
   },
 
   openPlugin(id) {
-    if (!get().plugins.some(plugin => plugin.id === id && plugin.kind !== 'provider')) return
+    if (!get().plugins.some(plugin => plugin.id === id && plugin.kind !== 'provider' && plugin.kind !== 'theme')) return
     set({ view: 'plugin', activePluginId: id, aiOpen: false })
   },
 
@@ -737,6 +738,10 @@ export const useApp = create<State>((set, get) => ({
 
   openPalette(open) {
     set({ paletteOpen: open })
+  },
+
+  startReply(messageId) {
+    set({ replyId: messageId, aiOpen: false, assistantSidebarExpanded: false })
   },
 
   setAiOpen(open) {

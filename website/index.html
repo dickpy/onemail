@@ -1,0 +1,74 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>onemail is all email · Windows 邮件客户端</title>
+<style>
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:84px}body{margin:0;color:#2d261f;background:#fffbf3;font:16px/1.75 "Segoe UI","Microsoft YaHei",sans-serif;--red:#ac3722;--line:#ddceba}a,button{font:inherit;text-decoration:none;color:inherit;cursor:pointer}button{border:0;padding:0;background:none}img{display:block;width:100%}header,nav,.row,.brand,.tabs{display:flex;align-items:center}header{position:sticky;top:0;background:#fffbf3f5;z-index:4;border-bottom:1px solid #74532821;backdrop-filter:blur(18px)}nav,main,footer,.wide{width:min(88%,1220px);margin:auto}nav{height:72px;justify-content:space-between;font-size:14px}nav div{display:flex;gap:34px}.brand{font:750 27px/1 Arial;letter-spacing:-1.5px;gap:9px}.brand img{width:33px}nav a:hover,summary:hover{color:var(--red)}.btn{display:inline-flex;align-items:center;gap:12px;background:#302720;color:white!important;border-radius:8px;padding:11px 21px;font-size:15px;font-weight:600}.btn:hover{background:var(--red)}nav .btn{padding:8px 16px;font-size:14px}
+.hero{background:linear-gradient(90deg,#fff3d9d9,transparent 68%),url(assets/post.png) center/cover;height:clamp(520px,43vw,730px);position:relative}.hero .wide{padding-top:clamp(48px,5vw,94px)}h1,h2,h3,p{margin:0}h1,h2{font-family:Georgia,"Songti SC",SimSun,serif;line-height:1.16}h1{font-size:clamp(64px,6.6vw,116px);letter-spacing:-.057em;font-weight:500}em{color:var(--red)}.hero h2{font-size:clamp(22px,2vw,33px);margin:21px 0 12px}.hero p{font-size:16px;color:#503c2a;margin-bottom:24px}.hero .btn{background:var(--red);margin-right:22px}.hero a{font-size:15px}.row{justify-content:space-between;gap:6%}.tabs{gap:8px;flex-wrap:wrap}.tabs button{font-size:14px;padding:7px 17px;border-radius:40px}.tabs button[aria-pressed=true]{background:#332a23;color:#fff}.tabs button:hover{box-shadow:inset 0 0 0 1px #ac3722}
+.demo{position:relative;margin:max(-6vw,-104px) auto 0;width:94%;border:7px solid #fffcf6;border-radius:17px;overflow:hidden;box-shadow:0 22px 55px #633e2121,0 1px 4px #42281738}.shot{display:block;width:100%;cursor:zoom-in;overflow:hidden;border-radius:10px;box-shadow:0 12px 35px #65442219,0 0 0 1px #795f4226}.demo .shot{border-radius:0}.demo .tabs{justify-content:center;background:#fffcf6;padding:6px 0 11px}.caption{font-size:14px;color:#6c5e4b;text-align:center;margin-top:20px}
+section{padding:94px 0;border-bottom:1px solid var(--line)}.label{font:bold 12px/1.4 Consolas,monospace;text-transform:uppercase;letter-spacing:2px;color:var(--red);display:block;margin-bottom:22px}h2{font-size:clamp(32px,3.3vw,55px);letter-spacing:-.035em}section p,.dark p,footer p{color:#695b4e;margin:20px 0;line-height:1.95}.copy{width:33%}.row>.shot,.screen{width:61%}.steps{margin-top:24px}.steps button{text-align:left;width:100%;padding:15px 0;border-top:1px solid var(--line);font-size:18px;font-weight:600}.steps button:before{content:'＋';float:right}.steps button[aria-pressed=true]{color:var(--red)}.steps button[aria-pressed=true]:before{content:'−'}.steps span{display:none;font-size:15px;line-height:1.8;color:#665b50;font-weight:400;margin-top:8px}.steps [aria-pressed=true] span{display:block}
+.dark{background:#292823;color:#fff8e9;padding:86px 0}.dark p{color:#d4c9bb}.dark .label{color:#ffab84}.dark .shot{box-shadow:0 25px 50px #0003}.dark .copy{order:2}.quote{font:21px/1.65 Georgia,SimSun,serif;color:#ffe3bd;border-left:2px solid #ec9060;padding-left:20px;margin:28px 0}.dark small{color:#dac1a6}.spread{display:grid;grid-template-columns:repeat(3,1fr);gap:5%;margin-top:55px}.spread h3{font-size:20px}.spread p{margin:10px 0 0;font-size:15px}.center{text-align:center}.center .tabs{justify-content:center;margin:28px 0}.center .shot{max-width:960px;margin:auto}.paper{background:#f5eee1}.paper section{border:none}.paper .shot{transform:rotate(-1.3deg);border:6px solid white}.faq{align-items:flex-start}.questions{width:60%}details{border-bottom:1px solid var(--line);padding:18px 0}summary{cursor:pointer;list-style:none;font-size:18px}summary:after{content:'＋';float:right}details[open] summary:after{content:'−'}footer{padding:62px 0}footer p{font-size:14px}dialog{border:none;background:#fffbf3;border-radius:14px;padding:20px;max-width:94vw;color:inherit}dialog::backdrop{background:#17120ed6}dialog img{max-height:82vh;object-fit:contain}dialog button{display:block;margin:10px 0 0 auto}dialog p{padding:30px;max-width:460px}
+@media(max-width:830px){nav div{display:none}nav{height:62px}.brand{font-size:23px}.hero{height:505px;background-size:auto 100%;background-position:69% center}.hero .wide{padding-top:36px}.hero h1{font-size:56px}.hero h2{font-size:20px}.hero p{width:82%;font-size:14px}.hero a{font-size:14px}.hero .btn{margin-right:10px;padding:10px}.row,.spread{display:flex;flex-direction:column;gap:28px;align-items:stretch}.row>*:is(.copy,.shot,.screen,.questions){width:100%}.dark .copy{order:0}.demo{width:100%;margin-top:-72px;border-width:4px}.demo .tabs{gap:1px}.tabs button{padding:6px 10px;font-size:13px}section,.dark{padding:55px 0}.spread{margin-top:35px}footer .btn{align-self:flex-start}.caption{font-size:13px}.paper .shot{transform:none}}
+@media(max-width:550px){.hero{background:linear-gradient(#ffefd2 0%,#ffefd2 42%,#ffefd2de 55%,transparent 74%),url(assets/post.png) 96% bottom/auto 59% no-repeat,#ffefd2;height:590px}.hero p{width:100%;margin-bottom:14px;text-wrap:pretty}.hero h1{font-size:53px}.hero h2{margin:16px 0 8px}.hero .wide{padding-top:24px}.demo{margin-top:-41px}nav .btn{font-size:12px}.demo .tabs button{padding:5px 8px}}
+
+.dark{background:radial-gradient(ellipse at 80% 34%,#543d31,transparent 60%),#282421}
+.letterAI{border:0;padding:0}.letterAI .row,.market-band .row,.paper .row{align-items:end;justify-content:space-between}
+.letterAI .row p,.market-band .row p,.paper .row p{margin:0}
+.letterAI .tabs,.paper .tabs{justify-content:center;margin:36px 0 24px}
+.dark .tabs button{color:#ddd1c4}.dark .tabs button[aria-pressed=true]{background:#ffebd2;color:#602f21}
+#draftnote{text-align:center;margin-top:20px;color:#d6bca4;font-size:14px}
+.letterAI .shot,.market-band .shot,.paper .shot{max-width:1080px;margin:auto;transform:none;border:0}
+.market-band{background:linear-gradient(#fffbf3,#f2e4d1)}.market-band .tabs{margin-top:20px}.market-band .shot{margin-top:42px;box-shadow:0 20px 65px #67421b25,0 0 0 1px #60361920}
+.seaside{background:linear-gradient(90deg,#fff4ddf5,#fff2d8c9 32%,transparent 70%),url(assets/shore.png) center 49%/cover;padding:clamp(85px,10vw,170px) 0}
+.seaside h2{font-size:clamp(38px,4.6vw,82px);color:#492b20}.seaside p{margin-top:22px;font-size:18px}
+.paper{background:repeating-linear-gradient(0deg,#96623806 0 1px,transparent 1px 5px),#f9f0e2}
+.paper .shot{border:5px solid #fffcf6}.paper .tabs button[aria-pressed=true]{background:var(--red)}
+#faq{border-top:1px solid var(--line)}.shot img{aspect-ratio:1.6;object-fit:contain}
+@media(max-width:830px){.letterAI .row,.market-band .row,.paper .row{align-items:start}.letterAI br:not(h2 br),.paper p br,.market-band p br{display:none}.letterAI .tabs button{font-size:12px;padding-inline:7px}.dark{padding:55px 0}.seaside{padding:55px 0 165px;background:linear-gradient(#fff3dd 0%,#fff3ddbf 42%,transparent 76%),url(assets/shore.png) 80% center/cover}.seaside p{font-size:15px}.caption{font-size:12px}.demo .tabs button{padding-inline:6px}}
+</style>
+<header><nav><a class="brand" href="#"><img src="assets/logo.png" alt="">onemail</a><div><a href="#tour">产品体验</a><a href="#ai">AI 助手</a><a href="#work">工作流</a><a href="#market">插件市场</a><a href="#faq">常见问题</a></div><button class="btn" onclick="downloadInfo()">下载 Windows 版</button></nav></header>
+<div class="hero"><div class="wide"><h1>onemail<br>is <em>all</em> email.</h1><h2>所有邮箱，一处处理。</h2><p>工作、个人、项目邮箱一起收。<br>该回谁、等谁回、答应了什么，打开「今日」就知道。</p><button class="btn" onclick="downloadInfo()"><svg width="16" height="16" viewBox="0 0 16 16" fill="white"><path d="M0 0h7.4v7.4H0zM8.6 0H16v7.4H8.6zM0 8.6h7.4V16H0zM8.6 8.6H16V16H8.6z"/></svg>下载 Windows 版</button><a href="#tour">看看它怎么用 ↓</a></div></div>
+<main><div id="tour" class="demo"><div class="tabs" data-group="tour"></div><button class="shot"><img src="assets/inbox.png" alt="统一收件箱"></button></div><div class="caption" id="caption">Gmail　·　网易 163　·　QQ 邮箱　·　飞书邮箱　·　Outlook</div>
+<section class="row"><div class="copy"><b class="label">01 / One inbox</b><h2>邮箱分开用，<br>事情一起看。</h2><p>客户发到了工作邮箱，合同却在另一个账户。先在全部邮箱里找，再按账户缩小范围。</p><div class="steps" data-group="day"></div></div><button class="shot"><img src="assets/today.png" alt="今日"></button></section></main>
+<div id="ai" class="dark"><div class="wide"><section class="letterAI">
+<div class="row"><div><b class="label">02 / AI Assistant</b><h2>你来拍板，<br>助手帮你落笔。</h2></div><p>知夏发来了两版海报，等你确认后送印。<br>告诉助手选哪一版、几点前送印，再读一遍草稿，<br>把最后一句改成自己的口吻。</p></div>
+<div class="tabs" data-group="draft"></div>
+<button class="shot"><img src="assets/agent.png" alt="AI 助手起草回复"></button>
+<div id="draftnote">本地预设回复演示 · 使用示例邮件，未实际发送</div></section>
+<div class="spread"><div><h3>自己选助手</h3><p>使用内置助手，或接入已配置的 Codex、Claude。不同任务可以选不同模型。</p></div><div><h3>从查信到起草</h3><p>让助手搜索往来邮件、整理要点、起草回复。需要授权的操作，确认后再执行。</p></div><div><h3>把邮箱接到外部工具</h3><p>开启本机 MCP 服务，让兼容的客户端按授权检索邮件、加标签或创建草稿。</p></div></div></div></div>
+<main><section id="work" class="center"><b class="label">03 / Workflow</b><h2>记得合同里的一句话，<br>忘了附件叫什么？</h2><p id="workcopy">搜索已缓存的 PDF、Word 和文本内容。命中 PDF 时，直接跳到对应页。</p><div class="tabs" data-group="work"></div><button class="shot"><img src="assets/files.png" alt="附件中心"></button></section>
+</main>
+<div class="market-band"><section id="market" class="wide">
+<div class="row"><div><b class="label">04 / Plugin Market</b><h2>给邮箱添一两件<br>顺手的工具。</h2></div><div><p>常用的备忘录放在侧栏，随手记下客户的要求。<br>想知道 AI 用了多少？打开 AI 监控查看用量。<br>模型服务和主题，也都在这里选。</p><div class="tabs" data-group="plugins"></div></div></div>
+<button class="shot"><img src="assets/market.png" alt="琥珀主题下的插件市场"></button></section></div>
+<div class="seaside"><div class="wide"><b class="label">05 / A letter to you</b><h2>让读邮件，<br>也有拆信的感觉。</h2><p>纸有纹理，字有温度。<br>给每天打开的收件箱，选一张喜欢的信纸。</p></div></div>
+<div class="paper"><section class="wide"><div class="row"><div><b class="label">Appearance / 10 + 4</b><h2>从一张纸，到一片海。</h2></div><p>打开「外观与布局」，从十款内置主题里挑一款。<br>也可以装上主题插件，把海边的黄昏带到桌面。</p></div><div class="tabs" data-group="themes"></div>
+<button class="shot"><img src="assets/settings.png" alt="Paper 主题与外观设置"></button></section></div>
+<main><section id="faq" class="row faq"><div><b class="label">06 / FAQ</b><h2>开始之前</h2></div><div class="questions">
+<details open><summary>能把哪些邮箱放在一起？</summary><p>支持 Gmail、Microsoft Graph 以及使用 IMAP 和 SMTP 的邮箱。部分服务需要开通协议或使用授权码，企业账户还受到管理员策略限制。</p></details>
+<details><summary>使用 AI 时，邮件会发给谁？</summary><p>取决于你选择的助手、模型和服务商。使用云端模型时，任务所需的邮件内容可能会发送给相应服务商。处理敏感邮件前，请核对服务配置和组织要求。</p></details>
+<details><summary>能提前安排发送吗？</summary><p>可以定时发送。到点时需保持电脑开机并运行 onemail。发件箱里可以查看排队、失败和待核实的邮件。</p></details>
+<details><summary>可以先看规则会影响哪些邮件吗？</summary><p>可以。先预览最近 30 天本地收件箱里的匹配邮件和跳过原因，再决定是否执行。删除、移入文件夹或标记垃圾邮件需要逐批确认。</p></details></div></section></main>
+<footer class="row"><div><a class="brand" href="#"><img src="assets/logo.png" alt="">onemail</a><p>onemail is all email.　/　Windows</p></div><button class="btn" onclick="downloadInfo()">下载 Windows 版 ↓</button></footer>
+<dialog id="viewer"><div></div><button onclick="this.parentNode.close()">关闭 ✕</button></dialog>
+<script>
+const data={
+tour:[['收件箱','inbox','Gmail　·　网易 163　·　QQ 邮箱　·　飞书邮箱　·　Outlook'],['今日','today','把待回复、待处理和等待回信的事情集中到一天里。'],['AI 助手','agent','助手在原信旁起草回复。本地预设示例，未实际发送。'],['附件','files','按账户、发件人和文件类型筛选附件。'],['插件','market','从主题、办公到模型服务，按需安装。'],['设置','settings','在收件箱上打开外观设置，边看边选。']],
+day:[['今天要回谁？','today','把待回复、等待回信和承诺事项集中到「今日」，处理完一件就勾掉一件。'],['上次聊到哪儿了？','contacts','从联系人进入往来记录，按时间回看发出和收到的邮件。'],['哪天已经有安排？','calendar','打开日历核对会议和日程，再给对方一个合适的时间。']],
+work:[['附件中心','files','搜索已缓存的 PDF、Word 和文本内容。命中 PDF 时，直接跳到对应页。','记得合同里的一句话，忘了附件叫什么？'],['邮件规则','rules','用自然语言描述条件，预览匹配结果，再按月份整理指定供应商的发票。','每月的发票，还在手动归档？'],['写信与回复','reply-recipient-picker','对照原信选择收件人，输入 / 调用常用短语。发送后留出短暂的撤销时间。','一边看原信，一边写回复。'],['日历','calendar','在日历中查看一天的安排和跨天事项，给下一场会留出时间。','这一周，哪天还有空？']],
+draft:[['01　读原信','inbox'],['02　助手起草','agent'],['03　核对回复','reply']],
+plugins:[['琥珀 · 浅色','market'],['琥珀 · 深色','market-dark']],
+themes:[['外观与布局','settings'],['Paper','stationery-light'],['朱砂信笺','paper-light'],['琥珀','sand-light'],['海岸画报','coast-light'],['镰仓日暮','enoden-light'],['星轨来信','orbit-light'],['液态玻璃','liquid-light']]}
+for(const g of document.querySelectorAll('[data-group]')){
+ const k=g.dataset.group,area=g.closest('section,.demo'),img=area.querySelector('img')
+ data[k].forEach(([title,file,desc,heading],i)=>{
+ const b=document.createElement('button');b.textContent=title;g.append(b);b.setAttribute('aria-pressed',i===(k==='draft'?1:0))
+ if(g.classList.contains('steps')){const s=document.createElement('span');s.textContent=desc;b.append(s)}
+ b.onclick=()=>{for(const a of g.children)a.setAttribute('aria-pressed',a===b);img.src='assets/'+file+'.png';img.alt=title
+ if(k==='draft')document.querySelector('#draftnote').textContent=['示例来信 · 今天 16:00 前，确认海报用 A 版还是 B 版','本地预设回复演示 · 使用示例邮件，未实际发送','在回复编辑器中核对收件人和送印时间 · 示例草稿未发送'][i]
+ if(k==='tour')document.querySelector('#caption').textContent=desc
+ if(k==='work'){area.querySelector('p').textContent=desc;area.querySelector('h2').textContent=heading}}
+ })}
+const modal=document.querySelector('dialog')
+function show(node){modal.firstElementChild.replaceChildren(node);modal.showModal()}
+document.querySelectorAll('.shot').forEach(b=>b.onclick=()=>show(b.firstElementChild.cloneNode()))
+modal.onclick=e=>{if(e.target===modal)modal.close()}
+function downloadInfo(){let p=document.createElement('p');p.textContent='官网设计预览 · 下载入口将在正式上线时连接 Windows 安装包。';show(p)}
+</script></html>

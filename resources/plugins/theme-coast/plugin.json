@@ -1,0 +1,18 @@
+{
+  "id": "theme-coast",
+  "name": "海岸画报",
+  "nameEn": "Editorial",
+  "desc": "黑白海岸摄影 · 衬线标题、杂志式目录",
+  "descEn": "Editorial · onemail",
+  "author": "onemail 官方",
+  "authorEn": "onemail",
+  "version": "1.0.0",
+  "category": "theme",
+  "kind": "theme",
+  "theme": "theme.json",
+  "preview": "assets/wallpaper.png",
+  "icon": "palette",
+  "tone": "slate",
+  "verified": true,
+  "permissions": []
+}

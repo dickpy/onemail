@@ -1,3 +1,4 @@
+import { adjustments } from '../Studio'
 import { Archive, Clock3, Copy, ListFilter, MailOpen, MoreHorizontal, Paperclip, PanelLeftClose, PanelLeftOpen, Pin, RefreshCw, Search, Star, Trash2, X, TriangleAlert, Inbox, Sparkles, ChevronDown } from 'lucide-react'
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -91,9 +92,10 @@ export function MailView() {
   const visible = visibleAccounts(state)
   const failingAccount = visible.find(account => account.lastError)
   const density = settings?.appearance.density
-  const singleMode = settings?.appearance.messageList === 'single'
-  const rowHeight = singleMode ? 46 : density === 'compact' ? 60 : density === 'comfortable' ? 98 : 78
-  const readingPane = settings?.appearance.readingPane
+  const studio = adjustments(settings?.appearance)
+  const singleMode = studio?.rows ? studio.rows === 'line' : settings?.appearance.messageList === 'single'
+  const rowHeight = singleMode ? 46 : studio?.rows ? (studio.rows === 'cards' ? 96 : 84) : density === 'compact' ? 60 : density === 'comfortable' ? 98 : 78
+  const readingPane = studio?.pane ?? settings?.appearance.readingPane
   const bulkIds = selectedIds.length ? selectedIds : selectedMessage ? [selectedMessage.id] : []
   useEffect(() => { setListWidth(settings?.appearance.listWidth || 320) },[settings?.appearance.listWidth])
   useEffect(() => {

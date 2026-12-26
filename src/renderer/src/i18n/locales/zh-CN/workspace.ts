@@ -470,6 +470,7 @@ export default {
     },
     categories: {
       all: '全部',
+      theme: '主题',
       office: '办公效率',
       mail: '邮件增强',
       model: '模型渠道',

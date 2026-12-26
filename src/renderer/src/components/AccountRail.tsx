@@ -3,7 +3,7 @@ import { CalendarDays, Moon, MoreHorizontal, Palette, Plus, Puzzle, Settings, St
 import { useTranslation } from 'react-i18next'
 import { useApp } from '../store'
 import { cn } from '../utils'
-import { pluginIcon, pluginLogo, pluginTone } from '../plugins/icons'
+import { pluginIcon } from '../plugins/icons'
 import { ProviderLogo } from './ProviderLogo'
 const MAX_RAIL_PLUGINS = 4
 
@@ -50,7 +50,7 @@ export function AccountRail() {
   const toast = useApp(state => state.toast)
   const syncAll = useApp(state => state.syncAll)
   const plugins = useApp(state => state.plugins)
-  const railPlugins = plugins.filter(plugin => plugin.kind !== 'provider')
+  const railPlugins = plugins.filter(plugin => plugin.kind !== 'provider' && plugin.kind !== 'theme')
   const activePluginId = useApp(state => state.activePluginId)
   const openPlugin = useApp(state => state.openPlugin)
   const [moreOpen, setMoreOpen] = useState(false)
@@ -127,14 +127,13 @@ export function AccountRail() {
     {railPlugins.length > 0 && <div className="rail-plugins">
       {railPlugins.slice(0, MAX_RAIL_PLUGINS).map(plugin => {
         const Icon = pluginIcon(plugin.icon)
-        const logo = pluginLogo(plugin.icon)
         const label = t('common.rail.openPlugin', { name: plugin.name })
         return <button key={plugin.id}
           className={cn('rail-plugin-button', view === 'plugin' && activePluginId === plugin.id && 'active')}
           title={label} aria-label={label} aria-pressed={view === 'plugin' && activePluginId === plugin.id}
           onClick={() => openPlugin(plugin.id)}>
-          <span className={cn('rail-plugin-icon', pluginTone(plugin.tone), logo && 'logo')}>
-            {logo ? <img src={logo} alt="" className="size-[22px]" draggable={false} /> : <Icon size={17} weight="duotone" />}
+          <span className="rail-plugin-icon">
+            <Icon size={19} weight="regular" />
           </span>
         </button>
       })}
@@ -153,10 +152,9 @@ export function AccountRail() {
       <div className="rail-plugin-pop-head">{t('common.rail.allPlugins', { count: railPlugins.length })}</div>
       {railPlugins.map(plugin => {
         const Icon = pluginIcon(plugin.icon)
-        const logo = pluginLogo(plugin.icon)
         return <button key={plugin.id} className="rail-plugin-pop-item" onClick={() => { setMoreOpen(false); openPlugin(plugin.id) }}>
-          <span className={cn('rail-plugin-pop-icon', pluginTone(plugin.tone), logo && 'logo')}>
-            {logo ? <img src={logo} alt="" className="size-[18px]" draggable={false} /> : <Icon size={15} weight="duotone" />}
+          <span className="rail-plugin-pop-icon">
+            <Icon size={19} weight="regular" />
           </span>
           <span>{plugin.name}</span>
           {view === 'plugin' && activePluginId === plugin.id && <span className="rail-plugin-pop-open">{t('common.rail.opened')}</span>}

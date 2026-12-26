@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { RefreshCw, Store } from 'lucide-react'
 import { useApp } from '../store'
 import { cn } from '../utils'
-import { pluginIcon, pluginLogo, pluginTone } from '../plugins/icons'
+import { pluginIcon } from '../plugins/icons'
 import { NotesView } from './NotesView'
 
 const THEME_KEYS = [
@@ -97,13 +97,12 @@ export function PluginHostView() {
 
   if (!plugin) return null
   const Icon = pluginIcon(plugin.icon)
-  const logo = pluginLogo(plugin.icon)
   return (
     <section className="plugin-host">
       <header className="plugin-host-bar">
         <span className="plugin-host-name">
-          <span className={cn('plugin-host-icon', pluginTone(plugin.tone), logo && 'logo')}>
-            {logo ? <img src={logo} alt="" className="size-[16px]" draggable={false} /> : <Icon size={15} weight="duotone" />}
+          <span className="plugin-host-icon themed-icon">
+            <Icon size={17} weight="regular" />
           </span>
           {name}
           <span className="plugin-host-version">v{plugin.version}</span>

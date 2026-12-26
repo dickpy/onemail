@@ -46,6 +46,7 @@ import { BrandMark } from './Brand'
 import { ProviderLogo } from './ProviderLogo'
 import { cn, formatBytes } from '../utils'
 import { ConfirmDialog, PromptDialog } from './PromptDialog'
+import { Adjustments } from '../Studio'
 import i18n, { applyLanguage } from '../i18n'
 
 import { SettingsFrame } from './settings/SettingsFrame'
@@ -81,6 +82,8 @@ export function SettingsModal({ tab }: { tab: string }) {
   const accounts = useApp((state) => state.accounts)
   const labels = useApp((state) => state.labels)
   const folders = useApp((state) => state.folders)
+  const plugins = useApp((state) => state.plugins)
+  const themePlugins = plugins.filter(plugin => plugin.kind === 'theme')
   const [sharedAccount, setSharedAccount] = useState<Account | null>(null)
   const [local, setLocal] = useState<SettingsType | null>(settings)
   const [mcp, setMcp] = useState<{ running: boolean; port: number; url: string }>({ running: false, port: 8765, url: 'http://127.0.0.1:8765/mcp' })
@@ -154,6 +157,24 @@ export function SettingsModal({ tab }: { tab: string }) {
 
   const applyNested = <K extends keyof SettingsType>(key: K, patch: Partial<SettingsType[K]>) => {
     apply({ [key]: { ...(local[key] as object), ...patch } })
+  }
+
+  const changeBackground = async (file: File) => {
+    try {
+      if (file.size > 16 * 1024 * 1024) throw new Error(t('settings.appearance.backgroundTooLarge'))
+      const bytes = Array.from(new Uint8Array(await file.arrayBuffer()))
+      const ext = file.name.split('.').pop()?.toLowerCase() ?? ''
+      const name = await window.onemail.themeSetBackground(bytes, ext)
+      applyNested('appearance', { backgroundImage: name })
+      toast('success', t('settings.appearance.backgroundApplied'))
+    } catch (error) {
+      toast('error', error instanceof Error ? error.message : String(error))
+    }
+  }
+
+  const clearBackground = async () => {
+    await window.onemail.themeClearBackground().catch(() => undefined)
+    applyNested('appearance', { backgroundImage: '' })
   }
 
   const toggleNotifications = (id: string, value: boolean) => {
@@ -268,11 +289,13 @@ export function SettingsModal({ tab }: { tab: string }) {
                 {t('settings.nav.appearance')}<ChevronRight size={14}/>
               </button>
             )}>
-              {tab === 'appearance' && <div className="style-picker" role="group" aria-label={t('settings.appearance.styleName')}>
+              {tab === 'appearance' && <>
+              <b>{i18n.language.startsWith('zh')?'内置主题':'Built-in themes'}</b>
+              <div className="style-picker" role="group" aria-label={t('settings.appearance.styleName')}>
                 {desktopStyles.map(style => {
-                  const selected = (local.appearance.desktopStyle ?? 'mist') === style
+                  const selected = !local.appearance.themePluginId && (local.appearance.desktopStyle ?? 'mist') === style
                   return <button key={style} type="button" data-style={style} aria-pressed={selected}
-                    onClick={() => applyNested('appearance', { desktopStyle: style })}>
+                    onClick={() => applyNested('appearance', { desktopStyle: style, themePluginId: '' })}>
                     <span className="style-sample" aria-hidden="true">
                       <span className="sample-nav"><i/><i/><i/></span>
                       <span className="sample-list"><i/><i/><i/></span>
@@ -281,7 +304,56 @@ export function SettingsModal({ tab }: { tab: string }) {
                     <span>{t('settings.appearance.styles.' + style)}{selected && <Check size={14}/>}</span>
                   </button>
                 })}
+              </div>
+              {!local.appearance.themePluginId && <Adjustments appearance={local.appearance}
+                apply={value=>applyNested('appearance',{adjustments:{...local.appearance.adjustments,[local.appearance.desktopStyle??'mist']:value}})}/>}
+              {themePlugins.length > 0 && <div className="theme-plugin-section">
+                <div className="theme-plugin-head">
+                  <b>{t('settings.appearance.themePlugins')}</b>
+                  <span>{t('settings.appearance.themePluginsHint')}</span>
+                </div>
+                <div className="theme-plugin-grid" role="group" aria-label={t('settings.appearance.themePlugins')}>
+                  {themePlugins.map(plugin => {
+                    const active = local.appearance.themePluginId === plugin.id
+                    const preview = plugin.preview
+                      ? `onemail-plugin://${plugin.id}/${plugin.preview.split('/').map(encodeURIComponent).join('/')}`
+                      : ''
+                    return <button key={plugin.id} type="button" className="theme-plugin-card" aria-pressed={active}
+                      onClick={() => applyNested('appearance', { themePluginId: plugin.id })}>
+                      <span className="theme-plugin-thumb">
+                        {preview ? <img src={preview} alt="" draggable={false}/> : <i aria-hidden="true"/>}
+                      </span>
+                      <span className="theme-plugin-name">
+                        {i18n.language.startsWith('en') ? plugin.nameEn || plugin.name : plugin.name}
+                        {active && <Check size={13}/>}
+                      </span>
+                    </button>
+                  })}
+                </div>
               </div>}
+              {!local.appearance.themePluginId && <div className="theme-bg-row">
+                <div className="theme-bg-copy">
+                  <b>{t('settings.appearance.backgroundImage')}</b>
+                  <span>{t('settings.appearance.backgroundHint')}</span>
+                </div>
+                <div className="theme-bg-actions">
+                  <label className="btn">
+                    {t('settings.appearance.chooseBackground')}
+                    <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden
+                      onChange={event => {
+                        const file = event.target.files?.[0]
+                        event.target.value = ''
+                        if (file) void changeBackground(file)
+                      }}/>
+                  </label>
+                  {local.appearance.backgroundImage ? (
+                    <button type="button" className="btn" onClick={() => void clearBackground()}>
+                      {t('settings.appearance.clearBackground')}
+                    </button>
+                  ) : null}
+                </div>
+              </div>}
+              </>}
               <div className="theme-choices">
                 {([
                   ['light', t('settings.appearance.themeLight'), Sun],

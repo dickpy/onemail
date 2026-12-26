@@ -125,6 +125,7 @@ export default {
     delete: 'Delete',
     reply: 'Reply',
     replyAll: 'Reply all',
+    aiAssistant: 'AI Assistant',
     forward: 'Forward',
     removeLabel: 'Remove label',
     addOrManageLabels: 'Add or manage labels',

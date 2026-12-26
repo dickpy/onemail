@@ -355,6 +355,28 @@ html[data-theme="dark"] .settings-screen { box-shadow: 0 0 0 1px var(--border-st
 .sc-empty p { margin: 0; max-width: 420px; color: var(--muted); font-size: 11.5px; line-height: 1.55; }
 
 .theme-card .sc-card-head { align-items: center; }
+.theme-plugin-section { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+.theme-plugin-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.theme-plugin-head b { font-size: 12.5px; font-weight: 600; }
+.theme-plugin-head span { font-size: 11px; color: var(--muted); }
+.theme-plugin-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(118px, 100%), 1fr)); gap: 10px; }
+.theme-plugin-card {
+  display: flex; flex-direction: column; gap: 6px; padding: 6px; text-align: left;
+  border: 1px solid var(--border); border-radius: 12px; background: var(--card-bg);
+  transition: border-color .15s, box-shadow .15s;
+}
+.theme-plugin-card:hover { border-color: color-mix(in srgb, var(--accent) 35%, var(--border)); }
+.theme-plugin-card[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent); }
+.theme-plugin-thumb { display: block; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: var(--content-soft); }
+.theme-plugin-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.theme-plugin-thumb i { display: block; width: 100%; height: 100%; background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 30%, var(--content-soft)), var(--content-soft)); }
+.theme-plugin-name { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 2px 1px; font-size: 12px; font-weight: 550; color: var(--text); }
+.theme-bg-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+.theme-bg-copy { min-width: 0; flex: 1; display: grid; gap: 2px; }
+.theme-bg-copy b { font-size: 12.5px; font-weight: 600; }
+.theme-bg-copy span { font-size: 11px; color: var(--muted); }
+.theme-bg-actions { display: flex; align-items: center; gap: 6px; }
+.theme-bg-actions .btn { font-size: 12px; cursor: pointer; }
 .theme-card .sc-card-body { padding-bottom: 18px; }
 .theme-choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; background: var(--settings-canvas); padding: 4px; border-radius: 11px; }
 .theme-choice { padding: 0; border-radius: 8px; color: var(--muted); font-weight: 500; font-size: var(--settings-font); }
