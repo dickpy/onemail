@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import JSZip from 'jszip'
 import { activeAccountIds, getMessage, listMessages, searchMessages } from './db'
+import { listAIUsage } from './aiUsage'
 import type { InstalledPlugin, MarketPlugin, MarketState } from '../shared/types'
 
 interface PluginManifest {
@@ -18,6 +19,11 @@ interface PluginManifest {
   permissions?: string[]
   icon?: string
   tone?: string
+  category?: MarketPlugin['category']
+  verified?: boolean
+  featured?: boolean
+  rating?: number
+  installs?: string
 }
 
 interface RepoMarket {
@@ -37,12 +43,6 @@ const BUILTIN_PLUGINS: MarketPlugin[] = [
     desc: '随手记录想法与待办，支持 Markdown', descEn: 'Quick notes and to-dos with Markdown',
     author: 'onemail 官方', authorEn: 'onemail', version: '1.0.0',
     category: 'office', icon: 'notes', tone: 'amber', verified: true, permissions: [], builtin: true
-  },
-  {
-    id: 'ai-monitor', name: 'AI 监控', nameEn: 'AI Monitor',
-    desc: '查看 AI 调用次数、用量与费用', descEn: 'Track AI calls, usage and cost',
-    author: 'onemail 官方', authorEn: 'onemail', version: '1.0.0',
-    category: 'data', icon: 'activity', tone: 'purple', verified: true, permissions: [], builtin: true
   }
 ]
 
@@ -68,9 +68,24 @@ const MODEL_PROVIDER_PLUGINS: MarketPlugin[] = [
 const SDK_SOURCE = `(function () {
   var seq = 0;
   var pending = {};
+  var themeTokens = {};
+  var themeListeners = [];
+  function applyTheme(tokens) {
+    themeTokens = Object.assign({}, tokens || {});
+    var root = document.documentElement;
+    Object.keys(themeTokens).forEach(function (key) {
+      if (key.indexOf('--') === 0) root.style.setProperty(key, themeTokens[key]);
+    });
+    if (themeTokens['color-scheme']) root.style.colorScheme = themeTokens['color-scheme'];
+    themeListeners.slice().forEach(function (listener) {
+      try { listener(Object.assign({}, themeTokens)); } catch (error) {}
+    });
+  }
   window.addEventListener('message', function (event) {
     var msg = event.data;
-    if (!msg || msg.__onemail !== 'response') return;
+    if (!msg) return;
+    if (msg.__onemail === 'theme') { applyTheme(msg.tokens); return; }
+    if (msg.__onemail !== 'response') return;
     var entry = pending[msg.id];
     if (!entry) return;
     delete pending[msg.id];
@@ -100,6 +115,52 @@ const SDK_SOURCE = `(function () {
     ui: {
       notify: function (text) { return request('ui.notify', { text: text }); },
       openMail: function (id) { return request('ui.openMail', { id: id }); }
+    },
+    ai: {
+      usage: function (limit) { return request('ai.usage', { limit: limit || 5000 }); }
+    },
+    theme: {
+      get: function () {
+        if (Object.keys(themeTokens).length) return Promise.resolve(Object.assign({}, themeTokens));
+        return new Promise(function (resolve) {
+          var done = false;
+          var listener = function (tokens) {
+            if (done) return;
+            done = true;
+            applyTheme(tokens);
+            resolve(Object.assign({}, tokens));
+          };
+          themeListeners.push(listener);
+          request('theme.get', {}).then(function (tokens) {
+            if (done) return;
+            done = true;
+            var index = themeListeners.indexOf(listener);
+            if (index >= 0) themeListeners.splice(index, 1);
+            applyTheme(tokens);
+            resolve(Object.assign({}, tokens));
+          }).catch(function () {
+            if (done) return;
+            done = true;
+            resolve(Object.assign({}, themeTokens));
+          });
+          window.setTimeout(function () {
+            if (done) return;
+            done = true;
+            var index = themeListeners.indexOf(listener);
+            if (index >= 0) themeListeners.splice(index, 1);
+            resolve(Object.assign({}, themeTokens));
+          }, 1200);
+        });
+      },
+      onChange: function (listener) {
+        if (typeof listener !== 'function') return function () {};
+        themeListeners.push(listener);
+        if (Object.keys(themeTokens).length) window.setTimeout(function () { listener(Object.assign({}, themeTokens)); }, 0);
+        return function () {
+          var index = themeListeners.indexOf(listener);
+          if (index >= 0) themeListeners.splice(index, 1);
+        };
+      }
     },
     request: request
   };
@@ -136,6 +197,9 @@ const HTML_CSP = [
 const pluginsRoot = () => path.join(app.getPath('userData'), 'plugins')
 const pluginDataRoot = () => path.join(app.getPath('userData'), 'plugin-data')
 const repoRoot = () => path.join(app.getPath('userData'), 'plugin-repo')
+const bundledPluginsRoot = () => app.isPackaged
+  ? path.join(process.resourcesPath, 'plugins')
+  : path.join(app.getAppPath(), 'resources', 'plugins')
 const repoPluginsRoot = () => path.join(repoRoot(), 'plugins')
 const repoMarketFile = () => path.join(repoRoot(), 'market.json')
 const repoMetaFile = () => path.join(repoRoot(), 'meta.json')
@@ -145,6 +209,83 @@ const dataFile = (id: string) => path.join(pluginDataRoot(), `${id}.json`)
 
 function ensureDir(dir: string): void {
   fs.mkdirSync(dir, { recursive: true })
+}
+
+function copyDir(source: string, target: string): void {
+  ensureDir(target)
+  for (const entry of fs.readdirSync(source, { withFileTypes: true })) {
+    const from = path.join(source, entry.name)
+    const to = path.join(target, entry.name)
+    if (entry.isDirectory()) copyDir(from, to)
+    else fs.copyFileSync(from, to)
+  }
+}
+
+function bundledPluginDirs(): string[] {
+  try {
+    return fs.readdirSync(bundledPluginsRoot(), { withFileTypes: true })
+      .filter(entry => entry.isDirectory() && ID_PATTERN.test(entry.name))
+      .map(entry => entry.name)
+  } catch {
+    return []
+  }
+}
+
+function bundledManifest(id: string): PluginManifest | null {
+  if (!ID_PATTERN.test(id)) return null
+  return readManifestFrom(path.join(bundledPluginsRoot(), id))
+}
+
+function isBundledDefault(id: string): boolean {
+  return Boolean(bundledManifest(id))
+}
+
+function ensureBundledPlugins(): void {
+  const disabled = readDisabledBuiltins()
+  const times = readInstalledTimes()
+  let timesChanged = false
+  ensureDir(pluginsRoot())
+  for (const id of bundledPluginDirs()) {
+    if (disabled.has(id)) continue
+    const manifest = bundledManifest(id)
+    if (!manifest || manifest.id !== id) continue
+    const target = path.join(pluginsRoot(), id)
+    if (fs.existsSync(path.join(target, 'plugin.json'))) continue
+    fs.rmSync(target, { recursive: true, force: true })
+    copyDir(path.join(bundledPluginsRoot(), id), target)
+    if (times[id] === undefined) {
+      times[id] = Date.now()
+      timesChanged = true
+    }
+  }
+  if (timesChanged) writeInstalledTimes(times)
+}
+
+function bundledCatalog(): MarketPlugin[] {
+  const result: MarketPlugin[] = []
+  for (const id of bundledPluginDirs()) {
+    const manifest = bundledManifest(id)
+    if (!manifest || manifest.id !== id) continue
+    result.push({
+      id: manifest.id,
+      name: manifest.name,
+      nameEn: manifest.nameEn,
+      desc: manifest.desc,
+      descEn: manifest.descEn,
+      author: manifest.author ?? 'onemail 官方',
+      authorEn: manifest.authorEn ?? 'onemail',
+      version: manifest.version,
+      category: manifest.category ?? 'data',
+      icon: manifest.icon,
+      tone: manifest.tone,
+      verified: manifest.verified ?? true,
+      featured: manifest.featured,
+      rating: manifest.rating,
+      installs: manifest.installs,
+      permissions: manifest.permissions ?? []
+    })
+  }
+  return result
 }
 
 function readInstalledTimes(): Record<string, number> {
@@ -209,11 +350,18 @@ function readRepoMeta(): { syncedAt: number | null } {
 
 export function getMarketState(): MarketState {
   const repo = readRepoCatalog()
+  const bundled = bundledCatalog()
   const { syncedAt } = readRepoMeta()
+  const merged = new Map<string, MarketPlugin>()
+  for (const plugin of bundled) merged.set(plugin.id, plugin)
+  for (const plugin of repo) merged.set(plugin.id, { ...plugin, builtin: false })
+  for (const plugin of BUILTIN_PLUGINS) {
+    if (!merged.has(plugin.id)) merged.set(plugin.id, plugin)
+  }
   return {
     syncedAt,
     source: MARKET_REPO,
-    plugins: [...BUILTIN_PLUGINS, ...MODEL_PROVIDER_PLUGINS, ...repo.map(plugin => ({ ...plugin, builtin: false }))]
+    plugins: [...MODEL_PROVIDER_PLUGINS, ...merged.values()]
   }
 }
 
@@ -257,38 +405,46 @@ export async function syncMarket(force = false): Promise<MarketState> {
 }
 
 export function listPlugins(): InstalledPlugin[] {
-  ensureDir(pluginsRoot())
+  ensureBundledPlugins()
   const times = readInstalledTimes()
   const disabledBuiltins = readDisabledBuiltins()
   const catalog = readRepoCatalog()
-  const plugins: InstalledPlugin[] = BUILTIN_PLUGINS.filter(plugin => !disabledBuiltins.has(plugin.id)).map(plugin => ({
-    id: plugin.id,
-    name: plugin.name,
-    nameEn: plugin.nameEn,
-    desc: plugin.desc,
-    descEn: plugin.descEn,
-    author: plugin.author,
-    authorEn: plugin.authorEn,
-    version: plugin.version,
-    permissions: plugin.permissions ?? [],
-    installedAt: 0,
-    icon: plugin.icon,
-    tone: plugin.tone,
-    builtin: true
-  }))
+  const bundled = bundledCatalog()
+  const ids = fs.readdirSync(pluginsRoot(), { withFileTypes: true })
+    .filter(entry => entry.isDirectory() && ID_PATTERN.test(entry.name))
+    .map(entry => entry.name)
+  const installedIds = new Set(ids)
+  const plugins: InstalledPlugin[] = BUILTIN_PLUGINS
+    .filter(plugin => !disabledBuiltins.has(plugin.id) && !installedIds.has(plugin.id))
+    .map(plugin => {
+      const marketPlugin = catalog.find(item => item.id === plugin.id) ?? bundled.find(item => item.id === plugin.id)
+      return {
+        id: plugin.id,
+        name: plugin.name,
+        nameEn: plugin.nameEn,
+        desc: plugin.desc,
+        descEn: plugin.descEn,
+        author: plugin.author,
+        authorEn: plugin.authorEn,
+        version: plugin.version,
+        permissions: plugin.permissions ?? [],
+        installedAt: 0,
+        icon: plugin.icon,
+        tone: plugin.tone,
+        builtin: true,
+        updateAvailable: Boolean(marketPlugin && marketPlugin.version !== plugin.version),
+        updateVersion: marketPlugin && marketPlugin.version !== plugin.version ? marketPlugin.version : undefined
+      }
+    })
   for (const plugin of MODEL_PROVIDER_PLUGINS) {
     const installedAt = times[plugin.id]
     if (installedAt === undefined) continue
     plugins.push({ ...plugin, permissions: plugin.permissions ?? [], installedAt })
   }
-  const ids = fs.readdirSync(pluginsRoot(), { withFileTypes: true })
-    .filter(entry => entry.isDirectory() && ID_PATTERN.test(entry.name))
-    .map(entry => entry.name)
   for (const id of ids) {
-    if (BUILTIN_PLUGINS.some(plugin => plugin.id === id)) continue
     const manifest = readManifest(id)
     if (!manifest) continue
-    const repoPlugin = catalog.find(plugin => plugin.id === id)
+    const repoPlugin = catalog.find(plugin => plugin.id === id) ?? bundled.find(plugin => plugin.id === id)
     const updateAvailable = Boolean(repoPlugin && repoPlugin.version !== manifest.version)
     plugins.push({
       id,
@@ -318,19 +474,23 @@ export function installPlugin(id: string): InstalledPlugin[] {
     writeInstalledTimes(times)
     return listPlugins()
   }
-  if (BUILTIN_PLUGINS.some(plugin => plugin.id === id)) {
-    const disabled = readDisabledBuiltins()
-    if (disabled.delete(id)) writeDisabledBuiltins(disabled)
-    return listPlugins()
-  }
-  const source = path.join(repoPluginsRoot(), id)
-  if (!fs.existsSync(path.join(source, 'plugin.json'))) {
+  const repoSource = path.join(repoPluginsRoot(), id)
+  const bundledSource = path.join(bundledPluginsRoot(), id)
+  const source = [repoSource, bundledSource].find(dir => fs.existsSync(path.join(dir, 'plugin.json')))
+  if (!source) {
+    if (BUILTIN_PLUGINS.some(plugin => plugin.id === id)) {
+      const disabled = readDisabledBuiltins()
+      if (disabled.delete(id)) writeDisabledBuiltins(disabled)
+      return listPlugins()
+    }
     throw new Error('插件尚未同步到本地，请先同步插件市场')
   }
+  const disabled = readDisabledBuiltins()
+  if (disabled.delete(id)) writeDisabledBuiltins(disabled)
   ensureDir(pluginsRoot())
   const target = path.join(pluginsRoot(), id)
   fs.rmSync(target, { recursive: true, force: true })
-  fs.cpSync(source, target, { recursive: true })
+  copyDir(source, target)
   const times = readInstalledTimes()
   times[id] = Date.now()
   writeInstalledTimes(times)
@@ -345,11 +505,10 @@ export function uninstallPlugin(id: string): InstalledPlugin[] {
     writeInstalledTimes(times)
     return listPlugins()
   }
-  if (BUILTIN_PLUGINS.some(plugin => plugin.id === id)) {
+  if (BUILTIN_PLUGINS.some(plugin => plugin.id === id) || isBundledDefault(id)) {
     const disabled = readDisabledBuiltins()
     disabled.add(id)
     writeDisabledBuiltins(disabled)
-    return listPlugins()
   }
   fs.rmSync(path.join(pluginsRoot(), id), { recursive: true, force: true })
   fs.rmSync(dataFile(id), { force: true })
@@ -365,7 +524,9 @@ export function updatePlugin(id: string): InstalledPlugin[] {
   if (!fs.existsSync(path.join(source, 'plugin.json'))) throw new Error('没有可用的更新')
   const target = path.join(pluginsRoot(), id)
   fs.rmSync(target, { recursive: true, force: true })
-  fs.cpSync(source, target, { recursive: true })
+  copyDir(source, target)
+  const disabled = readDisabledBuiltins()
+  if (disabled.delete(id)) writeDisabledBuiltins(disabled)
   return listPlugins()
 }
 
@@ -434,6 +595,11 @@ export async function invokePlugin(id: string, method: string, args: Record<stri
         text: (mail.text ?? '').slice(0, 20000),
         attachments: mail.attachments.map(item => ({ filename: item.filename, size: item.size }))
       }
+    }
+    case 'ai.usage': {
+      requirePermission(manifest, 'ai.usage')
+      const limit = Math.min(5000, Math.max(1, Number(args.limit) || 5000))
+      return listAIUsage(limit)
     }
     case 'storage.get': {
       requirePermission(manifest, 'storage')

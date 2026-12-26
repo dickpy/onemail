@@ -1,6 +1,6 @@
 {
   "name": "onemail-windows",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "onemail - a native multi-account mail client for Windows",
   "main": "./out/main/index.js",
   "author": "onemail",
@@ -92,6 +92,10 @@
       {
         "from": "hello-helper/bin/Release/net8.0-windows10.0.26100.0/win-x64/publish",
         "to": "hello"
+      },
+      {
+        "from": "resources/plugins",
+        "to": "plugins"
       }
     ],
     "win": {

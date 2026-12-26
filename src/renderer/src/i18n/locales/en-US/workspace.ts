@@ -186,27 +186,74 @@ export default {
   },
   aiMonitor: {
     title: 'AI monitor',
-    subtitle: 'Track token usage and time patterns across summaries, translations, replies, and chat.',
+    kicker: 'Usage & cost',
+    subtitle: 'Track AI cost, token usage, and time patterns by model.',
     refresh: 'Refresh',
+    period: 'Last 28 days',
     overview: 'Overview',
+    modelsTab: 'Models',
+    trendsTab: 'Trends & time',
     details: 'Usage details',
+    viewAllModels: 'All models',
+    viewTrends: 'Trends & time',
     recordCount: '{{count}} records',
+    spendSummary: '{{tokens}} tokens across {{count}} calls',
     stats: {
-      tokens28: 'Tokens · last 28 days',
+      totalSpend: 'Estimated spend · last 28 days',
+      totalSpendHint: 'Estimated from list prices',
+      todaySpend: 'Spent today',
+      perActiveDay: 'Per active day',
+      topModel: 'Top model',
+      unpriced: '{{count}} models unpriced',
+      tokens28: 'Total tokens',
       estimated: 'Includes estimates',
       returned: 'Reported by provider',
       calls: 'Calls',
       callsHint: 'AI requests that returned successfully',
-      avg: 'Average per call',
-      perCall: 'Tokens / call',
+      avgCost: 'Average per call',
+      avgCostHint: 'Calculated for priced models',
       activeDays: 'Active days',
       activeDaysHint: 'Days with calls in the last 28 days'
     },
+    models: {
+      title: 'Spend by model',
+      hint: 'Cost, tokens, and calls for each model. Select a card to view details.',
+      priceTip: 'Costs use reference prices. Click a card to edit its rates.',
+      callsUnit: 'calls',
+      callsColumn: 'Calls',
+      priceColumn: 'Reference price',
+      priceShort: '{{input}} / {{output}}',
+      unpriced: 'Unpriced',
+      setPrice: 'Set price',
+      editPrice: 'Edit price',
+      priceNote: 'Input {{input}} · Output {{output}} / 1M'
+    },
+    board: {
+      usage: 'Usage',
+      share: 'Cost share'
+    },
+    priceDialog: {
+      title: 'Set model price',
+      hint: 'Enter the USD price per 1M tokens. Stored only on this device for cost estimates.',
+      input: 'Input price',
+      output: 'Output price',
+      unit: 'USD / 1M tokens',
+      invalid: 'Enter a valid price greater than or equal to 0',
+      save: 'Save',
+      cancel: 'Cancel',
+      reset: 'Reset to reference'
+    },
     trend: {
-      title: 'Usage trend',
-      hint: 'Token usage over the last 14 days',
-      aria: 'AI token usage trend',
-      point: '{{date}} · {{tokens}} tokens · {{count}} calls'
+      title: 'Spend trend',
+      hint: 'Last 14 days',
+      aria: 'AI spend trend',
+      cost: 'Cost',
+      tokens: 'Tokens',
+      unpricedHint: 'Unpriced models are excluded from cost. Switch to Tokens to see all usage.'
+    },
+    trends: {
+      title: 'Trends & time',
+      hint: 'Spend over the last 14 days and usage heatmap over the last 28 days'
     },
     kinds: {
       ask: 'AI chat',
@@ -217,8 +264,8 @@ export default {
       rewrite: 'Rewrite'
     },
     kind: {
-      title: 'Usage by type',
-      hint: 'Split by chat, translation, summary, and more'
+      title: 'Spend by use',
+      hint: 'Split by call type'
     },
     callsCount: '{{count}} calls',
     heat: {
@@ -230,14 +277,16 @@ export default {
     },
     detail: {
       title: 'Usage details',
-      hint: 'Type, provider, tokens, and duration for each AI call',
+      hint: 'Model, tokens, cost, and duration for each AI call',
       allKinds: 'All types',
+      allModels: 'All models',
       time: 'Time',
       kind: 'Type',
       model: 'Model / provider',
       input: 'Input',
       output: 'Output',
       total: 'Total',
+      cost: 'Cost',
       duration: 'Duration',
       emptyTitle: 'No AI usage yet',
       emptyText: 'Details appear here after you use summary, translation, reply, or AI chat.'

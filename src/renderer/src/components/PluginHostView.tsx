@@ -4,8 +4,28 @@ import { RefreshCw, Store } from 'lucide-react'
 import { useApp } from '../store'
 import { cn } from '../utils'
 import { pluginIcon, pluginLogo, pluginTone } from '../plugins/icons'
-import { AIMonitorView } from './AIMonitorView'
 import { NotesView } from './NotesView'
+
+const THEME_KEYS = [
+  '--card-bg', '--content-bg', '--content-soft', '--text', '--muted', '--faint',
+  '--border', '--tone', '--accent', '--selection', '--mail-soft', '--mail-paper',
+  '--surface', '--canvas', '--highlight', '--hairline', '--font'
+]
+
+function readThemeTokens(): Record<string, string> {
+  const root = document.documentElement
+  const target = document.querySelector('.app-shell') ?? root
+  const style = window.getComputedStyle(target)
+  const tokens: Record<string, string> = {
+    'color-scheme': root.dataset.theme === 'dark' ? 'dark' : 'light',
+    lang: root.lang || navigator.language || 'zh-CN'
+  }
+  for (const key of THEME_KEYS) {
+    const value = style.getPropertyValue(key).trim()
+    if (value) tokens[key] = value
+  }
+  return tokens
+}
 
 export function PluginHostView() {
   const { t, i18n } = useTranslation()
@@ -27,6 +47,10 @@ export function PluginHostView() {
       if (!data || data.__onemail !== 'request' || typeof data.method !== 'string') return
       const reply = (payload: Record<string, unknown>) => frame.postMessage({ __onemail: 'response', id: data.id, ...payload }, '*')
       try {
+        if (data.method === 'theme.get') {
+          reply({ result: readThemeTokens() })
+          return
+        }
         if (data.method === 'ui.notify') {
           toast('info', String(data.args?.text ?? ''))
           reply({ result: { ok: true } })
@@ -49,6 +73,28 @@ export function PluginHostView() {
     return () => window.removeEventListener('message', onMessage)
   }, [plugin, openMessage, setView, toast])
 
+  useEffect(() => {
+    if (!plugin || plugin.builtin) return
+    const push = () => {
+      const frame = iframeRef.current?.contentWindow
+      if (!frame) return
+      frame.postMessage({ __onemail: 'theme', tokens: readThemeTokens() }, '*')
+    }
+    const timer = window.setTimeout(push, 100)
+    const observer = new MutationObserver(push)
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme', 'data-style', 'style', 'class', 'lang']
+    })
+    if (document.body) {
+      observer.observe(document.body, { attributes: true, attributeFilter: ['style', 'class'] })
+    }
+    return () => {
+      window.clearTimeout(timer)
+      observer.disconnect()
+    }
+  }, [plugin, reloadKey])
+
   if (!plugin) return null
   const Icon = pluginIcon(plugin.icon)
   const logo = pluginLogo(plugin.icon)
@@ -69,7 +115,7 @@ export function PluginHostView() {
       </header>
       {plugin.builtin ? (
         <div className="plugin-host-builtin">
-          {plugin.id === 'notes' ? <NotesView /> : plugin.id === 'ai-monitor' ? <AIMonitorView /> : null}
+          {plugin.id === 'notes' ? <NotesView /> : null}
         </div>
       ) : (
         <iframe
@@ -79,6 +125,10 @@ export function PluginHostView() {
           title={name}
           src={`onemail-plugin://${plugin.id}/index.html`}
           sandbox="allow-scripts allow-forms allow-popups allow-modals"
+          onLoad={() => {
+            const frame = iframeRef.current?.contentWindow
+            if (frame) frame.postMessage({ __onemail: 'theme', tokens: readThemeTokens() }, '*')
+          }}
         />
       )}
     </section>

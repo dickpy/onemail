@@ -105,7 +105,7 @@ async function main() {
     getComputedStyle(document.querySelector('.pm-grid')).gridTemplateColumns.split(' ').length)
   assert(cols >= 4, `expected at least 4 columns, got ${cols}`)
   console.log('OK market grid columns', cols)
-  assert.equal(await page.locator('.pm-builtin').count(), 2, 'notes and AI monitor are built-in plugins')
+  assert.equal(await page.locator('.pm-builtin').count(), 1, 'notes is the remaining built-in fallback')
   assert.equal(await page.locator('.pm-item').count(), 5, '2 built-in + 3 repo plugins')
   assert.equal((await page.locator('.pm-tab-count').first().textContent())?.trim(), '2')
   await shot('plugin-market-live.png')
@@ -129,7 +129,8 @@ async function main() {
 
   await page.locator('.rail-plugin-more').click()
   await page.locator('.rail-plugin-pop-item', { hasText: 'AI 监控' }).click()
-  await page.waitForSelector('.plugin-host-builtin .ai-monitor')
+  await page.waitForSelector('.plugin-host-frame')
+  await page.frameLocator('.plugin-host-frame').locator('.ai-monitor-scroll').waitFor()
   await shot('plugin-ai-monitor-live.png')
   console.log('OK AI monitor opens as a built-in plugin')
 

@@ -186,27 +186,74 @@ export default {
   },
   aiMonitor: {
     title: 'AI 监控',
-    subtitle: '查看摘要、翻译、回复和对话等 AI 调用的 Token 消耗与使用时段。',
+    kicker: '用量与花费',
+    subtitle: '按模型查看 AI 花费、Token 消耗与使用时段。',
     refresh: '刷新',
+    period: '近 28 天',
     overview: '总览',
+    modelsTab: '模型花费',
+    trendsTab: '趋势与时段',
     details: '消耗明细',
+    viewAllModels: '全部模型',
+    viewTrends: '趋势与时段',
     recordCount: '{{count}} 条记录',
+    spendSummary: '共 {{tokens}} tokens · {{count}} 次调用',
     stats: {
-      tokens28: '近 28 天 Token',
+      totalSpend: '近 28 天估算花费',
+      totalSpendHint: '参考价估算',
+      todaySpend: '今日花费',
+      perActiveDay: '活跃日均',
+      topModel: '花费最高模型',
+      unpriced: '{{count}} 个模型未定价',
+      tokens28: 'Token 总量',
       estimated: '包含估算值',
       returned: '按渠道返回统计',
       calls: '调用次数',
       callsHint: '成功返回的 AI 请求',
-      avg: '平均每次',
-      perCall: 'Token / 次',
+      avgCost: '平均每次花费',
+      avgCostHint: '按已定价模型计算',
       activeDays: '活跃天数',
       activeDaysHint: '近 28 天内有调用'
     },
+    models: {
+      title: '模型花费',
+      hint: '按模型统计花费、Token 与调用次数，点击卡片查看明细',
+      priceTip: '花费按参考单价估算，可点击卡片编辑单价',
+      callsUnit: '次',
+      callsColumn: '调用',
+      priceColumn: '参考单价',
+      priceShort: '{{input}} / {{output}}',
+      unpriced: '未定价',
+      setPrice: '设置单价',
+      editPrice: '编辑单价',
+      priceNote: '输入 {{input}} · 输出 {{output}} / 1M'
+    },
+    board: {
+      usage: '用量',
+      share: '花费占比'
+    },
+    priceDialog: {
+      title: '设置模型单价',
+      hint: '填写每 100 万 Token 的美元价格，仅保存在本机，用于估算该模型的花费。',
+      input: '输入单价',
+      output: '输出单价',
+      unit: 'USD / 1M tokens',
+      invalid: '请输入大于等于 0 的有效价格',
+      save: '保存',
+      cancel: '取消',
+      reset: '恢复参考价'
+    },
     trend: {
-      title: '消耗趋势',
-      hint: '最近 14 天的 Token 消耗',
-      aria: 'AI Token 消耗趋势',
-      point: '{{date}} · {{tokens}} tokens · {{count}} 次'
+      title: '花费趋势',
+      hint: '最近 14 天',
+      aria: 'AI 花费趋势',
+      cost: '花费',
+      tokens: 'Token',
+      unpricedHint: '未定价模型不计入花费，切换 Token 查看全部用量。'
+    },
+    trends: {
+      title: '趋势与时段',
+      hint: '最近 14 天花费趋势与近 28 天使用热力图'
     },
     kinds: {
       ask: 'AI 对话',
@@ -217,8 +264,8 @@ export default {
       rewrite: '改写'
     },
     kind: {
-      title: '类型消耗',
-      hint: '按对话、翻译、摘要等类型拆分'
+      title: '用途分布',
+      hint: '按调用类型拆分花费'
     },
     callsCount: '{{count}} 次',
     heat: {
@@ -230,14 +277,16 @@ export default {
     },
     detail: {
       title: '消耗明细',
-      hint: '每次 AI 调用的类型、渠道、Token 和耗时',
+      hint: '每次 AI 调用的模型、Token、花费和耗时',
       allKinds: '全部类型',
+      allModels: '全部模型',
       time: '时间',
       kind: '类型',
       model: '模型 / 渠道',
       input: '输入',
       output: '输出',
       total: '合计',
+      cost: '花费',
       duration: '耗时',
       emptyTitle: '还没有 AI 消耗记录',
       emptyText: '使用摘要、翻译、回复或 AI 对话后，这里会自动出现明细。'
