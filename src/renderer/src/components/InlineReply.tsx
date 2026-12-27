@@ -3,7 +3,7 @@ import {
   type ReactNode
 } from 'react'
 import {
-  AlignCenter, AlignJustify, AlignLeft, AlignRight, Baseline, Bold, Check, Eye, Feather, FileText, Forward, Sparkles,
+  AlignCenter, AlignJustify, AlignLeft, AlignRight, Baseline, Bold, Check, Eye, Feather, FileText, Forward,
   Highlighter, IndentDecrease, IndentIncrease, Italic, List, ListOrdered, Maximize2, Minimize2,
   Languages, Paperclip, PenLine, Plus, Redo2, RemoveFormatting, Reply, Send, Smile, Star, Strikethrough,
   Trash2, Underline, Undo2, UserRoundPlus, Users, X
@@ -19,6 +19,7 @@ import { RichPreviewFrame } from './ui/RichPreviewFrame'
 import { FollowUpOptions } from './FollowUpOptions'
 import { useWriting } from './WritingTools'
 import { Avatar } from './Avatar'
+import gemini from '../assets/ai/gemini.svg'
 
 const DEFAULT_BODY_STYLE: MailBodyStyle = {
   fontSize: 15,
@@ -310,8 +311,7 @@ function ReplyRecipientField({
 }
 
 export function InlineReply({ message, onForward }: { message: MessageDetail; onForward: () => void }) {
-  const aiOpen = useApp(state => state.aiOpen)
-  const setAiOpen = useApp(state => state.setAiOpen)
+  const openAssistantWithMail = useApp(state => state.openAssistantWithMail)
   const { t, i18n } = useTranslation()
   const settings = useApp(state => state.settings)
   const accounts = useApp(state => state.accounts)
@@ -1167,8 +1167,8 @@ export function InlineReply({ message, onForward }: { message: MessageDetail; on
         <Reply size={17} />{draft ? t('mail.reply.continueEditing') : t('mail.reply.reply')}
       </button>
       <button onClick={onForward}><Forward size={17} />{t('mail.reader.forward')}</button>
-      <button className="reply-assistant" aria-pressed={aiOpen} onClick={() => setAiOpen(!aiOpen)}>
-        <Sparkles size={17} fill="currentColor" />{t('mail.reader.aiAssistant')}
+      <button className="reply-assistant" onClick={() => openAssistantWithMail(message.id, message.subject, message.accountId)}>
+        <img src={gemini} alt="" draggable={false} />{t('mail.reader.aiAssistant')}
       </button>
     </div>
   </div>

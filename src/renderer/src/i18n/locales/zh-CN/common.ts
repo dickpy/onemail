@@ -183,6 +183,7 @@ export default {
     threeDays: '3 天后', pickCustom: '使用选定时间'
   },
   tabs: {
+    pin: '固定标签页', unpin: '取消固定', duplicate: '复制标签页', closeOthers: '关闭其他标签页', closeLeft: '关闭左侧标签页', closeRight: '关闭右侧标签页', reopen: '重新打开关闭的标签页',
     lastTab: '至少保留一个标签页',
     label: '邮件标签页', newTab: '新建标签页', closeTab: '关闭标签页'
   },

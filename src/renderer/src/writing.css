@@ -41,9 +41,24 @@
   cursor: pointer;
 }
 .reply-actions .reply-assistant {
-  background: color-mix(in srgb, var(--dock-tone) 9%, var(--card-bg));
-  border-color: color-mix(in srgb, var(--dock-tone) 18%, var(--border));
-  color: color-mix(in srgb, var(--dock-tone) 68%, var(--text));
+  background: var(--card-bg);
+  border-color: var(--border);
+  color: var(--text);
+}
+.reply-actions .reply-assistant img {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  display: block;
+}
+.reply-actions .reply-assistant:hover {
+  border-color: var(--border-strong, var(--border));
+  background: var(--content-soft);
+}
+.assistant-toolbar-mark img {
+  width: 17px;
+  height: 17px;
+  display: block;
 }
 .reply-actions button:hover, .reply-actions button[aria-pressed="true"] {
   border-color: var(--dock-tone);

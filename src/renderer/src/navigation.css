@@ -1,0 +1,54 @@
+/* One optical axis and hit area for all rail tools, including the theme controls. */
+.workspace .account-rail {
+  --rail-control:clamp(30px,4.25vh,38px);
+  --rail-gap:clamp(2px,.42vh,5px);
+  --rail-line:color-mix(in srgb,var(--chrome-text) 13%,transparent);
+  padding-inline:3px;
+  gap:0;
+}
+.account-rail .rail-assistant-slot {border:0;padding:0 0 10px;margin:0 0 9px;position:relative}
+.account-rail .rail-assistant-slot::after,.account-rail .rail-bottom::before {
+  content:"";position:absolute;bottom:0;left:50%;transform:translateX(-50%);width:29px;height:1px;background:var(--rail-line)
+}
+.account-rail .rail-assistant {width:40px;height:40px;border-radius:12px}
+.account-rail .rail-assistant img {width:27px;height:27px}
+.account-rail .rail-assistant[aria-pressed=true] {background:var(--surface);box-shadow:0 2px 6px #182c4912,inset 0 0 0 1px var(--hairline)}
+.account-rail .account-rail-scroll {min-height:62px;flex:1 1 auto}
+.account-rail :is(.rail-plugins,.rail-footer,.rail-bottom,.rail-theme-switch) {
+  border:none;margin:0;padding:0;display:flex;align-items:center;flex-direction:column;
+  flex:none;width:100%;gap:var(--rail-gap);box-shadow:none;background:none
+}
+.account-rail .rail-plugins {margin-bottom:var(--rail-gap);padding-top:4px}
+.account-rail .rail-footer::before {display:none}
+.account-rail .rail-bottom {position:relative;padding-top:10px;margin-top:9px}
+.account-rail .rail-bottom::before {top:0;bottom:auto}
+.app-shell .account-rail :is(.rail-plugin-button,.rail-app-button,.rail-theme-button) {
+  display:grid;place-items:center;position:relative;width:var(--rail-control);height:var(--rail-control);
+  margin:0;padding:0;flex:none;border:0;border-radius:11px;background:transparent;box-shadow:none;
+  color:color-mix(in srgb,var(--chrome-text) 80%,transparent);transition:background .14s,color .14s
+}
+.app-shell .account-rail .rail-plugin-icon {width:auto;height:auto;color:inherit;background:none;box-shadow:none}
+.account-rail :is(.rail-app-button,.rail-theme-button) svg {width:18px;height:18px;stroke-width:1.75}
+.app-shell .account-rail :is(.rail-plugin-button,.rail-app-button,.rail-theme-button):hover {color:var(--chrome-text);background:var(--chrome-control)}
+.app-shell .account-rail :is(.rail-plugin-button,.rail-app-button,.rail-theme-button):is(.active,[aria-pressed=true]){
+  background:var(--surface);color:var(--tone);box-shadow:0 1px 4px #181f3110,inset 0 0 0 1px var(--hairline)
+}
+.app-shell .account-rail .rail-theme-switch {width:calc(var(--rail-control) + 6px);padding:3px;border-radius:14px;background:color-mix(in srgb,var(--chrome-control) 74%,transparent)}
+@media(max-height:700px){
+  .workspace .account-rail{--rail-control:29px;--rail-gap:2px;padding-block:4px}
+  .account-rail .rail-bottom{margin-top:6px;padding-top:6px}
+  .account-rail .rail-assistant-slot{padding-bottom:6px;margin-bottom:5px}
+  .account-rail .rail-assistant{width:34px;height:34px}
+}
+.app-shell .mail-tab.pinned {flex:0 0 auto;min-width:82px;max-width:155px;background:var(--chrome-control);height:32px}
+.app-shell .mail-tab.pinned.active {background:var(--surface);color:var(--tone)}
+.mail-tab.pinned .mail-tab-main{padding-inline:10px;gap:6px}
+.mail-tab.pinned .tab-pin {opacity:.66;transform:rotate(31deg)}
+.mail-tab.pinned+.mail-tab:not(.pinned),.mail-tab.pinned+.mail-tab-new{margin-left:6px}
+.app-shell .tab-context {z-index:280;width:max-content;min-width:239px;border-radius:12px;padding:5px;
+  -webkit-app-region:no-drag;box-shadow:0 12px 40px #0b102224,0 2px 6px #0b10220c;background:color-mix(in srgb,var(--surface) 95%,var(--mail-soft));color:var(--mail-text)}
+.tab-context button{display:flex;width:100%;height:34px;padding:0 10px;gap:10px;align-items:center;justify-content:flex-start;font-size:13px;border-radius:7px;color:inherit}
+.tab-context button:focus-visible,.tab-context button:hover:not(:disabled){background:var(--selection);outline:none}
+.tab-context button:disabled{opacity:.38}
+.tab-context kbd{font:11px 'Segoe UI';margin-left:auto;color:var(--muted);padding-left:20px}
+.tab-context hr{height:1px;border:0;margin:4px 7px;background:var(--hairline)}

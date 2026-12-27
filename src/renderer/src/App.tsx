@@ -46,9 +46,9 @@ export default function App() {
   const selectedMessage = useApp((state) => state.selectedMessage)
   const selectedIds = useApp((state) => state.selectedIds)
   const sidebarCollapsed = useApp(isSidebarCollapsed)
+  const railAccount = useApp(state => state.accountFilter)
   const assistantScope = useApp(state => state.assistantScope)
   const enabledIds = useApp(state => JSON.stringify(state.accounts.filter(a => a.enabled && !a.hidden).map(a => a.id)))
-  const agentOpen = useApp((state) => state.aiOpen)
   const closeMessage = useApp((state) => state.closeMessage)
   const [locked, setLocked] = useState(false)
   const [systemDark, setSystemDark] = useState(window.matchMedia('(prefers-color-scheme: dark)').matches)
@@ -59,7 +59,6 @@ export default function App() {
   useEffect(() => {
     applyThemeDocument(themePkg, Boolean(settings?.appearance.backgroundImage))
   }, [themePkg, settings?.appearance.backgroundImage])
-  const contextKey = useApp(state => JSON.stringify([state.accountFilter,visibleAccounts(state).map(item => item.id)]))
   useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)')
     const update = () => setSystemDark(media.matches)
@@ -232,16 +231,14 @@ export default function App() {
         }
         if (event.key === 'Tab') {
           event.preventDefault()
-          const end = state.tabs[event.shiftKey ? 0 : state.tabs.length - 1]
-          if (state.view === 'assistant') void state.activateTab(state.tabs[event.shiftKey ? state.tabs.length - 1 : 0].id)
-          else if (state.assistantScope !== null && state.activeTabId === end?.id) state.setView('assistant')
-          else state.cycleTab(event.shiftKey ? -1 : 1)
+          state.cycleTab(event.shiftKey ? -1 : 1)
           return
         }
         if (/^[1-9]$/.test(event.key) && state.tabs.length) {
           event.preventDefault()
-          const index = event.key === '9' ? state.tabs.length - 1 : Math.min(state.tabs.length - 1, Number(event.key) - 1)
-          void state.activateTab(state.tabs[index].id)
+          const order = state.tabOrder()
+          const index = event.key === '9' ? order.length - 1 : Math.min(order.length - 1, Number(event.key) - 1)
+          void state.activateTab(order[index])
           return
         }
       }
@@ -319,7 +316,7 @@ export default function App() {
           <AccountRail />
           {!railApp ? <Sidebar /> : null}
           {view === 'mail' ? <MailView /> : null}
-          {view === 'today' ? <TodayView /> : null}
+          {view === 'today' ? <TodayView key={railAccount} /> : null}
           {view === 'attachments' ? <AttachmentCenterView /> : null}
           {view === 'outbox' ? <OutboxView /> : null}
           {view === 'cleanup' ? <CleanupView /> : null}
@@ -330,7 +327,6 @@ export default function App() {
           {view === 'plugin' ? <PluginHostView /> : null}
         </div>
       )}
-      {agentOpen ? <AgentPanel key={contextKey} /> : null}
       {settingsTab ? <SettingsModal tab={settingsTab} /> : null}
       {composer ? <Composer key={composer.id} /> : null}
       <CommandPalette />

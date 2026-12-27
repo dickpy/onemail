@@ -32,7 +32,12 @@ export type MailScope =
 
 export type AppView = 'assistant' | 'mail' | 'today' | 'attachments' | 'outbox' | 'cleanup' | 'contacts' | 'calendar' | 'notes' | 'ai-monitor' | 'plugins' | 'plugin' | 'add-account'
 
+export const ASSISTANT_TAB = '@assistant'
+export interface AssistantMailRequest { id: string; title?: string; accountId?: string; nonce: number }
+let assistantRequestSeq = 0
 export interface MailTab {
+  pinned?: boolean
+  page?: 'today' | 'attachments' | 'contacts' | 'outbox' | 'cleanup'
   id: string
   title: string
   scope: MailScope
@@ -71,6 +76,15 @@ interface State {
   view: AppView
   assistantScope: string | null
   closeAssistant(): void
+  assistantPinned: boolean
+  assistantMailRequest: AssistantMailRequest | null
+  openAssistantWithMail(id: string, title?: string, accountId?: string): void
+  resetToToday(): void
+  visitAccount(account: string): void
+  tabOrder(): string[]
+  togglePin(id: string): void
+  closeGroup(id: string, side: 'other' | 'right' | 'left'): void
+  duplicateTab(id: string): void
   scope: MailScope
   todayTab: 'overview'|'open'|'waiting'|'done'|'snoozed'
   loadingMessages: boolean
@@ -209,6 +223,13 @@ function restoreTabs(): { tabs: MailTab[]; activeTabId: string; closedTabs: Mail
   return { tabs: [tab], activeTabId: tab.id, closedTabs: [] }
 }
 const initialTabs = restoreTabs()
+// Rail navigation lasts for one window, independently of the persisted tab strip.
+type MailVisit = { view: AppView; todayTab: State['todayTab']; tab: MailTab }
+const visits = new Map<string, MailVisit>()
+const assistantPinKey = 'onemail.assistantPinned'
+function tabSort(tabs: MailTab[]) {
+  return [...tabs.filter(tab => tab.pinned), ...tabs.filter(tab => !tab.pinned)]
+}
 function persistTabs(state: Pick<State, 'tabs' | 'activeTabId' | 'closedTabs'>) {
   try { localStorage.setItem(tabsStorageKey, JSON.stringify({ tabs: state.tabs, activeTabId: state.activeTabId, closedTabs: state.closedTabs.slice(-10) })) } catch { /* ignore */ }
 }
@@ -229,7 +250,7 @@ function restoredTabView(tab: MailTab): Partial<State> {
   return {
     ...resetSelection(),
     activeTabId: tab.id,
-    view: 'mail',
+    view: tab.page ?? 'mail',
     accountFilter,
     counts: {},
     scope: tab.scope,
@@ -239,7 +260,7 @@ function restoredTabView(tab: MailTab): Partial<State> {
     searchText,
     aiOpen: false,
     loadingMessages: true,
-    loadingMessage: Boolean(tab.messageId)
+    loadingMessage: !tab.page && Boolean(tab.messageId)
   }
 }
 
@@ -332,6 +353,8 @@ export const useApp = create<State>((set, get) => ({
   sidebarCollapsed: localStorage.getItem('onemail.sidebarCollapsed') === '1',
   contactsFilter: 'all',
   assistantScope: null,
+  assistantPinned: localStorage.getItem(assistantPinKey) === '1',
+  assistantMailRequest: null,
   view: 'mail',
   scope: { kind: 'unified', unified: 'inbox' },
   todayTab:'overview',
@@ -371,45 +394,32 @@ export const useApp = create<State>((set, get) => ({
     const snapshot = await window.onemail.getSnapshot()
     applyLanguage(snapshot.settings.general.language || localStorage.getItem('onemail.language'))
     const savedSearches = await window.onemail.listSavedSearches()
-    const activeTab = get().tabs.find(tab => tab.id === get().activeTabId)
-    const rememberedFilter = localStorage.getItem('onemail.accountFilter') ?? ''
-    const rememberedAccount = snapshot.accounts.find((account) => account.id === rememberedFilter && account.enabled && !account.hidden)
-    const savedFilter = activeTab?.accountFilter
-    const savedAccount = savedFilter
-      ? snapshot.accounts.find((account) => account.id === savedFilter && account.enabled && !account.hidden)
-      : undefined
-    const accountFilter = savedFilter !== undefined
-      ? savedAccount ? savedFilter : ''
-      : rememberedAccount ? rememberedFilter : ''
-    if (!accountFilter && rememberedFilter) localStorage.removeItem('onemail.accountFilter')
-    const rememberedInbox = accountFilter
-      ? snapshot.folders.find((folder) => folder.accountId === accountFilter && (folder.kind === 'inbox' || folder.path === 'INBOX'))
-      : undefined
-    const initialScope: MailScope = activeTab?.scope || (accountFilter
-      ? rememberedInbox
-        ? { kind: 'folder', accountId: accountFilter, folderPath: rememberedInbox.path, name: i18n.t('common.nav.inbox') }
-        : { kind: 'account', accountId: accountFilter }
-      : get().scope)
+    const initialScope: MailScope = { kind: 'unified', unified: 'inbox' }
     set({
       ready: true,
       ...snapshot,
       savedSearches,
       messages: [],
-      accountFilter,
+      accountFilter: '',
       scope: initialScope,
-      category: activeTab?.category || '',
-      onlyUnread: activeTab?.onlyUnread || false,
-      searchText: initialScope.kind === 'search' ? initialScope.text : '',
+      category: '',
+      onlyUnread: false,
+      searchText: '',
       loadingMessage: false,
       settings: snapshot.settings,
-      view: snapshot.accounts.length === 0 ? 'add-account' : 'today'
+      view: snapshot.accounts.length === 0 ? 'add-account' : 'today',
+      todayTab: 'overview',
+      assistantScope: snapshot.accounts.length ? '' : null
     })
-    if (activeTab) get().updateTab(activeTab.id, { accountFilter, scope: initialScope }, false)
-    await get().loadMail(initialScope)
+    if (snapshot.accounts.length) get().resetToToday()
+    else await get().loadMail(initialScope)
     void get().loadPlugins()
     void get().loadMarket()
-    if (activeTab) void get().syncScope(initialScope)
     window.onemail.onEvent((event: AppEvent) => {
+      if (event.type === 'window-closed') {
+        if (get().accounts.length) get().resetToToday()
+        return
+      }
       if (event.type === 'snapshot') {
         const { messages, selectedMessage, ...rest } = event.payload
         set(rest)
@@ -418,6 +428,9 @@ export const useApp = create<State>((set, get) => ({
       }
       if (event.type === 'accounts') {
         const old = visibleAccounts(get()).map(item => item.id).join()
+        for (const key of visits.keys()) {
+          if (key && !event.payload.some(a => a.id === key && a.enabled && !a.hidden)) visits.delete(key)
+        }
         set({ accounts: event.payload })
         if (event.payload.length === 0) set({ view: 'add-account', settingsTab: null, accountForm: null })
         const currentFilter = get().accountFilter
@@ -486,9 +499,7 @@ export const useApp = create<State>((set, get) => ({
   },
 
   closeAssistant() {
-    const state = get()
-    set({ assistantScope: null })
-    if (state.view === 'assistant') void state.activateTab(state.activeTabId)
+    get().closeTab(ASSISTANT_TAB)
   },
 
   setView(view) {
@@ -497,13 +508,20 @@ export const useApp = create<State>((set, get) => ({
       if (state.view === 'mail') state.syncActiveTab(activeTabSnapshot(state))
       readerVersion++
       cancelMarkRead()
-      set({ view, assistantScope: state.assistantScope ?? state.accountFilter, aiOpen: false, loadingMessage: false })
+      set({ view, assistantScope: state.assistantScope ?? state.accountFilter, aiOpen: false, loadingMessage: false,
+        closedTabs: state.closedTabs.filter(item => item.id !== ASSISTANT_TAB) })
       return
+    }
+    if (!get().tabs.length && ['today','contacts','attachments','outbox','cleanup','mail'].includes(view)) {
+      get().newTab()
     }
     if (view === 'today') {
       readerVersion++
       cancelMarkRead()
     }
+    if (view === 'today' || view === 'contacts' || view === 'attachments' || view === 'outbox' || view === 'cleanup') {
+      get().syncActiveTab({ page: view })
+    } else if (view === 'mail') get().syncActiveTab({ page: undefined })
     set({ view, aiOpen: false, ...(view === 'today' && { loadingMessage: false }) })
     if (view === 'mail') void get().loadMail(get().scope)
   },
@@ -552,9 +570,10 @@ export const useApp = create<State>((set, get) => ({
   },
 
   setScope(scope) {
+    if (!get().tabs.length) get().newTab()
     readerVersion++
     get().syncActiveTab({
-      scope, category:'', onlyUnread:false, messageId: undefined, title: tabScopeTitle(scope),
+      page: undefined, scope, category:'', onlyUnread:false, messageId: undefined, title: tabScopeTitle(scope),
       accountFilter: get().accountFilter, listScrollTop: 0, readerScrollTop: 0
     })
     set({ ...resetSelection(), view:'mail', scope, messages:[], category:'', onlyUnread:false,
@@ -606,7 +625,7 @@ export const useApp = create<State>((set, get) => ({
       set({ messages, counts, unreadByAccount, loadingMessages:false, hasMore:page.length === pageSize,
         selectedIds:get().selectedIds.filter(id => messages.some(item => item.id === id)),
         ...(summary && selected ? {selectedMessage:{...selected,...summary,to:selected.to,cc:selected.cc}} : {}) })
-      get().syncActiveTab({ title: summary && selected ? (summary.subject || i18n.t('mail.common.noSubject')).slice(0, 42) : tabScopeTitle(current) })
+      if (get().view === 'mail') get().syncActiveTab({ title: summary && selected ? (summary.subject || i18n.t('mail.common.noSubject')).slice(0, 42) : tabScopeTitle(current) })
     } catch (error) {
       if (version !== listVersion) return
       set({loadingMessages:false})
@@ -660,7 +679,7 @@ export const useApp = create<State>((set, get) => ({
           dueAt:message.dueAt, deadline:message.deadline, hasAttachments:message.hasAttachments
         } : item)
       }))
-      get().syncActiveTab({ messageId: id, title: (message.subject || i18n.t('mail.common.noSubject')).slice(0, 42), readerScrollTop: 0 })
+      get().syncActiveTab({ page: undefined, messageId: id, title: (message.subject || i18n.t('mail.common.noSubject')).slice(0, 42), readerScrollTop: 0 })
       if (!silent && get().settings?.reading.markReadOnOpen && message.unread) {
         readDelay = window.setTimeout(async () => {
           if (get().selectedMessage?.id !== id || version !== readerVersion || get().view !== 'mail') return
@@ -761,17 +780,86 @@ export const useApp = create<State>((set, get) => ({
     set({ replyId: messageId, aiOpen: false, assistantSidebarExpanded: false })
   },
 
+  openAssistantWithMail(id, title, accountId) {
+    const state = get()
+    if (state.view === 'mail') state.syncActiveTab(activeTabSnapshot(state))
+    const nextScope = state.assistantScope === '' || state.assistantScope === accountId
+      ? state.assistantScope : (accountId ?? state.assistantScope ?? '')
+    readerVersion++
+    cancelMarkRead()
+    set({
+      view: 'assistant', assistantScope: nextScope ?? '',
+      assistantMailRequest: { id, title, accountId, nonce: ++assistantRequestSeq },
+      aiOpen: false, assistantSidebarExpanded: false, loadingMessage: false
+    })
+  },
+
   setAiOpen(open) {
-    set({ aiOpen: open, assistantSidebarExpanded: false })
+    const state = get()
+    if (!open) {
+      set({ aiOpen: false, assistantSidebarExpanded: false })
+      return
+    }
+    const id = state.selectedMessage?.id ?? (state.selectedIds.length === 1 ? state.selectedIds[0] : undefined)
+    if (id) state.openAssistantWithMail(id, state.selectedMessage?.subject, state.selectedMessage?.accountId)
+    else state.setView('assistant')
+  },
+
+  resetToToday() {
+    const state = get()
+    const scope: MailScope = { kind: 'unified', unified: 'inbox' }
+    const current = state.tabs.find(tab => tab.id === state.activeTabId)
+    const base = current && !current.pinned ? current : freshTab(scope)
+    const home: MailTab = {
+      ...base, page: 'today', accountFilter: '', scope, category: '', onlyUnread: false,
+      messageId: undefined, title: tabScopeTitle(scope), listScrollTop: 0, readerScrollTop: 0
+    }
+    const tabs = current && !current.pinned
+      ? state.tabs.map(tab => tab.id === home.id ? home : tab) : [...state.tabs, home]
+    localStorage.removeItem('onemail.accountFilter')
+    set({
+      ...resetSelection(), tabs, activeTabId: home.id, view: 'today', todayTab: 'overview',
+      accountFilter: '', scope, category: '', onlyUnread: false, searchText: '',
+      aiOpen: false, assistantSidebarExpanded: false
+    })
+    visits.clear()
+    persistTabs(get())
+    void get().loadMail(scope)
+  },
+
+  visitAccount(id) {
+    const state = get()
+    if (state.accountFilter === id && ['mail','today','contacts','attachments','cleanup','outbox'].includes(state.view)) return
+    const saved = visits.get(id)
+    const current = state.tabs.find(tab => tab.id === state.activeTabId)
+    const reuse = saved && state.tabs.find(tab => tab.id === saved.tab.id && (tab.accountFilter ?? '') === id)
+    const tabId = reuse?.id ?? (current && !current.pinned ? current.id : crypto.randomUUID())
+    const tab: MailTab = {
+      ...(saved?.tab ?? freshTab()), page: saved ? saved.tab.page : 'today',
+      id: tabId, accountFilter: id, pinned: reuse?.pinned ?? false
+    }
+    const tabs = state.tabs.some(item => item.id === tabId)
+      ? state.tabs.map(item => item.id === tabId ? tab : item) : [...state.tabs, tab]
+    const view = saved?.view ?? 'today'
+    localStorage.setItem('onemail.accountFilter',id)
+    set({ ...restoredTabView(tab), tabs, view, todayTab: saved?.todayTab ?? 'overview',
+      loadingMessage: view === 'mail' && !!tab.messageId })
+    persistTabs(get())
+    void get().loadMail(tab.scope).then(() => {
+      if (tab.messageId && get().view === 'mail' && get().activeTabId === tab.id && get().accountFilter === id &&
+          get().scope === tab.scope && !get().selectedMessage) return get().openMessage(tab.messageId, true)
+    })
+    if (view === 'mail') void get().syncScope(tab.scope)
   },
 
   setAccountFilter(id) {
+    if (!get().tabs.length) get().newTab()
     const state = get()
     const scope: MailScope = { kind:'unified', unified:'inbox' }
     readerVersion++
     localStorage.setItem('onemail.accountFilter',id)
     state.updateTab(state.activeTabId, {
-      accountFilter: id, scope, category: '', onlyUnread: false, messageId: undefined,
+      page: undefined, accountFilter: id, scope, category: '', onlyUnread: false, messageId: undefined,
       title: tabScopeTitle(scope), listScrollTop: 0, readerScrollTop: 0
     })
     set({
@@ -892,6 +980,7 @@ export const useApp = create<State>((set, get) => ({
   },
 
   async activateTab(id) {
+    if (id === ASSISTANT_TAB) { get().setView('assistant'); return }
     const state = get()
     if (id === state.activeTabId && state.view === 'mail') return
     const target = state.tabs.find(tab => tab.id === id)
@@ -903,69 +992,110 @@ export const useApp = create<State>((set, get) => ({
     else localStorage.removeItem('onemail.accountFilter')
     set(restoredTabView(target))
     persistTabs(get())
-    void get().syncScope(target.scope)
+    if (!target.page) void get().syncScope(target.scope)
     await get().loadMail(target.scope)
     if (get().activeTabId !== id || get().view !== 'mail') return
     if (target.messageId) await get().openMessage(target.messageId, true)
     else set({ loadingMessage: false })
   },
 
+  tabOrder() {
+    const { tabs, assistantScope, assistantPinned } = get()
+    const ids = tabs.map(tab => tab.id)
+    if (assistantScope !== null) ids.splice(assistantPinned ? 0 : ids.length, 0, ASSISTANT_TAB)
+    return ids
+  },
+
+  togglePin(id) {
+    if (id === ASSISTANT_TAB) {
+      const assistantPinned = !get().assistantPinned
+      set({ assistantPinned })
+      localStorage.setItem(assistantPinKey, assistantPinned ? '1' : '0')
+      return
+    }
+    set({ tabs: tabSort(get().tabs.map(tab => tab.id === id ? { ...tab, pinned: !tab.pinned } : tab)) })
+    persistTabs(get())
+  },
+
+  duplicateTab(id) {
+    const state = get()
+    const tab = state.tabs.find(item => item.id === id)
+    if (!tab) return
+    const copy = { ...tab, id: crypto.randomUUID(), pinned: false, createdAt: Date.now() }
+    const tabs = [...state.tabs]
+    tabs.splice(tabs.indexOf(tab) + 1, 0, copy)
+    set({ tabs: tabSort(tabs) })
+    void get().activateTab(copy.id)
+  },
+
+  closeGroup(id, side) {
+    const state = get()
+    const order = state.tabOrder()
+    const index = order.indexOf(id)
+    if (index < 0) return
+    const pinned = new Set(state.tabs.filter(tab => tab.pinned).map(tab => tab.id))
+    if (state.assistantPinned) pinned.add(ASSISTANT_TAB)
+    // Close from the edge inward, preserving pinned tabs and the context target.
+    const targets = order.filter((item,i) => !pinned.has(item) &&
+      (side === 'other' ? item !== id : side === 'left' ? i < index : i > index))
+    const active = state.view === 'assistant' ? ASSISTANT_TAB : state.activeTabId
+    if (targets.includes(active)) void state.activateTab(id)
+    for (const item of targets.reverse()) get().closeTab(item)
+  },
+
   closeTab(id) {
     const state = get()
-    if (state.tabs.length <= 1) {
-      get().toast('info', i18n.t('common.tabs.lastTab'))
+    const order = state.tabOrder()
+    if (!order.includes(id)) return
+    if (order.length <= 1) {
+      state.toast('info', i18n.t('common.tabs.lastTab'))
       return
     }
-    if (state.view === 'mail') state.syncActiveTab(activeTabSnapshot(state))
-    const current = get()
-    const index = current.tabs.findIndex(tab => tab.id === id)
-    if (index < 0) return
-    const closed = current.tabs[index]
-    const tabs = current.tabs.filter(tab => tab.id !== id)
-    const closedTabs = [...current.closedTabs, closed].slice(-10)
-    if (id !== current.activeTabId) {
-      set({ tabs, closedTabs })
-      persistTabs(get())
-      return
-    }
-    readerVersion++
-    const target = tabs[Math.min(index, tabs.length - 1)]
-    const accountFilter = target.accountFilter ?? ''
-    if (accountFilter) localStorage.setItem('onemail.accountFilter', accountFilter)
-    else localStorage.removeItem('onemail.accountFilter')
-    set({ tabs, closedTabs, ...restoredTabView(target) })
+    const assistant = id === ASSISTANT_TAB
+    const closed = assistant ? { ...freshTab(), id, accountFilter: state.assistantScope ?? '', pinned: state.assistantPinned }
+      : state.tabs.find(tab => tab.id === id)!
+    const tabs = state.tabs.filter(tab => tab.id !== id)
+    const closedTabs = [...state.closedTabs, closed].slice(-10)
+    const next = order[order.indexOf(id)+1] ?? order[order.indexOf(id)-1]
+    const active = state.view === 'assistant' ? ASSISTANT_TAB : state.activeTabId
+    // Activation captures the departing view before its tab is removed.
+    if (active === id) void state.activateTab(next)
+    const fallback = tabs[Math.min(state.tabs.indexOf(closed), tabs.length-1)]
+    set({ tabs, closedTabs, ...(assistant && { assistantScope: null }),
+      ...(id === get().activeTabId && { activeTabId: fallback?.id ?? '' }) })
     persistTabs(get())
-    void get().loadMail(target.scope).then(() => {
-      if (get().activeTabId !== target.id || get().view !== 'mail') return
-      if (target.messageId) return get().openMessage(target.messageId, true)
-      set({ loadingMessage: false })
-    }).catch(report => get().toast('error', String(report)))
   },
 
   reopenTab() {
     const state = get()
-    const tab = state.closedTabs[state.closedTabs.length - 1]
+    const tab = state.closedTabs.at(-1)
     if (!tab) return
-    set({ tabs: [...state.tabs, tab], closedTabs: state.closedTabs.slice(0, -1) })
-    void get().activateTab(tab.id)
+    set({ closedTabs: state.closedTabs.slice(0,-1) })
+    if (tab.id === ASSISTANT_TAB) {
+      set({ assistantScope: tab.accountFilter ?? '' })
+      get().setView('assistant')
+    } else {
+      set({tabs:tabSort([...state.tabs,tab])})
+      void get().activateTab(tab.id)
+    }
+    persistTabs(get())
   },
 
   cycleTab(step) {
     const state = get()
-    const index = state.tabs.findIndex(tab => tab.id === state.activeTabId)
-    if (state.tabs.length < 2 || index < 0) return
-    const next = state.tabs[(index + step + state.tabs.length) % state.tabs.length]
-    if (next) void get().activateTab(next.id)
+    const order = state.tabOrder()
+    const index = order.indexOf(state.view === 'assistant' ? ASSISTANT_TAB : state.activeTabId)
+    if (order.length > 1) void state.activateTab(order[(index + step + order.length) % order.length])
   },
 
   reorderTabs(sourceId, targetId) {
     if (sourceId === targetId) return
     const tabs = [...get().tabs]
-    const sourceIndex = tabs.findIndex(tab => tab.id === sourceId)
-    const targetIndex = tabs.findIndex(tab => tab.id === targetId)
-    if (sourceIndex < 0 || targetIndex < 0) return
-    const [moved] = tabs.splice(sourceIndex, 1)
-    tabs.splice(targetIndex, 0, moved)
+    const from = tabs.findIndex(tab => tab.id === sourceId)
+    const to = tabs.findIndex(tab => tab.id === targetId)
+    if (from < 0 || to < 0 || !!tabs[from].pinned !== !!tabs[to].pinned) return
+    const [moved] = tabs.splice(from, 1)
+    tabs.splice(to, 0, moved)
     set({ tabs })
     persistTabs(get())
   },
@@ -976,3 +1106,11 @@ export const useApp = create<State>((set, get) => ({
     void get().loadMail()
   }
 }))
+
+useApp.subscribe((state, previous) => {
+  if (state.view === previous.view && state.accountFilter === previous.accountFilter && state.activeTabId === previous.activeTabId) return
+  if (!previous.ready || !['mail','today','contacts','attachments','cleanup','outbox'].includes(previous.view)) return
+  const tab = previous.tabs.find(item => item.id === previous.activeTabId)
+  if (!tab || (tab.accountFilter ?? '') !== previous.accountFilter) return
+  visits.set(previous.accountFilter, { view:previous.view, todayTab:previous.todayTab, tab })
+})

@@ -1013,6 +1013,7 @@ export interface ImportResult {
 }
 
 export type AppEvent =
+  | { type: 'window-closed'; payload: null }
   | { type: 'agent-tasks'; payload: null }
   | { type: 'snapshot'; payload: AppSnapshot }
   | { type: 'messages'; payload: MessageSummary[] }

@@ -117,3 +117,19 @@
 @media (prefers-reduced-motion: reduce) {
   .task-peek { animation: none; }
 }
+
+.peek-actions .peek-ai {
+  background: var(--card-bg);
+  border-color: var(--border);
+  color: var(--text);
+}
+.peek-actions .peek-ai:hover {
+  background: var(--content-soft);
+  border-color: var(--border-strong, var(--border));
+}
+.peek-actions .peek-ai img {
+  width: 17px;
+  height: 17px;
+  display: block;
+  flex: none;
+}

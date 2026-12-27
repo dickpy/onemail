@@ -176,6 +176,8 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
   const workspace = workspaceScope !== undefined
   const { t } = useTranslation()
   const open = useApp(state => workspace ? state.view === 'assistant' : state.aiOpen)
+  const mailRequest = useApp(state => state.assistantMailRequest)
+  const consumedMailRequest = useRef(0)
   const setOpen = useApp((state) => state.setAiOpen)
   const selected = useApp((state) => state.selectedMessage)
   const selectedIds = useApp((state) => state.selectedIds)
@@ -311,6 +313,17 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
     return () => { void window.onemail.agentCancel(sessionId) }
   }, [sessionId])
 
+  useEffect(() => {
+    if (!workspace || !open || !mailRequest || consumedMailRequest.current === mailRequest.nonce) return
+    consumedMailRequest.current = mailRequest.nonce
+    setAttached(items => items.some(item => item.id === mailRequest.id && !item.attachmentId)
+      ? items : [...items, { id: mailRequest.id, subject: mailRequest.title || t('mail.common.noSubject') }])
+    setView('chat')
+    setSearchVisible(false)
+    useApp.setState({ assistantMailRequest: null })
+    setTimeout(() => inputRef.current?.focus(), 30)
+  }, [workspace, open, mailRequest, t])
+
   const loadSessions = () => {
     void window.onemail.agentSessions(200, range).then(setSessions).catch(() => {})
   }
@@ -405,6 +418,13 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
 
   useEffect(() => {
     return window.onemail.onEvent((event) => {
+      if (event.type === 'window-closed' && workspace) {
+        setMenuOpen(null)
+        setSearchVisible(false)
+        setSessionFilter('')
+        setView('chat')
+        return
+      }
       if (event.type !== 'agent') return
       const payload = event.payload as AgentEvent
       if (payload.sessionId !== sessionId) return

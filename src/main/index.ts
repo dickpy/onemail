@@ -96,6 +96,7 @@ function createWindow(): void {
     if (settings.general.closeToTray && !quitting) {
       event.preventDefault()
       mainWindow?.hide()
+      emit({ type: 'window-closed', payload: null })
     }
   })
 

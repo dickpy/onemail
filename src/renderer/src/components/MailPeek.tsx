@@ -5,6 +5,7 @@ import { replyDraft } from '../mailActions'
 import { useApp } from '../store'
 import { formatFullDate } from '../utils'
 import { PeekCard, usePeekMessage } from './PeekCard'
+import { PeekAIButton } from './PeekAIButton'
 
 interface MailPeekProps {
   mail: MessageSummary
@@ -40,6 +41,7 @@ export function MailPeek({ mail, index, total, onPrev, onNext, onClose, onOpenFu
       onClose={onClose}
       footer={<>
         <button className="btn peek-primary" disabled={!message} onClick={reply}><Reply size={14} />{t('mail.today.peekReply')}</button>
+        <PeekAIButton id={mail.id} title={mail.subject} accountId={mail.accountId} />
         <button className="btn" onClick={onOpenFull}><MailOpen size={14} />{t('mail.today.openMail')}</button>
       </>}
     >

@@ -13,5 +13,6 @@ import './themes.css'
 import './tailwind.css'
 import './assistant-workspace.css'
 import './agent-tasks.css'
+import './navigation.css'
 
 ReactDOM.createRoot(document.getElementById('root')!).render(<App />)

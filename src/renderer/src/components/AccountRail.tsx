@@ -42,7 +42,7 @@ export function AccountRail() {
   const view = useApp(state => state.view)
   const settings = useApp(state => state.settings)
   const setSettings = useApp(state => state.setSettings)
-  const setAccountFilter = useApp(state => state.setAccountFilter)
+  const chooseAccount = useApp(state => state.visitAccount)
   const setView = useApp(state => state.setView)
   const openSettings = useApp(state => state.openSettings)
   const settingsOpen = useApp(state => !!state.settingsTab)
@@ -71,11 +71,7 @@ export function AccountRail() {
   }, [railPlugins.length])
   const visible = accounts.filter(account => account.enabled && !account.hidden)
   const allUnread = visible.reduce((sum, account) => sum + (unreadByAccount[account.id] ?? 0), 0)
-  const showingMail = view !== 'assistant' && !destinations.some(([key]) => key === view)
-  const chooseAccount = (id: string) => {
-    setAccountFilter(id)
-    setView('mail')
-  }
+  const showingMail = view !== 'assistant' && view !== 'plugin' && !destinations.some(([key]) => key === view)
   const theme = settings?.appearance.theme ?? 'light'
   const chooseTheme = async (nextTheme: 'light' | 'dark') => {
     const current = useApp.getState().settings
@@ -90,6 +86,13 @@ export function AccountRail() {
     }
   }
   return <aside className="account-rail" aria-label={t('common.rail.label')}>
+    <div className="rail-assistant-slot">
+      <button type="button" className="rail-assistant" aria-pressed={view === 'assistant'}
+        title={t('workspace.agent.workspace')} aria-label={t('workspace.agent.workspace')}
+        onClick={() => setView('assistant')}>
+        <img src={gemini} alt="" draggable={false} />
+      </button>
+    </div>
     <div className="rail-unified">
       <button
         className={cn('rail-scope-button rail-all-mail', showingMail && !accountFilter && 'active')}
@@ -123,13 +126,6 @@ export function AccountRail() {
       })}
       <button className="rail-add-button" title={t('common.rail.addAccount')} aria-label={t('common.rail.addAccount')} onClick={() => openAccountForm('add')}>
         <Plus size={19}/>
-      </button>
-    </div>
-    <div className="rail-assistant-slot">
-      <button type="button" className="rail-assistant" aria-pressed={view === 'assistant'}
-        title={t('workspace.agent.workspace')} aria-label={t('workspace.agent.workspace')}
-        onClick={() => setView('assistant')}>
-        <img src={gemini} alt="" draggable={false} />
       </button>
     </div>
     {railPlugins.length > 0 && <div className="rail-plugins">
@@ -184,13 +180,13 @@ export function AccountRail() {
       <div className="rail-theme-switch" role="group" aria-label={t('settings.appearance.theme')}>
         <button type="button" className="rail-theme-button" aria-pressed={theme === 'light'}
           title={t('settings.appearance.themeLight')} aria-label={t('settings.appearance.themeLight')}
-          onClick={() => void chooseTheme('light')}><Sun size={15}/></button>
+          onClick={() => void chooseTheme('light')}><Sun size={17}/></button>
         <button type="button" className="rail-theme-button" aria-pressed={theme === 'dark'}
           title={t('settings.appearance.themeDark')} aria-label={t('settings.appearance.themeDark')}
-          onClick={() => void chooseTheme('dark')}><Moon size={15}/></button>
+          onClick={() => void chooseTheme('dark')}><Moon size={17}/></button>
         <button type="button" className="rail-theme-button" aria-pressed={settingsOpen && settingsTab === 'appearance'}
           title={t('settings.appearance.styleName')} aria-label={t('settings.appearance.styleName')}
-          onClick={() => openSettings('appearance')}><Palette size={15}/></button>
+          onClick={() => openSettings('appearance')}><Palette size={17}/></button>
       </div>
       <button className={cn('rail-app-button', settingsOpen && 'active')} title={t('common.nav.settings')} aria-haspopup="dialog"
         aria-label={t('common.nav.settings')} onClick={() => openSettings('general')}><Settings size={18}/></button>

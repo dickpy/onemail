@@ -183,6 +183,7 @@ export default {
     threeDays: 'In 3 days', pickCustom: 'Use selected time'
   },
   tabs: {
+    pin: 'Pin tab', unpin: 'Unpin tab', duplicate: 'Duplicate tab', closeOthers: 'Close other tabs', closeLeft: 'Close tabs to the left', closeRight: 'Close tabs to the right', reopen: 'Reopen closed tab',
     lastTab: 'Keep at least one tab open',
     label: 'Mail tabs', newTab: 'New tab', closeTab: 'Close tab'
   },

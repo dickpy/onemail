@@ -1,5 +1,6 @@
 import { adjustments } from '../Studio'
-import { Archive, Clock3, Copy, ListFilter, MailOpen, MoreHorizontal, Paperclip, PanelLeftClose, PanelLeftOpen, Pin, RefreshCw, Search, Star, Trash2, X, TriangleAlert, Inbox, Sparkles, ChevronDown } from 'lucide-react'
+import gemini from '../assets/ai/gemini.svg'
+import { Archive, Clock3, Copy, ListFilter, MailOpen, MoreHorizontal, Paperclip, PanelLeftClose, PanelLeftOpen, Pin, RefreshCw, Search, Star, Trash2, X, TriangleAlert, Inbox, ChevronDown } from 'lucide-react'
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { MailCategory, MessageSummary } from '../../../shared/types'
@@ -450,7 +451,7 @@ export function MailView() {
           <button className="icon-button" title={t('mail.list.toolbar.markRead')} onClick={() => void changeFlags(bulkIds,{seen:true}).catch(report)}><MailOpen size={16}/></button>
           <button className="icon-button" title={t('mail.list.toolbar.snoozeHour')} onClick={() => moveOut(bulkIds,'snooze',Date.now()+3600000)}><Clock3 size={16}/></button>
           <button className="icon-button" title={t('mail.list.toolbar.bulkDelete')} onClick={() => moveOut(bulkIds,'delete')}><Trash2 size={16}/></button>
-          <button className="icon-button" title={t('mail.list.toolbar.askAssistant')} onClick={() => state.setAiOpen(true)}><Sparkles size={16}/></button>
+          <button className="icon-button assistant-toolbar-mark" title={t('mail.list.toolbar.askAssistant')} onClick={() => state.setAiOpen(true)}><img src={gemini} alt="" draggable={false}/></button>
         </div> : inboxLike && settings?.smartInbox.enabled ? <div className="inbox-tabs">
           {['','Primary','Updates','Promotions','Social'].filter(key => !key || settings.smartInbox.categories.includes(key.toLowerCase())).map(item =>
             <button key={item} className={cn('category-tab',category === item && 'active')} onClick={() => state.filter(item,onlyUnread)}>
