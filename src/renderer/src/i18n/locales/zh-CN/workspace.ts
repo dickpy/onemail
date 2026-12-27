@@ -7,6 +7,14 @@ export default {
     noSubject: '（无主题）'
   },
   agent: {
+    mailRef: '邮件', contactRef: '联系人', fileRef: '附件', refEmpty: '没有匹配的内容', fileHint: '仅列出已缓存的文本、PDF、DOCX 等文件。最多选 3 个，每个提取前 12000 字提供给助手。',
+    workspace: 'AI 助手', full: '在工作区打开', scope: '邮箱范围', greeting: '想先处理什么？', recent: '最近对话',
+    write: '写邮件', editMail: '编辑草稿', draft: '邮件草稿', draftHint: '告诉助手你想怎么改…',
+    from: '发件人', to: '收件人', subject: '邮件主题', body: '邮件正文', handoff: '核对并发送',
+    draftHelp: '在写信窗口核对后发送', saveLocal: '保存到草稿箱', saved: '已保存到本地草稿箱',
+    replace: '用这份内容替换当前编辑的草稿？', unsaved: '当前草稿尚未保存，确认离开？',
+    drafting: '正在起草邮件…', undoEdit: '撤销上次 AI 修改', replyTarget: '回复此邮件', recipientHint: '输入邮箱地址，多个地址用逗号分隔',
+    invalidAddress: '请检查收件人地址', original: '查看原信', manual: '转为邮件草稿',
     pin: '置顶', unpin: '取消置顶', rename: '重命名会话', remove: '删除会话', confirmRemove: '删除这条会话及全部消息？',
     copy: '复制回答', copied: '已复制', edit: '编辑提问', regenerate: '重新回答', unavailable: '邮件已不可用',
     moveRight: '移到右侧', moveLeft: '移到左侧',

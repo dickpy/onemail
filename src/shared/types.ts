@@ -856,6 +856,9 @@ export type AgentEngine = 'builtin' | 'codex' | 'claude'
 export type AgentEffort = 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra' | 'persistent'
 
 export interface AgentContext {
+  workspace?: boolean
+  editingDraft?: { subject: string; text: string }
+  files?: { messageId: string; attachmentId: string }[]
   messageId?: string
   messageIds?: string[]
   accountId?: string
@@ -1010,6 +1013,7 @@ export interface ImportResult {
 }
 
 export type AppEvent =
+  | { type: 'agent-tasks'; payload: null }
   | { type: 'snapshot'; payload: AppSnapshot }
   | { type: 'messages'; payload: MessageSummary[] }
   | { type: 'message'; payload: MessageDetail }
@@ -1156,6 +1160,10 @@ export interface OnemailAPI {
   testAI(): Promise<{ ok: boolean; message: string }>
   agentStart(request: AgentStartRequest): Promise<{ sessionId: string }>
   agentCancel(sessionId: string): Promise<void>
+  taskState(): Promise<import('./agentSchedule').TaskState>
+  taskSave(task: import('./agentSchedule').AgentTaskInput): Promise<void>
+  taskDelete(id: string): Promise<void>
+  taskRun(id: string): Promise<void>
   agentModels(engine: AgentEngine): Promise<AgentModelCatalog>
   agentHistory(sessionId: string, limit?: number, range?: MailRange): Promise<AgentMessage[]>
   updateAgentSession(id: string, change: { title?: string; pinned?: boolean; remove?: boolean }, range: MailRange): Promise<void>

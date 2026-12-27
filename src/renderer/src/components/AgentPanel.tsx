@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
-  ArrowLeft,
+  AtSign, FilePenLine, Inbox, ArrowUpRight, Paperclip,
+  ArrowLeft, PanelLeftClose, PanelLeftOpen, MailPlus, SquarePen, Sun, Sunrise,
   Brain,
   Pencil,
   PanelLeft,
@@ -42,6 +43,12 @@ import { AgentAnswer } from './AgentAnswer'
 import { confirmAction, promptValue } from './PromptDialog'
 import { BrandMark } from './Brand'
 import { ModelIcon } from './AIProviderIcon'
+import { AgentReferences, type Reference } from './AgentReferences'
+import { AgentTasks, useTaskState } from './AgentTasks'
+import type { AgentRun } from '../../../shared/agentSchedule'
+import postcard from '../assets/assistant-post.png'
+import gemini from '../assets/ai/gemini.svg'
+import { AgentDraft, parsePreview, workingDraft, type Preview, type WorkingDraft } from './AgentDraft'
 import openaiLogo from '../assets/ai/openai.svg'
 import claudeLogo from '../assets/ai/claude.svg'
 
@@ -162,24 +169,41 @@ function formatDuration(durationMs: number): string {
   return `${Math.floor(durationMs / 60000)}m ${Math.round((durationMs % 60000) / 1000)}s`
 }
 
-export function AgentPanel() {
+// Working copies stay in this renderer until transferred to Compose or explicitly saved.
+const workingCopies = new Map<string, WorkingDraft>()
+
+export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
+  const workspace = workspaceScope !== undefined
   const { t } = useTranslation()
-  const open = useApp((state) => state.aiOpen)
+  const open = useApp(state => workspace ? state.view === 'assistant' : state.aiOpen)
   const setOpen = useApp((state) => state.setAiOpen)
   const selected = useApp((state) => state.selectedMessage)
   const selectedIds = useApp((state) => state.selectedIds)
   const approval = useApp((state) => state.mcpApproval)
   const settings = useApp((state) => state.settings)
   const state = useApp.getState()
-  const accounts = visibleAccounts(state)
-  const range = mailRange(state)
-  const sessionKey = `${SESSION_KEY}.${JSON.stringify(accounts.map((item) => item.id))}`
-  const scope = state.accountFilter ? accounts[0]?.email : t('workspace.common.allAccounts')
+  const accountFilter = workspaceScope ?? state.accountFilter
+  const allAccounts = visibleAccounts({ accounts: state.accounts, accountFilter: '' })
+  const accounts = visibleAccounts({ accounts: state.accounts, accountFilter })
+  const range = mailRange({ accountFilter })
+  const sessionKey = `${SESSION_KEY}${workspace ? '.workspace' : ''}.${JSON.stringify(accounts.map((item) => item.id))}`
+  const scope = accountFilter ? accounts[0]?.email : t('workspace.common.allAccounts')
   const localOnly = settings?.ai.localOnly || accounts.some((account) => settings?.ai.localAccountIds.includes(account.id))
   const toast = useApp((state) => state.toast)
   const openSettings = useApp((state) => state.openSettings)
 
   const [sessionId, setSessionId] = useState(() => readStore(sessionKey) || newSessionId())
+  const [draft, setDraftState] = useState<WorkingDraft | undefined>(() => workspace ? workingCopies.get(sessionId) : undefined)
+  const [editing, setEditing] = useState(Boolean(draft))
+  const draftRef = useRef(draft)
+  const sentDraft = useRef<WorkingDraft | undefined>(undefined)
+  const finished = useRef(false)
+  function updateDraft(next?: WorkingDraft) {
+    draftRef.current = next
+    setDraftState(next)
+    if (next) workingCopies.set(sessionId, next)
+    else workingCopies.delete(sessionId)
+  }
   const [engine, setEngine] = useState<AgentEngine>(() => {
     if (localOnly) return 'builtin'
     const stored = readStore(ENGINE_KEY)
@@ -193,7 +217,20 @@ export function AgentPanel() {
   }, [localOnly, engine])
 
   const [menuOpen, setMenuOpen] = useState<'usage' | 'engine' | 'model' | 'effort' | 'mail' | null>(null)
-  const [view, setView] = useState<'chat' | 'history'>('chat')
+  const [view, setView] = useState<'chat' | 'history' | 'tasks'>('chat')
+  const [collapsed, setCollapsed] = useState(() => readStore('onemail.ai.sidebar') === 'collapsed')
+  const [searchVisible, setSearchVisible] = useState(false)
+  const [taskRun, setTaskRun] = useState<string>()
+  const taskData = useTaskState(workspace && open)
+  const [clock, setClock] = useState(() => new Date())
+  const zh = i18n.language.startsWith('zh')
+  const tr = (cn: string, en: string) => zh ? cn : en
+  useEffect(() => {
+    if (!workspace || !open) return
+    setClock(new Date())
+    const id = setInterval(() => setClock(new Date()), 60000)
+    return () => clearInterval(id)
+  }, [workspace,open])
   const [feed, setFeed] = useState<FeedItem[]>([{ id: 'greeting', kind: 'note', text: '' }])
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
@@ -204,12 +241,12 @@ export function AgentPanel() {
   const [historyEngine, setHistoryEngine] = useState<'all' | AgentEngine>('all')
   const [modelChannel, setModelChannel] = useState('')
   const [modelQuery, setModelQuery] = useState('')
-  const [useSelection, setUseSelection] = useState(true)
+  const [useSelection, setUseSelection] = useState(!workspace)
   const [showLatest, setShowLatest] = useState(false)
   const followFeed = useRef(true)
   const sources = useRef<AgentSource[]>([])
   const messages = useApp(state => state.messages)
-  const [attached, setAttached] = useState<{ id: string; subject: string }[]>([])
+  const [attached, setAttached] = useState<Reference[]>([])
   const [mailQuery, setMailQuery] = useState('')
   const sentInSession = useRef(false)
   const [status, setStatus] = useState('')
@@ -223,6 +260,7 @@ export function AgentPanel() {
   const panelRef = useRef<HTMLElement>(null)
 
   useEffect(() => {
+    if (workspace) return
     const panel = panelRef.current
     const shell = panel?.closest<HTMLElement>('.app-shell')
     if (!panel || !shell) return
@@ -238,7 +276,7 @@ export function AgentPanel() {
   const runEffortRef = useRef<AgentEffort>(effort)
 
   useEffect(() => {
-    if (!open) return
+    if (!open || workspace) return
     const handlePointerDown = (event: PointerEvent) => {
       const frame = panelRef.current
       if (!frame) return
@@ -259,7 +297,12 @@ export function AgentPanel() {
     setShowLatest(false)
     historyScroll.current = 0
     setSessionFilter('')
-    setUseSelection(true)
+    setUseSelection(!workspace)
+    finished.current = false
+    const copy = workspace ? workingCopies.get(sessionId) : undefined
+    setDraftState(copy)
+    draftRef.current = copy
+    setEditing(Boolean(copy))
     setAttached([])
     setInput('')
     sentInSession.current = false
@@ -274,7 +317,7 @@ export function AgentPanel() {
 
   useEffect(() => {
     loadSessions()
-  }, [sessionId])
+  }, [sessionId, taskData, open])
 
   useEffect(() => {
     writeStore(ENGINE_KEY, engine)
@@ -324,17 +367,19 @@ export function AgentPanel() {
   }, [menuOpen])
 
   useEffect(() => {
-    if (!menuOpen && view === 'chat') return
+    if (!open || view === 'tasks' || (!menuOpen && view === 'chat' && !editing && !searchVisible)) return
     const handler = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || document.querySelector('dialog[open]')) return
       event.preventDefault()
       event.stopPropagation()
       if (menuOpen) setMenuOpen(null)
+      else if (searchVisible) { setSearchVisible(false); setSessionFilter('') }
+      else if (editing) setEditing(false)
       else setView('chat')
     }
     document.addEventListener('keydown', handler)
     return () => document.removeEventListener('keydown', handler)
-  }, [menuOpen, view])
+  }, [open, menuOpen, view, editing, searchVisible])
 
   useEffect(() => {
     let cancelled = false
@@ -398,6 +443,7 @@ export function AgentPanel() {
         return
       }
       if (payload.type === 'done') {
+        finished.current = true
         setStatus('done')
         setBusy(false)
         setUsage({
@@ -425,29 +471,55 @@ export function AgentPanel() {
   useEffect(() => {
     const node = feedRef.current
     if (node && followFeed.current) node.scrollTop = node.scrollHeight
-  }, [feed, busy, view])
+  }, [feed, busy, view, open])
 
   useEffect(() => {
     if (view === 'chat' && feedRef.current && !followFeed.current) feedRef.current.scrollTop = historyScroll.current
-  }, [view])
+  }, [view, open])
 
   useEffect(() => {
     const node = inputRef.current
     if (!node) return
     node.style.height = 'auto'
     node.style.height = `${Math.min(node.scrollHeight, 132)}px`
-  }, [input, view])
+  }, [input, view, open])
 
   useEffect(() => {
-    if (!open) return
+    if (!open) { setMenuOpen(null); return }
     const timer = setTimeout(() => inputRef.current?.focus(), 80)
     return () => clearTimeout(timer)
   }, [open])
 
+  // A model reply can update the open draft only when it is complete and the user
+  // hasn't typed over the revision that was sent to the model.
+  useEffect(() => {
+    if (!workspace || busy || status !== 'done' || !finished.current) return
+    finished.current = false
+    const last = feed[feed.length - 1]
+    if (last?.kind !== 'assistant' || !accounts.length) return
+    const { preview } = parsePreview(last.text)
+    if (!preview || draftRef.current !== sentDraft.current) return
+    updateDraft(workingDraft(preview, accounts[0].id, sentDraft.current))
+    setEditing(true)
+    setSearchVisible(false)
+    setSessionFilter('')
+  }, [busy, feed, status])
+
+  const openDraft = async (preview?: Preview) => {
+    if (!accounts.length) return
+    if (preview && draft && (draft.text !== preview.text || draft.subject !== preview.subject) &&
+        !await confirmAction(t('workspace.agent.replace'))) return
+    if (preview || !draft) updateDraft(workingDraft(preview || { subject: '', text: '' }, accounts[0].id, draft))
+    setView('chat')
+    setSessionFilter('')
+    setSearchVisible(false)
+    setEditing(true)
+  }
+
   const send = async (text: string) => {
     const prompt = text.trim()
-    if (!prompt || busy || catalogLoading) return
-    const messageIds = [...new Set([...attached.map(mail => mail.id), ...(useSelection ? contextIds : [])])]
+    if (!prompt || busy || catalogLoading || (workspace && !accounts.length)) return
+    const messageIds = [...new Set([...attached.filter(mail => !mail.attachmentId).map(mail => mail.id), ...(useSelection ? contextIds : [])])]
     if (messageIds.length > 12) {
       toast('info', t('workspace.agent.contextLimit'))
       return
@@ -455,6 +527,8 @@ export function AgentPanel() {
     followFeed.current = true
     setShowLatest(false)
     sentInSession.current = true
+    finished.current = false
+    sentDraft.current = workspace && editing ? draft : undefined
     lastPrompt.current = prompt
     sources.current = []
     setStatus('analyzing')
@@ -479,6 +553,9 @@ export function AgentPanel() {
         context: {
           ...range,
           scopeLabel: scope,
+          workspace,
+          files: attached.flatMap(ref => ref.attachmentId ? [{ messageId: ref.id, attachmentId: ref.attachmentId }] : []),
+          editingDraft: sentDraft.current ? { subject: sentDraft.current.subject, text: sentDraft.current.text } : undefined,
           messageIds
         }
       })
@@ -508,6 +585,9 @@ export function AgentPanel() {
     setMenuOpen(null)
     setStatus('')
     setView('chat')
+    setSearchVisible(false)
+    setSessionFilter('')
+    setHistoryEngine('all')
     setTimeout(() => inputRef.current?.focus(), 30)
   }
 
@@ -558,6 +638,9 @@ export function AgentPanel() {
       setUsage(null)
     }
     setView('chat')
+    setSearchVisible(false)
+    setSessionFilter('')
+    setHistoryEngine('all')
     setTimeout(() => inputRef.current?.focus(), 30)
   }
 
@@ -575,6 +658,7 @@ export function AgentPanel() {
     }
     try {
       await window.onemail.updateAgentSession(session.id, change, range)
+      if (change.remove) workingCopies.delete(session.id)
       if (change.remove && session.id === sessionId) startNew()
       loadSessions()
     } catch (error) {
@@ -658,7 +742,7 @@ export function AgentPanel() {
     : busy
       ? t(`workspace.agent.status.${status || 'working'}`)
       : ''
-  const contextIds = selectedIds.length ? selectedIds : selected ? [selected.id] : []
+  const contextIds = workspace ? [] : selectedIds.length ? selectedIds : selected ? [selected.id] : []
   const headerStatus = statusLabel || (useSelection && contextIds.length ? t('workspace.agent.contextReady') : '')
   const query = modelQuery.trim().toLowerCase()
   const visibleModels = (catalog?.models ?? []).filter(item =>
@@ -676,9 +760,10 @@ export function AgentPanel() {
   }
   const modelSelected = (item: AgentModelOption) => item.id === model && (item.channelId ?? '') === (modelChannel || activeModelOption?.channelId || '')
   const sessionText = sessionFilter.trim().toLowerCase()
-  const matchingSessions = sessions.filter(item =>
+  const runningIds = new Set(taskData.runs.filter(run => run.status === 'running').map(run => run.id))
+  const matchingSessions = sessions.filter(item => !runningIds.has(item.id) &&
     (item.title || t('workspace.agent.unnamedSession')).toLowerCase().includes(sessionText) &&
-    (historyEngine === 'all' || item.engine === historyEngine)
+    ((workspace && !searchVisible) || historyEngine === 'all' || item.engine === historyEngine)
   )
   const dayStart = (value: number) => { const date = new Date(value); date.setHours(0, 0, 0, 0); return date.getTime() }
   const todayStart = dayStart(Date.now())
@@ -702,10 +787,10 @@ export function AgentPanel() {
       ? date.toLocaleDateString(locale, { month: '2-digit', day: '2-digit' })
       : date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
   }
-  const contextLabel = selectedIds.length
+  const contextLabel = workspace ? '' : selectedIds.length
     ? t('workspace.agent.contextCount', { count: selectedIds.length })
     : selected ? selected.subject || t('mail.common.noSubject') : ''
-  const recentMail = menuOpen !== 'mail' ? [] : messages.filter(mail => !mail.localDraftId && !attached.some(item => item.id === mail.id) &&
+  const recentMail = workspace || menuOpen !== 'mail' ? [] : messages.filter(mail => !mail.localDraftId && !attached.some(item => item.id === mail.id) &&
     (mail.subject + ' ' + mail.from.name + ' ' + mail.from.email).toLowerCase().includes(mailQuery.trim().toLowerCase()))
   const toggleMenu = (next: typeof menuOpen) => {
     setModelQuery('')
@@ -715,87 +800,88 @@ export function AgentPanel() {
 
   if (!open) return null
 
-  return (
-    <aside ref={panelRef} className={cn('agent-panel agent-floating', onLeft && 'on-left', resizing && 'resizing')}
-      style={panelSize ? { width: panelSize.width, height: panelSize.height } : undefined}>
-      <div
-        className="agent-float-grip"
-        role="separator"
-        aria-label={t('workspace.agent.resize')}
-        aria-valuemin={MIN_PANEL_WIDTH}
-        aria-valuenow={panelSize?.width ?? DEFAULT_PANEL_WIDTH}
-        tabIndex={0}
-        title={t('workspace.agent.resizeHint')}
-        onPointerDown={startPanelResize}
-        onDoubleClick={() => {
-          setPanelSize(null)
-          writeStore(PANEL_SIZE_KEY, '')
-        }}
-        onKeyDown={handleGripKeys}
-      />
-
-      <div className="agent-head">
-        <span className="agent-logo agent-float-logo"><BrandMark size={24} /></span>
-        <div className="agent-title">
-          <b>{t('workspace.agent.title')}</b>
-          {headerStatus ? (
-            <span className={cn('agent-status', busy && 'working')}>
-              <i />
-              {headerStatus}
-            </span>
-          ) : null}
-        </div>
-        <button type="button" className="agent-newchat" title={t('workspace.agent.newSession')} onClick={startNew}>
-          <Plus size={13} /><span>{t('workspace.agent.newSession')}</span>
-        </button>
-        <button type="button" className={cn('agent-icon', view === 'history' && 'active')} aria-pressed={view === 'history'}
-          title={t('workspace.agent.history')}
-          onClick={() => {
-            if (view === 'history') setView('chat')
-            else {
-              setSessionFilter('')
-              historyScroll.current = feedRef.current?.scrollTop ?? 0
-              setHistoryEngine('all')
-              setMenuOpen(null)
-              loadSessions()
-              setView('history')
-            }
-          }}>
-          <History size={15} />
-        </button>
-        <button className="agent-icon" title={t(onLeft ? 'workspace.agent.moveRight' : 'workspace.agent.moveLeft')} onClick={() => setOnLeft(!onLeft)}>
-          {onLeft ? <PanelRight size={15}/> : <PanelLeft size={15}/>}
-        </button>
-        <button className="agent-icon" title={t('workspace.common.close')} onClick={() => setOpen(false)}><X size={15} /></button>
-      </div>
-
-      {view === 'history' ? (
-        <div className="agent-history-page">
-          <div className="agent-history-top">
+  const split = workspace && view === 'chat' && editing && draft
+  const fold = (value: boolean) => {
+    if (split && (panelRef.current?.clientWidth ?? 0) <= 1080) setEditing(false)
+    setCollapsed(value)
+    writeStore('onemail.ai.sidebar', value ? 'collapsed' : 'expanded')
+    setSearchVisible(false)
+    setSessionFilter('')
+  }
+  const showTasks = (id?: string) => {
+    setTaskRun(id)
+    setView('tasks')
+    setMenuOpen(null)
+  }
+  const resume = (run: AgentRun) => {
+    if (busy) return
+    if (run.accountId !== accountFilter) {
+      const ids = allAccounts.filter(a => !run.accountId || a.id === run.accountId).map(a => a.id)
+      writeStore(SESSION_KEY + '.workspace.' + JSON.stringify(ids), run.id)
+      useApp.setState({assistantScope:run.accountId})
+      return
+    }
+    openSession({id:run.id, title:run.name, engine:'builtin', createdAt:run.started, updatedAt:run.started})
+  }
+  const latestRun = taskData.runs.find(run => run.accountId === accountFilter && ['draft','done'].includes(run.status))
+  const greeting = clock.getHours()<6 ? tr('夜深了','Good evening') : clock.getHours()<12 ? tr('早上好','Good morning')
+    : clock.getHours()<18 ? tr('下午好','Good afternoon') : tr('晚上好','Good evening')
+  const person = accounts[0]?.fullName?.trim()
+  const toggleText = collapsed ? tr('展开会话栏','Expand sidebar') : tr('收起会话栏','Collapse sidebar')
+  const taskLabel = tr('定时任务','Scheduled tasks')
+  const writeLabel = t(draft ? 'workspace.agent.editMail' : 'workspace.agent.write')
+  const searchLabel = t('workspace.agent.searchSessions')
+  const heading = sessions.find(item => item.id === sessionId)?.title || t('workspace.agent.workspace')
+  const history = (workspace || view === 'history') && (
+        <div className={cn('agent-history-page', workspace && collapsed && 'aw-folded')}>
+          {workspace ? <>
+            <div className="aw-side-head">
+              {!collapsed && <b>{t('workspace.agent.workspace')}</b>}
+              <button className="agent-icon aw-fold" aria-expanded={!collapsed} title={toggleText} aria-label={toggleText}
+                onClick={() => fold(!collapsed)}>{collapsed ? <PanelLeftOpen size={18}/> : <PanelLeftClose size={18}/>}</button>
+            </div>
+            <button className="aw-nav aw-new" title={t('workspace.agent.newSession')} disabled={busy}
+              aria-pressed={view==='chat' && !split && welcome} onClick={startNew}>
+              <SquarePen size={17}/><span>{t('workspace.agent.newSession')}</span>
+            </button>
+            <button className="aw-nav aw-write" title={writeLabel} aria-pressed={!!split} onClick={()=>void openDraft()}>
+              <MailPlus size={18}/><span>{writeLabel}</span>
+            </button>
+            <button className="aw-nav aw-task-link" title={taskLabel} aria-pressed={view==='tasks'}
+              onClick={()=>showTasks()}>
+              <Clock3 size={17}/><span>{taskLabel}</span>
+              {taskData.tasks.some(item=>item.enabled) && <small>{taskData.tasks.filter(item=>item.enabled).length}</small>}
+            </button>
+            {!searchVisible && <button className="aw-nav aw-search" title={searchLabel}
+              onClick={()=>{fold(false);setHistoryEngine('all');setSearchVisible(true)}}>
+              <Search size={17}/><span>{searchLabel}</span>
+            </button>}
+          </> : <div className="agent-history-top">
             <button type="button" className="agent-page-back" aria-label={t('workspace.agent.backToChat')} onClick={() => setView('chat')}><ArrowLeft size={15} /></button>
             <b>{t('workspace.agent.history')}</b>
             <small>{t('workspace.agent.sessionCount', { count: sessions.length })}</small>
-          </div>
-          <label className="agent-history-search">
+          </div>}
+          {(!workspace || searchVisible) && <label className="agent-history-search">
             <Search size={14} />
-            <input value={sessionFilter} onChange={event => setSessionFilter(event.target.value)} placeholder={t('workspace.agent.searchSessions')} />
-          </label>
-          <div className="agent-history-chips">
+            <input autoFocus={workspace} value={sessionFilter} onChange={event => setSessionFilter(event.target.value)} placeholder={t('workspace.agent.searchSessions')} />
+            {workspace && <button aria-label={t('workspace.common.close')} onClick={()=>{setSearchVisible(false);setSessionFilter('')}}><X size={14}/></button>}
+          </label>}
+          {(!workspace || searchVisible) && <div className="agent-history-chips">
             <button type="button" className={cn('agent-history-chip', historyEngine === 'all' && 'on')} onClick={() => setHistoryEngine('all')}>{t('workspace.agent.allEngines')}</button>
             {AGENTS.map((item) => (
               <button type="button" key={item.id} className={cn('agent-history-chip', historyEngine === item.id && 'on')} onClick={() => setHistoryEngine(item.id)}>
                 <EngineLogo id={item.id} size={14} />{item.name}
               </button>
             ))}
-          </div>
+          </div>}
           <div className="agent-history-list">
             {sessionGroups.map((group) => (
               <div key={group.key}>
                 <div className="agent-history-group">{t(`workspace.agent.historyGroup.${group.key}`)}</div>
                 {group.items.map((session) => (
-                  <div key={session.id} className={cn('agent-history-row', session.id === sessionId && 'cur')}>
+                  <div key={session.id} className={cn('agent-history-row', session.id === sessionId && view !== 'tasks' && 'cur')}>
                     <button className="agent-session-open" disabled={busy && session.id !== sessionId} onClick={() => openSession(session)}>
-                    <span className="agent-history-logo"><EngineLogo id={session.engine} size={20} /></span>
+                    {!workspace && <span className="agent-history-logo"><EngineLogo id={session.engine} size={20} /></span>}
                     <span className="agent-history-copy">
                       <b>{session.title || t('workspace.agent.unnamedSession')}</b>
                       <small>{AGENTS.find((item) => item.id === session.engine)?.name ?? 'onemail'}</small>
@@ -821,9 +907,49 @@ export function AgentPanel() {
               </div>
             ) : null}
           </div>
-          <div className="agent-history-foot"><Clock3 size={12} />{t('workspace.agent.historyLocalHint')}</div>
+          {workspace ? <button className="aw-nav aw-pref" title={tr('助手设置','Assistant settings')} onClick={() => openSettings('ai')}>
+            <Settings2 size={16}/><span>{tr('助手设置','Assistant settings')}</span>
+          </button> : <div className="agent-history-foot"><Clock3 size={12} />{t('workspace.agent.historyLocalHint')}</div>}
         </div>
-      ) : <>
+  )
+  const head = (
+      <div className="agent-head">
+        {!workspace && <span className="agent-logo agent-float-logo"><BrandMark size={24} /></span>}
+        <div className="agent-title">
+          <b title={workspace ? heading : undefined}>{workspace ? heading : t('workspace.agent.title')}</b>
+          {headerStatus ? (
+            <span className={cn('agent-status', busy && 'working')}>
+              <i />
+              {headerStatus}
+            </span>
+          ) : null}
+        </div>
+        {!workspace && <><button type="button" className="agent-newchat" title={t('workspace.agent.newSession')} onClick={startNew}>
+          <Plus size={13} /><span>{t('workspace.agent.newSession')}</span>
+        </button>
+        <button type="button" className={cn('agent-icon', view === 'history' && 'active')} aria-pressed={view === 'history'}
+          title={t('workspace.agent.history')}
+          onClick={() => {
+            if (view === 'history') setView('chat')
+            else {
+              setSessionFilter('')
+              historyScroll.current = feedRef.current?.scrollTop ?? 0
+              setHistoryEngine('all')
+              setMenuOpen(null)
+              loadSessions()
+              setView('history')
+            }
+          }}>
+          <History size={15} />
+        </button></>}
+        {!workspace && <button className="agent-icon" title={t(onLeft ? 'workspace.agent.moveRight' : 'workspace.agent.moveLeft')} onClick={() => setOnLeft(!onLeft)}>
+          {onLeft ? <PanelRight size={15}/> : <PanelLeft size={15}/>}
+        </button>}
+        {!workspace && <button className="agent-icon" title={t('workspace.common.close')} onClick={() => setOpen(false)}><X size={15} /></button>}
+      </div>
+
+  )
+  const chat = <>
       <div className="agent-feed" ref={feedRef} onScroll={event => {
         const node = event.currentTarget
         followFeed.current = node.scrollHeight - node.clientHeight - node.scrollTop < 52
@@ -831,8 +957,13 @@ export function AgentPanel() {
       }}>
         {welcome ? (
           <div className="agent-blank">
-            <Sparkles size={26} strokeWidth={1.5}/>
-            <p>{t('workspace.agent.blank')}</p>
+            {workspace && !split ? <div className="aw-greeting">
+              <div><small><Sun size={16}/>{clock.toLocaleDateString(i18n.language,{month:'long',day:'numeric',weekday:'long'})}</small>
+                <h1>{greeting}{person && <>{zh?'，':', '}<span>{person}</span></>}</h1>
+                <p>{tr('今天想从哪封信开始？','Which email should we start with?')}</p>
+              </div>
+              <img src={postcard} alt="" draggable={false}/>
+            </div> : <><Sparkles size={26} strokeWidth={1.5}/><p>{t('workspace.agent.blank')}</p></>}
           </div>
         ) : (
           <>
@@ -846,8 +977,24 @@ export function AgentPanel() {
               if (item.kind === 'assistant') {
                 const question = feed.slice(0, index).reverse().find(entry => entry.kind === 'user')
                 const latest = index === feed.length - 1
-                return <AgentAnswer key={item.id} text={item.text} sources={item.sources} complete={!latest || !busy}
+                const complete = !latest || !busy
+                const parsed = parsePreview(item.text)
+                const preview = parsed.preview
+                const text = !workspace && preview ? [parsed.prose, preview.subject, preview.text].filter(Boolean).join('\n\n')
+                  : parsed.partial ? (complete ? item.text : t('workspace.agent.drafting')) : parsed.prose
+                const answer = <AgentAnswer key={item.id} text={text} sources={item.sources} complete={complete}
                   retry={latest && question?.kind === 'user' ? () => void send(question.text) : undefined} />
+                if (!workspace) return answer
+                return <div key={item.id} className="aw-answer">
+                  <img src={gemini} alt=""/>
+                  <div>{answer}
+                    {complete && preview && <button className="aw-draft-card" onClick={() => void openDraft(preview)}>
+                      <FilePenLine size={20}/><span><b>{preview.subject || t('workspace.agent.draft')}</b><small>{preview.text}</small></span><ArrowUpRight size={16}/>
+                    </button>}
+                    {complete && !preview && <button className="aw-link aw-convert" onClick={() => void openDraft({subject: '', text: item.text})}>
+                      <FilePenLine size={14}/>{t('workspace.agent.manual')}</button>}
+                  </div>
+                </div>
               }
               if (item.kind === 'error') {
                 return (
@@ -896,11 +1043,25 @@ export function AgentPanel() {
           const node = feedRef.current
           if (node) node.scrollTop = node.scrollHeight
         }}><ArrowDown size={15}/>{t('workspace.agent.latest')}</button>}
+        {workspace && <div className="aw-scope"><Inbox size={15}/>
+          <select aria-label={t('workspace.agent.scope')} value={accountFilter} disabled={busy}
+            onChange={event => useApp.setState({assistantScope: event.target.value})}>
+            <option value="">{t('workspace.common.allAccounts')}</option>
+            {allAccounts.map(a => <option key={a.id} value={a.id}>{a.email}</option>)}
+          </select>
+          {selected && accounts.some(a => a.id === selected.accountId) && !attached.some(a => a.id === selected.id && !a.attachmentId) &&
+            <button className="aw-link aw-current" title={selected.subject} disabled={attached.filter(a => !a.attachmentId).length >= 12}
+              onClick={() => { setAttached(items => [...items, { id: selected.id, subject: selected.subject || t('mail.common.noSubject') }]); inputRef.current?.focus() }}>
+              <Plus size={13}/>{t('workspace.common.currentMail')}
+            </button>}
+          <span className="aw-space"/>
+
+        </div>}
         <div className="agent-composer">
           <div className="agent-attachments">
-          {attached.map(mail => <button key={mail.id} type="button" className="agent-context-chip"
-            onClick={() => setAttached(items => items.filter(item => item.id !== mail.id))}>
-            <Mail size={13}/><span>{mail.subject}</span><X size={13}/>
+          {attached.map(mail => <button key={JSON.stringify([mail.id, mail.attachmentId])} type="button" className="agent-context-chip"
+            onClick={() => setAttached(items => items.filter(item => item !== mail))}>
+            {mail.attachmentId ? <Paperclip size={13}/> : <Mail size={13}/>}<span>{mail.subject}</span><X size={13}/>
           </button>)}
           {contextLabel && !attached.some(mail => mail.id === selected?.id) ? (
             <button type="button" className="agent-context-chip" aria-pressed={useSelection}
@@ -915,7 +1076,7 @@ export function AgentPanel() {
             ref={inputRef}
             rows={1}
             value={input}
-            placeholder={t('workspace.agent.placeholder')}
+            placeholder={t(split ? 'workspace.agent.draftHint' : 'workspace.agent.placeholder')}
             onChange={event => {
               const value = event.target.value
               setInput(value)
@@ -938,7 +1099,7 @@ export function AgentPanel() {
           />
           <div className="agent-composer-bar">
             <button className="agent-icon" aria-expanded={menuOpen === 'mail'} title={t('workspace.agent.reference')}
-              onClick={() => toggleMenu('mail')}><Plus size={16}/></button>
+              onClick={() => toggleMenu('mail')}>{workspace ? <AtSign size={17}/> : <Plus size={16}/>}</button>
             <button className="agent-choice agent-engine-trigger" aria-expanded={menuOpen === 'engine'}
               title={t('workspace.agent.engineLabel')} onClick={() => toggleMenu('engine')}>
               <EngineLogo id={engine} size={15}/><span>{agent.name}</span><ChevronDown size={11}/>
@@ -963,7 +1124,7 @@ export function AgentPanel() {
             ) : null}
             {busy
               ? <button type="button" className="agent-send stop" title={t('workspace.agent.stop')} onClick={stop}><Square size={12} /></button>
-              : <button type="button" disabled={!input.trim() || catalogLoading} className={cn('agent-send', !input.trim() && 'idle')} title={t('workspace.agent.send')} onClick={() => void send(input)}><ArrowUp size={15} /></button>}
+              : <button type="button" disabled={!input.trim() || catalogLoading || (workspace && !accounts.length)} className={cn('agent-send', !input.trim() && 'idle')} title={t('workspace.agent.send')} onClick={() => void send(input)}><ArrowUp size={15} /></button>}
           </div>
         </div>
 
@@ -1002,7 +1163,14 @@ export function AgentPanel() {
             {value === effort && <Check size={15}/>}
           </button>)}
         </div>}
-        {menuOpen === 'mail' && <div className="agent-pop agent-choices" role="dialog" aria-label={t('workspace.agent.reference')}>
+        {workspace && menuOpen === 'mail' && <AgentReferences range={range} attached={attached}
+          choose={(item, email) => {
+            if (!email) setAttached(items => [...items, item])
+            setInput(value => value.replace(/@$/, '') + (email ? item.subject + ' <' + email + '> ' : ''))
+            setMenuOpen(null)
+            inputRef.current?.focus()
+          }} />}
+        {!workspace && menuOpen === 'mail' && <div className="agent-pop agent-choices" role="dialog" aria-label={t('workspace.agent.reference')}>
           <label className="agent-picker-search"><Search size={14}/>
             <input autoFocus value={mailQuery} onChange={event => setMailQuery(event.target.value)} placeholder={t('workspace.agent.reference')}/>
           </label>
@@ -1050,7 +1218,48 @@ export function AgentPanel() {
           </div>
         ) : null}
       </div>
-      </>}
+  </>
+  if (workspace) return (
+    <section ref={panelRef} className={cn('agent-panel agent-full', split && 'aw-split', welcome && 'aw-welcome')}>
+      {history}
+      {view === 'tasks' ? <AgentTasks data={taskData} accounts={allAccounts} scope={accountFilter}
+        initialRun={taskRun} busy={busy} continueChat={resume} close={()=>setView('chat')}/> :
+        <div className="aw-main">
+          {(!welcome || split) && head}
+          {chat}
+          {welcome && !split && latestRun && <button className="aw-latest-run" onClick={()=>showTasks(latestRun.id)}>
+            <Sunrise size={18}/><b>{latestRun.name}</b>
+            <time>{new Date(latestRun.started).toLocaleString(i18n.language,{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}</time>
+            <span className="aw-space"/>{tr('查看结果','View result')}<ArrowUpRight size={15}/>
+          </button>}
+        </div>}
+      {split && <AgentDraft key={sessionId} draft={split} accounts={accounts}
+        originalId={attached.filter(a => !a.attachmentId).length === 1 ? attached.find(a => !a.attachmentId)?.id : undefined}
+        onChange={updateDraft} onClose={() => setEditing(false)}
+        onHandoff={() => { updateDraft(); setEditing(false) }} />}
+    </section>
+  )
+  return (
+    <aside ref={panelRef} className={cn('agent-panel agent-floating', onLeft && 'on-left', resizing && 'resizing')}
+      style={panelSize ? { width: panelSize.width, height: panelSize.height } : undefined}>
+      <div
+        className="agent-float-grip"
+        role="separator"
+        aria-label={t('workspace.agent.resize')}
+        aria-valuemin={MIN_PANEL_WIDTH}
+        aria-valuenow={panelSize?.width ?? DEFAULT_PANEL_WIDTH}
+        tabIndex={0}
+        title={t('workspace.agent.resizeHint')}
+        onPointerDown={startPanelResize}
+        onDoubleClick={() => {
+          setPanelSize(null)
+          writeStore(PANEL_SIZE_KEY, '')
+        }}
+        onKeyDown={handleGripKeys}
+      />
+
+      {head}
+      {history || chat}
     </aside>
   )
 }

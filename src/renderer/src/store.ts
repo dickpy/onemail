@@ -30,7 +30,7 @@ export type MailScope =
   | { kind: TaskView }
   | { kind: 'search'; text: string; query?: SearchQuery }
 
-export type AppView = 'mail' | 'today' | 'attachments' | 'outbox' | 'cleanup' | 'contacts' | 'calendar' | 'notes' | 'ai-monitor' | 'plugins' | 'plugin' | 'add-account'
+export type AppView = 'assistant' | 'mail' | 'today' | 'attachments' | 'outbox' | 'cleanup' | 'contacts' | 'calendar' | 'notes' | 'ai-monitor' | 'plugins' | 'plugin' | 'add-account'
 
 export interface MailTab {
   id: string
@@ -69,6 +69,8 @@ interface State {
   sidebarCollapsed: boolean
   contactsFilter: 'all' | 'vip' | 'blocked'
   view: AppView
+  assistantScope: string | null
+  closeAssistant(): void
   scope: MailScope
   todayTab: 'overview'|'open'|'waiting'|'done'|'snoozed'
   loadingMessages: boolean
@@ -329,6 +331,7 @@ export const useApp = create<State>((set, get) => ({
   assistantSidebarExpanded: false,
   sidebarCollapsed: localStorage.getItem('onemail.sidebarCollapsed') === '1',
   contactsFilter: 'all',
+  assistantScope: null,
   view: 'mail',
   scope: { kind: 'unified', unified: 'inbox' },
   todayTab:'overview',
@@ -482,7 +485,21 @@ export const useApp = create<State>((set, get) => ({
     }
   },
 
+  closeAssistant() {
+    const state = get()
+    set({ assistantScope: null })
+    if (state.view === 'assistant') void state.activateTab(state.activeTabId)
+  },
+
   setView(view) {
+    if (view === 'assistant') {
+      const state = get()
+      if (state.view === 'mail') state.syncActiveTab(activeTabSnapshot(state))
+      readerVersion++
+      cancelMarkRead()
+      set({ view, assistantScope: state.assistantScope ?? state.accountFilter, aiOpen: false, loadingMessage: false })
+      return
+    }
     if (view === 'today') {
       readerVersion++
       cancelMarkRead()
@@ -846,8 +863,11 @@ export const useApp = create<State>((set, get) => ({
       if (state.view === 'mail') state.syncActiveTab(activeTabSnapshot(state))
     }
     const tab: MailTab = {
-      ...freshTab(state.scope, messageId || undefined, summary?.subject ? summary.subject.slice(0, 42) : tabScopeTitle(state.scope)),
-      category: state.category, onlyUnread: state.onlyUnread, accountFilter: state.accountFilter
+      ...freshTab(state.view === 'assistant' ? { kind: 'unified', unified: 'inbox' } : state.scope,
+        messageId || undefined, summary?.subject ? summary.subject.slice(0, 42) : tabScopeTitle(state.scope)),
+      category: state.view === 'assistant' ? '' : state.category,
+      onlyUnread: state.view !== 'assistant' && state.onlyUnread,
+      accountFilter: state.view === 'assistant' ? state.assistantScope ?? '' : state.accountFilter
     }
     if (!foreground) {
       set(current => {

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useApp } from '../store'
 import { cn } from '../utils'
 import { pluginIcon } from '../plugins/icons'
+import gemini from '../assets/ai/gemini.svg'
 import { ProviderLogo } from './ProviderLogo'
 const MAX_RAIL_PLUGINS = 4
 
@@ -70,7 +71,7 @@ export function AccountRail() {
   }, [railPlugins.length])
   const visible = accounts.filter(account => account.enabled && !account.hidden)
   const allUnread = visible.reduce((sum, account) => sum + (unreadByAccount[account.id] ?? 0), 0)
-  const showingMail = !destinations.some(([key]) => key === view)
+  const showingMail = view !== 'assistant' && !destinations.some(([key]) => key === view)
   const chooseAccount = (id: string) => {
     setAccountFilter(id)
     setView('mail')
@@ -122,6 +123,13 @@ export function AccountRail() {
       })}
       <button className="rail-add-button" title={t('common.rail.addAccount')} aria-label={t('common.rail.addAccount')} onClick={() => openAccountForm('add')}>
         <Plus size={19}/>
+      </button>
+    </div>
+    <div className="rail-assistant-slot">
+      <button type="button" className="rail-assistant" aria-pressed={view === 'assistant'}
+        title={t('workspace.agent.workspace')} aria-label={t('workspace.agent.workspace')}
+        onClick={() => setView('assistant')}>
+        <img src={gemini} alt="" draggable={false} />
       </button>
     </div>
     {railPlugins.length > 0 && <div className="rail-plugins">

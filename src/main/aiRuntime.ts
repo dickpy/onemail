@@ -12,6 +12,7 @@ import { mainT } from './i18n'
 interface Job {
   accounts: string[]
   signal: AbortSignal
+  backgroundTask?: boolean
   readsMail: boolean
   sessionId?: string
   messages?: string[]
@@ -110,7 +111,7 @@ async function acquire(job: Job) {
 }
 
 export async function aiJob<T>(
-  options: { id?: string; range?: MailRange & AgentContext; readsMail?: boolean; sessionId?: string; signal?: AbortSignal },
+  options: { id?: string; backgroundTask?: boolean; range?: MailRange & AgentContext; readsMail?: boolean; sessionId?: string; signal?: AbortSignal },
   work: (signal: AbortSignal) => Promise<T>
 ) {
   const control = new AbortController()
@@ -121,7 +122,7 @@ export async function aiJob<T>(
   const accounts = activeAccountIds(options.range)
   const requested = options.range
   const ids = [...(requested?.messageIds ?? []), ...(requested?.messageId ? [requested.messageId] : [])]
-  const job: Job = { sourceIds: new Map(), accounts, signal, readsMail: options.readsMail ?? true, sessionId: options.sessionId, messages: ids }
+  const job: Job = { backgroundTask: options.backgroundTask, sourceIds: new Map(), accounts, signal, readsMail: options.readsMail ?? true, sessionId: options.sessionId, messages: ids }
   try {
     if (requested?.accountId && !accounts.length) throw new Error(mainT('err.accountScopeUnavailable'))
     for (const messageId of ids) {

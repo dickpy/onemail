@@ -46,6 +46,8 @@ export default function App() {
   const selectedMessage = useApp((state) => state.selectedMessage)
   const selectedIds = useApp((state) => state.selectedIds)
   const sidebarCollapsed = useApp(isSidebarCollapsed)
+  const assistantScope = useApp(state => state.assistantScope)
+  const enabledIds = useApp(state => JSON.stringify(state.accounts.filter(a => a.enabled && !a.hidden).map(a => a.id)))
   const agentOpen = useApp((state) => state.aiOpen)
   const closeMessage = useApp((state) => state.closeMessage)
   const [locked, setLocked] = useState(false)
@@ -202,6 +204,7 @@ export default function App() {
       if (state.mcpApproval || state.composer || document.querySelector('.context-menu,.prompt-dialog,.file-preview,dialog[open],:popover-open,.task-peek')) return
       if (state.paletteOpen || state.settingsTab || state.view === 'add-account') return
       if (event.key === 'Escape') {
+        if (state.view === 'assistant') { void state.activateTab(state.activeTabId); return }
         if (state.replyId) useApp.setState({replyId:''})
         else if (state.aiOpen) state.setAiOpen(false)
         else if (state.selectedIds.length) state.setSelectedIds([])
@@ -223,12 +226,16 @@ export default function App() {
         }
         if (event.key.toLowerCase() === 'w') {
           event.preventDefault()
-          state.closeTab(state.activeTabId)
+          if (state.view === 'assistant') state.closeAssistant()
+          else state.closeTab(state.activeTabId)
           return
         }
         if (event.key === 'Tab') {
           event.preventDefault()
-          state.cycleTab(event.shiftKey ? -1 : 1)
+          const end = state.tabs[event.shiftKey ? 0 : state.tabs.length - 1]
+          if (state.view === 'assistant') void state.activateTab(state.tabs[event.shiftKey ? state.tabs.length - 1 : 0].id)
+          else if (state.assistantScope !== null && state.activeTabId === end?.id) state.setView('assistant')
+          else state.cycleTab(event.shiftKey ? -1 : 1)
           return
         }
         if (/^[1-9]$/.test(event.key) && state.tabs.length) {
@@ -293,7 +300,7 @@ export default function App() {
 
   if (standaloneId) return <StandaloneConversation messageId={standaloneId} />
 
-  const railApp = ['calendar', 'plugins', 'plugin'].includes(view)
+  const railApp = ['assistant', 'calendar', 'plugins', 'plugin'].includes(view)
 
   return (
     <div className="app-shell" {...studioProps(settings?.appearance,themeMode)}>
@@ -317,6 +324,7 @@ export default function App() {
           {view === 'outbox' ? <OutboxView /> : null}
           {view === 'cleanup' ? <CleanupView /> : null}
           {view === 'contacts' ? <ContactsView /> : null}
+          {assistantScope !== null && <AgentPanel key={JSON.stringify([assistantScope,enabledIds])} workspaceScope={assistantScope} />}
           {view === 'calendar' ? <CalendarView /> : null}
           {view === 'plugins' ? <PluginMarketView /> : null}
           {view === 'plugin' ? <PluginHostView /> : null}

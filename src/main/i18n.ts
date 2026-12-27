@@ -2,6 +2,11 @@ type Language = 'zh-CN' | 'en'
 
 const messages = {
   'zh-CN': {
+    'tasks.readOnly': '后台任务只允许查询，写入操作需要在会话中确认。',
+    'tasks.invalid': '请检查任务名称、指令、执行时间和邮箱范围。',
+    'tasks.busy': '该任务正在执行，请稍后再试。',
+    'tasks.done': '定时任务已完成',
+    'tasks.failed': '定时任务运行失败',
     'mail.notFound': '找不到这封邮件',
     'mail.invalidId': '邮件 ID 无效',
     'mail.fileFallback': '邮件',
@@ -265,6 +270,11 @@ const messages = {
     'flow.meeting':'会议邀请'
   },
   en: {
+    'tasks.readOnly': 'Scheduled tasks can only read. Confirm changes in a conversation.',
+    'tasks.invalid': 'Check the task name, instructions, schedule and mailbox scope.',
+    'tasks.busy': 'The task is already running.',
+    'tasks.done': 'Scheduled task completed',
+    'tasks.failed': 'Scheduled task failed',
     'mail.notFound': 'Message not found',
     'mail.invalidId': 'Invalid message ID',
     'mail.fileFallback': 'Message',

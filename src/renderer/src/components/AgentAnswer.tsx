@@ -27,7 +27,9 @@ export function AgentAnswer({ text, sources = [], retry, complete }: AnswerProps
 
   async function navigate(source: AgentSource, quote?: string) {
     setPreview(undefined)
-    await openMessage(source.id)
+    const before = useApp.getState()
+    if (before.view === 'assistant') await before.openInNewTab(source.id)
+    else await openMessage(source.id)
     const state = useApp.getState()
     if (quote && state.selectedMessage?.id === source.id && !state.loadingMessage) {
       useApp.setState({ sourceQuote: quote })

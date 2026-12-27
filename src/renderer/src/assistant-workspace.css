@@ -1,0 +1,156 @@
+/* The assistant has its own rail slot even with no installed plugins. */
+.rail-assistant-slot {
+  display:grid; place-items:center; width:100%; padding:9px 0 2px;
+  flex:none; border-top:1px solid color-mix(in srgb,var(--chrome-text) 10%,transparent);
+}
+.rail-assistant {
+  display:grid; place-items:center; width:40px; height:40px; border-radius:12px;
+  position:relative; transition:background .15s;
+}
+.rail-assistant img { width:26px; height:26px; display:block }
+.rail-assistant:hover {background:var(--chrome-control)}
+.rail-assistant[aria-pressed=true] {background:var(--surface);box-shadow:0 2px 7px #10244a12,inset 0 0 0 1px var(--hairline)}
+.rail-assistant[aria-pressed=true]::after {content:"";position:absolute;left:-7px;top:10px;height:20px;width:3px;border-radius:3px;background:var(--tone)}
+.mail-tab.assistant-tab {flex:0 0 auto;min-width:115px}
+.mail-tab.assistant-tab .mail-tab-main {gap:7px}
+.workspace.app-content-mode:has(.agent-full) {grid-template-columns:var(--rail-size) minmax(0,1fr)}
+.app-shell .agent-panel.agent-full {
+  display:flex; flex-direction:row; align-items:stretch; min-width:0; min-height:0;
+  width:100%; height:100%; position:relative; container:assistant / inline-size;
+  --aw-bg:color-mix(in srgb,var(--surface) 92%,var(--mail-soft));
+  --aw-tint:color-mix(in srgb,var(--tone) 6%,var(--aw-bg));
+  --aw-mark:var(--highlight,var(--tone));
+  --aw-max:814px;
+  --aw-pad:clamp(14px,3vw,46px);
+  --text:var(--mail-text); --muted:var(--mail-muted); --faint:var(--mail-muted);
+  --card-bg:var(--surface); --content-soft:var(--mail-soft); --border:var(--hairline);
+  background:var(--aw-bg); color:var(--text); border-radius:var(--panel-radius);
+}
+.aw-main,.aw-letter { display:flex;flex-direction:column;min-width:0;min-height:0;flex:1;position:relative }
+.aw-main {container:aw-chat / size}
+.agent-full:not(.aw-split) .aw-main {
+  background:radial-gradient(ellipse 74% 32% at 56% 112%,color-mix(in srgb,var(--aw-mark) 8%,transparent),transparent);
+}
+.agent-full .agent-head,.aw-letter-head {
+  flex:none;height:58px;display:flex;align-items:center;gap:9px;padding:0 20px;border-bottom:1px solid var(--border)
+}
+.agent-full .agent-head .agent-title {flex-direction:row;align-items:center;justify-content:flex-start;flex:1;min-width:0;overflow:hidden}
+.agent-full .agent-head .agent-title b {font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.agent-full .agent-head .agent-status {flex:none}
+.agent-full .agent-head .agent-icon {height:32px;width:32px;border-radius:9px}
+.aw-star {width:21px;height:21px}
+.agent-full .agent-newchat,.aw-link,.aw-review {
+  display:inline-flex;align-items:center;gap:6px;font-size:13px;white-space:nowrap;
+  border-radius:9px;padding:7px 10px;line-height:18px;color:var(--text);
+}
+.agent-full .agent-newchat {background:var(--surface);border:1px solid var(--border)}
+.agent-full .aw-write {border-color:transparent;background:none}
+.agent-full .agent-newchat:hover,.agent-full .agent-icon.active,.aw-link:hover {background:var(--selection)}
+.agent-full .agent-feed {
+  padding:30px max(var(--aw-pad),calc((100% - var(--aw-max))/2)) 18px;
+  gap:23px;scrollbar-width:thin;scrollbar-gutter:stable both-edges;
+}
+.agent-full .agent-feed>* {flex-shrink:0;min-width:0}
+.agent-full .agent-msg.user {align-self:flex-end;max-width:88%;padding:12px 17px;font-size:calc(15px * var(--ui-scale));line-height:1.75;background:var(--aw-tint)}
+.agent-full .agent-msg.assistant {font-size:calc(15px * var(--ui-scale));line-height:1.85}
+.aw-answer {display:grid;grid-template-columns:25px minmax(0,1fr);gap:14px}
+.aw-answer>img {width:25px;height:25px}
+.aw-answer .agent-answer-actions {align-items:center}
+.aw-answer .aw-convert {font-size:12px;color:var(--muted);padding:4px 7px;margin-top:3px}
+.aw-answer .aw-convert:hover {color:var(--aw-mark)}
+.aw-draft-card {display:flex;align-items:center;gap:13px;width:100%;padding:15px 17px;text-align:left;border-radius:12px;background:var(--aw-tint);border:1px solid var(--border);margin-top:10px;color:var(--aw-mark)}
+.aw-draft-card:hover {border-color:var(--aw-mark)}
+.aw-draft-card span {flex:1;min-width:0}
+.aw-draft-card :is(b,small){display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text);font-size:14px}
+.aw-draft-card small{font-size:13px;color:var(--muted);margin-top:4px}
+.agent-full .agent-dock {
+  width:min(var(--aw-max),calc(100% - var(--aw-pad)*2));margin:0 auto;padding:0 0 20px;
+}
+.aw-scope,.aw-letter-foot,.aw-to,.aw-paper label {display:flex;align-items:center;gap:8px}
+.aw-scope {padding:2px 5px 8px;color:var(--muted);font-size:12px}
+.aw-scope .aw-current {flex-shrink:0}
+.aw-scope .aw-link {font-size:12px;padding:3px;color:inherit}
+.aw-scope select,.aw-paper select {color:inherit;background:transparent;max-width:55%;border:none;cursor:pointer;min-width:0;padding:2px 0}
+.aw-scope select option,.aw-paper select option {background:var(--canvas);color:var(--text)}
+.aw-space {flex:1}
+.agent-full .agent-composer {padding:14px;border-radius:21px;background:var(--surface);border:1px solid color-mix(in srgb,var(--aw-mark) 17%,var(--border));box-shadow:0 5px 24px #1e31460a,0 2px 4px #18203105}
+.agent-full .agent-composer textarea {font-size:calc(15px * var(--ui-scale));min-height:54px;line-height:1.7;padding:2px 5px}
+.agent-full .agent-composer-bar {display:flex;gap:6px;align-items:center}
+.agent-full .agent-composer-bar .agent-choice {font-size:13px}
+.agent-full .agent-send {height:34px;width:34px;border-radius:50%;background:var(--tone);color:var(--chrome-inverse)}
+.agent-full .agent-pop {bottom:73px;max-height:min(440px,65cqh);overflow:auto;box-shadow:0 10px 40px #1520441c;z-index:5}
+.agent-full .agent-usage-pop {left:auto;right:12px}
+.agent-full.aw-welcome:not(.aw-split) .aw-main {overflow-y:auto}
+.agent-full.aw-welcome:not(.aw-split) .agent-feed {flex:none;overflow:visible;padding:clamp(30px,16cqh,180px) 0 22px;width:min(var(--aw-max),calc(100% - var(--aw-pad)*2));margin:0 auto}
+.agent-full .agent-blank {padding:0;margin:0;display:flex;align-items:center;justify-content:flex-start;gap:13px}
+.agent-full .agent-blank img {width:37px;height:37px}
+.agent-full .agent-blank p {font-size:clamp(22px,4cqw,32px);font-weight:600;line-height:1.4;color:var(--text);letter-spacing:-.6px}
+.agent-full.aw-welcome:not(.aw-split) .agent-composer textarea {min-height:80px}
+.agent-full.aw-welcome:not(.aw-split) .agent-pop {bottom:auto;top:calc(100% - 14px);max-height:clamp(135px,calc(84cqh - 355px),415px)}
+.agent-full .agent-history-page {width:clamp(246px,23cqw,310px);flex:none;margin:0;padding:0 12px 14px;border-right:1px solid var(--border);background:var(--content-soft);overflow:hidden}
+.agent-full .agent-history-top {height:58px;padding:0 0 0 3px}
+.agent-full .agent-history-search {margin:0 0 10px;padding:8px;background:var(--surface)}
+.agent-full .agent-history-chips {gap:4px}
+.agent-full .agent-history-chip {font-size:11px;padding:4px 7px}
+.agent-full .agent-history-chip img,.agent-full .agent-history-chip svg,.agent-full .agent-history-current,.agent-full .agent-history-copy small {display:none}
+.agent-full .agent-history-group {padding:18px 9px 6px;font-size:12px}
+.agent-full .agent-history-row {padding:10px 8px;gap:2px;border-radius:8px}
+.agent-full .agent-history-logo {width:17px;height:17px}
+.agent-full .agent-history-logo img {max-width:16px;max-height:16px}
+.agent-full .agent-history-copy b {font-size:13px;font-weight:500}
+.agent-full .agent-history-foot {padding:12px 0 0;font-size:11px}
+.agent-full.aw-split .aw-main {flex:0 0 42%;background:var(--content-soft);--aw-pad:22px}
+.aw-letter {border-left:1px solid var(--border);background:var(--surface)}
+.aw-letter-head {font-size:14px}
+.aw-paper {flex:1;min-height:0;display:flex;flex-direction:column;width:min(86%,750px);margin:auto}
+.aw-paper label {flex:1;min-width:0;gap:15px;height:52px;flex-shrink:0}
+.aw-paper>label,.aw-to {border-bottom:1px solid var(--border);flex:none}
+.aw-paper label span {color:var(--muted);flex:none;width:44px}
+.aw-paper :is(input,textarea){color:var(--text);background:none;border:none;outline:none;box-shadow:none;min-width:0;border-radius:0;padding:0;font-family:inherit}
+.aw-paper label input {flex:1;min-width:0;width:0}
+.aw-paper select {max-width:80%}
+.aw-paper .aw-subject {font-size:clamp(18px,2cqw,26px);height:79px;letter-spacing:-.35px;font-weight:650;border-bottom:1px solid var(--border)}
+.aw-paper .aw-body {padding:22px 0;flex:1;font-size:calc(16px * var(--ui-scale));line-height:1.95;resize:none;min-height:70px}
+.aw-paper label:focus-within,.aw-paper .aw-subject:focus {border-color:var(--tone)}
+.aw-letter-foot {padding:16px 0;border-top:1px solid var(--border)}
+.aw-link {color:var(--aw-mark)}
+.aw-review {padding:9px 16px;background:var(--tone);color:var(--chrome-inverse)}
+.aw-split .aw-main .agent-blank {justify-content:center;flex-direction:column}
+.aw-split .aw-main .agent-blank p {font-size:18px}
+@container assistant (max-width: 940px) {
+  .agent-full.aw-split .aw-main {flex-basis:46%}
+  .aw-paper {width:92%}
+  .aw-letter-foot {gap:4px}
+  .aw-letter-foot button {padding:7px}
+}
+@container aw-chat (max-width: 620px) {
+  .agent-full .agent-head {padding:0 10px;gap:5px;height:51px}
+  .agent-full .agent-title .agent-status,.agent-full .aw-star {display:none}
+  .agent-full .agent-newchat {padding:6px}
+  .agent-full .agent-composer-bar {gap:2px}
+  .agent-full .agent-composer-bar .agent-choice{font-size:12px;padding:0 4px}
+  .agent-full .agent-composer {padding:10px;border-radius:15px}
+  .agent-full .agent-composer textarea {font-size:14px}
+  .agent-full .agent-feed {padding:18px 14px;gap:16px}
+  .agent-full .agent-dock {width:calc(100% - 28px)}
+  .aw-answer {grid-template-columns:18px minmax(0,1fr);gap:8px}
+  .aw-answer>img {width:18px;height:18px}
+  .agent-full .agent-msg:is(.assistant,.user) {font-size:14px}
+}
+@container aw-chat (max-width: 455px) {
+  .agent-full .aw-scope .aw-link:last-child {font-size:0;gap:0}
+  .agent-full .agent-newchat span,.agent-full .agent-choice:not(.agent-model-pill) span {display:none}
+  .agent-full .agent-choice.agent-model-pill {max-width:39%}
+}
+@container assistant (max-width: 710px) {
+  .agent-full.aw-split .aw-main {flex-basis:100%}
+  .aw-letter {position:absolute;inset:0;z-index:8}
+}
+@media(max-height:720px) {
+  .rail-assistant-slot{padding-top:4px}
+  .rail-assistant {height:33px;width:34px}
+  .rail-assistant img{height:22px;width:22px}
+  .account-rail .rail-plugins {padding-top:4px;gap:2px}
+  .agent-full.aw-welcome:not(.aw-split) .agent-feed {padding-top:6cqh}
+  .agent-full.aw-welcome:not(.aw-split) .agent-pop {max-height:clamp(130px,calc(94cqh - 350px),320px)}
+}

@@ -1,4 +1,5 @@
 import { localAIEndpoint, signInAI } from './localModels'
+import { registerAgentTasks } from './agentTasks'
 import { registerRules } from './rules'
 import { moveMail, updateFlags } from './mailActions'
 import { mainT, setMainLanguage } from './i18n'
@@ -862,6 +863,7 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
     emit({ type: 'labels', payload: getLabels() })
   })
   registerRules()
+  registerAgentTasks(isUnlocked, getWindow)
   ipcMain.handle('contacts:list', () => readJson<Contact[]>('contacts', []))
   ipcMain.handle('contacts:save', (_event, contact: Contact) => {
     const contacts = readJson<Contact[]>('contacts', [])

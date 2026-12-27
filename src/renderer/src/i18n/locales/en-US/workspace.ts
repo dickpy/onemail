@@ -7,6 +7,14 @@ export default {
     noSubject: '(No subject)'
   },
   agent: {
+    mailRef: 'Mail', contactRef: 'Contacts', fileRef: 'Files', refEmpty: 'No results', fileHint: 'Cached text, PDF and DOCX files only. The assistant receives up to 12,000 characters per file, three files maximum.',
+    workspace: 'AI Assistant', full: 'Open in workspace', scope: 'Mail scope', greeting: 'What would you like to work on?', recent: 'Recent chats',
+    write: 'Write email', editMail: 'Edit draft', draft: 'Email draft', draftHint: 'Tell the assistant what to change…',
+    from: 'From', to: 'To', subject: 'Subject', body: 'Message', handoff: 'Review and send',
+    draftHelp: 'Review in Compose before sending', saveLocal: 'Save draft', saved: 'Saved to local drafts',
+    replace: 'Replace the current draft with this text?', unsaved: 'Leave without saving your draft?',
+    drafting: 'Writing draft…', undoEdit: 'Undo AI edit', replyTarget: 'Reply to this email', recipientHint: 'Comma-separated email addresses',
+    invalidAddress: 'Check the recipient addresses', original: 'View original', manual: 'Use as email draft',
     pin: 'Pin', unpin: 'Unpin', rename: 'Rename conversation', remove: 'Delete conversation', confirmRemove: 'Delete this conversation and all its messages?',
     copy: 'Copy answer', copied: 'Copied', edit: 'Edit question', regenerate: 'Regenerate', unavailable: 'Message unavailable',
     moveRight: 'Move right', moveLeft: 'Move left',
