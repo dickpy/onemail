@@ -49,7 +49,7 @@ import { contentIdReferences, normalizeContentId } from '../../../shared/inlineI
 import { useApp } from '../store'
 import { addressLine, cn, escapeHtml, fileToDataUrl, formatBytes, htmlDocument, parseAddresses } from '../utils'
 import { useWriting } from './WritingTools'
-import { ComposerAIResult } from './ComposerAi'
+import { ComposerAIWritingStatus } from './ComposerAi'
 import { deliveryWarnings, report, submitMessage } from '../mailActions'
 import { FollowUpOptions } from './FollowUpOptions'
 import { WhenPicker } from './WhenPicker'
@@ -69,17 +69,6 @@ const COMPOSER_TAB = '    '
 type ComposeAIMode = 'draft' | 'rewrite' | 'translate'
 type ComposeAIScope = 'insert' | 'selection' | 'body'
 type SlashAction = ComposeAIMode | 'templates'
-
-interface ComposerRevision {
-  original: string
-  originalHtml: string
-  next: string
-  mode: ComposeAIMode
-  title: string
-  kind: string
-  scope: ComposeAIScope
-  range?: Range
-}
 
 interface SlashState {
   query: string
@@ -111,6 +100,34 @@ function generatedTextHtml(value: string): string {
     }
     return `<p>${lines.map(line => escapeHtml(line)).join('<br>')}</p>`
   }).join('')
+}
+
+const AI_WRITE_MARKER = '[data-onemail-ai-write]'
+
+function createAIWriteMarker(): HTMLSpanElement {
+  const marker = document.createElement('span')
+  marker.className = 'composer-ai-inline-caret'
+  marker.setAttribute('data-onemail-ai-write', '')
+  marker.setAttribute('aria-hidden', 'true')
+  marker.contentEditable = 'false'
+  return marker
+}
+
+function removeAIWriteMarkers(root: ParentNode): void {
+  root.querySelectorAll(AI_WRITE_MARKER).forEach((node) => node.remove())
+}
+
+function appendAIStreamText(marker: HTMLSpanElement, value: string): boolean {
+  const parent = marker.parentNode
+  if (!parent) return false
+  const fragment = document.createDocumentFragment()
+  const lines = value.replace(/\r\n?/g, '\n').split('\n')
+  lines.forEach((line, index) => {
+    if (line) fragment.appendChild(document.createTextNode(line))
+    if (index < lines.length - 1) fragment.appendChild(document.createElement('br'))
+  })
+  parent.insertBefore(fragment, marker)
+  return true
 }
 
 function writingCount(value: string): number {
@@ -344,12 +361,14 @@ export function Composer() {
   const [phraseFilter,setPhraseFilter]=useState('')
   const phraseRange = useRef<Range | undefined>(undefined)
   const [savedAt, setSavedAt] = useState<number | null>(null)
-  const {request,busy:aiBusy,cancel,failure:aiFailure} = useWriting(accountId)
-  const [revision,setRevision] = useState<ComposerRevision>()
+  const {request,busy:aiBusy,cancel} = useWriting(accountId)
+  const [streamWriting,setStreamWriting] = useState(false)
+  const writingActive = aiBusy || streamWriting
+  const streamStopRef = useRef<(() => void) | null>(null)
   const [beforeAI,setBeforeAI] = useState<string>()
   const [slash,setSlash] = useState<SlashState | null>(null)
   const [slashIndex,setSlashIndex] = useState(0)
-  const slashSelected = useRef<{ text: string } | null>(null)
+  const slashSelected = useRef<{ text: string; beforeHtml?: string } | null>(null)
   const [writingStats,setWritingStats] = useState({ words: 0, characters: 0 })
   const [intent, setIntent] = useState<{ at?: number; preview: boolean }>({ preview: false, at: draft?.sendAt })
   const { preview, at: scheduledAt } = intent
@@ -403,6 +422,10 @@ export function Composer() {
   useEffect(() => {
     attachmentsRef.current = attachments
   }, [attachments])
+
+  useEffect(() => () => {
+    streamStopRef.current?.()
+  }, [])
 
   useEffect(() => {
     if (!toolbarMenu) return
@@ -752,6 +775,7 @@ export function Composer() {
     const editor = editorRef.current
     if (!editor) return ''
     const clone = editor.cloneNode(true) as HTMLDivElement
+    removeAIWriteMarkers(clone)
     clone.querySelectorAll<HTMLImageElement>('img[data-onemail-cid]').forEach((image) => {
       const cid = image.getAttribute('data-onemail-cid')
       if (cid) image.setAttribute('src', `cid:${cid}`)
@@ -771,6 +795,7 @@ export function Composer() {
     const editor = editorRef.current
     if (!editor) return escapeHtml(text()).replace(/\n/g, '<br>')
     const clone = editor.cloneNode(true) as HTMLDivElement
+    removeAIWriteMarkers(clone)
     clone.querySelectorAll<HTMLImageElement>('img[data-onemail-cid]').forEach(image => image.removeAttribute('data-onemail-cid'))
     return clone.innerHTML
   }
@@ -807,6 +832,34 @@ export function Composer() {
     clone.querySelectorAll('[data-onemail-signature]').forEach(node => node.remove())
     if (draft?.sourceId) clone.querySelectorAll('blockquote').forEach(node => node.remove())
     return (clone.innerText || clone.textContent || '').replace(/\u00a0/g, ' ').trim()
+  }
+
+  const prepareAIWriteTarget = (scope: ComposeAIScope, range?: Range): HTMLSpanElement | null => {
+    const editor = editorRef.current
+    if (!editor) return null
+    removeAIWriteMarkers(editor)
+    const marker = createAIWriteMarker()
+    if (scope !== 'body') {
+      if (!range || !editor.contains(range.commonAncestorContainer)) return null
+      range.insertNode(marker)
+      return marker
+    }
+    const isPreserved = (node: ChildNode) => node instanceof HTMLElement &&
+      (node.matches('[data-onemail-signature]') || (Boolean(draft?.sourceId) && node.matches('blockquote')))
+    const preserved = Array.from(editor.childNodes).find(isPreserved)
+    const images = Array.from(editor.querySelectorAll<HTMLImageElement>('img[data-onemail-cid]'))
+      .filter(image => !image.closest('[data-onemail-signature],blockquote'))
+    for (const child of Array.from(editor.childNodes)) {
+      if (child === preserved) break
+      child.remove()
+    }
+    editor.insertBefore(marker, editor.firstChild)
+    if (images.length) {
+      const before = preserved ?? null
+      editor.insertBefore(document.createElement('br'), before)
+      for (const image of images) editor.insertBefore(image, before)
+    }
+    return marker
   }
 
   const removeSlashFromEditor = (state: SlashState, restoreText = ''): Range => {
@@ -964,9 +1017,10 @@ export function Composer() {
   }
 
   const runSlashOption = async (option: SlashOption) => {
-    if (!slash || aiBusy) return
+    if (!slash || writingActive) return
     const currentSlash = slash
     const selected = slashSelected.current
+    const selectedUndoHtml = selected?.beforeHtml
     setSlash(null)
     setSlashIndex(0)
     const caret = removeSlashFromEditor(currentSlash, option.action === 'templates' ? selected?.text ?? '' : '')
@@ -984,20 +1038,11 @@ export function Composer() {
       toast('info', t('compose.ai.empty'))
       return
     }
-    const originalHtml = html()
+    const editor = editorRef.current
+    if (!editor) return
+    const undoHtml = selectedUndoHtml ?? editor.innerHTML
     const scope: ComposeAIScope = mode === 'draft' ? 'insert' : selected?.text ? 'selection' : 'body'
-    const title = t('compose.ai.slash.title')
-    setRevision({
-      original: source,
-      originalHtml,
-      next: '',
-      mode,
-      title,
-      kind: option.label,
-      scope,
-      range: scope === 'body' ? undefined : caret.cloneRange()
-    })
-    setBeforeAI(undefined)
+    const targetRange = scope === 'body' ? undefined : caret.cloneRange()
     const tone = settings?.ai.writing[accountId]?.tone || 'natural'
     let input: Parameters<typeof request>[0]
     if (mode === 'draft') {
@@ -1014,80 +1059,187 @@ export function Composer() {
     } else {
       input = { kind: 'rewrite', text: source, instruction: option.instruction }
     }
-    const next = await request(input, (streamed) => {
-      setRevision(current => current?.originalHtml === originalHtml ? { ...current, next: streamed } : current)
-    })
-    if (next) {
-      setRevision(current => current?.originalHtml === originalHtml ? { ...current, next } : current)
-    }
-  }
+    let marker: HTMLSpanElement | null = null
+    let prepared = false
+    let firstChunk = true
+    let received = ''
+    let queued = ''
+    let shown = ''
+    let timer = 0
+    let networkDone = false
+    let aborted = false
+    let finished = false
+    let lastStatsAt = 0
+    let resolveDrain: (() => void) | undefined
+    const drained = new Promise<void>((resolve) => { resolveDrain = resolve })
+    let stop: () => void = () => {}
 
-  const applyRevision = () => {
-    const editor = editorRef.current
-    if (!revision || !editor || aiBusy) return
-    if (revision.originalHtml !== html()) return toast('info', t('compose.ai.stale'))
-    const next = revision.next.trim()
-    if (!next) return
-    setRevision(undefined)
-    const previousDisplay = editor.innerHTML
-    const generated = generatedTextHtml(next)
-    const selection = window.getSelection()
-    if (revision.scope !== 'body') {
-      editor.focus()
-      selection?.removeAllRanges()
-      if (revision.range) selection?.addRange(revision.range)
-      document.execCommand('insertHTML', false, generated)
-    } else if (!editor.querySelector('img[data-onemail-cid]')) {
-      const preserved = [...editor.childNodes].find(node =>
-        node instanceof HTMLElement && (node.matches('[data-onemail-signature]') || (draft?.sourceId && node.matches('blockquote')))
-      )
-      const range = document.createRange()
-      range.setStart(editor, 0)
-      if (preserved) range.setEndBefore(preserved)
-      else range.setEnd(editor, editor.childNodes.length)
-      selection?.removeAllRanges()
-      selection?.addRange(range)
-      editor.focus()
-      document.execCommand('insertHTML', false, generated)
-    } else {
-      // Keep inline images in place and flow the rewritten copy through the
-      // surrounding text nodes instead of replacing the whole editor.
-      const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT, {
-        acceptNode(node) {
-          const parent = node.parentElement
-          return parent && !parent.closest('blockquote,[data-onemail-signature]') && node.textContent?.trim()
-            ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT
+    const finish = (options: { error?: boolean; stopped?: boolean } = {}) => {
+      if (finished) return
+      finished = true
+      if (timer) {
+        window.clearTimeout(timer)
+        timer = 0
+      }
+      queued = ''
+      const hasText = Boolean(shown.trim())
+      let caretAfter: Range | null = null
+      if (marker?.parentNode) {
+        caretAfter = document.createRange()
+        caretAfter.setStartBefore(marker)
+        caretAfter.collapse(true)
+        marker.remove()
+      }
+      marker = null
+      if (streamStopRef.current === stop) streamStopRef.current = null
+      if (!editor.isConnected) {
+        resolveDrain?.()
+        return
+      }
+      setStreamWriting(false)
+      if (!hasText) {
+        editor.innerHTML = undoHtml
+        setBeforeAI(undefined)
+        setSelectedImage(null)
+        setImageBounds(null)
+        refreshWritingStats()
+        if (options.error && !options.stopped) toast('error', t('mail.writing.generateFailed'))
+        resolveDrain?.()
+        return
+      }
+      setBeforeAI(undoHtml)
+      refreshWritingStats()
+      const follow = firstChunk || editor.scrollHeight - editor.clientHeight - editor.scrollTop < 120
+      requestAnimationFrame(() => {
+        editor.focus({ preventScroll: true })
+        if (caretAfter && editor.contains(caretAfter.startContainer)) {
+          const selection = window.getSelection()
+          selection?.removeAllRanges()
+          selection?.addRange(caretAfter)
+        }
+        if (follow && caretAfter) {
+          const caretRect = caretAfter.getBoundingClientRect()
+          const editorRect = editor.getBoundingClientRect()
+          if (caretRect.bottom > editorRect.bottom - 12) {
+            editor.scrollTop += caretRect.bottom - editorRect.bottom + 20
+          } else if (caretRect.top < editorRect.top + 12) {
+            editor.scrollTop -= editorRect.top - caretRect.top + 20
+          }
         }
       })
-      const nodes: Text[] = []
-      while (walker.nextNode()) nodes.push(walker.currentNode as Text)
-      const total = nodes.reduce((sum, node) => sum + (node.textContent?.length || 0), 0)
-      if (nodes.length && total) {
-        const nextText = next.replace(/\r?\n+/g, ' ').trim()
-        let remaining = nextText
-        nodes.forEach((node, index) => {
-          if (index === nodes.length - 1) { node.textContent = remaining; return }
-          const ratio = (node.textContent?.length || 0) / total
-          const take = Math.round(nextText.length * ratio)
-          let cut = Math.max(0, Math.min(remaining.length, take))
-          if (cut > 0 && cut < remaining.length) {
-            const boundary = remaining.lastIndexOf(' ', cut)
-            if (boundary > cut * .55) cut = boundary + 1
-          }
-          node.textContent = remaining.slice(0, cut)
-          remaining = remaining.slice(cut)
-        })
-      } else editor.textContent = next
+      if (options.error && !options.stopped) toast('error', t('mail.writing.generateFailed'))
+      resolveDrain?.()
     }
-    setBeforeAI(previousDisplay)
+
+    const appendChunk = (value: string) => {
+      if (!marker) return
+      const follow = firstChunk || editor.scrollHeight - editor.clientHeight - editor.scrollTop < 120
+      if (!appendAIStreamText(marker, value)) return
+      shown += value
+      firstChunk = false
+      const now = performance.now()
+      if (now - lastStatsAt > 90) {
+        lastStatsAt = now
+        refreshWritingStats()
+      }
+      if (follow) {
+        const markerRect = marker.getBoundingClientRect()
+        const editorRect = editor.getBoundingClientRect()
+        if (markerRect.bottom > editorRect.bottom - 12) {
+          editor.scrollTop += markerRect.bottom - editorRect.bottom + 20
+        } else if (markerRect.top < editorRect.top + 12) {
+          editor.scrollTop -= editorRect.top - markerRect.top + 20
+        }
+      }
+    }
+
+    const pump = () => {
+      if (finished || aborted || timer) return
+      if (!queued) {
+        if (networkDone) resolveDrain?.()
+        return
+      }
+      if (!prepared) {
+        prepared = true
+        marker = prepareAIWriteTarget(scope, targetRange)
+        if (!marker) {
+          aborted = true
+          networkDone = true
+          cancel()
+          finish({ error: true })
+          return
+        }
+      }
+      const backlog = queued.length
+      const take = backlog <= 3 ? 1
+        : backlog <= 10 ? 2
+          : backlog <= 28 ? 4
+            : Math.ceil(backlog / 10)
+      let cut = Math.min(take, queued.length)
+      if (cut > 0 && cut < queued.length) {
+        const high = queued.charCodeAt(cut - 1)
+        const low = queued.charCodeAt(cut)
+        if (high >= 0xd800 && high <= 0xdbff && low >= 0xdc00 && low <= 0xdfff) cut += 1
+      }
+      const piece = queued.slice(0, cut)
+      queued = queued.slice(cut)
+      appendChunk(piece)
+      const pause = /[。！？；：.!?;:]/.test(piece.slice(-1)) && !queued ? 58 : 20
+      timer = window.setTimeout(() => {
+        timer = 0
+        pump()
+      }, pause)
+    }
+
+    stop = () => {
+      if (finished) return
+      aborted = true
+      networkDone = true
+      if (timer) {
+        window.clearTimeout(timer)
+        timer = 0
+      }
+      queued = ''
+      cancel()
+      finish({ stopped: true })
+    }
+
+    streamStopRef.current = stop
+    setBeforeAI(undefined)
     setSelectedImage(null)
     setImageBounds(null)
-    refreshWritingStats()
+    setStreamWriting(true)
+    let next: string | undefined
+    try {
+      next = await request(input, (streamed) => {
+        if (finished || aborted || streamed.length <= received.length) return
+        queued += streamed.slice(received.length)
+        received = streamed
+        pump()
+      })
+    } catch (error) {
+      report(error)
+    }
+    if (aborted || finished) return
+    networkDone = true
+    if (next && !received) {
+      received = next
+      queued += next
+    } else if (next && next.length > received.length && next.startsWith(received)) {
+      queued += next.slice(received.length)
+      received = next
+    }
+    pump()
+    await drained
+    if (!aborted && !finished) finish({ error: !next })
   }
 
-  const discardRevision = () => {
+  const stopAIWriting = () => {
+    if (streamStopRef.current) {
+      streamStopRef.current()
+      return
+    }
     if (aiBusy) cancel()
-    setRevision(undefined)
   }
 
   const openPicker = (field: 'to' | 'cc' | 'bcc') => {
@@ -1184,7 +1336,7 @@ export function Composer() {
   }, [to, cc, bcc, subject, attachments, accountId, from, remoteDraft,followUpDays,followUpAt,keepTask,scheduledAt])
 
   const send = async (at?: number) => {
-    if (sendingNow.current || publishing.current) return
+    if (writingActive || sendingNow.current || publishing.current) return
     setSendMenu(false)
     const targetTime = at ?? scheduledAt
     if (targetTime != null && targetTime <= Date.now()) {
@@ -1382,7 +1534,7 @@ export function Composer() {
       const selection = window.getSelection()
       const range = selection?.rangeCount ? selection.getRangeAt(0) : null
       slashSelected.current = range && !range.collapsed && event.currentTarget.contains(range.commonAncestorContainer)
-        ? { text: range.toString() }
+        ? { text: range.toString(), beforeHtml: event.currentTarget.innerHTML }
         : null
     }
     const options = slash ? slashOptionsFor(slash.query) : []
@@ -1479,10 +1631,10 @@ export function Composer() {
         else if (toolbarMenu) setToolbarMenu(null)
         else if (selectedImage) { setSelectedImage(null); setImageBounds(null) }
         else if (templateMenu) setTemplateMenu(false)
+        else if (writingActive) stopAIWriting()
         else if (preview) backToEditor()
-        else if (revision) discardRevision()
         else closeSaved()
-      } else if (event.ctrlKey && event.key === 'Enter' && !revision && !preview && !templateMenu && !slash && !aiBusy) {
+      } else if (event.ctrlKey && event.key === 'Enter' && !writingActive && !preview && !templateMenu && !slash) {
         event.preventDefault()
         void send()
       }
@@ -1643,11 +1795,11 @@ export function Composer() {
           <div className="composer-editor-stage" ref={editorStageRef}>
             <div
               ref={editorRef}
-              className={cn('composer-editor', aiBusy && 'ai-writing')}
-              contentEditable={!aiBusy}
+              className={cn('composer-editor', writingActive && 'ai-writing')}
+              contentEditable={!writingActive}
               role="textbox"
               aria-multiline="true"
-              aria-busy={aiBusy}
+              aria-busy={writingActive}
               spellCheck
               autoCapitalize="sentences"
               data-placeholder={t('compose.bodyPlaceholder')}
@@ -1711,6 +1863,7 @@ export function Composer() {
                 handleEditorInput()
               }}
             />
+            {writingActive ? <ComposerAIWritingStatus label={t('compose.ai.writingBody')} onStop={stopAIWriting} /> : null}
             {selectedImage && imageBounds ? (
               <>
                 <div className="composer-image-outline" style={{ top: imageBounds.top, left: imageBounds.left, width: imageBounds.width, height: imageBounds.height }} />
@@ -1783,27 +1936,16 @@ export function Composer() {
               ))}
             </div>
           ) : null}
-          {revision ? (
-            <ComposerAIResult
-              title={revision.title}
-              kind={revision.kind}
-              text={revision.next}
-              original={revision.original || undefined}
-              busy={aiBusy}
-              error={aiBusy ? undefined : aiFailure || undefined}
-              applyLabel={t(revision.scope === 'insert' ? 'compose.ai.applyInsert' : 'compose.ai.applyReplace')}
-              onApply={applyRevision}
-              onDiscard={discardRevision}
-              onStop={() => { cancel(); setRevision(undefined) }}
-            />
-          ) : null}
-          <div className="format-bar" onMouseDown={event => {
+          <div className={cn('format-bar', writingActive && 'ai-disabled')} onMouseDown={event => {
             if ((event.target as HTMLElement).closest('select,input')) return
             event.preventDefault()
           }}>
-            {beforeAI !== undefined ? (
+            {beforeAI !== undefined && !writingActive ? (
               <button className="composer-ai-undo" type="button" onClick={() => {
-                if (editorRef.current) editorRef.current.innerHTML = beforeAI
+                if (editorRef.current) {
+                  removeAIWriteMarkers(editorRef.current)
+                  editorRef.current.innerHTML = beforeAI
+                }
                 setBeforeAI(undefined)
                 setSelectedImage(null)
                 setImageBounds(null)
@@ -1935,11 +2077,11 @@ export function Composer() {
         ) : null}
         <div className="composer-foot">
           <div className="send-wrap">
-            <button className="btn primary" disabled={sending} onClick={() => void send()}>
+            <button className="btn primary" disabled={sending || writingActive} onClick={() => void send()}>
               {sending ? <span className="spinner" /> : <Send size={15} />}
               {sending ? t('compose.send.sending') : scheduledAt ? new Date(scheduledAt).toLocaleString(i18n.language,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}) : t('compose.send.label')}
             </button>
-            <button className="btn primary send-caret" onClick={() => setSendMenu((value) => !value)} title={t('compose.send.later')}>
+            <button className="btn primary send-caret" disabled={writingActive} onClick={() => setSendMenu((value) => !value)} title={t('compose.send.later')}>
               <ChevronDown size={14} />
             </button>
             {sendMenu ? (

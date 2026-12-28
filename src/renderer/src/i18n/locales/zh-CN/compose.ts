@@ -74,6 +74,7 @@ export default {
     empty: '先写一点内容，或选中要修改的文字',
     stale: '草稿已修改，请重新生成。',
     streaming: '正在生成内容…',
+    writingBody: 'AI 正在写入正文…',
     finished: '已完成，可预览后采用',
     failed: '生成未完成',
     stop: '停止',

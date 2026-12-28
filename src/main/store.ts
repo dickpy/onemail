@@ -143,7 +143,7 @@ export const defaultSettings: Settings = {
     enabled: false,
     port: 8765,
     requireApproval: true,
-    readOnly: false,
+    readOnly: true,
     allowedTools: ['list_accounts', 'list_mail', 'search_mail', 'read_mail', 'draft_reply']
   },
   signatures: {},
@@ -229,7 +229,11 @@ export function getSettings(): Settings {
     if (settingsCache.appearance.listWidth === 390) settingsCache.appearance.listWidth = 320
     if (settingsCache.appearance.sidebarWidth === 268) settingsCache.appearance.sidebarWidth = 252
     if (settingsCache.appearance.accent.toLowerCase() === '#4b6bfb') settingsCache.appearance.accent = '#0f81fe'
-    const migrations = readJson<{ oauthBrandReset?: boolean; avatarsDefaultOff?: boolean }>('migrations', {})
+    const migrations = readJson<{
+      oauthBrandReset?: boolean
+      avatarsDefaultOff?: boolean
+      agentReadOnlyDefault?: boolean
+    }>('migrations', {})
     let migrated = false
     if (!migrations.oauthBrandReset) {
       settingsCache.oauth.microsoftClientId = DEFAULT_MICROSOFT_CLIENT_ID
@@ -241,6 +245,12 @@ export function getSettings(): Settings {
     if (!migrations.avatarsDefaultOff) {
       settingsCache.appearance.showAvatars = false
       migrations.avatarsDefaultOff = true
+      migrated = true
+    }
+    if (!migrations.agentReadOnlyDefault) {
+      settingsCache.mcp.readOnly = true
+      settingsCache.mcp.requireApproval = true
+      migrations.agentReadOnlyDefault = true
       migrated = true
     }
     if (migrated) {

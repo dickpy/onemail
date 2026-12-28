@@ -10,11 +10,12 @@ interface AnswerProps {
   sources?: AgentSource[]
   retry?: () => void
   complete: boolean
+  onOpenSource?: (source: AgentSource, quote?: string) => void
 }
 
 const marker = /\[mail:(\d+)(?::([^\]\n]{1,160}))?\]/g
 
-export function AgentAnswer({ text, sources = [], retry, complete }: AnswerProps) {
+export function AgentAnswer({ text, sources = [], retry, complete, onOpenSource }: AnswerProps) {
   const { t, i18n } = useTranslation()
   const selected = useApp(state => state.selectedMessage?.id)
   const openMessage = useApp(state => state.openMessage)
@@ -60,7 +61,12 @@ export function AgentAnswer({ text, sources = [], retry, complete }: AnswerProps
         onMouseMove={event => showPreview(event.currentTarget, source)}
         onFocus={event => showPreview(event.currentTarget, source)}
         onBlur={() => setPreview(undefined)} onMouseLeave={() => setPreview(undefined)}
-        onClick={() => void navigate(source, match[2])}>{source.number}</button>
+        onClick={() => {
+          if (onOpenSource) {
+            setPreview(undefined)
+            onOpenSource(source, match[2])
+          } else void navigate(source, match[2])
+        }}>{source.number}</button>
     })
   }
 
@@ -117,7 +123,10 @@ export function AgentAnswer({ text, sources = [], retry, complete }: AnswerProps
     {complete && references.length > 0 && <details className="agent-sources">
       <summary><Mail size={13}/>{t('workspace.agent.sourcesLabel')} · {references.length}<ChevronDown size={12} className="chev"/></summary>
       <div className="agent-source-list">
-        {references.map(source => <button key={source.id} aria-current={selected === source.id} onClick={() => void navigate(source)}>
+        {references.map(source => <button key={source.id} aria-current={selected === source.id} onClick={() => {
+          if (onOpenSource) onOpenSource(source)
+          else void navigate(source)
+        }}>
           <b>{source.number}</b><span>{source.subject}</span><small>{source.sender}</small>
         </button>)}
       </div>

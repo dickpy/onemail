@@ -139,7 +139,7 @@ html[data-style]:not([data-style="mist"]) .acct-primary { background: var(--tone
 .sample-list i:nth-child(2) { background: color-mix(in srgb, var(--tone) 48%, transparent); }
 .sample-letter i:first-child { background: var(--tone); width: 59%; margin-bottom: 4px; }
 .sample-letter i:last-child { width: 73%; }
-html[data-style]:not([data-style="mist"]) .agent-panel .agent-send:not(:disabled) { background: var(--tone); color: var(--chrome-inverse); }
+html[data-style]:not([data-style="mist"]) .agent-panel:not(.agent-full) .agent-send:not(:disabled) { background: var(--tone); color: var(--chrome-inverse); }
 
 html[data-style] .app-shell {
   --action: var(--highlight, var(--tone));

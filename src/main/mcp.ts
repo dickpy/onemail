@@ -229,6 +229,29 @@ export const MCP_TOOLS = [
   }
 ]
 
+const BACKGROUND_READ_TOOLS = new Set([
+  'list_accounts',
+  'list_mail',
+  'read_mail',
+  'search_mail',
+  'list_calendar'
+])
+
+const READ_ONLY_TOOLS = new Set([
+  ...BACKGROUND_READ_TOOLS,
+  'find_settings'
+])
+
+export function availableMcpTools() {
+  if (currentJob()?.backgroundTask) {
+    return MCP_TOOLS.filter((tool) => BACKGROUND_READ_TOOLS.has(tool.name))
+  }
+  if (getSettings().mcp.readOnly) {
+    return MCP_TOOLS.filter((tool) => READ_ONLY_TOOLS.has(tool.name))
+  }
+  return MCP_TOOLS
+}
+
 function result(id: unknown, value: unknown) {
   return { jsonrpc: '2.0', id, result: value }
 }
@@ -410,7 +433,7 @@ async function handle(request: JsonRpcRequest): Promise<unknown> {
     })
   }
   if (request.method === 'notifications/initialized') return null
-  if (request.method === 'tools/list') return result(request.id, { tools: MCP_TOOLS })
+  if (request.method === 'tools/list') return result(request.id, { tools: availableMcpTools() })
   if (request.method === 'tools/call') {
     const params = request.params ?? {}
     const name = String(params.name ?? '')
@@ -553,7 +576,7 @@ function createSdkServer(scoped = false): Server {
     { name: 'onemail', version: app.getVersion() },
     { capabilities: { tools: {} } }
   )
-  sdk.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: MCP_TOOLS }))
+  sdk.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: availableMcpTools() }))
   if (scoped && !currentJob()) throw new Error(mainT('mcp.sessionClosed'))
   const run = bindJob(callMcpTool)
   sdk.setRequestHandler(CallToolRequestSchema, async (request) => {

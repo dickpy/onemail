@@ -138,7 +138,7 @@ const server = http.createServer(async (req,res) => {
     for (let index = 0; index < content.length; index += 4) {
       const delta = content.slice(index, index + 4)
       res.write(`data: ${JSON.stringify({choices:[{delta:{content:delta}}]})}\n\n`)
-      await new Promise(resolve => setTimeout(resolve, 28))
+      await new Promise(resolve => setTimeout(resolve, 60))
     }
     res.write(`data: ${JSON.stringify({choices:[],usage:{prompt_tokens:70,completion_tokens:30}})}\n\n`)
     return res.end('data: [DONE]\n\n')
@@ -1051,7 +1051,7 @@ async function main() {
     assert.equal(await page.locator('.agent-floating').count(),0)
     check('Reader AI opens the full-screen assistant beside the rail',
       panelBox.width > 1000 && railBox.x + railBox.width <= panelBox.x + 1)
-    for (const trigger of ['.agent-engine-trigger', '.agent-model-pill', '.agent-effort-chip']) {
+    for (const trigger of ['.agent-engine-trigger', '.agent-permission-trigger', '.agent-model-pill']) {
       await hit(trigger)
       await page.locator('.agent-choices').waitFor()
       assert(await page.locator('.agent-feed').isVisible())
@@ -1272,15 +1272,22 @@ async function main() {
     await page.locator('.composer-slash-menu').waitFor()
     await screenshot('composer-slash')
     await page.keyboard.press('Enter')
-    const composeAiResult = page.locator('.composer-ai-result')
-    await composeAiResult.waitFor()
-    await page.locator('.composer-ai-caret[data-running="true"]').waitFor()
-    const partialLength = (await page.locator('.composer-ai-copy').innerText()).length
-    check('Slash AI writes progressively into the composer result surface', partialLength > 0 &&
-      await composeAiResult.getAttribute('aria-busy') === 'true')
+    await page.locator('.composer-editor[aria-busy="true"]').waitFor()
+    await page.locator('.composer-ai-writing-status').waitFor()
+    await page.locator('.composer-ai-inline-caret').waitFor()
+    await page.waitForFunction(() => (document.querySelector('.composer-editor')?.innerText || '').trim().length > 0)
+    const partialLength = (await editor.innerText()).trim().length
+    await page.waitForTimeout(80)
+    const growingLength = (await editor.innerText()).trim().length
+    check('Slash AI writes progressively into the message body', partialLength > 0 &&
+      growingLength > partialLength && await page.locator('.composer-ai-result').count() === 0)
     await page.screenshot({path:image('composer-ai-stream'),timeout:15000})
-    await composeAiResult.locator('.composer-ai-copy').filter({hasText:'烦请采用 A 版'}).waitFor()
-    await button('采用并替换')
+    await page.waitForFunction(() => {
+      const node = document.querySelector('.composer-editor')
+      return node?.getAttribute('aria-busy') !== 'true' && /烦请采用 A 版/.test(node?.innerText || '')
+    })
+    assert.equal(await page.locator('.composer-ai-result, .composer-ai-inline-caret, .composer-ai-writing-status').count(), 0)
+    assert(!(await editor.innerHTML()).includes('onemail-ai-write'))
     assert.equal((await editor.innerText()).trim(),'感谢你们的努力，烦请采用 A 版。')
     await page.locator('.composer-ai-undo').click()
     assert.equal(await editor.innerText(),'第一句。第二句。')
@@ -1289,8 +1296,12 @@ async function main() {
     await page.keyboard.type('/润色')
     await page.locator('.composer-slash-menu').filter({hasText:'更清晰'}).waitFor()
     await page.keyboard.press('Enter')
-    await page.locator('.composer-ai-result').filter({hasText:'原意保持不变'}).waitFor()
-    await button('采用并替换')
+    await page.waitForFunction(() => {
+      const node = document.querySelector('.composer-editor')
+      return node?.getAttribute('aria-busy') !== 'true' &&
+        /^第一句，表达更清晰。第二句，原意保持不变。$/.test((node?.innerText || '').trim())
+    })
+    assert.equal(await page.locator('.composer-ai-result').count(), 0)
     assert.match(await editor.innerText(),/第一句，表达更清晰。第二句，原意保持不变。/)
     await page.locator('.composer-ai-undo').click()
     await editor.fill('')
@@ -1298,8 +1309,8 @@ async function main() {
     await page.keyboard.type('/给团队写一封周五发布提醒')
     await page.locator('.composer-slash-menu').filter({hasText:'按描述起草'}).waitFor()
     await page.keyboard.press('Enter')
-    await page.locator('.composer-ai-result').filter({hasText:'发布检查'}).waitFor()
-    await button('插入正文')
+    await page.waitForFunction(() => /请于周五前完成发布检查/.test(document.querySelector('.composer-editor')?.innerText || ''))
+    assert.equal(await page.locator('.composer-ai-result').count(), 0)
     assert.match(await editor.innerText(),/请于周五前完成发布检查/)
     await page.locator('.composer-ai-undo').click()
     await page.waitForTimeout(1550)
@@ -1417,6 +1428,13 @@ async function main() {
     await page.evaluate(() => localStorage.setItem('onemail.assistant-panel-size', JSON.stringify({width:360,height:620})))
     await hit('.reply-assistant')
     const agentInput = page.locator('.agent-composer textarea')
+    const permissionTrigger = page.locator('.agent-permission-trigger')
+    assert.match(await permissionTrigger.innerText(), /只读/)
+    await hit('.agent-permission-trigger')
+    await page.locator('.agent-choices.permission').waitFor()
+    await page.locator('.permission-option.approval').click()
+    await page.locator('.agent-choices.permission').waitFor({state:'detached'})
+    assert.match(await permissionTrigger.innerText(), /操作前确认/)
     await agentInput.fill('把最近两封邮件置顶，先列出来让我确认。')
     await agentInput.press('Enter')
     await page.locator('.approval-list input').first().waitFor()

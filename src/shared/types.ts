@@ -981,6 +981,7 @@ export interface AttachmentPreview {
 export type AgentEvent =
   | { type: 'session'; sessionId: string; engine: AgentEngine }
   | { type: 'text-delta'; sessionId: string; text: string }
+  | { type: 'reasoning-delta'; sessionId: string; text: string }
   | { type: 'tool-call'; sessionId: string; id: string; name: string; args: Record<string, unknown>; summary: string }
   | { type: 'tool-result'; sessionId: string; id: string; name: string; ok: boolean; summary: string }
   | {

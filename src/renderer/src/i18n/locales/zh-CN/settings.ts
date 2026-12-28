@@ -491,7 +491,7 @@ export default {
     configureCodex: '一键配置到 Codex',
     configureCodexDescription: '一键配置会启动 MCP，并把 HTTP 端点写入 Codex 的 config.toml，重启 Codex 后生效。',
     configured: '已配置：',
-    approvalNote: '发送、删除和批量修改始终需要逐次确认。',
+    approvalNote: '助手默认只读；可在对话框输入区切换为“操作前确认”或“完全访问”。定时任务始终只读。',
     folderTitle: '助手可访问的文件夹',
     folderHint: '按账户限定代理可以读取和修改的文件夹。未展开调整的账户默认允许全部文件夹。',
     allFolders: '全部文件夹', allowedFolders: '已允许 {{count}} / {{total}} 个',

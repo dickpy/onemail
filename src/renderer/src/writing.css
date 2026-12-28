@@ -515,7 +515,7 @@ html[data-theme-plugin="theme-liquid"] .reply-actions button { border-radius: 30
   cursor: text;
 }
 .reply-slash-menu { z-index: 70; width: min(410px, calc(100% - 12px)); }
-.inline-compose .composer-ai-result { margin: 8px 0 6px; }
+.format-bar.ai-disabled { pointer-events: none; opacity: .58; }
 .reply-rich-editor:empty::before { content: attr(data-placeholder); color: var(--muted); pointer-events: none; }
 .reply-rich-editor:focus { outline: none; }
 .reply-rich-editor :is(p, div) { margin: 0 0 .72em; }
@@ -578,10 +578,13 @@ html[data-theme-plugin="theme-liquid"] .reply-actions button { border-radius: 30
   .inline-compose .reply-footer .btn { padding-inline: 10px; }
 }
 
-/* Composer writing assistant: command palette and streamed result */
+/* Composer writing assistant: command palette and direct streamed writing */
 .composer-editor.ai-writing {
-  opacity: .92;
   caret-color: transparent;
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--accent) 12%, transparent),
+    inset 0 0 42px color-mix(in srgb, var(--accent) 3%, transparent);
+  animation: composer-ai-surface 1.8s ease-in-out infinite;
 }
 
 .composer-slash-menu {
@@ -718,191 +721,94 @@ html[data-theme-plugin="theme-liquid"] .reply-actions button { border-radius: 30
   text-align: right;
 }
 
-.composer-ai-result {
-  position: relative;
-  flex: none;
-  margin: 0 12px 10px;
-  overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--border));
-  border-radius: 14px;
-  background:
-    radial-gradient(90% 130% at 0 0, color-mix(in srgb, var(--accent) 10%, transparent), transparent 58%),
-    color-mix(in srgb, var(--card-bg) 96%, var(--accent));
-  box-shadow: 0 12px 34px color-mix(in srgb, #000 10%, transparent);
-  animation: composer-ai-in .18s ease-out both;
-}
-
-.composer-ai-progress {
-  height: 2px;
-  overflow: hidden;
-  background: color-mix(in srgb, var(--accent) 8%, transparent);
-}
-
-.composer-ai-progress i {
-  display: none;
-  width: 36%;
-  height: 100%;
-  border-radius: 99px;
-  background: linear-gradient(90deg, transparent, var(--accent), transparent);
-}
-
-.composer-ai-progress[data-running="true"] i {
-  display: block;
-  animation: composer-ai-progress 1.25s ease-in-out infinite;
-}
-
-.composer-ai-result-head {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 10px 12px 7px;
-}
-
-.composer-ai-orb {
-  display: grid;
-  width: 30px;
-  height: 30px;
-  flex: 0 0 30px;
-  place-items: center;
-  border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--border));
-  border-radius: 10px;
-  background: linear-gradient(145deg, color-mix(in srgb, var(--accent) 18%, var(--card-bg)), var(--card-bg));
-  color: var(--accent);
-  box-shadow: inset 0 1px color-mix(in srgb, #fff 45%, transparent);
-}
-
-.composer-ai-heading {
-  display: grid;
-  min-width: 0;
-  gap: 1px;
-}
-
-.composer-ai-heading b {
-  overflow: hidden;
-  font-size: 12.5px;
-  font-weight: 680;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.composer-ai-heading small {
-  color: var(--muted);
-  font-size: 10px;
-}
-
-.composer-ai-kind {
-  max-width: 28%;
-  margin-left: auto;
-  padding: 2px 7px;
-  overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--border) 74%, transparent);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--content-soft) 55%, transparent);
-  color: var(--muted);
-  font-size: 9.5px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.composer-ai-stop {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 27px;
-  padding: 0 9px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--card-bg);
-  color: var(--muted);
-  font-size: 10.5px;
-}
-
-.composer-ai-stop:hover { color: var(--text); background: var(--content-soft); }
-
-.composer-ai-close { flex: 0 0 27px; width: 27px; height: 27px; }
-
-.composer-ai-copy {
-  max-height: min(150px, 24vh);
-  padding: 4px 15px 11px;
-  overflow: auto;
-  color: var(--text);
-  font-size: 13.5px;
-  line-height: 1.68;
-  letter-spacing: .002em;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.composer-ai-caret {
+.composer-ai-inline-caret {
   display: inline-block;
   width: 2px;
-  height: 1.05em;
-  margin-left: 2px;
-  border-radius: 2px;
-  background: var(--accent);
-  vertical-align: -.16em;
-  visibility: hidden;
-}
-
-.composer-ai-caret[data-running="true"] {
-  visibility: visible;
-  animation: composer-ai-caret .85s steps(1) infinite;
-}
-
-.composer-ai-skeleton {
-  display: grid;
-  gap: 8px;
-  padding: 10px 15px 16px;
-}
-
-.composer-ai-skeleton i {
-  height: 9px;
+  height: 1.12em;
+  margin-inline: 2px;
   border-radius: 99px;
-  background: linear-gradient(100deg, var(--content-soft) 20%, color-mix(in srgb, var(--accent) 9%, var(--card-bg)) 40%, var(--content-soft) 60%);
-  background-size: 220% 100%;
-  animation: composer-ai-shimmer 1.35s ease-in-out infinite;
+  background: linear-gradient(180deg, var(--accent), color-mix(in srgb, var(--accent) 45%, #8b5cf6));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 13%, transparent), 0 0 10px color-mix(in srgb, var(--accent) 38%, transparent);
+  vertical-align: -.16em;
+  animation: composer-ai-caret-breathe .72s ease-in-out infinite;
 }
 
-.composer-ai-skeleton i:nth-child(2) { width: 86%; animation-delay: .12s; }
-.composer-ai-skeleton i:nth-child(3) { width: 58%; animation-delay: .24s; }
-
-.composer-ai-error {
-  margin: 2px 12px 12px;
-  padding: 9px 10px;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--danger) 8%, var(--card-bg));
-  color: var(--danger);
-  font-size: 11.5px;
-  line-height: 1.5;
-}
-
-.composer-ai-source {
-  margin: 0 15px 8px;
-  border-top: 1px dashed color-mix(in srgb, var(--border) 78%, transparent);
-  color: var(--muted);
-  font-size: 10.5px;
-}
-
-.composer-ai-source summary { padding-top: 7px; cursor: pointer; }
-.composer-ai-source p { max-height: 68px; margin: 6px 0 2px; overflow: auto; white-space: pre-wrap; line-height: 1.5; }
-
-.composer-ai-result-foot {
-  display: flex;
+.composer-ai-writing-status {
+  position: absolute;
+  z-index: 6;
+  right: 14px;
+  bottom: 12px;
+  display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 8px 11px 9px 15px;
-  border-top: 1px solid color-mix(in srgb, var(--border) 68%, transparent);
-  background: color-mix(in srgb, var(--content-soft) 28%, transparent);
+  height: 30px;
+  padding: 0 4px 0 6px;
+  border: 1px solid color-mix(in srgb, var(--accent) 18%, var(--border));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--card-bg) 88%, transparent);
+  box-shadow: 0 7px 22px color-mix(in srgb, #111827 12%, transparent), 0 1px 3px color-mix(in srgb, #111827 7%, transparent);
+  backdrop-filter: blur(12px);
+  animation: composer-ai-in .16s ease-out both;
 }
 
-.composer-ai-result-foot > span:first-child {
-  color: var(--faint);
-  font-size: 9.5px;
-  font-variant-numeric: tabular-nums;
+.composer-ai-writing-orb {
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--accent) 9%, var(--card-bg));
+  color: var(--accent);
 }
 
-.composer-ai-result-foot .spacer { flex: 1; }
-.composer-ai-result-foot .btn { height: 29px; padding-inline: 11px; border-radius: 8px; font-size: 11px; }
+.composer-ai-writing-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 580;
+  white-space: nowrap;
+}
+
+.composer-ai-writing-wave {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 12px;
+}
+
+.composer-ai-writing-wave i {
+  width: 2px;
+  height: 4px;
+  border-radius: 99px;
+  background: var(--accent);
+  opacity: .62;
+  animation: composer-ai-wave .78s ease-in-out infinite;
+}
+
+.composer-ai-writing-wave i:nth-child(2) { animation-delay: .13s; }
+.composer-ai-writing-wave i:nth-child(3) { animation-delay: .26s; }
+
+.composer-ai-writing-status button {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 22px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--content-soft);
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.composer-ai-writing-status button:hover {
+  background: var(--selection);
+  color: var(--text);
+}
 
 .composer-ai-undo {
   display: inline-flex;
@@ -986,27 +892,27 @@ html[data-theme-plugin="theme-liquid"] .reply-actions button { border-radius: 30
   to { opacity: 1; transform: none; }
 }
 
-@keyframes composer-ai-progress {
-  from { transform: translateX(-110%); }
-  to { transform: translateX(290%); }
+@keyframes composer-ai-caret-breathe {
+  0%, 100% { opacity: .48; box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 10%, transparent), 0 0 7px color-mix(in srgb, var(--accent) 26%, transparent); }
+  50% { opacity: 1; box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 20%, transparent), 0 0 13px color-mix(in srgb, var(--accent) 48%, transparent); }
 }
 
-@keyframes composer-ai-caret {
-  0%, 48% { opacity: 1; }
-  49%, 100% { opacity: 0; }
+@keyframes composer-ai-wave {
+  0%, 100% { height: 4px; opacity: .48; }
+  50% { height: 11px; opacity: 1; }
 }
 
-@keyframes composer-ai-shimmer {
-  from { background-position: 100% 0; }
-  to { background-position: -120% 0; }
+@keyframes composer-ai-surface {
+  0%, 100% { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 10%, transparent), inset 0 0 34px color-mix(in srgb, var(--accent) 2%, transparent); }
+  50% { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 18%, transparent), inset 0 0 48px color-mix(in srgb, var(--accent) 4%, transparent); }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .composer-slash-menu,
-  .composer-ai-result,
-  .composer-ai-progress[data-running="true"] i,
-  .composer-ai-caret[data-running="true"],
-  .composer-ai-skeleton i { animation: none; }
+  .composer-editor.ai-writing,
+  .composer-ai-inline-caret,
+  .composer-ai-writing-status,
+  .composer-ai-writing-wave i { animation: none; }
 }
 
 /* Writing tools v2: quieter slash menu, slash hint, fixed envelope layout */

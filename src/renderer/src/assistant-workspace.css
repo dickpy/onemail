@@ -72,13 +72,48 @@
 .aw-scope .aw-link {font-size:12px;padding:3px;color:inherit}
 .aw-scope select,.aw-paper select {color:inherit;background:transparent;max-width:55%;border:none;cursor:pointer;min-width:0;padding:2px 0}
 .aw-scope select option,.aw-paper select option {background:var(--canvas);color:var(--text)}
+.aw-scope-picker {position:relative;min-width:0;max-width:55%}
+.aw-scope-trigger {display:inline-flex;align-items:center;gap:7px;height:30px;min-width:0;max-width:100%;padding:0 6px;border-radius:9px;color:inherit;font:inherit;background:transparent;cursor:pointer}
+.aw-scope-trigger:hover:not(:disabled),.aw-scope-trigger[aria-expanded=true] {background:var(--content-soft);color:var(--text)}
+.aw-scope-trigger:disabled {opacity:.55;cursor:default}
+.aw-scope-trigger>span:not(.aw-scope-logo) {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.aw-scope-trigger>svg {flex:0 0 auto}
+.aw-scope-trigger>svg:last-child {transition:transform .12s}
+.aw-scope-trigger[aria-expanded=true]>svg:last-child {transform:rotate(180deg)}
+.aw-scope-pop {position:absolute;z-index:40;top:calc(100% + 8px);left:0;display:flex;flex-direction:column;gap:2px;width:min(300px,75cqw);padding:6px;border:1px solid var(--border);border-radius:14px;background:var(--surface);box-shadow:0 12px 36px #1520441f,0 2px 8px #1520440f;animation:agent-pop-in .12s ease-out}
+.aw-scope-option {display:flex;align-items:center;gap:10px;min-height:42px;padding:6px 9px;border-radius:10px;color:var(--text);font-size:13px;text-align:left}
+.aw-scope-option>span:not(.aw-scope-logo) {flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.aw-scope-logo {position:relative;display:grid;place-items:center;width:30px;height:30px;flex:0 0 30px}
+.aw-scope-logo.fallback {border-radius:8px;background:var(--content-soft);color:var(--muted)}
+.aw-scope-logo .provider-logo {box-shadow:0 0 0 1.5px var(--surface),0 1px 3px #101b3324}
+.aw-scope-logo.stack {display:flex;align-items:center;justify-content:center;width:38px;flex-basis:38px}
+.aw-scope-logo.stack .provider-logo + .provider-logo {margin-left:-8px}
+.aw-scope-logo.stack .provider-logo:nth-child(1) {z-index:1;transform:translateY(2px)}
+.aw-scope-logo.stack .provider-logo:nth-child(2) {z-index:2;transform:translateY(-2px)}
+.aw-scope-logo.stack .provider-logo:nth-child(3) {z-index:3;transform:translateY(2px)}
+.aw-scope-option:hover {background:var(--content-soft)}
+.aw-scope-option[aria-selected=true] {background:var(--selection);color:var(--link)}
+.aw-scope-option>svg {flex:0 0 auto;color:var(--link)}
 .aw-space {flex:1}
-.agent-full .agent-composer {padding:14px;border-radius:21px;background:var(--surface);border:1px solid color-mix(in srgb,var(--aw-mark) 17%,var(--border));box-shadow:0 5px 24px #1e31460a,0 2px 4px #18203105}
+.agent-full .agent-composer {padding:14px 14px 12px;border-radius:22px;background:var(--surface);border:1px solid color-mix(in srgb,var(--aw-mark) 16%,var(--border));box-shadow:0 7px 26px #1e31460d,0 2px 4px #18203105;transition:border-color .15s ease,box-shadow .15s ease}
+.agent-full .agent-composer:focus-within {border-color:color-mix(in srgb,var(--aw-mark) 42%,var(--border));box-shadow:0 0 0 3px color-mix(in srgb,var(--aw-mark) 8%,transparent),0 8px 28px #1e314612}
 .agent-full .agent-composer textarea {font-size:calc(15px * var(--ui-scale));min-height:54px;line-height:1.7;padding:2px 5px}
 .agent-full .agent-composer-bar {display:flex;gap:6px;align-items:center}
-.agent-full .agent-composer-bar .agent-choice {font-size:13px}
-.agent-full .agent-send {height:34px;width:34px;border-radius:50%;background:var(--tone);color:var(--chrome-inverse)}
+.agent-full .agent-composer-bar .agent-choice {font-size:12px}
+.agent-full .agent-composer-bar .agent-model-control,
+.agent-full .agent-composer-bar .agent-permission-trigger {height:30px}
+.agent-full .agent-send {height:38px;width:38px;border-radius:50%;flex-basis:38px;background:var(--text);color:var(--surface);box-shadow:0 2px 7px color-mix(in srgb,var(--text) 18%,transparent)}
+.agent-full .agent-send:not(:disabled):hover {background:var(--text);color:var(--surface);filter:brightness(.92);box-shadow:0 4px 12px color-mix(in srgb,var(--text) 24%,transparent)}
+.agent-full .agent-send.idle,.agent-full .agent-send:disabled {cursor:default;opacity:1;background:color-mix(in srgb,var(--text) 8%,var(--surface));color:var(--muted);box-shadow:none}
+.agent-full .agent-send.stop {background:var(--text);color:var(--surface)}
 .agent-full .agent-pop {bottom:73px;max-height:min(440px,65cqh);overflow:auto;box-shadow:0 10px 40px #1520441c;z-index:5}
+.agent-full .agent-pop.agent-choices.models,
+.agent-full .agent-pop.agent-choices.effort {overflow:hidden;border-radius:12px}
+.agent-full .agent-pop.agent-choices.permission {overflow:hidden;border-radius:9px}
+.agent-full.aw-welcome:not(.aw-split) .agent-pop.agent-choices:is(.engine,.permission,.usage) {border-top-left-radius:4px}
+.agent-full:not(.aw-welcome) .agent-pop.agent-choices:is(.engine,.permission,.usage) {border-bottom-left-radius:4px}
+.agent-full.aw-welcome:not(.aw-split) .agent-pop.agent-choices:is(.models,.effort) {border-top-right-radius:4px}
+.agent-full:not(.aw-welcome) .agent-pop.agent-choices:is(.models,.effort) {border-bottom-right-radius:4px}
 .agent-full .agent-usage-pop {left:auto;right:12px}
 .agent-full.aw-welcome:not(.aw-split) .aw-main {overflow-y:auto}
 .agent-full.aw-welcome:not(.aw-split) .agent-feed {flex:none;overflow:visible;padding:clamp(30px,16cqh,180px) 0 22px;width:min(var(--aw-max),calc(100% - var(--aw-pad)*2));margin:0 auto}
@@ -129,6 +164,8 @@
   .agent-full .agent-newchat {padding:6px}
   .agent-full .agent-composer-bar {gap:2px}
   .agent-full .agent-composer-bar .agent-choice{font-size:12px;padding:0 4px}
+  .agent-full .agent-composer-bar .agent-model-control {padding:0 8px 0 7px}
+  .agent-full .agent-model-channel {display:none}
   .agent-full .agent-composer {padding:10px;border-radius:15px}
   .agent-full .agent-composer textarea {font-size:14px}
   .agent-full .agent-feed {padding:18px 14px;gap:16px}
@@ -140,7 +177,7 @@
 @container aw-chat (max-width: 455px) {
   .agent-full .aw-scope .aw-link:last-child {font-size:0;gap:0}
   .agent-full .agent-newchat span,.agent-full .agent-choice:not(.agent-model-pill) span {display:none}
-  .agent-full .agent-choice.agent-model-pill {max-width:39%}
+  .agent-full .agent-choice.agent-model-pill {max-width:58%}
 }
 @container assistant (max-width: 710px) {
   .agent-full.aw-split .aw-main {flex-basis:100%}
@@ -154,3 +191,140 @@
   .agent-full.aw-welcome:not(.aw-split) .agent-feed {padding-top:6cqh}
   .agent-full.aw-welcome:not(.aw-split) .agent-pop {max-height:clamp(130px,calc(94cqh - 350px),320px)}
 }
+
+.aw-mail-pane { background: var(--surface); }
+.aw-mail-doc {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  width: min(86%, 750px);
+  margin: 0 auto;
+  padding: 6px 0 28px;
+}
+.aw-mail-subject {
+  padding: 16px 0 18px;
+  border-bottom: 1px solid var(--border);
+  font-size: clamp(19px, 2cqw, 25px);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.35;
+}
+.aw-mail-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 13px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+}
+.aw-mail-meta > div { display: flex; gap: 12px; min-width: 0; }
+.aw-mail-meta span { flex: none; width: 42px; color: var(--muted); }
+.aw-mail-meta b {
+  min-width: 0;
+  font-weight: 500;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.aw-mail-quote {
+  margin: 14px 0 0;
+  padding: 9px 12px;
+  border-left: 3px solid var(--tone);
+  border-radius: 0 8px 8px 0;
+  background: color-mix(in srgb, var(--tone) 6%, var(--surface));
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+.aw-mail-body {
+  padding: 18px 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: calc(15px * var(--ui-scale));
+  line-height: 1.85;
+  color: var(--text);
+}
+.aw-mail-body mark {
+  padding: 1px 2px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--tone) 20%, transparent);
+  color: inherit;
+}
+.aw-mail-state {
+  padding: 36px 0;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
+.aw-mail-state.error { color: var(--red); }
+.aw-mail-attachments {
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.aw-mail-attachments-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 2px;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.aw-mail-attachments-head b { font-weight: 600; }
+.aw-mail-attachment {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card-bg);
+  color: var(--muted);
+  text-align: left;
+}
+.aw-mail-attachment:hover { border-color: color-mix(in srgb, var(--tone) 40%, var(--border)); color: var(--text); }
+.aw-mail-attachment:disabled { opacity: 0.55; }
+.aw-mail-attachment > span { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.aw-mail-attachment b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 550;
+}
+.aw-mail-attachment small { color: var(--faint); font-size: 10px; }
+.aw-mail-preview {
+  margin-top: 14px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--card-bg);
+}
+.aw-mail-preview-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 11px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.aw-mail-preview-head b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+  font-weight: 600;
+}
+.aw-mail-preview-body {
+  max-height: 320px;
+  overflow: auto;
+  padding: 10px;
+}
+.aw-mail-preview-body img { display: block; max-width: 100%; margin: 0 auto; border-radius: 6px; }
+.aw-mail-preview-body .pdf-preview-frame,
+.aw-mail-preview-body .document-preview-frame { width: 100%; height: 280px; border: 0; border-radius: 6px; background: #fff; }

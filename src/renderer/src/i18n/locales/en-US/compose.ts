@@ -74,6 +74,7 @@ export default {
     empty: 'Write something first, or select the text you want to change',
     stale: 'The draft has changed. Please generate again.',
     streaming: 'Writing a response…',
+    writingBody: 'AI is writing…',
     finished: 'Ready to review',
     failed: 'Generation did not finish',
     stop: 'Stop',

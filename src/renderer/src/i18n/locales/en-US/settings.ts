@@ -491,7 +491,7 @@ export default {
     configureCodex: 'Configure for Codex',
     configureCodexDescription: 'One-click setup starts MCP and writes the HTTP endpoint to Codex’s config.toml. Restart Codex to apply.',
     configured: 'Configured:',
-    approvalNote: 'Send, delete, and bulk changes always require per-action confirmation.',
+    approvalNote: 'The assistant starts read-only. Change it to Ask before changes or Full access in the chat composer. Scheduled tasks always stay read-only.',
     folderTitle: 'Folders available to agents',
     folderHint: 'Limit which folders an agent can read and change for each account. Accounts left untouched allow all folders.',
     allFolders: 'All folders', allowedFolders: '{{count}} of {{total}} allowed',
