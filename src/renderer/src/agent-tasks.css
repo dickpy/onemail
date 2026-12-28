@@ -1,29 +1,32 @@
 /* Keep the assistant rail independent from account and plugin navigation. */
 .agent-full .agent-history-page {
-  position:static;inset:auto;width:clamp(212px,19cqw,264px);box-shadow:none;
-  background:color-mix(in srgb,var(--tone) 3.5%,var(--surface));padding:14px 12px 9px;gap:3px
+  position:static;inset:auto;width:clamp(210px,17cqw,250px);box-shadow:none;
+  background:color-mix(in srgb,var(--mail-soft) 54%,var(--surface));padding:13px 10px 10px;gap:2px
 }
 .agent-full .aw-side-head,.aw-nav,.aw-greeting small,.aw-latest-run,
 .at-line,.at-footer,.at-week,.at-tabs,.at-next,.at-note,.at-menu button,.at-list button,
 .at-name,.at-start button,.at-tabs button,.at-tabs small {display:flex;align-items:center;gap:9px}
-.aw-side-head {justify-content:space-between;padding:0 4px 0 11px;font-size:16px;margin-bottom:10px}
+.aw-side-head {justify-content:space-between;padding:0 5px 0 12px;font-size:15px;margin-bottom:9px}
 .aw-side-head .agent-icon {width:30px;height:30px}
-.aw-nav {height:39px;flex:none;width:100%;border-radius:9px;text-align:left;font-size:14px;gap:12px;padding:0 12px;color:var(--text)}
-.aw-nav>small {margin-left:auto;color:var(--muted)}
+.aw-nav {height:36px;flex:none;width:100%;border-radius:9px;text-align:left;font-size:13px;gap:10px;padding:0 12px;color:var(--text)}
+.aw-nav>svg {width:16px;height:16px;stroke-width:1.75;color:var(--muted)}
+.aw-nav>small {margin-left:auto;color:var(--muted);font-size:11px}
+.aw-nav[aria-pressed=true]>svg,.aw-nav:hover>svg {color:inherit}
 .aw-nav:hover,.agent-full .agent-history-row:hover,.at-menu button:hover {background:var(--aw-tint)}
-.aw-nav[aria-pressed=true] {color:var(--aw-mark);font-weight:600;background:var(--selection)}
-.aw-nav.aw-pref {font-size:13px;color:var(--muted);border-top:1px solid var(--border);border-radius:0}
-.agent-full .agent-history-page .agent-history-list {border-top:1px solid var(--border);margin-top:9px}
+.aw-nav[aria-pressed=true] {color:var(--text);font-weight:550;background:color-mix(in srgb,var(--text) 7%,transparent)}
+.aw-nav.aw-pref {font-size:13px;color:var(--muted);margin-top:6px}
+.agent-full .agent-history-page .agent-history-list {margin-top:14px;padding-top:4px;border-top:1px solid var(--border);scrollbar-width:thin}
 .agent-full .agent-history-page .agent-history-row {padding:8px 10px;min-height:36px}
 .agent-full .agent-history-row .agent-history-copy b {font-size:13px}
 .agent-full .agent-history-row time {display:none}
-.agent-full .agent-history-page .agent-history-empty {padding:24px 8px}
+.agent-full .agent-history-page .agent-history-empty {padding:18px 12px;align-items:flex-start}
 .agent-full .agent-history-page .agent-history-empty .brand-mark {display:none}
 .agent-full .agent-history-search button {color:var(--muted);display:flex}
 .agent-full .agent-history-page.aw-folded {width:54px;padding-inline:6px}
 .aw-folded :is(.aw-side-head,.aw-nav) {padding:0;justify-content:center}
 .aw-folded .aw-nav :is(span,small),.aw-folded .agent-history-list {display:none}
 .aw-folded .aw-pref {margin-top:auto}
+.aw-folded .aw-nav {width:36px;align-self:center}
 .agent-full.aw-welcome:not(.aw-split) .agent-feed {padding-top:clamp(33px,17cqh,180px);padding-bottom:15px;scrollbar-gutter:auto}
 .agent-full.aw-welcome:not(.aw-split) .aw-main {background:none}
 .agent-full.aw-welcome .aw-greeting {width:100%;display:flex;justify-content:space-between;align-items:center;position:relative;min-height:clamp(116px,17cqh,160px)}

@@ -1,4 +1,4 @@
-import { useEffect, useState, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useState, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { Check, ChevronDown, ChevronUp, Inbox, ListChecks, Mail, MessageSquarePlus, X } from 'lucide-react'
@@ -21,11 +21,12 @@ interface Props {
   clock: Date
   attached: Reference[]
   attach(item: Reference): void
+  setPreviewFold(value: boolean | undefined): void
   summary(text: string): void
   insert(text: string): void
 }
 
-export function AgentToday({ host, accountFilter, welcome, clock, attached, attach, insert, summary }: Props) {
+export function AgentToday({ host, accountFilter, welcome, clock, attached, attach, insert, summary, setPreviewFold }: Props) {
   const { t, i18n } = useTranslation()
   const tr = (zh: string, en: string) => i18n.language.startsWith('zh') ? zh : en
   const [messages, setMessages] = useState<MessageSummary[]>([])
@@ -33,10 +34,17 @@ export function AgentToday({ host, accountFilter, welcome, clock, attached, atta
   const [detail, setDetail] = useState<Detail>()
   const [limit, setLimit] = useState(20)
   const [tab, setTab] = useState<Kind>('mail')
-  const [width, setWidth] = useState(410)
+  const [width, setWidth] = useState<number>()
   const [revision, setRevision] = useState(0)
   const [loaded, setLoaded] = useState(false)
-  const active = welcome || !!detail
+  const previewOpen = !!detail
+  useLayoutEffect(() => {
+    if (!previewOpen) return
+    setPreviewFold(true)
+    return () => setPreviewFold(undefined)
+  }, [previewOpen, setPreviewFold])
+
+  const active = welcome || previewOpen
   const close = () => setDetail(undefined)
   const task = detail?.kind === 'task' ? tasks.find(item => item.id === detail.id) : undefined
   const mail = detail?.kind === 'mail' ? messages.find(item => item.id === detail.id) : undefined
@@ -138,7 +146,7 @@ export function AgentToday({ host, accountFilter, welcome, clock, attached, atta
         onPointerDown={e => e.currentTarget.setPointerCapture(e.pointerId)}
         onPointerMove={e => {
           if (e.currentTarget.hasPointerCapture(e.pointerId))
-            setWidth(Math.max(300, Math.min(740, e.currentTarget.parentElement!.getBoundingClientRect().right - e.clientX)))
+            setWidth(Math.max(300, Math.min(1080, e.currentTarget.parentElement!.getBoundingClientRect().right - e.clientX)))
         }}/>
       {task ? <section className="aw-letter">
         <div className="aw-letter-head"><ListChecks size={17}/><b>{tr('待办详情','Task details')}</b>

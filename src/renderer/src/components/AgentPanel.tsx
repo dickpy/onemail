@@ -269,7 +269,10 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
   const [menuOpen, setMenuOpen] = useState<'usage' | 'engine' | 'model' | 'effort' | 'permission' | 'mail' | 'scope' | null>(null)
   const [menuAnchor, setMenuAnchor] = useState<{ left: number; width: number } | null>(null)
   const [view, setView] = useState<'chat' | 'history' | 'tasks'>('chat')
-  const [collapsed, setCollapsed] = useState(() => readStore('onemail.ai.sidebar') === 'collapsed')
+  const [sidebarCollapsed, setCollapsed] = useState(() => readStore('onemail.ai.sidebar') === 'collapsed')
+  // Preview layout is temporary. Keep the user's normal sidebar preference intact.
+  const [previewFold, setPreviewFold] = useState<boolean>()
+  const collapsed = previewFold ?? sidebarCollapsed
   const [searchVisible, setSearchVisible] = useState(false)
   const [taskRun, setTaskRun] = useState<string>()
   const taskData = useTaskState(workspace && open)
@@ -1057,8 +1060,11 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
       setEditing(false)
       setMailPane(null)
     }
-    setCollapsed(value)
-    writeStore('onemail.ai.sidebar', value ? 'collapsed' : 'expanded')
+    if (previewFold !== undefined) setPreviewFold(value)
+    else {
+      setCollapsed(value)
+      writeStore('onemail.ai.sidebar', value ? 'collapsed' : 'expanded')
+    }
     setSearchVisible(false)
     setSessionFilter('')
   }
@@ -1106,7 +1112,7 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
               <Clock3 size={17}/><span>{taskLabel}</span>
               {taskData.tasks.some(item=>item.enabled) && <small>{taskData.tasks.filter(item=>item.enabled).length}</small>}
             </button>
-            {!searchVisible && <button className="aw-nav aw-search" title={searchLabel}
+            {(!searchVisible || collapsed) && <button className="aw-nav aw-search" title={searchLabel}
               onClick={()=>{fold(false);setHistoryEngine('all');setSearchVisible(true)}}>
               <Search size={17}/><span>{searchLabel}</span>
             </button>}
@@ -1115,12 +1121,12 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
             <b>{t('workspace.agent.history')}</b>
             <small>{t('workspace.agent.sessionCount', { count: sessions.length })}</small>
           </div>}
-          {(!workspace || searchVisible) && <label className="agent-history-search">
+          {(!workspace || (searchVisible && !collapsed)) && <label className="agent-history-search">
             <Search size={14} />
             <input autoFocus={workspace} value={sessionFilter} onChange={event => setSessionFilter(event.target.value)} placeholder={t('workspace.agent.searchSessions')} />
             {workspace && <button aria-label={t('workspace.common.close')} onClick={()=>{setSearchVisible(false);setSessionFilter('')}}><X size={14}/></button>}
           </label>}
-          {(!workspace || searchVisible) && <div className="agent-history-chips">
+          {(!workspace || (searchVisible && !collapsed)) && <div className="agent-history-chips">
             <button type="button" className={cn('agent-history-chip', historyEngine === 'all' && 'on')} onClick={() => setHistoryEngine('all')}>{t('workspace.agent.allEngines')}</button>
             {AGENTS.map((item) => (
               <button type="button" key={item.id} className={cn('agent-history-chip', historyEngine === item.id && 'on')} onClick={() => setHistoryEngine(item.id)}>
@@ -1470,9 +1476,9 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
               aria-haspopup="dialog" aria-controls="agent-model-effort-menu"
               aria-expanded={menuOpen === 'effort' || menuOpen === 'model'}
               title={`${modelControlTitle} · ${currentEffortLabel} · ${effortHint(effort)}`} onClick={openModelEffort}>
-              {!catalogLoading && model && <ModelIcon model={model} preset={activeModelOption?.provider || engine} size={15}/>}
+              {!workspace && !catalogLoading && model && <ModelIcon model={model} preset={activeModelOption?.provider || engine} size={15}/>}
               <span className="agent-model-control-label">
-                {modelChannelName ? <span className="agent-model-channel">{modelChannelName}<i>·</i></span> : null}
+                {!workspace && modelChannelName ? <span className="agent-model-channel">{modelChannelName}<i>·</i></span> : null}
                 <span className="agent-model-name">{catalogLoading ? '…' : shortModelName(modelLabel)}</span>
               </span>
               {effortOptions.length > 1 ? <span className="agent-effort-name">{effortShort(effort)}</span> : null}
@@ -1535,7 +1541,7 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
           <button type="button" className="effort-model-link" title={modelLabel}
             onClick={() => { setModelQuery(''); openAnchoredMenu('model', modelTriggerRef.current, 350, 'right') }}>
             <span className="effort-model-link-icon">
-              {!catalogLoading && model && <ModelIcon model={model} preset={activeModelOption?.provider || engine} size={14}/>}
+              {!workspace && !catalogLoading && model && <ModelIcon model={model} preset={activeModelOption?.provider || engine} size={14}/>}
             </span>
             <span className="effort-model-link-label">{modelControlTitle}</span>
             <ChevronRight size={12}/>
@@ -1628,7 +1634,7 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
           {(!welcome || split) && head}
           {chat}
           {!split && <AgentToday key={sessionId} host={panelRef} accountFilter={accountFilter}
-            welcome={welcome} clock={clock} summary={setHomeSummary} attached={attached}
+            welcome={welcome} clock={clock} setPreviewFold={setPreviewFold} summary={setHomeSummary} attached={attached}
             attach={ref => {
               setAttached(items => items.some(item => item.id === ref.id && !item.attachmentId) ? items : [...items, ref])
               inputRef.current?.focus()
