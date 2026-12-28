@@ -1238,11 +1238,11 @@ async function main() {
       !await page.locator('.inbox-nav').isVisible() && !await page.locator('.list-pane').isVisible())
     const attachBox = await page.locator('.reply-attach-trigger').boundingBox()
     const saveBox = await page.locator('.reply-save-draft').boundingBox()
-    const previewBox = await page.locator('.reply-preview').boundingBox()
-    check('Attach sits above the editor while save and preview share the footer without a standalone AI button',
-      attachBox && saveBox && previewBox && attachBox.y + attachBox.height < saveBox.y &&
+    const sendBox = await page.locator('.reply-send').boundingBox()
+    check('Attach sits above the editor while save and send share the footer without a standalone AI button',
+      attachBox && saveBox && sendBox && attachBox.y + attachBox.height < saveBox.y &&
       await page.locator('.reply-ai-trigger').count() === 0 &&
-      Math.abs((saveBox.y + saveBox.height / 2) - (previewBox.y + previewBox.height / 2)) < 2)
+      Math.abs((saveBox.y + saveBox.height / 2) - (sendBox.y + sendBox.height / 2)) < 2)
     const initialText = '你好，我们已经仔细看过两版主视觉方案，最终决定采用 A 版，并会按约定时间完成后续工作，非常感谢。'
     await inline.fill(initialText)
     await inline.evaluate(node => {
@@ -1280,12 +1280,26 @@ async function main() {
     await hit('.inline-compose .composer-ai-undo')
     assert.equal((await inline.innerText()).trim(),'')
     await inline.fill(initialText)
-    await button('预览')
-    await page.locator('.inline-review').waitFor()
+    await inline.evaluate(node => {
+      node.innerHTML='Dear jj:<div>        1sasf</div><div>    sasfaf</div>'
+      node.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText'}))
+    })
+    await page.waitForTimeout(900)
+    const formatDraft=await page.evaluate(async()=>{
+      const drafts=await window.onemail.listDrafts()
+      return drafts.find(item=>item.html?.includes('1sasf')) || null
+    })
+    check('Reply serialization preserves leading indentation, paragraph spacing and line height',
+      Boolean(formatDraft?.html?.includes('white-space:pre-wrap')) &&
+      Boolean(formatDraft?.html?.includes('margin-bottom: 0.72em')) &&
+      Boolean(formatDraft?.html?.includes('&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;1sasf')))
+    await inline.fill(initialText)
     assert.equal(await page.locator('.reply-files b').innerText(), '合同说明.txt')
-    await button('返回编辑')
+    await page.locator('.reply-send-options summary').click()
+    await page.locator('.reply-send-options .follow-up-options').waitFor()
+    await page.locator('.reply-send-options summary').click()
     await hit('.reply-file-remove')
-    check('Reply drawer retains attachments through preview and allows removal',await page.locator('.reply-files').count()===0)
+    check('Reply drawer exposes send options, skips preview and allows attachment removal',await page.locator('.inline-review').count()===0 && await page.locator('.reply-files').count()===0)
     await inline.fill('草稿一，保留这个内容。')
     await hit('.inline-compose [title="收起并保存"]')
     await page.locator('.inbox-nav').waitFor()
@@ -1385,11 +1399,9 @@ async function main() {
     await page.waitForTimeout(1550)
     await editor.fill('更新同一份草稿')
     await page.waitForTimeout(1550)
-    await page.keyboard.press('Control+Enter')
-    await page.locator('.send-preview').waitFor()
-    await button('返回编辑')
     await page.keyboard.press('Escape')
     await page.locator('.composer').waitFor({state:'hidden'})
+    check('Composer closes without a send-preview step',await page.locator('.send-preview').count()===0)
     check('One id per draft',await page.evaluate(async () => (await window.onemail.listDrafts()).length === 2))
     check('Slash writing commands use streamed requests and distinct instructions',
       requests.some(item => item.stream && item.prompt.includes('more formal')) &&
@@ -1710,24 +1722,12 @@ async function main() {
     await page.keyboard.press('Escape')
     await previewModal.waitFor({state:'detached'})
     check('Inline image renders, resizes and previews inside the editor',true)
-    await page.locator('.composer-foot .send-wrap > .btn.primary:not(.send-caret)').click()
-    await page.locator('.send-preview').waitFor()
-    const sendPreview = page.frameLocator('.send-preview-frame')
-    const sendPreviewImage = sendPreview.locator('img').first()
-    await sendPreviewImage.waitFor()
-    await page.waitForFunction(() => {
-      const img=document.querySelector('.send-preview-frame')?.contentDocument?.querySelector('img')
-      return Boolean(img && img.complete && img.naturalWidth > 0)
-    })
-    check('Send preview renders rich content and inline images',true)
-    await page.locator('.send-preview .modal-foot .btn').first().click()
-    await page.locator('.send-preview').waitFor({state:'hidden'})
     await page.waitForTimeout(2200)
     const savedDraft=await page.evaluate(async()=> (await window.onemail.listDrafts()).find(item=>item.subject==='草稿附件预览'))
     assert(savedDraft && savedDraft.html.includes('src="cid:') && !savedDraft.html.includes('data:image/'))
     assert(savedDraft.html.includes('width:') && !savedDraft.html.includes('data-onemail-cid'))
     assert(savedDraft.attachments.some(item=>item.filename==='截图预览.png' && item.contentId))
-    check('Inline images are stored as cid attachments',true)
+    check('Composer skips preview and stores inline images as cid attachments',await page.locator('.send-preview').count()===0)
     await page.locator('.composer [title="关闭"]').click()
     await page.locator('.composer').waitFor({state:'hidden'})
     await page.locator('.inbox-nav .nav-link[data-view="drafts"]').click()

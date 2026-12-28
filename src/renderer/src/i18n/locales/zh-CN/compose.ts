@@ -156,11 +156,13 @@ export default {
   send: {
     chooseRecipient: '请选择要跟进的收件人',
     follow: '对方未回复时',
+    options: '发送选项',
     noReminder: '不提醒',
     followDays: '{{count}} 天后提醒',
     keepTask: '发出后保留一项待办',
     promised: '加入今日待办「{{promise}}」',
     label: '发送',
+    shortcut: 'Ctrl+Enter 发送',
     sending: '发送中…',
     anyway: '仍然发送',
     later: '稍后发送',
@@ -183,17 +185,6 @@ export default {
     description: '输入本地时间，例如 2026-12-13T09:00。',
     submit: '安排发送',
     invalid: '时间格式无效'
-  },
-  preview: {
-    title: '发送预览',
-    from: '发件人',
-    to: '收件人',
-    cc: '抄送',
-    bcc: '密送',
-    noSubject: '无主题',
-    back: '返回编辑',
-    confirm: '确认发送',
-    shortcut: 'Ctrl+Enter 预览'
   },
   aiDraft: {
     title: 'AI 起草',

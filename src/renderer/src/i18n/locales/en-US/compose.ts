@@ -156,12 +156,14 @@ export default {
   send: {
     chooseRecipient: 'Select a recipient for this follow-up',
     follow: 'If no one replies',
+    options: 'Send options',
     noReminder: 'No reminder',
     followDays_one: 'Remind in one day',
     followDays_other: 'Remind in {{count}} days',
     keepTask: 'Keep a task after sending',
     promised: 'Add to Today “{{promise}}”',
     label: 'Send',
+    shortcut: 'Ctrl+Enter to send',
     sending: 'Sending…',
     anyway: 'Send anyway',
     later: 'Send later',
@@ -184,17 +186,6 @@ export default {
     description: 'Enter a local time, for example 2026-12-13T09:00.',
     submit: 'Schedule send',
     invalid: 'Invalid time format'
-  },
-  preview: {
-    title: 'Send preview',
-    from: 'From',
-    to: 'To',
-    cc: 'Cc',
-    bcc: 'Bcc',
-    noSubject: 'No subject',
-    back: 'Back to editing',
-    confirm: 'Confirm send',
-    shortcut: 'Ctrl+Enter to preview'
   },
   aiDraft: {
     title: 'Draft with AI',

@@ -3,7 +3,7 @@ import {
   type ReactNode
 } from 'react'
 import {
-  AlignCenter, AlignJustify, AlignLeft, AlignRight, Baseline, Bold, Check, Eye, Feather, FileText, Forward,
+  AlignCenter, AlignJustify, AlignLeft, AlignRight, Baseline, Bold, Check, Clock3, Feather, FileText, Forward,
   Highlighter, IndentDecrease, IndentIncrease, Italic, List, ListOrdered, Maximize2, Minimize2,
   Languages, Paperclip, PenLine, Plus, Redo2, RemoveFormatting, Reply, Send, Smile, Star, Strikethrough,
   Trash2, Underline, Undo2, UserRoundPlus, Users, X
@@ -14,25 +14,14 @@ import type {
 } from '../../../shared/types'
 import { useApp } from '../store'
 import { deliveryWarnings, replyDraft, report, submitMessage } from '../mailActions'
-import { addressLine, escapeHtml, formatBytes, htmlDocument, parseAddresses } from '../utils'
-import { RichPreviewFrame } from './ui/RichPreviewFrame'
+import { addressLine, escapeHtml, formatBytes, parseAddresses } from '../utils'
+import {
+  composeEmailBodyHtml, DEFAULT_EMAIL_BODY_STYLE as DEFAULT_BODY_STYLE, EMAIL_BODY_FONTS as BODY_FONTS, unwrapEmailBodyHtml
+} from '../emailBody'
 import { FollowUpOptions } from './FollowUpOptions'
 import { useWriting } from './WritingTools'
 import { Avatar } from './Avatar'
 import gemini from '../assets/ai/gemini.svg'
-
-const DEFAULT_BODY_STYLE: MailBodyStyle = {
-  fontSize: 15,
-  lineHeight: 1.85,
-  fontFamily: 'sans',
-  textAlign: 'left'
-}
-
-const BODY_FONTS: Record<MailBodyStyle['fontFamily'], string> = {
-  sans: 'Segoe UI Variable, Segoe UI, Microsoft YaHei UI, sans-serif',
-  serif: 'SimSun, Noto Serif SC, Georgia, serif',
-  mono: 'Cascadia Mono, Consolas, monospace'
-}
 
 const FONT_OPTIONS = [
   ['Microsoft YaHei', '微软雅黑'],
@@ -78,20 +67,11 @@ function plainTextFragment(text: string): string {
 
 function composeReplyHtml(fragment: string, plainText: string, style: MailBodyStyle): string {
   const content = fragment.trim() ? fragment : plainTextFragment(plainText)
-  return `<div data-onemail-reply-body="true" style="font-family:${BODY_FONTS[style.fontFamily]};font-size:${style.fontSize}px;line-height:${style.lineHeight};text-align:${style.textAlign}">${content || '<br>'}</div>`
+  return composeEmailBodyHtml(content || '<br>', style, 'reply')
 }
 
 function unwrapReplyBodyHtml(html: string): string {
-  if (!html) return ''
-  const template = document.createElement('template')
-  template.innerHTML = html
-  const first = template.content.firstElementChild
-  if (template.content.children.length !== 1 || !(first instanceof HTMLElement) || first.tagName !== 'DIV') return html
-  const style = first.getAttribute('style') || ''
-  if (first.dataset.onemailReplyBody === 'true' || (/font-family\s*:/.test(style) && /line-height\s*:/.test(style))) {
-    return first.innerHTML
-  }
-  return html
+  return unwrapEmailBodyHtml(html)
 }
 
 function editorPlainText(node: HTMLElement | null): string {
@@ -333,7 +313,6 @@ export function InlineReply({ message, onForward }: { message: MessageDetail; on
   const [formatMenu, setFormatMenu] = useState<'color' | 'highlight' | null>(null)
   const [slash, setSlash] = useState<ReplySlashState | null>(null)
   const slashSelected = useRef<{ text: string; before: string } | null>(null)
-  const [review, setReview] = useState(false)
   const [sending, setSending] = useState(false)
   const [followUpDays, setFollowUpDays] = useState(0)
   const [followUpAt, setFollowUpAt] = useState<number | undefined>()
@@ -514,7 +493,6 @@ export function InlineReply({ message, onForward }: { message: MessageDetail; on
   }
 
   const finish = () => {
-    setReview(false)
     setOriginal(undefined)
     setFormatMenu(null)
     setSlash(null)
@@ -564,7 +542,6 @@ export function InlineReply({ message, onForward }: { message: MessageDetail; on
     dirty.current = true
     setText(plain)
     setEditorRevision(value => value + 1)
-    setReview(false)
     setOriginal(undefined)
   }
 
@@ -605,7 +582,6 @@ export function InlineReply({ message, onForward }: { message: MessageDetail; on
     latest.current = next
     dirty.current = true
     setText(body)
-    setReview(false)
     setOriginal(undefined)
     if (editor.current) editor.current.innerHTML = plainTextFragment(body)
   }
@@ -702,7 +678,7 @@ export function InlineReply({ message, onForward }: { message: MessageDetail; on
   }
 
   useEffect(() => {
-    if (!editing || !loaded || !editor.current || review) return
+    if (!editing || !loaded || !editor.current) return
     const source = latest.current?.html || composeReplyHtml('', text, bodyStyle)
     editor.current.innerHTML = unwrapReplyBodyHtml(source)
     const frame = window.requestAnimationFrame(() => {
@@ -718,7 +694,7 @@ export function InlineReply({ message, onForward }: { message: MessageDetail; on
       savedSelection.current = range.cloneRange()
     })
     return () => window.cancelAnimationFrame(frame)
-  }, [editing, loaded, review])
+  }, [editing, loaded])
 
   useEffect(() => {
     const onSelectionChange = () => saveEditorSelection()
@@ -758,7 +734,6 @@ export function InlineReply({ message, onForward }: { message: MessageDetail; on
 
   useEffect(() => {
     if (!editing) {
-      setReview(false)
       setFormatMenu(null)
       setSlash(null)
       slashSelected.current = null
@@ -1033,7 +1008,7 @@ export function InlineReply({ message, onForward }: { message: MessageDetail; on
     }
     if (event.ctrlKey && event.key === 'Enter' && text.trim() && !busy && !slash) {
       event.preventDefault()
-      openReview()
+      void send()
     }
   }
 
@@ -1079,18 +1054,27 @@ export function InlineReply({ message, onForward }: { message: MessageDetail; on
   }, [slash])
 
   async function send() {
+    if (editor.current) syncEditorDraft()
     const payload = latest.current
-    const recipients = (payload?.to ?? []).filter(item => VALID_EMAIL.test(item.email.trim()))
-    if (!payload?.text.trim() || !recipients.length || sending || !review) {
+    const node = editor.current
+    const nextPayload = payload ? {
+      ...payload,
+      text: node ? editorPlainText(node) : payload.text,
+      html: composeReplyHtml(node?.innerHTML || '', payload.text, payload.bodyStyle ?? bodyStyle)
+    } : undefined
+    const recipients = (nextPayload?.to ?? []).filter(item => VALID_EMAIL.test(item.email.trim()))
+    const hasContent = Boolean(node && (nextPayload?.text.trim() || node.querySelector('img, video, table, hr')))
+    if (!nextPayload || !hasContent || !recipients.length || sending) {
       if (!recipients.length) toast('error', t('mail.reply.recipientInvalid'))
       return
     }
+    latest.current = nextPayload
     setSending(true)
     try {
       dirty.current = false
       await pending.current
-      await window.onemail.saveDraft(payload)
-      await submitMessage({ ...payload, followUpDays, followUpAt, keepTask }, payload.id)
+      await window.onemail.saveDraft(nextPayload)
+      await submitMessage({ ...nextPayload, followUpDays, followUpAt, keepTask }, nextPayload.id)
       latest.current = undefined
       setText('')
       setToAddresses(reply.to ?? [])
@@ -1176,25 +1160,12 @@ export function InlineReply({ message, onForward }: { message: MessageDetail; on
   const sender = latest.current?.from || reply.from || account?.email || ''
   const recipients = [...toAddresses, ...parseAddresses(toQuery)].filter(address => VALID_EMAIL.test(address.email.trim()))
   const primaryRecipient = recipients[0]
-  const previewLabel = review
-    ? t('mail.reply.sendPreview')
-    : primaryRecipient
-      ? t('mail.reply.replyTo', { recipient: primaryRecipient.name || primaryRecipient.email })
-      : t('mail.reply.reply')
-  const previewHtml = latest.current?.html || composeReplyHtml(editor.current?.innerHTML || '', text, bodyStyle)
+  const previewLabel = primaryRecipient
+    ? t('mail.reply.replyTo', { recipient: primaryRecipient.name || primaryRecipient.email })
+    : t('mail.reply.reply')
   const slashPreview = slash ? replySlashOptionsFor(slash.query)[0] : undefined
-  const openReview = () => {
-    if (!recipients.length) {
-      toast('error', t('mail.reply.recipientInvalid'))
-      return
-    }
-    if (!text.trim() || busy) return
-    syncEditorDraft()
-    setSlash(null)
-    slashSelected.current = null
-    setFormatMenu(null)
-    setReview(true)
-  }
+  const warnings = deliveryWarnings(message.accountId, sender, latest.current?.to || [], subjectText, text, message.id)
+  const attachmentHint = !attachments.length && /附件|attach/i.test(text)
 
   return <aside ref={replyRef} className="inline-compose" inert={discarding} aria-label={previewLabel} onKeyDown={event => {
     if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
@@ -1203,7 +1174,6 @@ export function InlineReply({ message, onForward }: { message: MessageDetail; on
     if (sending) return
     if (slash) cancelReplySlash()
     else if (formatMenu) setFormatMenu(null)
-    else if (review) setReview(false)
     else if (busy) cancel()
     else void close()
   }}>
@@ -1220,7 +1190,7 @@ export function InlineReply({ message, onForward }: { message: MessageDetail; on
         }
       }} />
     <header>
-      {review ? <Eye size={18} /> : <Reply size={18} />}
+      <Reply size={18} />
       <b>{previewLabel}</b><span className="spacer" />
       <button className="icon-button" title={t('mail.reply.openFullComposer')} disabled={sending} onClick={async () => {
         if (editor.current) syncEditorDraft()
@@ -1248,7 +1218,7 @@ export function InlineReply({ message, onForward }: { message: MessageDetail; on
         onRemove={index => removeRecipient('to', index)}
         contacts={contactOptions}
         placeholder={t('mail.reply.recipientPlaceholder')}
-        readOnly={review || sending}
+        readOnly={sending}
       />
       <ReplyRecipientField
         field="cc"
@@ -1260,7 +1230,7 @@ export function InlineReply({ message, onForward }: { message: MessageDetail; on
         onRemove={index => removeRecipient('cc', index)}
         contacts={contactOptions}
         placeholder={t('mail.reply.ccPlaceholder')}
-        readOnly={review || sending}
+        readOnly={sending}
       />
       {showBcc || bccAddresses.length ? (
         <ReplyRecipientField
@@ -1273,9 +1243,9 @@ export function InlineReply({ message, onForward }: { message: MessageDetail; on
           onRemove={index => removeRecipient('bcc', index)}
           contacts={contactOptions}
           placeholder={t('mail.reply.ccPlaceholder')}
-          readOnly={review || sending}
+          readOnly={sending}
         />
-      ) : !review && !sending ? (
+      ) : !sending ? (
         <button type="button" className="reply-add-bcc" onClick={() => {
           setShowBcc(true)
           window.setTimeout(() => replyRef.current?.querySelector<HTMLInputElement>('[data-field="bcc"] input')?.focus(), 0)
@@ -1286,12 +1256,12 @@ export function InlineReply({ message, onForward }: { message: MessageDetail; on
       <div className="reply-address-row reply-subject-row">
         <label htmlFor="reply-subject">{t('mail.reply.subjectLabel')}</label>
         <input id="reply-subject" className="reply-subject-input" value={subjectText}
-          readOnly={review || sending} aria-label={t('mail.reply.subjectLabel')}
+          readOnly={sending} aria-label={t('mail.reply.subjectLabel')}
           onChange={event => changeSubject(event.target.value)} />
       </div>
     </div>
 
-    {!review && <div className="reply-format-bar" ref={formatBarRef} onMouseDown={event => {
+    {!sending && <div className="reply-format-bar" ref={formatBarRef} onMouseDown={event => {
       if ((event.target as HTMLElement).closest('select,input')) return
       event.preventDefault()
     }}>
@@ -1368,42 +1338,14 @@ export function InlineReply({ message, onForward }: { message: MessageDetail; on
           <FileText size={15} />
           <span><b title={file.filename}>{file.filename}</b><small>{formatBytes(file.size)}</small></span>
         </button>
-        {!review && <button type="button" className="reply-file-remove" title={t('mail.reply.removeFile')}
+        {!sending && <button type="button" className="reply-file-remove" title={t('mail.reply.removeFile')}
           aria-label={t('mail.reply.removeFile')} onClick={() => updateFiles(attachments.filter(item => item.id !== file.id))}>
           <X size={14} />
         </button>}
       </div>)}
     </div>}
 
-    {review ? <div className="inline-review">
-      <div className="reply-review-body">
-        <div className="reply-rendered-body">
-          <RichPreviewFrame
-            className="reply-preview-frame"
-            srcDoc={htmlDocument(previewHtml, {
-              dark: false,
-              blockImages: false,
-              blockTrackers: false,
-              fontSize: bodyStyle.fontSize,
-              preserveColors: true,
-              foldQuotes: false
-            })}
-            title={t('mail.reply.sendPreview')}
-          />
-        </div>
-        <FollowUpOptions days={followUpDays} setDays={setFollowUpDays} at={followUpAt} setAt={setFollowUpAt} keep={keepTask} setKeep={setKeepTask} body={text} />
-        {!attachments.length && /附件|attach/i.test(text) && <span className="deadline">{t('mail.reply.attachmentHint')}</span>}
-        {deliveryWarnings(message.accountId, sender, latest.current?.to || [], subjectText, text, message.id)
-          .map(warning => <p className="deadline" key={warning}>{warning}</p>)}
-      </div>
-      <footer>
-        <button type="button" className="btn" disabled={sending} onClick={() => setReview(false)}>{t('mail.reply.backToEdit')}</button>
-        <span className="spacer" />
-        <button type="button" className="btn primary" disabled={sending} onClick={() => void send()}>
-          <Send size={14} />{sending ? t('mail.reply.sending') : t('mail.reply.confirmSend')}
-        </button>
-      </footer>
-    </div> : <>
+    <>
       <div className="reply-editor-stage" ref={editorStageRef}>
         <div
           ref={editor}
@@ -1447,17 +1389,25 @@ export function InlineReply({ message, onForward }: { message: MessageDetail; on
           </div>
         ) : null}
       </div>
+      {attachmentHint ? <span className="deadline reply-send-warning">{t('mail.reply.attachmentHint')}</span> : null}
+      {warnings.map(warning => <p className="deadline reply-send-warning" key={warning}>{warning}</p>)}
       <footer className="reply-footer">
         {original !== undefined && !busy ? <button type="button" className="composer-ai-undo" title={t('mail.writing.restore')}
           onClick={() => write(original)}><Undo2 size={13}/>{t('compose.ai.undo')}</button> : null}
+        <details className="send-options reply-send-options">
+          <summary><Clock3 size={14} /><span>{t('compose.send.options')}</span></summary>
+          <div className="send-options-panel">
+            <FollowUpOptions days={followUpDays} setDays={setFollowUpDays} at={followUpAt} setAt={setFollowUpAt} keep={keepTask} setKeep={setKeepTask} body={text} />
+          </div>
+        </details>
         <span className="spacer" />
         {draft && !dirty.current && !saving && <small className="reply-saved"><Check size={12} />{t('mail.reply.saved')}</small>}
         <button type="button" className="btn reply-save-draft" disabled={busy} onClick={() => void close()}>{t('mail.reply.saveDraft')}</button>
-        <button type="button" className="btn primary reply-preview" disabled={!text.trim() || busy} onClick={openReview}>
-          <Eye size={15} />{t('mail.reply.preview')}
+        <button type="button" className="btn primary reply-send" disabled={!text.trim() || busy || sending} onClick={() => void send()}>
+          <Send size={15} />{sending ? t('mail.reply.sending') : t('mail.reply.send')}
         </button>
       </footer>
-    </>}
+    </>
 
   </aside>
 }

@@ -8,6 +8,7 @@ import {
   Bold,
   Check,
   ChevronDown,
+  Clock3,
   ExternalLink,
   Feather,
   FileText,
@@ -44,10 +45,11 @@ import {
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { Address, AttachmentPreview, Contact, Draft, DraftAttachment, MessageSummary } from '../../../shared/types'
+import type { Address, AttachmentPreview, Contact, Draft, DraftAttachment, MailBodyStyle, MessageSummary } from '../../../shared/types'
 import { contentIdReferences, normalizeContentId } from '../../../shared/inlineImages'
 import { useApp } from '../store'
-import { addressLine, cn, escapeHtml, fileToDataUrl, formatBytes, htmlDocument, parseAddresses } from '../utils'
+import { addressLine, cn, escapeHtml, fileToDataUrl, formatBytes, parseAddresses } from '../utils'
+import { composeEmailBodyHtml, COMPOSER_EMAIL_BODY_STYLE, EMAIL_BODY_FONTS, unwrapEmailBodyHtml } from '../emailBody'
 import { useWriting } from './WritingTools'
 import { ComposerAIWritingStatus } from './ComposerAi'
 import { deliveryWarnings, report, submitMessage } from '../mailActions'
@@ -57,7 +59,6 @@ import { QuickPhrases } from './QuickPhrases'
 import { Avatar } from './Avatar'
 import { PromptDialog } from './PromptDialog'
 import { AttachmentPreviewContent } from './ui/AttachmentPreviewContent'
-import { RichPreviewFrame } from './ui/RichPreviewFrame'
 
 const IMAGE_EXTENSION = /\.(png|jpe?g|gif|webp|bmp)$/i
 const VALID_EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
@@ -370,9 +371,8 @@ export function Composer() {
   const [slashIndex,setSlashIndex] = useState(0)
   const slashSelected = useRef<{ text: string; beforeHtml?: string } | null>(null)
   const [writingStats,setWritingStats] = useState({ words: 0, characters: 0 })
-  const [intent, setIntent] = useState<{ at?: number; preview: boolean }>({ preview: false, at: draft?.sendAt })
-  const { preview, at: scheduledAt } = intent
-  const backToEditor = () => setIntent(current => ({ ...current, preview: false }))
+  const [intent, setIntent] = useState<{ at?: number }>({ at: draft?.sendAt })
+  const { at: scheduledAt } = intent
   const [followUpDays,setFollowUpDays] = useState(draft?.followUpDays || 0)
   const [followUpAt,setFollowUpAt] = useState<number | undefined>(draft?.followUpAt)
   const [keepTask,setKeepTask] = useState(draft?.keepTask ?? false)
@@ -659,7 +659,7 @@ export function Composer() {
   useEffect(() => {
     if (!editorRef.current) return
     const initialHtml = draft?.html || (draft?.text ? escapeHtml(draft.text).replace(/\n/g, '<br>') : '')
-    editorRef.current.innerHTML = initialHtml
+    editorRef.current.innerHTML = unwrapEmailBodyHtml(initialHtml)
     if (!draft?.updatedAt && signatureProfile?.text && !editorRef.current.querySelector('[data-onemail-signature]')) {
       const markup = signatureHtml(signatureProfile)
       const quote = editorRef.current.querySelector('blockquote')
@@ -781,23 +781,16 @@ export function Composer() {
       if (cid) image.setAttribute('src', `cid:${cid}`)
       image.removeAttribute('data-onemail-cid')
     })
-    return clone.innerHTML
+    const style = draft?.bodyStyle ?? COMPOSER_EMAIL_BODY_STYLE
+    return composeEmailBodyHtml(clone.innerHTML, style, 'compose')
   }
-  const text = () => editorRef.current?.innerText ?? ''
+  const bodyStyle = draft?.bodyStyle ?? COMPOSER_EMAIL_BODY_STYLE
+  const text = () => (editorRef.current?.innerText ?? '').replace(/\u00a0/g, ' ')
 
   const liveAttachments = (markup = html()) => {
     const inlineIds = new Set(contentIdReferences(markup))
     return attachments.filter((attachment) => !attachment.contentId ||
       inlineIds.has(normalizeContentId(attachment.contentId)))
-  }
-
-  const previewBody = () => {
-    const editor = editorRef.current
-    if (!editor) return escapeHtml(text()).replace(/\n/g, '<br>')
-    const clone = editor.cloneNode(true) as HTMLDivElement
-    removeAIWriteMarkers(clone)
-    clone.querySelectorAll<HTMLImageElement>('img[data-onemail-cid]').forEach(image => image.removeAttribute('data-onemail-cid'))
-    return clone.innerHTML
   }
 
   const runChecks = () => {
@@ -1340,7 +1333,6 @@ export function Composer() {
     setSendMenu(false)
     const targetTime = at ?? scheduledAt
     if (targetTime != null && targetTime <= Date.now()) {
-      backToEditor()
       toast('error',t('compose.schedule.invalid'))
       return
     }
@@ -1352,16 +1344,14 @@ export function Composer() {
       toast('error', t('compose.send.needRecipient'))
       return
     }
-    if (!subject.trim() && !html().trim()) {
+    const editor = editorRef.current
+    const hasContent = Boolean((editor?.innerText || '').trim() || editor?.querySelector('img, video, table, hr'))
+    if (!subject.trim() && !hasContent) {
       toast('error', t('compose.send.empty'))
       return
     }
     const items = runChecks()
     setCheckItems(items)
-    if (!preview) {
-      setIntent({ at: targetTime, preview: true })
-      return
-    }
     sendingNow.current = true
     setSending(true)
     try {
@@ -1632,9 +1622,8 @@ export function Composer() {
         else if (selectedImage) { setSelectedImage(null); setImageBounds(null) }
         else if (templateMenu) setTemplateMenu(false)
         else if (writingActive) stopAIWriting()
-        else if (preview) backToEditor()
         else closeSaved()
-      } else if (event.ctrlKey && event.key === 'Enter' && !writingActive && !preview && !templateMenu && !slash) {
+      } else if (event.ctrlKey && event.key === 'Enter' && !writingActive && !templateMenu && !slash) {
         event.preventDefault()
         void send()
       }
@@ -1752,7 +1741,7 @@ export function Composer() {
           </select>
           {account?.aliases.length ? (
             <select className="select" value={from || account.email} onChange={(event) => { setFrom(event.target.value); setSelectedSignatureId(undefined) }}
-              style={{ border: 0, background: 'transparent', padding: 0, width: 'auto' }} aria-label={t('compose.preview.from')}>
+              style={{ border: 0, background: 'transparent', padding: 0, width: 'auto' }} aria-label={t('compose.from')}>
               <option value={account.email}>{account.email}</option>
               {account.aliases.map((alias) => <option key={alias} value={alias}>{alias}</option>)}
             </select>
@@ -1796,6 +1785,12 @@ export function Composer() {
             <div
               ref={editorRef}
               className={cn('composer-editor', writingActive && 'ai-writing')}
+              style={{
+                fontFamily: EMAIL_BODY_FONTS[bodyStyle.fontFamily],
+                fontSize: bodyStyle.fontSize,
+                lineHeight: bodyStyle.lineHeight,
+                textAlign: bodyStyle.textAlign
+              }}
               contentEditable={!writingActive}
               role="textbox"
               aria-multiline="true"
@@ -2075,6 +2070,8 @@ export function Composer() {
             ))}
           </div>
         ) : null}
+        {draft.calendarReply && <div className="banner compose-calendar-banner">{t('work.inviteReview',{address:from,organizer:to,
+          choice:t(`work.${draft.calendarReply.response==='ACCEPTED'?'accept':draft.calendarReply.response==='DECLINED'?'decline':'maybe'}`)})}</div>}
         <div className="composer-foot">
           <div className="send-wrap">
             <button className="btn primary" disabled={sending || writingActive} onClick={() => void send()}>
@@ -2086,7 +2083,7 @@ export function Composer() {
             </button>
             {sendMenu ? (
               <div className="send-menu">
-                {scheduledAt && <button onClick={() => {setIntent({preview:false}); setSendMenu(false)}}>{t('work.clearSchedule')}</button>}
+                {scheduledAt && <button onClick={() => {setIntent({}); setSendMenu(false)}}>{t('work.clearSchedule')}</button>}
                 <button onClick={() => void send(Date.now() + 60 * 60 * 1000)}>{t('compose.schedule.inOneHour')}</button>
                 <button onClick={() => {
                   const date = new Date()
@@ -2115,45 +2112,24 @@ export function Composer() {
             <Check size={14}/><span>{t('compose.checks.title')}</span>
             {checkItems.some(item => !item.ok) ? <i>{checkItems.filter(item => !item.ok).length}</i> : null}
           </button>
+          {!draft.calendarReply && <details className="send-options composer-send-options">
+            <summary><Clock3 size={14}/><span>{t('compose.send.options')}</span></summary>
+            <div className="send-options-panel">
+              <FollowUpOptions days={followUpDays} setDays={setFollowUpDays} at={followUpAt} setAt={setFollowUpAt} keep={keepTask} setKeep={setKeepTask} body={text()}/>
+            </div>
+          </details>}
           <button className="icon-button" title={t('compose.draft.discard')} onClick={async () => {
             if (!await confirmAction(t('compose.draft.discardConfirm'))) return
             sendingNow.current = true
             void window.onemail.deleteDraft(draftId).then(() => {close(); void useApp.getState().loadMail()}).catch(report)
           }}><Trash2 size={16} /></button>
           <span className="spacer" />
-          <span className="composer-writing-meta" title={t('compose.preview.shortcut')}>
+          <span className="composer-writing-meta" title={t('compose.send.shortcut')}>
             <span>{t('compose.stats.words', { count: writingStats.words })}</span>
             <span>{t('compose.stats.characters', { count: writingStats.characters })}</span>
             <kbd>Ctrl ↵</kbd>
           </span>
         </div>
-        {preview && <div className="modal-backdrop send-preview"><div className="modal small">
-          <div className="modal-head"><b>{t('compose.preview.title')}</b></div>
-          <div className="modal-body">
-            <p>{t('compose.preview.from')}　{from || account?.email}</p><p>{t('compose.preview.to')}　{to}</p>
-            {draft.calendarReply && <div className="banner">{t('work.inviteReview',{address:from,organizer:to,
-              choice:t(`work.${draft.calendarReply.response==='ACCEPTED'?'accept':draft.calendarReply.response==='DECLINED'?'decline':'maybe'}`)})}</div>}
-            {cc && <p>{t('compose.preview.cc')}　{cc}</p>}{bcc && <p>{t('compose.preview.bcc')}　{bcc}</p>}
-            <h3>{subject || t('compose.preview.noSubject')}</h3>
-            <RichPreviewFrame
-              className="send-preview-frame"
-              srcDoc={htmlDocument(previewBody(), {
-                dark: false,
-                blockImages: false,
-                blockTrackers: false,
-                fontSize: settings?.reading.textSize || 15,
-                preserveColors: true,
-                foldQuotes: false
-              })}
-              title={t('compose.preview.title')}
-            />
-            {attachments.filter(file => !file.contentId).map(file => <div key={file.id}>{file.filename} · {formatBytes(file.size)}</div>)}
-            {checkItems.filter(item => !item.ok).map(item => <p key={item.text} className="deadline">{item.text}</p>)}
-            {scheduledAt && <p className="deadline">{t('compose.send.scheduled',{date:new Date(scheduledAt).toLocaleString(i18n.language)})}</p>}
-            {!draft.calendarReply && <FollowUpOptions days={followUpDays} setDays={setFollowUpDays} at={followUpAt} setAt={setFollowUpAt} keep={keepTask} setKeep={setKeepTask} body={text()}/>}
-          </div><div className="modal-foot"><button className="btn" disabled={sending} onClick={() => backToEditor()}>{t('compose.preview.back')}</button>
-          <button className="btn primary" disabled={sending} onClick={() => void send()}>{t('compose.preview.confirm')}</button></div>
-        </div></div>}
         {attachmentPreview ? (
           <div className="modal-backdrop file-preview compose-file-preview" onMouseDown={event => {
             event.stopPropagation()

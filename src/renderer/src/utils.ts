@@ -108,6 +108,7 @@ export function htmlDocument(html: string, options: {
   foldQuotes?: boolean
 }): string {
   let body = emailBody(html)
+  const authoredBody = /(?:class=["'][^"']*\bonemail-compose-body\b|data-onemail-(?:compose|reply)-body)/.test(body)
   if (options.blockTrackers) {
     const tracker = /(\/open\.(gif|png|php|aspx|jsp)|pixel\.|mailtrack\.io|gmass\.co|lemlist\.com|mixmax\.com|sidekickopen|\/track\/open|\/tracking\/pixel|\/trk\/open)/i
     body = body.replace(/<img\b[^>]*\bsrc\s*=\s*(["'])(.*?)\1[^>]*>/gi, (match, _quote, src: string) => {
@@ -132,7 +133,7 @@ export function htmlDocument(html: string, options: {
     body { font: ${options.fontSize}px/1.82 "Segoe UI Variable","Segoe UI","Microsoft YaHei UI",sans-serif;
       color: ${options.dark && !options.preserveColors ? '#e8e8ec' : '#202024'}; overflow-wrap:anywhere; word-break:break-word;
       text-rendering:optimizeLegibility; -webkit-font-smoothing:antialiased; }
-    :is(body, p, div, td, span)[style*="font-size"] { font-size: ${options.fontSize}px !important; line-height: 1.7 !important; }
+    ${authoredBody ? '' : `:is(body, p, div, td, span)[style*="font-size"] { font-size: ${options.fontSize}px !important; line-height: 1.7 !important; }`}
     body > :is(div, section, article, main, p, pre, figure), td > div { max-width: 100% !important; min-width: 0 !important; }
     body > :is(p, ul, ol, blockquote, pre) { max-width: 76ch !important; }
     figure { margin-inline: 0; }
