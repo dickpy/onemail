@@ -49,6 +49,7 @@ import { AgentAnswer } from './AgentAnswer'
 import { confirmAction, promptValue } from './PromptDialog'
 import { BrandMark } from './Brand'
 import { ModelIcon } from './AIProviderIcon'
+import { AgentToday } from './AgentToday'
 import { AgentReferences, type Reference } from './AgentReferences'
 import { AgentTasks, useTaskState } from './AgentTasks'
 import type { AgentRun } from '../../../shared/agentSchedule'
@@ -194,6 +195,8 @@ function formatDuration(durationMs: number): string {
 }
 
 // Working copies stay in this renderer until transferred to Compose or explicitly saved.
+// Restore a workspace when switching accounts, but start a fresh home on app launch.
+const workspaceSessions = new Map<string, string>()
 const workingCopies = new Map<string, WorkingDraft>()
 
 function ReasoningBlock({ text, active }: { text: string; active: boolean }) {
@@ -238,7 +241,7 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
     ? settings.mcp.requireApproval === false ? 'full' : 'approval'
     : 'readonly'
 
-  const [sessionId, setSessionId] = useState(() => readStore(sessionKey) || newSessionId())
+  const [sessionId, setSessionId] = useState(() => (workspace ? workspaceSessions.get(sessionKey) : readStore(sessionKey)) || newSessionId())
   const [draft, setDraftState] = useState<WorkingDraft | undefined>(() => workspace ? workingCopies.get(sessionId) : undefined)
   const [editing, setEditing] = useState(Boolean(draft))
   const [mailPane, setMailPane] = useState<{ source: AgentSource; quote?: string } | null>(null)
@@ -270,6 +273,7 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
   const [searchVisible, setSearchVisible] = useState(false)
   const [taskRun, setTaskRun] = useState<string>()
   const taskData = useTaskState(workspace && open)
+  const [homeSummary, setHomeSummary] = useState('')
   const [clock, setClock] = useState(() => new Date())
   const zh = i18n.language.startsWith('zh')
   const tr = (cn: string, en: string) => zh ? cn : en
@@ -394,7 +398,8 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
     setAttached([])
     setInput('')
     sentInSession.current = false
-    writeStore(sessionKey, sessionId)
+    if (workspace) workspaceSessions.set(sessionKey, sessionId)
+    else writeStore(sessionKey, sessionId)
     sources.current = []
     return () => { void window.onemail.agentCancel(sessionId) }
   }, [sessionId])
@@ -1269,7 +1274,7 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
             {workspace && !split ? <div className="aw-greeting">
               <div><small><Sun size={16}/>{clock.toLocaleDateString(i18n.language,{month:'long',day:'numeric',weekday:'long'})}</small>
                 <h1>{greeting}{person && <>{zh?'，':', '}<span>{person}</span></>}</h1>
-                <p>{tr('今天想从哪封信开始？','Which email should we start with?')}</p>
+                <p>{homeSummary || tr('今天想从哪封信开始？','Which email should we start with?')}</p>
               </div>
               <img src={postcard} alt="" draggable={false}/>
             </div> : <><Sparkles size={26} strokeWidth={1.5}/><p>{t('workspace.agent.blank')}</p></>}
@@ -1622,6 +1627,16 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
         <div className="aw-main">
           {(!welcome || split) && head}
           {chat}
+          {!split && <AgentToday key={sessionId} host={panelRef} accountFilter={accountFilter}
+            welcome={welcome} clock={clock} summary={setHomeSummary} attached={attached}
+            attach={ref => {
+              setAttached(items => items.some(item => item.id === ref.id && !item.attachmentId) ? items : [...items, ref])
+              inputRef.current?.focus()
+            }}
+            insert={text => {
+              setInput(value => [value, text].filter(Boolean).join('\n'))
+              inputRef.current?.focus()
+            }}/>}
           {welcome && !split && latestRun && <button className="aw-latest-run" onClick={()=>showTasks(latestRun.id)}>
             <Sunrise size={18}/><b>{latestRun.name}</b>
             <time>{new Date(latestRun.started).toLocaleString(i18n.language,{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}</time>

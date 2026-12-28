@@ -407,7 +407,7 @@ export const useApp = create<State>((set, get) => ({
       searchText: '',
       loadingMessage: false,
       settings: snapshot.settings,
-      view: snapshot.accounts.length === 0 ? 'add-account' : 'today',
+      view: snapshot.accounts.length === 0 ? 'add-account' : 'assistant',
       todayTab: 'overview',
       assistantScope: snapshot.accounts.length ? '' : null
     })
@@ -818,7 +818,7 @@ export const useApp = create<State>((set, get) => ({
       ? state.tabs.map(tab => tab.id === home.id ? home : tab) : [...state.tabs, home]
     localStorage.removeItem('onemail.accountFilter')
     set({
-      ...resetSelection(), tabs, activeTabId: home.id, view: 'today', todayTab: 'overview',
+      ...resetSelection(), tabs, activeTabId: home.id, view: 'assistant', assistantScope: '', todayTab: 'overview',
       accountFilter: '', scope, category: '', onlyUnread: false, searchText: '',
       aiOpen: false, assistantSidebarExpanded: false
     })

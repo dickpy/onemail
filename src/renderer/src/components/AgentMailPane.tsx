@@ -11,7 +11,9 @@ function addressLine(address: { name?: string; email?: string }): string {
   return address.name ? `${address.name} <${address.email ?? ''}>` : (address.email ?? '')
 }
 
-export function AgentMailPane({ source, quote, onClose }: {
+export function AgentMailPane({ source, quote, onClose, controls, footer }: {
+  controls?: React.ReactNode
+  footer?: React.ReactNode
   source: AgentSource
   quote?: string
   onClose: () => void
@@ -62,7 +64,7 @@ export function AgentMailPane({ source, quote, onClose }: {
     <div className="aw-letter-head">
       <Mail size={16} />
       <b>{t('workspace.agent.mailPreview')}</b>
-      <span className="aw-space" />
+      <span className="aw-space" />{controls}
       <button className="agent-icon" title={t('workspace.common.close')} onClick={onClose}><X size={17} /></button>
     </div>
     <div className="aw-mail-doc">
@@ -70,7 +72,7 @@ export function AgentMailPane({ source, quote, onClose }: {
       <div className="aw-mail-meta">
         <div><span>{t('workspace.agent.from')}</span><b>{addressLine(message?.from ?? { name: source.sender, email: '' })}</b></div>
         {message?.to?.length ? <div><span>{t('workspace.agent.to')}</span><b>{message.to.map(addressLine).join(', ')}</b></div> : null}
-        <div><span>{t('workspace.agent.received')}</span><b>{new Date(message?.date ?? source.date).toLocaleString(i18n.language)}</b></div>
+        <div><span>{t('workspace.agent.received')}</span><b>{message || source.date ? new Date(message?.date ?? source.date).toLocaleString(i18n.language) : ''}</b></div>
       </div>
       {quote ? <blockquote className="aw-mail-quote">{quote}</blockquote> : null}
       {preview ? <div className="aw-mail-preview">
@@ -104,5 +106,6 @@ export function AgentMailPane({ source, quote, onClose }: {
         ))}
       </div> : null}
     </div>
+    {footer}
   </section>
 }

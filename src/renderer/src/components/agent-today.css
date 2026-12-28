@@ -1,0 +1,46 @@
+.agent-full.aw-welcome:not(.aw-split) .aw-main:has(.ah-board) {--aw-pad:clamp(14px,2vw,34px);--aw-max:860px}
+.agent-full.aw-welcome:not(.aw-split) .aw-main:has(.ah-board) .agent-feed {padding:clamp(14px,7cqh,85px) 0 16px}
+.ah-board {width:min(var(--aw-max),calc(100% - 2 * var(--aw-pad)));margin:24px auto 32px;display:grid;grid-template-columns:1.2fr 1fr;gap:14px;flex:none}
+.ah-board section {min-width:0;border:1px solid var(--border);border-radius:16px;background:var(--surface);padding:6px 9px 9px}
+.ah-board h3,.ah-row,.ah-row button,.ah-actions,.ah-tabs {display:flex;align-items:center;gap:9px}
+.ah-board h3 {font-size:15px;margin:0;padding:10px 7px 14px}
+.ah-board small,.ah-board time,.ah-list p,.ah-pane small {font-size:12px;color:var(--muted);font-weight:400}
+.ah-list {max-height:256px;overflow:auto;scrollbar-width:thin}
+.ah-list p {padding:10px}
+.ah-row {height:64px;padding:0 6px;border-top:1px solid var(--border)}
+.ah-row:hover,.ah-tabs button:hover {background:var(--aw-tint);border-radius:9px}
+.ah-row.selected,.ah-tabs button[aria-pressed=true] {background:var(--selection);border-radius:9px;border-color:transparent}
+.ah-row button:not(.agent-icon,.ah-check) {flex:1;min-width:0;height:100%;text-align:left;font-size:13px}
+.ah-row button>span:has(b) {flex:1;min-width:0}
+.ah-row b,.ah-row small {font-weight:500;display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.ah-row small {margin-top:3px;font-weight:400}
+.ah-row .agent-icon {color:var(--aw-mark);width:22px;justify-content:center}
+.ah-row .ah-check {width:15px;height:15px;border:1px solid var(--muted);border-radius:4px}
+.ah-check:hover {background:var(--selection)}
+.ah-tabs {display:none}
+.ah-tabs button {padding:6px 10px}
+.ah-pane {display:flex;position:relative;flex:none;max-width:47%;min-width:0}
+.ah-pane .aw-letter {position:static;background:var(--surface)}
+.ah-grip {cursor:ew-resize;position:absolute;inset:0 auto 0 -4px;width:8px;z-index:2;touch-action:none}
+.ah-grip:after {content:'';position:absolute;left:2px;top:47%;height:44px;width:5px;border-radius:6px;background:var(--border)}
+.ah-grip:hover:after {background:var(--aw-mark)}
+.ah-doc {flex:1;overflow:auto;padding:26px;overflow-wrap:anywhere}
+.ah-doc h2 {margin:0 0 22px;font-size:21px}
+.ah-doc h4 {border-top:1px solid var(--border);padding-top:22px}
+.ah-doc p {white-space:pre-wrap;line-height:1.85;margin:12px 0 22px}
+.ah-actions {padding:16px 20px;justify-content:space-between;border-top:1px solid var(--border);flex-wrap:wrap}
+.ah-actions .ah-add {background:var(--tone);color:white}
+@container aw-chat (max-width:680px) {
+  .ah-board {grid-template-columns:1fr;gap:8px;margin-top:12px}
+  .ah-tabs {display:flex}
+  .ah-board[data-tab=mail] .ah-tasks,.ah-board[data-tab=task] .ah-mail {display:none}
+}
+@container assistant (max-width:990px) {
+  .agent-full:has(.ah-pane) .agent-history-page:not(.aw-folded) {width:170px}
+  .ah-pane {max-width:40%}
+  .ah-pane .aw-letter-head {padding:0 8px;gap:3px}
+}
+@container aw-chat (max-width:680px) {
+  .ah-board h3 {display:none}
+  .ah-row:first-child {border-top:none}
+}

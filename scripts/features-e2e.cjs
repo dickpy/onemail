@@ -358,6 +358,8 @@ async function main() {
       globalThis.__openedPaths = []
       shell.openPath = async filePath => { globalThis.__openedPaths.push(filePath); return '' }
     },exportsDir)
+    await page.locator('.ah-board').waitFor()
+    await page.locator('.mail-tab:not(.assistant-tab) .mail-tab-main').first().click()
     await page.locator('.today-home').waitFor()
     await page.locator('.nav-link[data-view="inbox"]').click()
     await page.locator('.message-row').first().waitFor()
@@ -656,6 +658,7 @@ async function main() {
       await window.onemail.saveSettings({...settings,general:{...settings.general,language:'en'},appearance:{...settings.appearance,theme:'dark'}})
     })
     await page.reload()
+    await page.locator('.mail-tab:not(.assistant-tab) .mail-tab-main').first().click()
     await page.locator('html[data-theme="dark"] .today-home').waitFor()
     await screenshot('today-dark')
     await page.locator('.sidebar [data-view="inbox"][title="Inbox"]').click()
