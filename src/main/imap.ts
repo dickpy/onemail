@@ -4,8 +4,8 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import { app } from 'electron'
 import { ImapFlow, type FetchMessageObject, type ListResponse, type MessageAddressObject } from 'imapflow'
-import { simpleParser, type AddressObject, type ParsedMail } from 'mailparser'
-import sanitizeHtml from 'sanitize-html'
+import { simpleParser, type AddressObject } from 'mailparser'
+import { parseMailBodies } from './mailBody'
 import type {
   Account,
   Address,
@@ -489,42 +489,18 @@ async function saveAttachment(content: Buffer, filename: string, messageId: stri
   return file
 }
 
-function sanitizeMessageHtml(html: string): string {
-  return sanitizeHtml(html, {
-    allowedTags: sanitizeHtml.defaults.allowedTags.concat(['html', 'head', 'body', 'style', 'font', 'center']),
-    allowedAttributes: {
-      '*': ['style', 'class', 'id', 'title', 'align', 'dir', 'lang', 'width', 'height', 'bgcolor', 'color', 'face'],
-      a: ['href', 'name', 'target', 'rel'],
-      img: ['src', 'alt', 'title', 'width', 'height', 'style', 'class', 'data-onemail-src'],
-      table: ['width', 'height', 'cellpadding', 'cellspacing', 'border', 'align', 'bgcolor', 'style'],
-      td: ['width', 'height', 'colspan', 'rowspan', 'align', 'valign', 'bgcolor', 'style'],
-      font: ['color', 'face', 'size']
-    },
-    allowedSchemes: ['http', 'https', 'mailto', 'cid', 'data'],
-    allowVulnerableTags: true,
-    transformTags: {
-      a: (tagName, attribs) => {
-        const href = attribs.href ?? ''
-        if (/^https?:/i.test(href)) {
-          return { tagName, attribs: { ...attribs, target: '_blank', rel: 'noopener noreferrer' } }
-        }
-        return { tagName, attribs }
-      }
-    }
-  })
-}
-
 export async function fetchMessage(account: Account, folderPath: string, uid: number): Promise<MessageDetail> {
   const client = await connect(account)
   const lock = await client.getMailboxLock(folderPath)
   try {
     const message = await client.fetchOne(String(uid), { source: true, flags: true, envelope: true, internalDate: true, size: true }, { uid: true })
     if (!message || !message.source) throw new Error(mainT('err.mailGone'))
-    const parsed = await simpleParser(message.source)
+    const body = await parseMailBodies(message.source)
+    const parsed = body.full
     const flags = message.flags ?? new Set<string>()
     const id = imapMessageKey(account.id, folderPath, uid)
     const attachments: Attachment[] = []
-    for (const attachment of parsed.attachments ?? []) {
+    for (const attachment of body.attachments ?? []) {
       const file = await saveAttachment(attachment.content, attachment.filename ?? 'attachment', id)
       attachments.push({
         id: crypto.createHash('sha1').update(`${attachment.filename}:${attachment.size}`).digest('hex').slice(0, 16)
@@ -542,7 +518,7 @@ export async function fetchMessage(account: Account, folderPath: string, uid: nu
       const key = line.key.toLowerCase()
       headers[key] = headers[key] ? `${headers[key]}, ${line.line}` : line.line
     })
-    const calendar = parsed.attachments?.find((attachment) => attachment.contentType === 'text/calendar')
+    const calendar = body.attachments?.find((attachment) => attachment.contentType === 'text/calendar')
     const parsedDate = parsed.date ? parsed.date.getTime() : Number.NaN
     const detail: MessageDetail = {
       ...summaryFromFetch(account, folderPath, message),
@@ -555,9 +531,9 @@ export async function fetchMessage(account: Account, folderPath: string, uid: nu
       cc: addressList(parsed.cc),
       bcc: addressList(parsed.bcc),
       replyTo: addressList(parsed.replyTo),
-      text: parsed.text ?? '',
-      snippet: currentText(parsed.text || String(parsed.html || '').replace(/<[^>]+>/g,' ')).replace(/\s+/g,' ').trim().slice(0,500),
-      html: sanitizeMessageHtml(parsed.html || escapeHtml(parsed.text ?? '')),
+      text: body.text,
+      snippet: currentText(body.text || body.html.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim().slice(0, 500),
+      html: body.html,
       rawHeaders: headers,
       hasAttachments:attachments.some(item=>!item.inline),
       attachments,
@@ -586,13 +562,6 @@ export async function fetchRawMessage(account: Account, folderPath: string, uid:
   } finally {
     lock.release()
   }
-}
-
-function escapeHtml(text: string): string {
-  return `<div style="white-space:pre-wrap;word-break:break-word;font-family:inherit;font-size:inherit">${text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')}</div>`
 }
 
 export async function setFlags(

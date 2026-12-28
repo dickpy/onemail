@@ -18,6 +18,7 @@ import { getFolders } from './folders'
 import { messageKey } from './imap'
 import { syncInvitation } from './invitations'
 import { postWithWindowsAuth } from './windowsHelper'
+import { escapeBodyHtml, sanitizeEmailHtml, stripBodyHtml } from './mailBody'
 
 const SOAP_ENVELOPE_OPEN =
   '<?xml version="1.0" encoding="utf-8"?>' +
@@ -1013,58 +1014,15 @@ function headersFromEws(item: XmlNode): Record<string, string> {
   return headers
 }
 
-function decodeHtmlEntities(value: string): string {
-  return value.replace(/&(#x[0-9a-fA-F]+|#[0-9]+|[a-zA-Z][a-zA-Z0-9]*);/g, (match, entity: string) => {
-    if (entity.startsWith('#')) {
-      const code = entity[1] === 'x' || entity[1] === 'X'
-        ? parseInt(entity.slice(2), 16)
-        : parseInt(entity.slice(1), 10)
-      if (!Number.isFinite(code) || code <= 0 || code > 0x10ffff) return match
-      try {
-        return String.fromCodePoint(code)
-      } catch {
-        return match
-      }
-    }
-    switch (entity.toLowerCase()) {
-      case 'nbsp':
-        return ' '
-      case 'lt':
-        return '<'
-      case 'gt':
-        return '>'
-      case 'amp':
-        return '&'
-      case 'quot':
-        return '"'
-      case 'apos':
-        return "'"
-      default:
-        return match
-    }
-  })
-}
-
-function stripHtml(html: string): string {
-  const withoutBlocks = html
-    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
-    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
-    .replace(/<[^>]*>/g, ' ')
-  return decodeHtmlEntities(withoutBlocks).replace(/\s+/g, ' ').trim()
-}
-
-function escapeHtml(text: string): string {
-  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-}
-
 function bodyParts(bodyNode: XmlNode | undefined): { text: string; html: string } {
   if (!bodyNode) return { text: '', html: '' }
   const bodyType = (attr(bodyNode, 'BodyType') ?? 'HTML').toUpperCase()
   const content = rawText(bodyNode)
   if (bodyType === 'TEXT') {
-    return { text: content, html: `<div style="white-space:pre-wrap">${escapeHtml(content)}</div>` }
+    return { text: content, html: `<div style="white-space:pre-wrap">${escapeBodyHtml(content)}</div>` }
   }
-  return { text: stripHtml(content), html: content }
+  const html = sanitizeEmailHtml(content)
+  return { text: stripBodyHtml(html), html }
 }
 
 function parseAttachmentList(item: XmlNode): Attachment[] | undefined {

@@ -69,6 +69,8 @@ import {
   getMessageSummary,
   chooseCard,
   activeAccountIds,
+  getMeta,
+  setMeta,
   listMessages,
   listThread,
   mailCounts,
@@ -100,7 +102,8 @@ import { cancelAgent, classifyMail, listAgentModels, startAgent, suggestReplies 
 import { getDailyBrief, insights, interpretSearch } from './intelligence'
 import { cancelAI, resetAI } from './aiRuntime'
 import { registerAttachments, resolveInlineImages } from './attachments'
-import { clearAttachmentIndex } from './attachmentText'
+import { previewOfficeDocument } from './documentPreview'
+import { extract, clearAttachmentIndex } from './attachmentText'
 import { attachmentExport } from './attachmentExport'
 import { listAIUsage } from './aiUsage'
 import { cancelMicrosoftDeviceCode, pollMicrosoftDeviceCode, startMicrosoftDeviceCode, startOAuth } from './oauth'
@@ -219,19 +222,30 @@ async function getDetail(id: string): Promise<MessageDetail> {
   } else if (account.sync === 'gmail' && base.remoteId) {
     detail = await fetchGmailMessage(account, base.folderPath, base.remoteId)
   } else if (cached && typeof cached.html === 'string') {
-    detail = summary
-      ? {
-          ...cached,
-          date: summary.date,
-          unread: summary.unread,
-          starred: summary.starred,
-          answered: summary.answered,
-          subject: summary.subject || cached.subject,
-          from: summary.from,
-          snippet: summary.snippet || cached.snippet,
-          labels: summary.labels
-        }
-      : cached
+    const bodyVersionKey = `body-html-v2:${id}`
+    const legacyBodyCache = account.sync === 'imap' && account.imap.host !== 'demo.invalid' && !getMeta(bodyVersionKey)
+    if (legacyBodyCache) {
+      try {
+        detail = await fetchMessage(account, cached.folderPath, cached.uid)
+        setMeta(bodyVersionKey, '1')
+      } catch {
+        detail = cached
+      }
+    } else {
+      detail = summary
+        ? {
+            ...cached,
+            date: summary.date,
+            unread: summary.unread,
+            starred: summary.starred,
+            answered: summary.answered,
+            subject: summary.subject || cached.subject,
+            from: summary.from,
+            snippet: summary.snippet || cached.snippet,
+            labels: summary.labels
+          }
+        : cached
+    }
   } else {
     const parsed = parseMessageKey(id)
     if (!parsed) throw new Error(mainT('mail.invalidId'))
@@ -975,6 +989,30 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
   ipcMain.handle('ai:sign-in', (_event, provider, inputs) => signInAI(provider, inputs))
   ipcMain.handle('ai:models', (_event, request: { channelId?: string; baseUrl: string; apiKey?: string }) => listAIModels(request))
   ipcMain.handle('ai:test', () => testAI())
+  ipcMain.handle('agent:import-files', async () => {
+    const extensions = ['pdf','docx','pptx','xlsx','txt','md','csv','json','html']
+    const { filePaths } = await dialog.showOpenDialog({
+      properties: ['openFile','multiSelections'], filters: [{ name: 'Documents', extensions }]
+    })
+    const results = []
+    for (const file of filePaths) {
+      const name = path.basename(file)
+      const ext = path.extname(name).toLowerCase()
+      try {
+        if (!extensions.includes(ext.slice(1)) || (await fs.promises.stat(file)).size > 12 * 1024 * 1024) throw Error('Unsupported format / 12 MB limit')
+        const office = await previewOfficeDocument(file, ext)
+        const html = office?.kind === 'document' ? office.content :
+          ext === '.html' ? await fs.promises.readFile(file, 'utf8') : undefined
+        const text = office ? '' : await extract(file, ext)
+        const pdf = ext === '.pdf' ? await fs.promises.readFile(file) : undefined
+        if (!pdf && !html && !text.trim()) throw Error('No readable text')
+        results.push({name, text, html, pdf})
+      } catch (e) {
+        results.push({name, text:'', error:String(e)})
+      }
+    }
+    return results
+  })
   ipcMain.handle('agent:start', (_event, request: AgentStartRequest) => startAgent(request))
   ipcMain.handle('agent:models', (_event, engine: AgentStartRequest['engine']) => listAgentModels(engine ?? 'builtin'))
   ipcMain.handle('agent:cancel', (_event, sessionId: string) => cancelAgent(sessionId))

@@ -857,6 +857,7 @@ export type AgentEffort = 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhig
 
 export interface AgentContext {
   workspace?: boolean
+  resources?: { name: string; text: string }[]
   editingDraft?: { subject: string; text: string }
   files?: { messageId: string; attachmentId: string }[]
   messageId?: string
@@ -1160,6 +1161,7 @@ export interface OnemailAPI {
   signInAI(provider: import('./aiProviders').LoginProvider, inputs?: Record<string, string>): Promise<{ ok: boolean; message?: string }>
   listAIModels(request: AIModelRequest): Promise<AIModelList>
   testAI(): Promise<{ ok: boolean; message: string }>
+  importWorkspaceFiles(): Promise<{name:string; text:string; html?:string; pdf?:Uint8Array; error?:string}[]>
   agentStart(request: AgentStartRequest): Promise<{ sessionId: string }>
   agentCancel(sessionId: string): Promise<void>
   taskState(): Promise<import('./agentSchedule').TaskState>

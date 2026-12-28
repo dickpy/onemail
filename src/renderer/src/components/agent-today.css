@@ -19,8 +19,8 @@
 .ah-check:hover {background:var(--selection)}
 .ah-tabs {display:none}
 .ah-tabs button {padding:6px 10px}
-.ah-pane {display:flex;position:relative;flex:none;width:clamp(340px,45cqw,840px);max-width:min(60%,100% - 390px);min-width:0}
-.ah-pane .aw-letter {position:static;background:var(--surface)}
+.ah-pane {display:flex;position:relative;flex:none;width:clamp(340px,45cqw,840px);max-width:min(60%,100% - 390px);min-width:0;min-height:0;align-self:stretch;overflow:hidden}
+.ah-pane .aw-letter {position:static;background:var(--surface);min-height:0;height:100%}
 .ah-grip {cursor:ew-resize;position:absolute;inset:0 auto 0 -4px;width:8px;z-index:2;touch-action:none}
 .ah-grip:after {content:'';position:absolute;left:2px;top:47%;height:44px;width:5px;border-radius:6px;background:var(--border)}
 .agent-history-page:not(.aw-folded) ~ .ah-pane {max-width:clamp(290px,100% - 625px,50%)}

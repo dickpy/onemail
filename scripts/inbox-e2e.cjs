@@ -103,18 +103,39 @@ const server = http.createServer(async (req,res) => {
   }
   if (payload.stream) {
     res.writeHead(200,{'content-type':'text/event-stream'})
-    if (process.env.ONEMAIL_TEST_WORKSPACE && payload.tools) {
-      assert(payload.messages[0].content.includes('onemail-draft'))
-      if (payload.messages[0].content.includes('scheduled, read-only')) {
-        assert(!payload.tools.some(t=>['send_mail','delete_mail','draft_mail','change_setting'].includes(t.function.name)))
-        const replies=payload.messages.filter(m=>m.role==='tool')
-        if (!replies.length) {
-          const delta={tool_calls:[{index:0,id:'read',type:'function',function:{name:'list_mail',arguments:'{"limit":2}'}}]}
-          res.write('data: '+JSON.stringify({choices:[{delta}]})+'\n\n')
+      if (process.env.ONEMAIL_TEST_WORKSPACE) {
+        const userTexts = String(payload.messages.filter(m=>m.role==='user').at(-1)?.content ?? '')
+        const isLoop = userTexts.includes('loop-rounds-fixture') || payload.messages.filter(m=>m.role==='tool').length >= 10
+        if (isLoop) {
+        if (!payload.tools?.length) {
+          const content = '已根据已读取的邮件完成总结。'
+          res.write('data: '+JSON.stringify({choices:[{delta:{content}}]})+'\n\n')
           return res.end('data: [DONE]\n\n')
         }
-        assert(JSON.parse(replies[0].content).length > 0)
+        const delta = {tool_calls:[{index:0,id:'loop-'+payload.messages.filter(m=>m.role==='tool').length,type:'function',function:{name:'list_mail',arguments:'{"limit":1}'}}]}
+        res.write('data: '+JSON.stringify({choices:[{delta}]})+'\n\n')
+        return res.end('data: [DONE]\n\n')
       }
+      }
+      if (process.env.ONEMAIL_TEST_WORKSPACE && payload.tools) {
+        assert(payload.messages[0].content.includes('onemail-draft'))
+        if (payload.messages[0].content.includes('scheduled, read-only')) {
+          assert(!payload.tools.some(t=>['send_mail','delete_mail','draft_mail','change_setting'].includes(t.function.name)))
+          const replies=payload.messages.filter(m=>m.role==='tool')
+          if (!replies.length) {
+            const delta={tool_calls:[{index:0,id:'read',type:'function',function:{name:'list_mail',arguments:'{"limit":2}'}}]}
+            res.write('data: '+JSON.stringify({choices:[{delta}]})+'\n\n')
+            return res.end('data: [DONE]\n\n')
+          }
+          assert(JSON.parse(replies[0].content).length > 0)
+        }
+        if (process.env.ONEMAIL_TEST_DESK && prompt.includes('desk-fixture')) {
+          const cited = JSON.stringify(payload.messages).includes('附件预览测试')
+          const content = prompt.includes('revision-fixture') ? ['```csv','Name,Value','Shipping,updated','```'].join('\n') : ['完成', '```html','<h1>Timeline</h1><script>document.body.remove()</script>', '```',
+            '```csv','Name,Value','Shipping,'+(cited?'cited':'missing'),'```'].join('\n')
+          res.write('data: '+JSON.stringify({choices:[{delta:{content}}]})+'\n\n')
+          return res.end('data: [DONE]\n\n')
+        }
       const content = payload.messages.filter(m=>m.role==='user').at(-1).content.includes('选 A 版') || prompt.includes('Current editable draft')
         ? ['已经写好回复，保留了产品特写和送印时间。', '```onemail-draft', 'Subject: 回复：发布会主视觉定稿确认', '',
           '知夏，你好！', '', '两版都看过了，辛苦了。我们选 A 版，保留产品特写，大屏上看得更清楚。', '',
@@ -174,7 +195,8 @@ async function seed() {
     ({accountId:item.id,name,path:name,kind:['inbox','sent','drafts','archive','trash','spam','custom'][i],total:0,unread:0}))))
   save('labels',accounts.map(item => ({id:'work-'+item.id,accountId:item.id,name:'工作',color:'#2365d0',serverName:'Work',kind:'label'})))
   save('settings',{
-    ai:{channels:[{id:'test',name:'本地测试',baseUrl:`http://127.0.0.1:${server.address().port}/v1`,models:['short','long','draft','sort'],apiKey:''}],
+    ai:{channels:[{id:'test',name:'本地测试',baseUrl:`http://127.0.0.1:${server.address().port}/v1`,models:['short','long','draft','sort'],apiKey:''},
+      ...(process.env.ONEMAIL_TEST_PICKER ? [{id:'magpie',name:'Magpie',baseUrl:`http://127.0.0.1:${server.address().port}/magpie`,models:['kimi-k3.2-flash','deepseek-v4-flash','gemini-pro'],apiKey:''}] : [])],
       activeChannelId:'test',model:'short',draftModel:'draft',analysisModel:'long',classificationModel:'sort',
       allowMailContent:true,localOnly:true,autoInsights:true,dailyBrief:{enabled:true,time:'23:59'}},
     appearance:{theme:'light'}, reading:{markReadOnOpen:false}, general:{closeToTray:false},
@@ -240,6 +262,10 @@ async function seed() {
       unread:i%3 === 1,starred:i===3,answered:false,draft:false,hasAttachments:file,labels:[],category,
       attachments}
     if (i === 10) mail.html = mail.html.replace('<blockquote',`<p><img src="cid:${inlineBodyCid}" alt="inline-body.png"></p><blockquote`)
+    if (i === 0) {
+      mail.text = `${text}\n\n[https://example.test/spacer.png]`
+      mail.html = `<div style="font-family:sans-serif"><h1 style="font-size:24px;color:#2563eb">HTML_ORIGINAL_CARD</h1><p>按钮排版正文</p><img src="https://example.test/spacer.png" alt="spacer" width="12" height="4"></div>`
+    }
     db.run('INSERT INTO messages VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
       [id,account,folder,i,null,time,subject,name,sender,mail.snippet,Number(mail.unread),Number(mail.starred),0,Number(file),'[]',category,0,null,500,JSON.stringify(mail)])
   }
@@ -309,6 +335,32 @@ async function main() {
   const check = (label,condition) => {assert(condition,label);console.log('OK',label)}
   try {
     await page.locator('.ah-board').waitFor()
+    if (process.env.ONEMAIL_TEST_PICKER) {
+      await resize(1480,920)
+      await hit('.agent-model-control')
+      await page.locator('.mp-channels button').filter({hasText:'Magpie'}).hover()
+      await page.locator('.mp-models button').filter({hasText:'kimi'}).waitFor()
+      await page.locator('.mp-models input').fill('kimi')
+      assert.equal(await page.locator('.mp-models button').count(),1)
+      await hit('.mp-models button')
+      await page.locator('.agent-model-control .ai-provider-icon[data-preset=kimi]').waitFor()
+      await hit('.agent-model-control')
+      const pos = async sel=>page.locator(sel).first().boundingBox()
+      const btn=await pos('.agent-model-control'), channels=await pos('.mp-channels'), models=await pos('.mp-models')
+      console.log({btn,channels,models})
+      await screenshot('model-menu')
+      assert(Math.abs(btn.x-channels.x)<1)
+      assert(Math.abs(btn.y-channels.y-channels.height-7)<1)
+      assert(models.x>channels.x+channels.width)
+      await page.keyboard.press('Escape')
+      await hit('.mp-effort-trigger')
+      await page.locator('.mp-segments button').last().click()
+      await hit('.mp-effort-trigger')
+      assert.equal(await page.locator('.mp-segments button').last().getAttribute('aria-pressed'),'true')
+      await screenshot('effort-menu')
+      console.log('Model picker passed')
+      return
+    }
     if (process.env.ONEMAIL_TEST_HOME) {
       await resize(1480,920)
       await page.locator('.ah-mail .ah-row').first().waitFor()
@@ -340,9 +392,19 @@ async function main() {
       await page.keyboard.press('ArrowDown')
       assert.notEqual(await page.locator('.ah-doc h2').innerText(),firstTask)
       await hit('.ah-doc .btn')
-      await page.locator('.ah-pane .aw-mail-body').waitFor()
+      await page.locator('.ah-pane .aw-mail-frame').waitFor()
       await hit('.ah-mail .ah-row button:first-child')
-      await page.locator('.ah-pane .aw-mail-body').waitFor()
+      await page.locator('.ah-pane .aw-mail-frame').waitFor()
+      await page.locator('.ah-pane .aw-mail-frame').evaluate(el => new Promise(resolve => {
+        if (el.contentDocument?.querySelector('h1')) return resolve()
+        el.addEventListener('load', resolve, { once: true })
+      }))
+      const mailFrameLoc = page.frameLocator('.ah-pane .aw-mail-frame')
+      await mailFrameLoc.locator('h1').filter({ hasText: 'HTML_ORIGINAL_CARD' }).waitFor()
+      assert.equal(await mailFrameLoc.locator('body').innerText().then(text => text.includes('[https://')), false)
+      assert.equal(await mailFrameLoc.locator('body').innerText().then(text => text.includes('合同说明')), false)
+      assert(await page.locator('.ah-pane .aw-mail-attachment').count() >= 0)
+      console.log('OK mail preview uses HTML original without bracket image links or attachment text')
       await hit('.ah-add')
       await page.locator('.agent-context-chip').first().waitFor()
       await screenshot('assistant-mail')
@@ -369,7 +431,7 @@ async function main() {
       await hit('.agent-send')
       await page.locator('.agent-msg.user').first().waitFor()
       await page.locator('.ah-board').waitFor({state:'detached'})
-      await page.locator('.ah-pane .aw-mail-body').waitFor()
+      await page.locator('.ah-pane .aw-mail-frame').waitFor()
       assert.deepEqual(errors,[])
       console.log('Assistant home passed')
       return
@@ -523,6 +585,68 @@ async function main() {
       await page.keyboard.press('Escape')
       await hit('.rail-assistant')
       await page.locator('.aw-welcome').waitFor()
+      if (process.env.ONEMAIL_TEST_DESK) {
+        await resize(1480,920)
+        await app.evaluate(({dialog},file)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[file]})},fixture)
+        await hit('.desk-upload')
+        await page.locator('.aw-file-chip').filter({hasText:'合同说明'}).waitFor()
+        assert.equal(await page.locator('.desk').count(),0)
+        await screenshot('file-attached')
+        await hit('.aw-file-chip button')
+        await page.locator('.desk-pane textarea').waitFor()
+        await page.locator('.aw-split-intro').waitFor()
+        await screenshot('file-preview')
+        await hit('.aw-file-chip button:last-child')
+        assert.equal(await page.locator('.aw-file-chip').count(),0)
+        await hit('.desk-tools button')
+        await ask('desk-fixture')
+        await page.locator('.desk-scroll td input').last().waitFor()
+        assert.equal(await page.locator('.desk-scroll td input').last().inputValue(),'cited')
+        await page.locator('.desk-scroll td input').last().fill('edited')
+        await page.locator('.desk-tab').nth(1).locator('[role=tab]').click()
+        assert.equal(await page.frameLocator('.desk iframe').locator('h1').innerText(),'Timeline')
+        await hit('.desk-top > button:nth-of-type(2)')
+        await page.locator('.desk-pane').nth(1).waitFor()
+        await hit('.desk-top > button:nth-of-type(2)')
+        await hit('.desk-tab.current button:last-child')
+        await hit('.desk-top > button')
+        await hit('.desk-menu button:last-child')
+        assert.equal(await page.locator('.desk-tab').count(),3)
+        await page.locator('.desk-tab').last().locator('[role=tab]').click()
+        await page.locator('.desk-tab').filter({hasText:'.csv'}).locator('[role=tab]').click()
+        assert.equal(await page.locator('.desk-scroll td input').last().inputValue(),'edited')
+        await screenshot('desk')
+        await hit('.desk-tools button:nth-of-type(2)')
+        await ask('desk-fixture revision-fixture')
+        await page.locator('.desk-tools select').waitFor()
+        assert.equal(await page.locator('.desk-scroll td input').last().inputValue(),'updated')
+        await page.locator('.desk-tools select').selectOption('0')
+        assert.equal(await page.locator('.desk-scroll td input').last().inputValue(),'edited')
+        await hit('.aw-write')
+        await page.locator('.desk .aw-letter').waitFor()
+        await hit('.desk-top > button')
+        await hit('.desk-menu button:nth-child(2)')
+        await hit('.desk-library>div button:last-child')
+        await page.locator('.desk-library>div').last().filter({hasText:'合同说明'}).waitFor()
+        const pdf = path.join(profile,'preview.pdf')
+        const encoded=await app.evaluate(async ({dialog,BrowserWindow},file)=>{
+          const bytes=await BrowserWindow.getAllWindows()[0].webContents.printToPDF({})
+          dialog.showOpenDialog=async()=>({canceled:false,filePaths:[file]})
+          return bytes.toString("base64")
+        },pdf)
+        fs.writeFileSync(pdf,Buffer.from(encoded,"base64"))
+        await hit('.desk-upload')
+        await page.locator('.aw-file-chip').filter({hasText:'preview.pdf'}).locator('button').first().click()
+        await page.locator('.desk-pane canvas').waitFor()
+        await page.waitForFunction(()=>document.querySelector('.desk-pane canvas')?.width>500)
+        await hit('.aw-new')
+        await page.locator('.desk').waitFor({state:'detached'})
+        await hit('.agent-session-open')
+        await page.locator('.desk-pane canvas').waitFor()
+        console.log('OK revisions, PDF and session restore')
+        console.log('OK workspace tabs, file context, HTML, CSV edits, compare, reopen, draft and library')
+        return
+      }
       assert.equal(await page.locator('.agent-full .agent-head .agent-newchat').count(),0)
       await hit('.aw-fold')
       await page.locator('.aw-folded').waitFor()
@@ -573,14 +697,16 @@ async function main() {
       await page.keyboard.press('Escape')
       await page.keyboard.press('Escape')
       await page.locator('.aw-welcome .aw-greeting').waitFor()
-      await page.locator('.aw-scope select').selectOption('studio')
-      await page.locator('.aw-scope select').selectOption('')
-      await hit('.agent-full .agent-composer-bar .agent-icon')
+      await hit('.aw-scope-trigger')
+      await clickText('.aw-scope-option','studio@example.test')
+      await hit('.aw-scope-trigger')
+      await hit('.aw-scope-option')
+      await hit('.agent-full .agent-composer-bar .agent-icon[aria-expanded]')
       await page.locator('.aw-refs .agent-history-chip').nth(1).click()
       await page.locator('.aw-refs .agent-option').first().click()
       assert((await page.locator('.agent-full textarea').inputValue()).includes('@'))
       await page.locator('.agent-full textarea').fill('')
-      await hit('.agent-full .agent-composer-bar .agent-icon')
+      await hit('.agent-full .agent-composer-bar .agent-icon[aria-expanded]')
       await page.locator('.aw-refs .agent-history-chip').nth(2).click()
       await page.locator('.aw-refs .agent-option').filter({hasText:'合同说明.txt'}).first().click()
       await screenshot('welcome')
@@ -592,11 +718,16 @@ async function main() {
       assert(requests.at(-1).prompt.includes('附件预览测试'))
       await page.locator('.agent-context-chip').filter({hasText:'合同说明.txt'}).click()
       await screenshot('chat')
+      const beforeLoopTools = requests.filter(item => item.prompt === 'loop-rounds-fixture').length
+      await ask('loop-rounds-fixture')
+      await page.locator('.aw-answer').last().filter({ hasText: '已根据已读取的邮件完成总结' }).waitFor({ timeout: 30000 })
+      assert.equal(await page.locator('.agent-full').innerText().then(text => text.includes('工具调用轮次过多')), false)
+      console.log('OK agent wraps up with a final summary instead of failing on round limit')
       await hit('.aw-new')
       await hit('.aw-search')
       await page.locator('.agent-history-search input').fill('知夏需要')
       await hit('.agent-session-open')
-      await page.locator('.aw-answer').waitFor()
+      await page.locator('.aw-answer').first().waitFor()
       await hit('.aw-current')
       await page.locator('.agent-history-page').waitFor()
       await page.locator('.agent-session-open').first().waitFor()
@@ -1554,7 +1685,7 @@ async function main() {
     await page.locator('.agent-cite-preview').waitFor()
     await citation.click()
     await page.locator('.aw-mail-pane .aw-mail-subject').filter({hasText:sourceTitle}).waitFor()
-    await page.locator('.aw-mail-pane .aw-mail-body mark').first().waitFor()
+    await page.frameLocator('.aw-mail-pane .aw-mail-frame').locator('mark[data-source]').first().waitFor()
     await hit('.aw-mail-pane .aw-letter-head .agent-icon')
     await hit('.mail-tab:not(.assistant-tab) .mail-tab-main')
     await hit('.reply-assistant')

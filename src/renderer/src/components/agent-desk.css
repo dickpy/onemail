@@ -1,0 +1,191 @@
+.agent-full .desk,
+.desk-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  position: relative;
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+}
+.agent-full .desk.expanded {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+}
+.desk .aw-letter {
+  position: relative;
+  inset: auto;
+  border: 0;
+  z-index: auto;
+  min-height: 0;
+  height: 100%;
+}
+.desk-body {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+  min-width: 0;
+}
+.desk-pane:first-child {
+  border: 0;
+}
+.desk-top,
+.desk-tabs,
+.desk-tab,
+.desk-tools,
+.desk-library > div {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.desk-top,
+.desk-tools {
+  padding: 5px 7px;
+  gap: 2px;
+  min-height: 43px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+}
+.desk-top {
+  background: var(--content-soft);
+}
+.desk :is(.desk-top, .desk-tools, .desk-menu, .desk-library) button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px;
+  color: var(--muted);
+  border: 0;
+  background: none;
+  border-radius: 7px;
+  font-size: 12px;
+  flex: none;
+}
+.desk :is(.desk-top, .desk-tools, .desk-menu, .desk-library) button:hover {
+  background: var(--aw-tint);
+  color: var(--tone);
+}
+.desk-tabs {
+  gap: 4px;
+  overflow: auto;
+  scrollbar-width: thin;
+  flex: 1;
+}
+.desk-tab {
+  border-radius: 8px;
+  flex: none;
+  max-width: 175px;
+  padding-right: 2px;
+}
+.desk-tab.current {
+  background: var(--surface);
+  box-shadow: 0 1px 3px #10244a12;
+}
+.desk-tab.current button:first-child {
+  color: var(--text);
+  font-weight: 600;
+}
+.desk .desk-top .desk-tab button:first-child {
+  min-width: 0;
+  flex: 1;
+}
+.desk-tab svg {
+  flex: none;
+}
+.desk-tab span,
+.desk-tools span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+}
+.desk-menu {
+  position: absolute;
+  right: 12px;
+  top: 44px;
+  z-index: 12;
+  background: var(--surface);
+  box-shadow: 0 6px 22px #10244a22;
+  border: 1px solid var(--border);
+  padding: 6px;
+  border-radius: 12px;
+  max-width: 90%;
+  overflow-wrap: anywhere;
+}
+.desk-menu button {
+  width: 100%;
+}
+.desk-pane > iframe,
+.desk-pane > textarea,
+.desk-scroll {
+  min-height: 0;
+  flex: 1;
+  width: 100%;
+  border: 0;
+  overflow: auto;
+}
+.desk-pane > iframe {
+  background: white;
+}
+.desk-pane > textarea {
+  resize: none;
+  padding: 22px;
+  color: var(--text);
+  background: var(--surface);
+  font:
+    14px/1.8 Consolas,
+    monospace;
+}
+.desk-scroll table {
+  border-collapse: collapse;
+}
+.desk-scroll td {
+  border: 1px solid var(--border);
+  padding: 0;
+}
+.desk-scroll input {
+  background: transparent;
+  border: none;
+  color: var(--text);
+  padding: 9px;
+  width: 136px;
+}
+.desk-scroll tr:first-child {
+  background: var(--aw-tint);
+}
+.desk-library {
+  padding: 20px;
+  font-size: 13px;
+}
+.desk-library > input {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  width: 100%;
+  margin: 12px 0;
+}
+.desk-library p {
+  color: var(--muted);
+  line-height: 1.7;
+}
+.desk-library > div {
+  border-bottom: 1px solid var(--border);
+  padding: 7px 0;
+}
+.desk .desk-library > div button:first-child {
+  flex: 1;
+  overflow-wrap: anywhere;
+  text-align: left;
+  color: var(--text);
+}
+@container assistant (max-width:710px) {
+  .agent-full .desk {
+    position: absolute;
+    inset: 0;
+    z-index: 8;
+  }
+  .desk-body {
+    flex-direction: column;
+  }
+}

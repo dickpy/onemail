@@ -30,6 +30,10 @@ import { gmailModify, gmailSetFlags } from './gmail'
 import { graphMove, graphDelete, graphSetFlags } from './graph'
 import { requestApproval } from './approvals'
 import { sendMail } from './smtp'
+import { prepare as prepareAttachment } from './attachments'
+import { extract } from './attachmentText'
+import { previewOfficeDocument } from './documentPreview'
+import { stripBodyHtml } from './mailBody'
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js'
@@ -125,6 +129,19 @@ export const MCP_TOOLS = [
     name: 'read_mail',
     description: 'Read one message by id.',
     inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] }
+  },
+  {
+    name: 'read_attachment',
+    description: 'Read text from one non-inline attachment. Call only when the user needs attachment contents.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'Message id' },
+        attachment_id: { type: 'string' },
+        offset: { type: 'number', description: 'Character offset for long attachments, defaults to 0' }
+      },
+      required: ['id', 'attachment_id']
+    }
   },
   {
     name: 'archive_mail',
@@ -233,6 +250,7 @@ const BACKGROUND_READ_TOOLS = new Set([
   'list_accounts',
   'list_mail',
   'read_mail',
+  'read_attachment',
   'search_mail',
   'list_calendar'
 ])
@@ -459,7 +477,7 @@ export async function callMcpTool(name: string, args: Record<string, unknown>): 
     if (accountIds.length !== 1) throw new Error(mainT('mcp.chooseSender'))
     args.account_id = accountIds[0]
   }
-  const ids = name === 'read_mail' ? [String(args.id)] : idsOf(args)
+  const ids = name === 'read_mail' || name === 'read_attachment' ? [String(args.id)] : idsOf(args)
   for (const id of ids) {
     const mail = getMessage(id)
     if (!mail || !accountIds.includes(mail.accountId) || !agentCanAccess(mail)) throw new Error(mainT('mcp.mailOutOfScope'))
@@ -519,7 +537,47 @@ export async function callMcpTool(name: string, args: Record<string, unknown>): 
   if (name === 'read_mail') {
     const detail = getMessage(String(args.id ?? ''))
     if (!detail) throw new Error('Message not found')
-    return mailResult([detail],true)
+    const result = mailResult([detail], true)
+    try {
+      const data = JSON.parse(result.content[0].text) as Record<string, unknown>
+      data.attachments = (detail.attachments ?? [])
+        .filter(item => !item.inline)
+        .map(item => ({ id: item.id, filename: item.filename, contentType: item.contentType, size: item.size }))
+      result.content[0].text = JSON.stringify(data)
+    } catch {
+      // keep original result when serialization is unexpected
+    }
+    return result
+  }
+  if (name === 'read_attachment') {
+    const detail = getMessage(String(args.id ?? ''))
+    if (!detail) throw new Error('Message not found')
+    const attachmentId = String(args.attachment_id ?? '')
+    const part = (detail.attachments ?? []).find(item => item.id === attachmentId && !item.inline)
+    if (!part) throw new Error(mainT('err.attachmentNotFound'))
+    const file = await prepareAttachment(detail.id, part.id)
+    const size = (await fs.promises.stat(file)).size
+    if (size > 32 * 1024 * 1024) throw new Error(mainT('err.attachmentUnreadable'))
+    const ext = path.extname(part.filename || file).toLowerCase()
+    let text = ''
+    const office = await previewOfficeDocument(file, ext).catch(() => null)
+    if (office?.kind === 'document') text = stripBodyHtml(office.content)
+    else text = await extract(file, ext)
+    const offset = Math.max(0, Math.floor(Number(args.offset) || 0))
+    const chunkSize = 10000
+    const chunk = text.slice(offset, offset + chunkSize)
+    return {
+      content: [{
+        type: 'text' as const,
+        text: JSON.stringify({
+          filename: part.filename,
+          offset,
+          totalLength: text.length,
+          truncated: offset + chunk.length < text.length,
+          text: chunk
+        })
+      }]
+    }
   }
   if (name === 'find_settings') {
     const query = String(args.query ?? '').toLowerCase()

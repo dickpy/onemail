@@ -155,6 +155,7 @@ const api: OnemailAPI = {
   taskSave: task => ipcRenderer.invoke('agent-tasks:save', task),
   taskDelete: id => ipcRenderer.invoke('agent-tasks:delete', id),
   taskRun: id => ipcRenderer.invoke('agent-tasks:run', id),
+  importWorkspaceFiles: () => ipcRenderer.invoke('agent:import-files'),
   agentStart: (request: AgentStartRequest) => ipcRenderer.invoke('agent:start', request),
   agentCancel: (sessionId: string) => ipcRenderer.invoke('agent:cancel', sessionId),
   agentModels: (engine: AgentEngine) => ipcRenderer.invoke('agent:models', engine),

@@ -6,6 +6,7 @@ import { messageKey } from './imap'
 import { deleteByRemoteIds, getMeta, setMeta, upsertMessage } from './db'
 import { applyCategory } from './category'
 import { mainT } from './i18n'
+import { escapeBodyHtml, sanitizeEmailHtml, stripBodyHtml } from './mailBody'
 
 const BASE = 'https://graph.microsoft.com/v1.0'
 
@@ -223,8 +224,10 @@ export async function fetchGraphMessage(account: Account, folderPath: string, id
     ...summary,
     bcc: addresses(item.bccRecipients),
     replyTo: addresses(item.replyTo),
-    text: body.contentType === 'text' ? String(body.content ?? '') : stripHtml(String(body.content ?? '')),
-    html: body.contentType === 'html' ? String(body.content ?? '') : `<div style="white-space:pre-wrap">${escapeHtml(String(body.content ?? ''))}</div>`,
+    text: body.contentType === 'text' ? String(body.content ?? '') : stripBodyHtml(String(body.content ?? '')),
+    html: body.contentType === 'html'
+      ? sanitizeEmailHtml(String(body.content ?? ''))
+      : `<div style="white-space:pre-wrap">${escapeBodyHtml(String(body.content ?? ''))}</div>`,
     rawHeaders: headerMap,
     attachments,
     inReplyTo: headerMap['in-reply-to'] || undefined,
@@ -240,14 +243,6 @@ export async function fetchGraphMessage(account: Account, folderPath: string, id
   upsertMessage(detail, detail)
   syncInvitation(detail)
   return detail
-}
-
-function stripHtml(html: string): string {
-  return html.replace(/<style[\s\S]*?<\/style>/gi, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
-}
-
-function escapeHtml(text: string): string {
-  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 }
 
 export async function graphSetFlags(

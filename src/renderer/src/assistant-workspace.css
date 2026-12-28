@@ -140,7 +140,7 @@
 .agent-full .agent-history-logo img {max-width:16px;max-height:16px}
 .agent-full .agent-history-copy b {font-size:13px;font-weight:500}
 .agent-full .agent-history-foot {padding:12px 0 0;font-size:11px}
-.agent-full.aw-split .aw-main {flex:0 0 42%;background:var(--content-soft);--aw-pad:22px}
+.agent-full.aw-split .aw-main {flex:0 0 42%;background:var(--surface);--aw-pad:22px}
 .aw-letter {border-left:1px solid var(--border);background:var(--surface)}
 .aw-letter-head {font-size:14px}
 .aw-paper {flex:1;min-height:0;display:flex;flex-direction:column;width:min(86%,750px);margin:auto}
@@ -157,7 +157,17 @@
 .aw-link {color:var(--aw-mark)}
 .aw-review {padding:9px 16px;background:var(--tone);color:var(--chrome-inverse)}
 .aw-split .aw-main .agent-blank {justify-content:center;flex-direction:column}
-.aw-split .aw-main .agent-blank p {font-size:18px}
+.agent-full .aw-split-intro {display:grid;justify-items:center;text-align:center;gap:7px;padding:0 14px}
+.agent-full .aw-split-intro img {width:min(260px,72cqw);height:auto;max-height:120px;object-fit:contain;mix-blend-mode:multiply;margin-bottom:10px}
+html[data-theme=dark] .agent-full .aw-split-intro img {mix-blend-mode:screen;filter:invert(1) hue-rotate(180deg)}
+.agent-full .aw-split-intro h2 {margin:0;font-size:19px;font-weight:550;letter-spacing:.02em;line-height:1.5;color:var(--text)}
+.agent-full .aw-split-intro small {font-size:13px;line-height:1.6;color:var(--muted)}
+.agent-full .agent-attachments .aw-file-chip {padding:0 4px 0 9px;background:var(--aw-tint);border:1px solid var(--border);height:32px}
+.agent-full .aw-file-chip button {display:flex;min-width:0;gap:6px;align-items:center;background:none;color:inherit;border:0;padding:3px;font-size:12px}
+.agent-full .aw-file-chip button:last-child,.agent-full .aw-file-chip svg {flex:none}
+.agent-full .aw-file-chip button:hover {color:var(--tone)}
+.agent-full .aw-file-chip span {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+@media(max-height:620px){.agent-full .aw-split-intro img {display:none}}
 @container assistant (max-width: 940px) {
   .agent-full.aw-split .aw-main {flex-basis:46%}
   .aw-paper {width:92%}
@@ -254,6 +264,27 @@
   border-radius: 3px;
   background: color-mix(in srgb, var(--tone) 20%, transparent);
   color: inherit;
+}
+.aw-mail-body-frame { padding: 6px 0 18px; }
+.aw-mail-frame { display: block; width: 100%; min-height: 120px; border: 0; background: transparent; }
+.aw-mail-images-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 7px 11px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.aw-mail-images-bar button {
+  margin-left: auto;
+  border: 0;
+  background: none;
+  color: var(--aw-mark, var(--tone));
+  cursor: pointer;
+  font-size: 12px;
 }
 .aw-mail-state {
   padding: 36px 0;

@@ -6,6 +6,8 @@ import { messageKey } from './imap'
 import { deleteByRemoteIds, getMeta, setMeta, upsertMessage } from './db'
 import { applyCategory } from './category'
 import { mainT } from './i18n'
+import { escapeBodyHtml, sanitizeEmailHtml, stripBodyHtml } from './mailBody'
+import { currentText } from '../shared/mailTasks'
 
 const BASE = 'https://gmail.googleapis.com/gmail/v1/users/me/'
 
@@ -53,12 +55,67 @@ interface GmailPart {
   parts?: GmailPart[]
 }
 
-function collectBodies(part: GmailPart | undefined, out: { html?: string; text?: string; attachments: GmailPart[] }): void {
+interface GmailBodies {
+  html?: string
+  text?: string
+  htmlExternal?: string
+  textExternal?: string
+  attachments: GmailPart[]
+  calendar: GmailPart[]
+}
+
+function isAttachmentPart(part: GmailPart): boolean {
+  return Boolean(part.filename || part.body?.attachmentId)
+}
+
+function collectAttachmentParts(part: GmailPart | undefined, out: GmailPart[]): void {
+  if (!part || part.mimeType === 'message/rfc822') return
+  if (isAttachmentPart(part)) {
+    out.push(part)
+    return
+  }
+  for (const child of part.parts ?? []) collectAttachmentParts(child, out)
+}
+
+function collectBodies(part: GmailPart | undefined, out: GmailBodies, alternative = false): void {
   if (!part) return
-  if (part.mimeType === 'text/html' && part.body?.data) out.html = decodeBase64Url(part.body.data).toString('utf8')
-  if (part.mimeType === 'text/plain' && part.body?.data) out.text = decodeBase64Url(part.body.data).toString('utf8')
-  if (part.filename || part.body?.attachmentId || part.mimeType==='text/calendar') out.attachments.push(part)
-  for (const child of part.parts ?? []) collectBodies(child, out)
+  if (isAttachmentPart(part)) {
+    out.attachments.push(part)
+    if (part.mimeType === 'text/calendar' || /\.ics$/i.test(part.filename || '')) out.calendar.push(part)
+    return
+  }
+  if (part.mimeType === 'text/calendar') {
+    out.calendar.push(part)
+    return
+  }
+  if (part.mimeType === 'message/rfc822') return
+  if (part.mimeType === 'text/html') {
+    if (part.body?.data) {
+      const value = decodeBase64Url(part.body.data).toString('utf8')
+      out.html = alternative ? value : [out.html, value].filter(Boolean).join('\n')
+    } else if (part.body?.attachmentId && (!alternative || !out.html)) {
+      out.htmlExternal = part.body.attachmentId
+    }
+  } else if (part.mimeType === 'text/plain') {
+    if (part.body?.data) {
+      const value = decodeBase64Url(part.body.data).toString('utf8')
+      out.text = alternative ? value : [out.text, value].filter(Boolean).join('\n')
+    } else if (part.body?.attachmentId && (!alternative || !out.text)) {
+      out.textExternal = part.body.attachmentId
+    }
+  }
+  const children = part.parts ?? []
+  if (part.mimeType === 'multipart/alternative') {
+    const htmlChild = children.filter(child => child.mimeType === 'text/html')
+    const plainChild = children.filter(child => child.mimeType === 'text/plain' && !isAttachmentPart(child))
+    for (const child of htmlChild) collectBodies(child, out, false)
+    for (const child of plainChild) collectBodies(child, out, true)
+    for (const child of children) {
+      if (!htmlChild.includes(child) && !plainChild.includes(child)) collectBodies(child, out, false)
+    }
+    return
+  }
+  for (const child of children) collectBodies(child, out, false)
 }
 
 // Include MIME part descriptors without downloading encoded bodies during list sync.
@@ -86,10 +143,10 @@ function summaryFromGmail(account: Account, folderPath: string, item: Record<str
   const dateHeader = header(headers, 'Date')
   const internal = Number(item.internalDate ?? Date.now())
   const labels = (item.labelIds as string[] | undefined) ?? []
-  const bodies: { html?: string; text?: string; attachments: GmailPart[] } = { attachments: [] }
-  collectBodies(payload, bodies)
+  const collectedAttachments: GmailPart[] = []
+  collectAttachmentParts(payload, collectedAttachments)
   const remoteId = String(item.id ?? '')
-  const attachments = gmailAttachments(bodies.attachments)
+  const attachments = gmailAttachments(collectedAttachments)
   const summary: MessageSummary = {
     id: messageKey(account.id, folderPath, hashId(remoteId)),
     accountId: account.id,
@@ -237,28 +294,41 @@ export async function fetchGmailMessage(account: Account, folderPath: string, id
   const item = await api(account, `messages/${id}?format=full`)
   const summary = summaryFromGmail(account, folderPath, item)
   const payload = (item.payload ?? {}) as GmailPart
-  const bodies: { html?: string; text?: string; attachments: GmailPart[] } = { attachments: [] }
+  const bodies: GmailBodies = { attachments: [], calendar: [] }
   collectBodies(payload, bodies)
   const attachments = summary.attachments || []
+  if (bodies.htmlExternal) {
+    bodies.html = (await gmailDownloadAttachment(account, id, bodies.htmlExternal).catch(() => undefined))?.toString('utf8') ?? bodies.html
+  }
+  if (bodies.textExternal && !bodies.text) {
+    bodies.text = (await gmailDownloadAttachment(account, id, bodies.textExternal).catch(() => undefined))?.toString('utf8') ?? ''
+  }
   let calendarText:string|undefined
-  for (const part of bodies.attachments) {
-    if (part.mimeType==='text/calendar' || /\.ics$/i.test(part.filename || '')) {
-      if (part.body?.data) calendarText=decodeBase64Url(part.body.data).toString('utf8')
-      else if (part.body?.attachmentId && (part.body.size ?? 0)<=1000000) {
-        calendarText=(await gmailDownloadAttachment(account,id,part.body.attachmentId).catch(()=>undefined))?.toString('utf8')
-      }
+  for (const part of bodies.calendar) {
+    if (part.body?.data) calendarText = decodeBase64Url(part.body.data).toString('utf8')
+    else if (part.body?.attachmentId && (part.body.size ?? 0) <= 1000000) {
+      calendarText = (await gmailDownloadAttachment(account, id, part.body.attachmentId).catch(() => undefined))?.toString('utf8')
     }
+    if (calendarText) break
   }
   const headers: Record<string, string> = {}
   for (const headerItem of payload.headers ?? []) {
     if (headerItem.name) headers[headerItem.name.toLowerCase()] = headerItem.value ?? ''
   }
+  const rawHtml = (bodies.html ?? '').trim()
+  const text = (bodies.text ?? '').trim() || stripBodyHtml(rawHtml)
+  const html = rawHtml
+    ? sanitizeEmailHtml(rawHtml)
+    : text
+      ? `<div style="white-space:pre-wrap">${escapeBodyHtml(text)}</div>`
+      : ''
   const detail: MessageDetail = {
     ...summary,
     bcc: [],
     replyTo: parseAddress(header(payload.headers, 'Reply-To')),
-    text: bodies.text ?? '',
-    html: bodies.html ?? `<div style="white-space:pre-wrap">${escapeHtml(bodies.text ?? '')}</div>`,
+    text,
+    html,
+    snippet: currentText(text || summary.snippet || '').replace(/\s+/g, ' ').trim().slice(0, 500) || summary.snippet,
     rawHeaders: headers,
     calendarText,
     attachments,
@@ -271,10 +341,6 @@ export async function fetchGmailMessage(account: Account, folderPath: string, id
   upsertMessage(detail, detail)
   syncInvitation(detail)
   return detail
-}
-
-function escapeHtml(text: string): string {
-  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 }
 
 export async function gmailSetFlags(

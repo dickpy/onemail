@@ -1,7 +1,9 @@
+import { ModelPopup, ModelChannels } from './AgentModelMenu'
+import { DeskPanel, useDesk, forgetDesk, importFiles, outputs } from './AgentDesk'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
-  AtSign, FilePenLine, ArrowUpRight, Paperclip,
+  BookOpen, PanelsTopLeft, AtSign, FilePenLine, ArrowUpRight, Paperclip,
   ArrowLeft, PanelLeftClose, PanelLeftOpen, MailPlus, SquarePen, Sun, Sunrise,
   Brain,
   Pencil,
@@ -17,10 +19,8 @@ import {
   Sparkles,
   Check,
   ChevronDown,
-  ChevronRight,
   Gauge,
   History,
-  Infinity,
   Eye,
   Loader2,
   Mail,
@@ -243,8 +243,31 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
 
   const [sessionId, setSessionId] = useState(() => (workspace ? workspaceSessions.get(sessionKey) : readStore(sessionKey)) || newSessionId())
   const [draft, setDraftState] = useState<WorkingDraft | undefined>(() => workspace ? workingCopies.get(sessionId) : undefined)
-  const [editing, setEditing] = useState(Boolean(draft))
-  const [mailPane, setMailPane] = useState<{ source: AgentSource; quote?: string } | null>(null)
+  const desk = useDesk(sessionKey + sessionId)
+  const revision = useRef<(typeof desk.tabs)[number] | undefined>(undefined)
+  const editing = desk.active === 'draft'
+  const mailPane = desk.active
+  const showDraft = () => desk.open({id:'draft',kind:'draft',name:t('workspace.agent.draft')})
+  function library() {
+    setView('chat')
+    desk.open({id:'library',kind:'library',name:zh?'文档与知识库':'Library'})
+  }
+  async function upload(preview = false){
+    try {
+      const files = await importFiles()
+      for (const f of files) if (f.error) toast('error',f.name+': '+f.error)
+      const valid=files.filter(f=>!f.error)
+      if (!valid.length) return
+      if (preview) return desk.open(...valid)
+      const room = 4 - desk.refs.length
+      if (valid.length > room) {
+        toast('info', tr('每次最多引用 4 个文件，请减少选择后重试。','Attach up to 4 files. Select fewer files and retry.'))
+        return
+      }
+      desk.patch({ refs: [...desk.refs, ...valid] })
+      inputRef.current?.focus()
+    } catch(e){toast('error',String(e))}
+  }
   const draftRef = useRef(draft)
   const sentDraft = useRef<WorkingDraft | undefined>(undefined)
   const finished = useRef(false)
@@ -296,7 +319,7 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
   const [sessionFilter, setSessionFilter] = useState('')
   const [historyEngine, setHistoryEngine] = useState<'all' | AgentEngine>('all')
   const [modelChannel, setModelChannel] = useState('')
-  const [modelQuery, setModelQuery] = useState('')
+  const effortTriggerRef = useRef<HTMLButtonElement>(null)
   const [useSelection, setUseSelection] = useState(!workspace)
   const [showLatest, setShowLatest] = useState(false)
   const followFeed = useRef(true)
@@ -396,8 +419,6 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
     const copy = workspace ? workingCopies.get(sessionId) : undefined
     setDraftState(copy)
     draftRef.current = copy
-    setEditing(Boolean(copy))
-    setMailPane(null)
     setAttached([])
     setInput('')
     sentInSession.current = false
@@ -481,7 +502,7 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
       event.stopPropagation()
       if (menuOpen) setMenuOpen(null)
       else if (searchVisible) { setSearchVisible(false); setSessionFilter('') }
-      else if (editing) setEditing(false)
+      else if (editing) desk.hide()
       else setView('chat')
     }
     document.addEventListener('keydown', handler)
@@ -656,11 +677,19 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
     finished.current = false
     const last = feed[feed.length - 1]
     if (last?.kind !== 'assistant' || !accounts.length) return
-    const { preview } = parsePreview(last.text)
+    const results = outputs(last.text,last.id)
+    const previous = revision.current
+    const result = results.tabs[0]
+    if (previous && results.tabs.length === 1 && result.kind === previous.kind &&
+        desk.tabs.some(t=>t.id===previous.id && t.text===previous.text)) {
+      const next = {...previous, text:result.text, versions:[...(previous.versions||[]),previous.text||''].slice(-10)}
+      desk.open(next)
+      desk.patch({refs:desk.refs.map(t=>t.id===next.id?next:t)})
+    } else if(results.tabs.length)desk.open(...results.tabs)
+    const { preview } = parsePreview(results.prose)
     if (!preview || draftRef.current !== sentDraft.current) return
     updateDraft(workingDraft(preview, accounts[0].id, sentDraft.current))
-    setEditing(true)
-    setMailPane(null)
+    showDraft()
     setSearchVisible(false)
     setSessionFilter('')
   }, [busy, feed, status])
@@ -673,8 +702,7 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
     setView('chat')
     setSessionFilter('')
     setSearchVisible(false)
-    setEditing(true)
-    setMailPane(null)
+    showDraft()
   }
 
   const send = async (text: string) => {
@@ -692,6 +720,7 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
     sentInSession.current = true
     finished.current = false
     sentDraft.current = workspace && editing ? draft : undefined
+    revision.current = desk.refs.find(t=>t.generated && t.id===desk.active)
     lastPrompt.current = prompt
     sources.current = []
     setStatus('analyzing')
@@ -718,6 +747,7 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
           scopeLabel: scope,
           workspace,
           files: attached.flatMap(ref => ref.attachmentId ? [{ messageId: ref.id, attachmentId: ref.attachmentId }] : []),
+          resources: workspace ? desk.refs.map(r=>({name:r.name,text:r.text?.slice(0,20000)||""})) : undefined,
           editingDraft: sentDraft.current ? { subject: sentDraft.current.subject, text: sentDraft.current.text } : undefined,
           messageIds
         }
@@ -845,6 +875,7 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
     try {
       await window.onemail.updateAgentSession(session.id, change, range)
       if (change.remove) workingCopies.delete(session.id)
+      if(change.remove){forgetDesk(sessionKey+session.id);workingCopies.delete(session.id)}
       if (change.remove && session.id === sessionId) startNew()
       loadSessions()
     } catch (error) {
@@ -920,34 +951,12 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
   const currentEffortLabel = effortLabel(effort)
   const effortShort = (value: AgentEffort) =>
     value === 'low' || value === 'medium' || value === 'high' ? t(`workspace.agent.effortShort.${value}`) : effortLabel(value)
-  const effortIndex = Math.max(0, effortOptions.indexOf(effort))
-  const effortProgress = effortOptions.length > 1
-    ? effortIndex / (effortOptions.length - 1) * 100
-    : 0
   const permissionLabel = (mode: AgentPermissionMode) => t(`workspace.agent.permission.${mode}.label`)
   const permissionDescription = (mode: AgentPermissionMode) => t(`workspace.agent.permission.${mode}.desc`)
   const permissionIcon = (mode: AgentPermissionMode, size = 13) => {
     if (mode === 'readonly') return <Eye size={size} />
     if (mode === 'full') return <ShieldAlert size={size} />
     return <ShieldCheck size={size} />
-  }
-  const resetEffort = () => {
-    const preferred = activeModelOption?.defaultEffort
-    const fallback = preferred && effortOptions.includes(preferred)
-      ? preferred
-      : effortOptions.includes('medium')
-        ? 'medium'
-        : effortOptions[effortOptions.length - 1]
-    if (fallback) chooseEffort(fallback, false)
-  }
-  const openModelEffort = () => {
-    setModelQuery('')
-    const next = effortOptions.length > 1 ? 'effort' : 'model'
-    if (menuOpen === 'effort' || menuOpen === 'model') {
-      setMenuOpen(null)
-      return
-    }
-    openAnchoredMenu(next, modelTriggerRef.current, next === 'effort' ? 286 : 350, 'right')
   }
   const activeUsage = usage && !busy ? usage : null
   const waiting = approval?.sessionId === sessionId
@@ -958,22 +967,9 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
       : ''
   const contextIds = workspace ? [] : selectedIds.length ? selectedIds : selected ? [selected.id] : []
   const headerStatus = statusLabel || (useSelection && contextIds.length ? t('workspace.agent.contextReady') : '')
-  const query = modelQuery.trim().toLowerCase()
-  const visibleModels = (catalog?.models ?? []).filter(item =>
-    !query || `${item.label} ${item.id} ${item.channel ?? ''} ${item.hint ?? ''}`.toLowerCase().includes(query)
-  )
-  const modelTag = (item: AgentModelOption) =>
-    /reason|thinking|r1/i.test(item.id) ? t('workspace.agent.tagReasoning')
-      : /flash|haiku|mini|turbo|lite|instant|fast/i.test(item.id) ? t('workspace.agent.tagFast')
-        : item.id === catalog?.defaultModel ? t('workspace.agent.tagRecommended') : ''
   const shortModelName = (label: string) => label.includes('/') ? label.split('/').pop() || label : label
   const modelChannelName = activeModelOption?.channel || ''
   const modelControlTitle = [modelChannelName, shortModelName(modelLabel)].filter(Boolean).join(' · ')
-  const modelSource = (item: AgentModelOption) => {
-    const channel = item.channel || item.hint || agent.name
-    const prefix = item.id.slice(0, Math.max(0, item.id.lastIndexOf('/')))
-    return prefix && prefix.toLowerCase() !== channel.toLowerCase() ? channel + ' · ' + prefix : channel
-  }
   const modelSelected = (item: AgentModelOption) => item.id === model && (item.channelId ?? '') === (modelChannel || activeModelOption?.channelId || '')
   const sessionText = sessionFilter.trim().toLowerCase()
   const runningIds = new Set(taskData.runs.filter(run => run.status === 'running').map(run => run.id))
@@ -1009,7 +1005,6 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
   const recentMail = workspace || menuOpen !== 'mail' ? [] : messages.filter(mail => !mail.localDraftId && !attached.some(item => item.id === mail.id) &&
     (mail.subject + ' ' + mail.from.name + ' ' + mail.from.email).toLowerCase().includes(mailQuery.trim().toLowerCase()))
   const toggleMenu = (next: typeof menuOpen) => {
-    setModelQuery('')
     setMailQuery('')
     setMenuOpen(menuOpen === next ? null : next)
   }
@@ -1019,7 +1014,6 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
     width: number,
     align: 'left' | 'right' = 'left'
   ) => {
-    setModelQuery('')
     setMailQuery('')
     if (menuOpen === next) {
       setMenuOpen(null)
@@ -1053,12 +1047,10 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
   if (!open) return null
 
   const splitDraft = workspace && view === 'chat' && editing && draft
-  const splitMail = workspace && view === 'chat' && Boolean(mailPane)
-  const split = Boolean(splitDraft || splitMail)
+  const split = workspace && view === 'chat' && !!desk.active
   const fold = (value: boolean) => {
     if (split && (panelRef.current?.clientWidth ?? 0) <= 1080) {
-      setEditing(false)
-      setMailPane(null)
+      desk.hide()
     }
     if (previewFold !== undefined) setPreviewFold(value)
     else {
@@ -1107,7 +1099,10 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
             <button className="aw-nav aw-write" title={writeLabel} aria-pressed={!!splitDraft} onClick={()=>void openDraft()}>
               <MailPlus size={18}/><span>{writeLabel}</span>
             </button>
-            <button className="aw-nav aw-task-link" title={taskLabel} aria-pressed={view==='tasks'}
+            <button className="aw-nav" title={zh?'文档与知识库':'Library'} onClick={library}>
+                <BookOpen size={18}/><span>{zh?'文档与知识库':'Library'}</span>
+              </button>
+              <button className="aw-nav aw-task-link" title={taskLabel} aria-pressed={view==='tasks'}
               onClick={()=>showTasks()}>
               <Clock3 size={17}/><span>{taskLabel}</span>
               {taskData.tasks.some(item=>item.enabled) && <small>{taskData.tasks.filter(item=>item.enabled).length}</small>}
@@ -1283,6 +1278,12 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
                 <p>{homeSummary || tr('今天想从哪封信开始？','Which email should we start with?')}</p>
               </div>
               <img src={postcard} alt="" draggable={false}/>
+            </div> : workspace ? <div className="aw-split-intro">
+              <img src={postcard} alt="" draggable={false}/>
+              <h2>{editing ? tr('一起完善这封邮件','Let’s refine this email') : tr('从这里开始对话','Start a conversation')}</h2>
+              <small>{editing ? tr('告诉我想调整的内容或语气','Describe the changes or tone you want') :
+                desk.refs.length ? tr('可以围绕已添加的文件提问','Ask a question about your files') :
+                tr('输入 @ 引用邮件，或用 ＋ 添加文件','Type @ for email or use + to attach files')}</small>
             </div> : <><Sparkles size={26} strokeWidth={1.5}/><p>{t('workspace.agent.blank')}</p></>}
           </div>
         ) : (
@@ -1302,24 +1303,27 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
                 const question = feed.slice(0, index).reverse().find(entry => entry.kind === 'user')
                 const latest = index === feed.length - 1
                 const complete = !latest || !busy
-                const parsed = parsePreview(item.text)
+                const results = outputs(item.text,item.id)
+                const parsed = parsePreview(workspace && complete ? results.prose : item.text)
                 const preview = parsed.preview
                 const text = !workspace && preview ? [parsed.prose, preview.subject, preview.text].filter(Boolean).join('\n\n')
                   : parsed.partial ? (complete ? item.text : t('workspace.agent.drafting')) : parsed.prose
                 const answer = <AgentAnswer key={item.id} text={text} sources={item.sources} complete={complete}
                   onOpenSource={workspace ? (source, quote) => {
-                    setEditing(false)
-                    setMailPane({ source, quote })
+                    desk.open({id:'mail:'+source.id,kind:'mail',name:source.subject||source.sender,source,quote})
                   } : undefined}
                   retry={latest && question?.kind === 'user' ? () => void send(question.text) : undefined} />
                 if (!workspace) return answer
                 return <div key={item.id} className="aw-answer">
                   <img src={gemini} alt=""/>
                   <div>{answer}
+                    {complete && results.tabs.map(tab=><button key={tab.id} className="aw-draft-card" onClick={()=>desk.open(desk.tabs.find(x=>x.id===tab.id)||tab)}>
+                      <PanelsTopLeft size={18}/><span><b>{tab.name}</b></span><ArrowUpRight size={16}/>
+                    </button>)}
                     {complete && preview && <button className="aw-draft-card" onClick={() => void openDraft(preview)}>
                       <FilePenLine size={20}/><span><b>{preview.subject || t('workspace.agent.draft')}</b><small>{preview.text}</small></span><ArrowUpRight size={16}/>
                     </button>}
-                    {complete && !preview && <button className="aw-link aw-convert" onClick={() => void openDraft({subject: '', text: item.text})}>
+                    {complete && !preview && !results.tabs.length && <button className="aw-link aw-convert" onClick={() => void openDraft({subject: '', text: item.text})}>
                       <FilePenLine size={14}/>{t('workspace.agent.manual')}</button>}
                   </div>
                 </div>
@@ -1408,7 +1412,14 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
         </div>}
         <div className="agent-composer">
           <div className="agent-attachments">
-          {attached.map(mail => <button key={JSON.stringify([mail.id, mail.attachmentId])} type="button" className="agent-context-chip"
+            {workspace && desk.refs.map(tab => <div key={tab.id} className="agent-context-chip aw-file-chip">
+              <button type="button" title={tab.name + ' · ' + tr('点击预览','Preview')} onClick={()=>desk.open(desk.tabs.find(t=>t.id===tab.id) || tab)}>
+                <Paperclip size={14}/><span>{tab.name}</span>
+                {!tab.text?.trim() ? tr('仅预览','Preview only') : tab.text.length > 20000 ? '20k…' : null}
+              </button>
+              <button type="button" aria-label={tr('移除文件','Remove file')} onClick={()=>desk.cite(tab)}><X size={13}/></button>
+            </div>)}
+            {attached.map(mail => <button key={JSON.stringify([mail.id, mail.attachmentId])} type="button" className="agent-context-chip"
             onClick={() => setAttached(items => items.filter(item => item !== mail))}>
             {mail.attachmentId ? <Paperclip size={13}/> : <Mail size={13}/>}<span>{mail.subject}</span><X size={13}/>
           </button>)}
@@ -1447,6 +1458,8 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
             }}
           />
           <div className="agent-composer-bar">
+            {workspace&&<button type="button" className="agent-icon desk-upload" title={tr('添加文件到对话','Attach files')} onClick={()=>void upload()}><Plus size={17}/></button>}
+            {workspace&&!split&&(desk.tabs.length>0||desk.closed.length>0)&&<button type="button" className="agent-icon" title={zh?'恢复工作区':'Show workspace'} onClick={()=>desk.open(desk.tabs[0]||desk.closed[0])}><PanelsTopLeft size={16}/></button>}
             <button className="agent-icon" aria-expanded={menuOpen === 'mail'} title={t('workspace.agent.reference')}
               onClick={() => toggleMenu('mail')}>{workspace ? <AtSign size={17}/> : <Plus size={16}/>}</button>
             <button ref={permissionTriggerRef} type="button" disabled={busy}
@@ -1472,18 +1485,18 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
             ) : null}
             <span className="agent-bar-spacer" />
             <button ref={modelTriggerRef} type="button" className="agent-choice agent-model-pill agent-model-control"
-              aria-label={tr('模型与思考强度', 'Model and reasoning effort')}
-              aria-haspopup="dialog" aria-controls="agent-model-effort-menu"
-              aria-expanded={menuOpen === 'effort' || menuOpen === 'model'}
-              title={`${modelControlTitle} · ${currentEffortLabel} · ${effortHint(effort)}`} onClick={openModelEffort}>
-              {!workspace && !catalogLoading && model && <ModelIcon model={model} preset={activeModelOption?.provider || engine} size={15}/>}
+              aria-label={t('workspace.agent.modelMenu')} aria-haspopup="dialog" aria-expanded={menuOpen==='model'}
+              title={modelControlTitle} onClick={()=>toggleMenu('model')}>
+              {!catalogLoading && <ModelIcon model={model || modelLabel} preset={activeModelOption?.provider || engine} size={17}/>}
               <span className="agent-model-control-label">
                 {!workspace && modelChannelName ? <span className="agent-model-channel">{modelChannelName}<i>·</i></span> : null}
                 <span className="agent-model-name">{catalogLoading ? '…' : shortModelName(modelLabel)}</span>
               </span>
-              {effortOptions.length > 1 ? <span className="agent-effort-name">{effortShort(effort)}</span> : null}
               <ChevronDown size={11}/>
             </button>
+            {effortOptions.length > 1 && <button type="button" className="agent-choice mp-effort-trigger" ref={effortTriggerRef}
+              aria-haspopup="dialog" aria-expanded={menuOpen==='effort'} title={currentEffortLabel+' · '+effortHint(effort)}
+              onClick={()=>toggleMenu('effort')}>{effortShort(effort)}<ChevronDown size={11}/></button>}
             {busy
               ? <button type="button" className="agent-send stop" title={t('workspace.agent.stop')} onClick={stop}><Square size={12} /></button>
               : <button type="button" disabled={!input.trim() || catalogLoading || (workspace && !accounts.length)} className={cn('agent-send', (!input.trim() || catalogLoading || (workspace && !accounts.length)) && 'idle')} title={t('workspace.agent.send')} onClick={() => void send(input)}><ArrowUp size={17} strokeWidth={2.4} /></button>}
@@ -1518,57 +1531,22 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
           </div>
           <p className="permission-menu-note">{t('workspace.agent.permissionNote')}</p>
         </div>}
-        {menuOpen === 'model' && <div id="agent-model-effort-menu" className="agent-pop agent-choices models" style={anchoredMenuStyle} role="dialog" aria-label={t('workspace.agent.modelMenu')}>
-          <label className="agent-picker-search"><Search size={14}/>
-            <input autoFocus value={modelQuery} onChange={event => setModelQuery(event.target.value)} placeholder={t('workspace.agent.searchModels')}/>
-          </label>
-          <div className="agent-choice-scroll" role="listbox">
-            {catalogLoading ? <div className="agent-pop-loading"><Loader2 className="spin" size={14}/>{t('workspace.agent.modelsLoading')}</div>
-              : visibleModels.length ? visibleModels.map(item => (
-                <button key={[item.channelId, item.id].join(':')} role="option" aria-selected={modelSelected(item)}
-                  className="agent-option" onClick={() => chooseModel(item)}>
-                  <ModelIcon model={item.id} preset={item.provider || engine} size={18}/>
-                  <span><b title={item.label}>{shortModelName(item.label)}</b><small>{modelSource(item)}</small></span>
-                  {modelSelected(item) ? <Check size={15}/> : <small>{modelTag(item)}</small>}
-                </button>
-              )) : <div className="agent-pop-loading">{query ? t('workspace.agent.noModels') : catalog?.hint || t('workspace.agent.modelsEmpty')}</div>}
-          </div>
-          <button className="agent-option agent-channel-link" onClick={() => { setMenuOpen(null); openSettings('ai') }}>
-            <Settings2 size={14}/>{t('workspace.agent.channelSettings')}
-          </button>
-        </div>}
-        {menuOpen === 'effort' && <div id="agent-model-effort-menu" className="agent-pop agent-choices effort" style={anchoredMenuStyle} role="dialog" aria-label={t('workspace.agent.effortHead')}>
-          <button type="button" className="effort-model-link" title={modelLabel}
-            onClick={() => { setModelQuery(''); openAnchoredMenu('model', modelTriggerRef.current, 350, 'right') }}>
-            <span className="effort-model-link-icon">
-              {!workspace && !catalogLoading && model && <ModelIcon model={model} preset={activeModelOption?.provider || engine} size={14}/>}
-            </span>
-            <span className="effort-model-link-label">{modelControlTitle}</span>
-            <ChevronRight size={12}/>
-          </button>
-          <div className="effort-menu-heading">
-            <span>{t('workspace.agent.effortHead')}</span>
-            <b className="effort-current-label">{effortShort(effort)}</b>
-          </div>
-          <div className="effort-slider-row">
-            <div className="effort-slider-control">
-              <span className="effort-slider-track" aria-hidden="true">
-                <i style={{ width: `${effortProgress}%` }} />
-              </span>
-              <input type="range" min={0} max={Math.max(0, effortOptions.length - 1)} step={1} value={effortIndex}
-                aria-label={t('workspace.agent.effortHead')} aria-valuetext={currentEffortLabel}
-                onChange={(event) => {
-                  const value = effortOptions[Number(event.target.value)]
-                  if (value) chooseEffort(value, false)
-                }} />
-            </div>
-            <button type="button" className="effort-slider-reset" aria-label={tr('恢复默认强度', 'Reset to default')}
-              title={tr('恢复默认强度', 'Reset to default')} onClick={resetEffort}>
-              <Infinity size={14}/>
+        {menuOpen === 'model' && <ModelPopup anchor={modelTriggerRef} label={t('workspace.agent.modelMenu')}>
+          <ModelChannels models={catalog?.models ?? []} agent={agent.name} selected={modelSelected} choose={chooseModel}
+            loading={catalogLoading} hint={catalog?.hint} settings={()=>{setMenuOpen(null);openSettings('ai')}}/>
+        </ModelPopup>}
+        {menuOpen === 'effort' && <ModelPopup anchor={effortTriggerRef} label={t('workspace.agent.effortHead')} effort>
+          <div className="mp-card mp-effort">
+            <button onClick={()=>setMenuOpen('model')} title={modelControlTitle}>
+              <ModelIcon model={model || modelLabel} preset={activeModelOption?.provider || engine} size={18}/>
+              <span className="mp-name">{modelControlTitle}</span><ChevronDown size={13}/>
             </button>
+            <div className="mp-heading">{t('workspace.agent.effortHead')}</div>
+            <div className="mp-segments">{effortOptions.map(value=><button key={value} aria-pressed={value===effort}
+              title={effortHint(value)} onClick={()=>chooseEffort(value)}>{effortShort(value)}</button>)}</div>
+            <small>{effortHint(effort)}</small>
           </div>
-          <p className="effort-slider-hint">{effortHint(effort)}</p>
-        </div>}
+        </ModelPopup>}
         {workspace && menuOpen === 'mail' && <AgentReferences range={range} attached={attached}
           choose={(item, email) => {
             if (!email) setAttached(items => [...items, item])
@@ -1649,12 +1627,12 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
             <span className="aw-space"/>{tr('查看结果','View result')}<ArrowUpRight size={15}/>
           </button>}
         </div>}
-      {splitDraft && <AgentDraft key={sessionId} draft={draft} accounts={accounts}
-        originalId={attached.filter(a => !a.attachmentId).length === 1 ? attached.find(a => !a.attachmentId)?.id : undefined}
-        onChange={updateDraft} onClose={() => setEditing(false)}
-        onHandoff={() => { updateDraft(); setEditing(false) }} />}
-      {splitMail && mailPane && <AgentMailPane key={`${mailPane.source.id}:${mailPane.quote ?? ''}`}
-        source={mailPane.source} quote={mailPane.quote} onClose={() => setMailPane(null)} />}
+      {split && <DeskPanel key={sessionId} desk={desk} upload={()=>upload(true)} library={library} storageKey={'onemail.library.'+sessionKey}
+        draft={draft && <AgentDraft draft={draft} accounts={accounts}
+          originalId={attached.filter(a => !a.attachmentId).length === 1 ? attached.find(a => !a.attachmentId)?.id : undefined}
+          onChange={updateDraft} onClose={() => desk.close('draft')}
+          onHandoff={() => { updateDraft(); desk.close('draft',true) }} />}
+        mail={tab=><AgentMailPane key={tab.source!.id+tab.quote} source={tab.source!} quote={tab.quote} onClose={()=>desk.close(tab.id)}/>} />}
     </section>
   )
   return (
