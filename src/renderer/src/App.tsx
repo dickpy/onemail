@@ -98,7 +98,7 @@ export default function App() {
       if (action==='archive') return moveOut([id],'archive')
       if (action==='later') return moveOut([id],'snooze',Date.now()+3600000)
       await current.openMessage(id)
-      if (action==='reply' && useApp.getState().selectedMessage?.id===id) useApp.setState({replyId:id})
+      if (action==='reply' && useApp.getState().selectedMessage?.id===id) useApp.setState({replyId:id,replyMode:'reply'})
     })
     return () => {
       offMessage()
@@ -204,7 +204,7 @@ export default function App() {
       if (state.paletteOpen || state.settingsTab || state.view === 'add-account') return
       if (event.key === 'Escape') {
         if (state.view === 'assistant') { void state.activateTab(state.activeTabId); return }
-        if (state.replyId) useApp.setState({replyId:''})
+        if (state.replyId) useApp.setState({replyId:'',replyMode:'reply'})
         else if (state.aiOpen) state.setAiOpen(false)
         else if (state.selectedIds.length) state.setSelectedIds([])
         else if (state.view === 'mail') closeMessage()

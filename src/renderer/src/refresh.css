@@ -61,12 +61,13 @@ button, input, select, textarea { font-size: max(12px, calc(14px * var(--ui-scal
 .message-row:hover { background: var(--content-soft); }
 .message-row.bulk .hover-actions { display: none; }
 .message-row:hover .row-check .avatar { visibility: hidden; }
-.message-row:hover .hover-actions { opacity: 0; pointer-events: none; }
 .message-row:hover .message-time { opacity: 0; }
 .message-row:has(.message-attachment-indicator):hover .hover-actions { right: 36px; }
-.message-row:hover .hover-actions, .message-row .hover-actions:focus-within { opacity: 1; pointer-events: auto; }
+.message-row:hover .hover-actions, .message-row .hover-actions:has(:focus-visible) { opacity: 1; pointer-events: auto; }
 .message-row.bulk:hover .hover-actions { opacity: 0; pointer-events: none; }
 .hover-actions { top: 50%; transform: translateY(-50%); right: 8px; background: var(--card-bg); padding: 1px; }
+.hover-actions .icon-button.starred { color: #ed9e23; background: transparent; }
+.hover-actions .icon-button.starred:hover { background: color-mix(in srgb, #ed9e23 13%, transparent); }
 .message-from { font-weight: 550; }
 .message-row .message-account { background: transparent; padding: 0; font-size: 11px; font-weight: 400; }
 .message-row:not(.unread) .message-subject { font-weight: 450; }

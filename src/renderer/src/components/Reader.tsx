@@ -1,4 +1,4 @@
-import { Archive, ArrowLeft, ArrowRight, Check, Clock3, Contrast, Forward, Languages, Maximize2, MoreHorizontal, Type, Reply, Search, ShieldAlert, Sparkles, Star, Tag, Trash2, X, ChevronDown, ZoomIn, ZoomOut } from 'lucide-react'
+import { Archive, ArrowLeft, ArrowRight, Check, Clock3, Contrast, Forward, Languages, Maximize2, MoreHorizontal, Type, Reply, ReplyAll, Search, ShieldAlert, Sparkles, Star, Tag, Trash2, X, ChevronDown, ZoomIn, ZoomOut } from 'lucide-react'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { MessageDetail, MessageSummary, Draft } from '../../../shared/types'
@@ -256,6 +256,7 @@ export function Reader({
 
   function replyDraft(mode:'reply'|'replyAll'|'forward') {
     if (mode === 'reply') useApp.getState().startReply(message.id)
+    else if (mode === 'replyAll') useApp.getState().startReply(message.id, 'replyAll')
     else onCompose(buildReply(message,mode))
   }
   function locate(text:string) {
@@ -497,6 +498,9 @@ export function Reader({
           </button>
           <button className="icon-button" onClick={() => replyDraft('reply')} title={t('mail.reader.reply')}>
             <Reply size={17} />
+          </button>
+          <button className="icon-button" onClick={() => replyDraft('replyAll')} title={`${t('mail.reader.replyAll')} (Ctrl+Shift+R)`}>
+            <ReplyAll size={17} />
           </button>
           <button className="icon-button" onClick={() => replyDraft('forward')} title={t('mail.reader.forward')}>
             <Forward size={17} />

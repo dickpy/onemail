@@ -64,6 +64,8 @@ export default {
     settings: 'Model & channel settings',
     reasoning: 'Thinking',
     steps: '{{count}} steps run',
+    durationTaken: 'Worked for {{time}}',
+    workingFor: 'Thinking and working ({{time}})',
     sourcesLabel: 'Sources',
     mailPreview: 'Mail preview',
     loadingMail: 'Loading message…',

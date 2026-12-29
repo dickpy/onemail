@@ -19,24 +19,25 @@
 .reply-actions {
   --dock-tone: var(--tone, var(--accent));
   display: grid;
-  grid-template-columns: 1fr 1fr 1.2fr;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: clamp(6px, 3cqw, 12px);
-  width: min(100%, 344px);
+  width: min(100%, 440px);
   margin-inline: auto;
 }
 .reply-actions button {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: clamp(4px, 2cqw, 8px);
+  gap: clamp(4px, 1.6cqw, 7px);
   height: 38px;
-  padding: 0;
+  padding: 0 8px;
   border-radius: var(--corner-base);
   border: 1px solid var(--border);
   color: var(--text);
   background: var(--card-bg);
   font-size: clamp(12px, 4cqw, 14px);
   font-weight: 500;
+  white-space: nowrap;
   box-shadow: var(--panel-shadow);
   cursor: pointer;
 }

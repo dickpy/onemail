@@ -65,9 +65,10 @@ async function wordPreview(file: string, title: string): Promise<AttachmentPrevi
   const result = await mammoth.convertToHtml({ buffer: await fs.readFile(file) })
   const body = sanitize(result.value, {
     allowedTags: ['p', 'br', 'strong', 'b', 'em', 'i', 'u', 's', 'del', 'blockquote', 'pre', 'code',
-      'h1', 'h2', 'h3', 'h4', 'ul', 'ol', 'li', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'a', 'hr'],
-    allowedAttributes: { a: ['href', 'title'], table: ['border'], td: ['colspan', 'rowspan'], th: ['colspan', 'rowspan'] },
+      'h1', 'h2', 'h3', 'h4', 'ul', 'ol', 'li', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'a', 'hr', 'img'],
+    allowedAttributes: { a: ['href', 'title'], table: ['border'], td: ['colspan', 'rowspan'], th: ['colspan', 'rowspan'], img: ['src', 'alt', 'width', 'height'] },
     allowedSchemes: ['http', 'https', 'mailto'],
+    allowedSchemesByTag: { img: ['data'] },
     transformTags: { a: (_tagName, attribs) => ({ tagName: 'a', attribs: { ...attribs, target: '_blank', rel: 'noreferrer' } }) }
   })
   return { kind: 'document', content: documentShell(title, `<article class="word-body">${body}</article>`, 'word') }
@@ -189,8 +190,8 @@ async function powerpointPreview(file: string, title: string): Promise<Attachmen
   return { kind: 'document', content: documentShell(title, `<div class="slides">${rendered.join('')}</div>${note}${truncation}`, 'powerpoint') }
 }
 
-export async function previewOfficeDocument(file: string, extension: string): Promise<AttachmentPreview | null> {
-  const title = path.basename(file, extension)
+export async function previewOfficeDocument(file: string, extension: string, displayTitle?: string): Promise<AttachmentPreview | null> {
+  const title = displayTitle?.trim() || path.basename(file, extension)
   if (extension === '.docx') return wordPreview(file, title)
   if (extension === '.xlsx') return excelPreview(file, title)
   if (extension === '.pptx') return powerpointPreview(file, title)

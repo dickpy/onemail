@@ -1,5 +1,6 @@
 import { localAIEndpoint, signInAI } from './localModels'
 import { registerAgentTasks } from './agentTasks'
+import { registerKbHandlers } from './kbStore'
 import { registerRules } from './rules'
 import { moveMail, updateFlags } from './mailActions'
 import { mainT, setMainLanguage } from './i18n'
@@ -878,6 +879,7 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
   })
   registerRules()
   registerAgentTasks(isUnlocked, getWindow)
+  registerKbHandlers()
   ipcMain.handle('contacts:list', () => readJson<Contact[]>('contacts', []))
   ipcMain.handle('contacts:save', (_event, contact: Contact) => {
     const contacts = readJson<Contact[]>('contacts', [])
@@ -1016,7 +1018,7 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
   ipcMain.handle('agent:start', (_event, request: AgentStartRequest) => startAgent(request))
   ipcMain.handle('agent:models', (_event, engine: AgentStartRequest['engine']) => listAgentModels(engine ?? 'builtin'))
   ipcMain.handle('agent:cancel', (_event, sessionId: string) => cancelAgent(sessionId))
-  ipcMain.handle('agent:history', (_event, sessionId: string, limit?: number, range?:MailRange) => listAgentMessages(sessionId, limit,range ?? {}))
+  ipcMain.handle('agent:history', (_event, sessionId: string, limit?: number, range?:MailRange) => listAgentMessages(sessionId, limit,range ?? {}, true))
   ipcMain.handle('agent:update-session', (_event, ...args: Parameters<typeof updateAgentSession>) => updateAgentSession(...args))
   ipcMain.handle('agent:sessions', (_event, limit?: number, range?:MailRange) => listAgentSessions(limit,range))
   ipcMain.handle('agent:suggest-replies', (_event, messageId: string, requestId?:string) => suggestReplies(messageId,requestId))

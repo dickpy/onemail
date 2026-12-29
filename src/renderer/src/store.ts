@@ -33,7 +33,7 @@ export type MailScope =
 export type AppView = 'assistant' | 'mail' | 'today' | 'attachments' | 'outbox' | 'cleanup' | 'contacts' | 'calendar' | 'notes' | 'ai-monitor' | 'plugins' | 'plugin' | 'add-account'
 
 export const ASSISTANT_TAB = '@assistant'
-export interface AssistantMailRequest { id: string; title?: string; accountId?: string; nonce: number }
+export interface AssistantMailRequest { id: string; title?: string; accountId?: string; nonce: number; newSession?: boolean }
 let assistantRequestSeq = 0
 export interface MailTab {
   pinned?: boolean
@@ -78,7 +78,7 @@ interface State {
   closeAssistant(): void
   assistantPinned: boolean
   assistantMailRequest: AssistantMailRequest | null
-  openAssistantWithMail(id: string, title?: string, accountId?: string): void
+  openAssistantWithMail(id: string, title?: string, accountId?: string, newSession?: boolean): void
   resetToToday(): void
   visitAccount(account: string): void
   tabOrder(): string[]
@@ -100,6 +100,7 @@ interface State {
   onlyUnread: boolean
   newestFirst: boolean
   replyId: string
+  replyMode: 'reply' | 'replyAll'
   sourceQuote: string
   agentPrompt: string
   approvalQueue: McpApproval[]
@@ -143,7 +144,7 @@ interface State {
   openSettings(tab?: string): void
   closeSettings(): void
   openPalette(open: boolean): void
-  startReply(messageId: string): void
+  startReply(messageId: string, mode?: 'reply' | 'replyAll'): void
   setAiOpen(open: boolean): void
   setAccountFilter(id: string): void
   toggleSidebar(): void
@@ -280,7 +281,7 @@ export function cancelMarkRead() {
 function resetSelection() {
   readerVersion++
   cancelMarkRead()
-  return { selectedMessage:null, selectedIds:[], loadingMessage:false, replyId:'', sourceQuote:'' }
+  return { selectedMessage:null, selectedIds:[], loadingMessage:false, replyId:'', replyMode:'reply' as const, sourceQuote:'' }
 }
 
 async function queryMail(state: State, scope:MailScope, offset = 0) {
@@ -371,6 +372,7 @@ export const useApp = create<State>((set, get) => ({
   onlyUnread:false,
   newestFirst: localStorage.getItem('onemail.newestFirst') !== '0',
   replyId:'',
+  replyMode:'reply',
   sourceQuote:'',
   agentPrompt:'',
   approvalQueue:[],
@@ -662,7 +664,7 @@ export const useApp = create<State>((set, get) => ({
       if (draft && version === readerVersion) get().openComposer(draft)
       return
     }
-    set({ loadingMessage:true, replyId:'', sourceQuote:'', selectedIds:[] })
+    set({ loadingMessage:true, replyId:'', replyMode:'reply', sourceQuote:'', selectedIds:[] })
     try {
       const message = await window.onemail.getMessage(id)
       if (version !== readerVersion) return
@@ -776,11 +778,11 @@ export const useApp = create<State>((set, get) => ({
     set({ paletteOpen: open })
   },
 
-  startReply(messageId) {
-    set({ replyId: messageId, aiOpen: false, assistantSidebarExpanded: false })
+  startReply(messageId, mode = 'reply') {
+    set({ replyId: messageId, replyMode: mode, aiOpen: false, assistantSidebarExpanded: false })
   },
 
-  openAssistantWithMail(id, title, accountId) {
+  openAssistantWithMail(id, title, accountId, newSession = false) {
     const state = get()
     if (state.view === 'mail') state.syncActiveTab(activeTabSnapshot(state))
     const nextScope = state.assistantScope === '' || state.assistantScope === accountId
@@ -789,7 +791,7 @@ export const useApp = create<State>((set, get) => ({
     cancelMarkRead()
     set({
       view: 'assistant', assistantScope: nextScope ?? '',
-      assistantMailRequest: { id, title, accountId, nonce: ++assistantRequestSeq },
+      assistantMailRequest: { id, title, accountId, newSession, nonce: ++assistantRequestSeq },
       aiOpen: false, assistantSidebarExpanded: false, loadingMessage: false
     })
   },

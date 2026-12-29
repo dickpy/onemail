@@ -322,7 +322,7 @@ button svg { flex-shrink: 0; }
 .message-row.no-avatar input,.message-row:hover input,.row-check input:checked,.row-check:focus-within input { opacity:1; }
 .hover-actions { position:absolute; top:5px; right:8px; background:var(--card-bg); display:flex; border:1px solid var(--border); border-radius:7px; opacity:0; pointer-events:none; }
 .hover-actions .icon-button { width:26px; height:26px; }
-.message-row:hover .hover-actions,.hover-actions:focus-within { opacity:1; pointer-events:auto; }
+.message-row:hover .hover-actions,.message-row .hover-actions:has(:focus-visible) { opacity:1; pointer-events:auto; }
 [data-density="compact"] .message-snippet { display:none; }
 [data-density="compact"] .message-row .avatar { height:29px; width:29px; }
 [data-density="comfortable"] .message-row .message-snippet { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; white-space:normal; max-height:36px; }

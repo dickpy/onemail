@@ -578,7 +578,11 @@ export function MailView() {
                   {core?.kind === 'otp' && copyable?.copyValue && (!copyable.expiresAt || copyable.expiresAt>Date.now()) ? <button className="icon-button" title={t('mail.core.copyCode')} onClick={() => {
                     void navigator.clipboard.writeText(copyable.copyValue || '').then(()=>toast('success', t('mail.core.copied'))).catch(report)
                   }}><Copy size={14}/></button> : null}
-                  <button className="icon-button" title={item.starred ? t('mail.list.row.unstar'):t('mail.list.row.star')} onClick={() => void changeFlags([item.id],{flagged:!item.starred}).catch(report)}><Star size={15}/></button>
+                  <button className={cn('icon-button', item.starred && 'starred')} aria-pressed={item.starred}
+                    title={item.starred ? t('mail.list.row.unstar'):t('mail.list.row.star')}
+                    onClick={() => void changeFlags([item.id],{flagged:!item.starred}).catch(report)}>
+                    <Star size={15} fill={item.starred ? 'currentColor' : 'none'}/>
+                  </button>
                   <button className="icon-button" title={t('mail.list.row.archive')} onClick={() => moveOut([item.id],'archive')}><Archive size={15}/></button>
                   <button className="icon-button" title={later ? t('mail.list.row.cancelReminder'):t('mail.list.row.snoozeHour')} onClick={() => moveOut([item.id],'snooze',later ? 0 : Date.now()+3600000)}><Clock3 size={15}/></button>
                 </div>}

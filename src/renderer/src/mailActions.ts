@@ -36,13 +36,22 @@ export function replyDraft(message: MessageDetail, mode: Draft['mode'], text?: s
   const candidates = sentLike ? external([...message.to, ...message.cc]) :
     replyTargets.length ? replyTargets : [message.from]
   const unique = [...new Map(candidates.map(target => [target.email.toLowerCase(),target])).values()]
-  const to = forward || (mode === 'reply' && unique.length > 1) ? [] : unique
-  const cc = mode === 'replyAll' ? [...message.to,...message.cc].filter(item => {
-    if (own.has(item.email.toLowerCase())) return false
-    if (to.some(target => target.email.toLowerCase() === item.email.toLowerCase())) return false
-    own.add(item.email.toLowerCase())
-    return true
-  }) : []
+  const dedupe = (items: Array<{ name: string; email: string }>) => {
+    const seen = new Set<string>()
+    return items.filter(item => {
+      const key = item.email?.trim().toLowerCase()
+      if (!key || own.has(key) || seen.has(key)) return false
+      seen.add(key)
+      return true
+    })
+  }
+  const to = forward ? [] : mode === 'replyAll'
+    ? dedupe(sentLike ? message.to : [...(replyTargets.length ? replyTargets : [message.from]), ...message.to])
+    : unique.length > 1 ? [] : unique
+  const toEmails = new Set(to.map(item => item.email.toLowerCase()))
+  const cc = mode === 'replyAll'
+    ? dedupe(message.cc).filter(item => !toEmails.has(item.email.toLowerCase()))
+    : []
   const account = useApp.getState().accounts.find(item => item.id === message.accountId)
   const identities = new Set(account && [account.email,...account.aliases].map(email => email.toLowerCase()))
   const original = [message.from,...message.to,...message.cc].find(item => identities.has(item.email.toLowerCase()))

@@ -919,9 +919,29 @@ export interface AgentMessage {
   sources?: AgentSource[]
   id: string
   sessionId: string
-  role: 'user' | 'assistant'
+  role: 'user' | 'assistant' | 'process'
   content: string
   createdAt: number
+}
+
+export interface AgentToolStep {
+  id: string
+  name: string
+  detail: string
+  result?: string
+  ok?: boolean
+}
+
+export interface AgentProcessEntry {
+  kind: 'reasoning' | 'note' | 'tool'
+  text?: string
+  tool?: AgentToolStep
+}
+
+export interface AgentProcessTrace {
+  startedAt: number
+  durationMs?: number
+  entries: AgentProcessEntry[]
 }
 
 export interface UpdateInfo {
@@ -977,6 +997,47 @@ export interface MailInsight {
 export interface AttachmentPreview {
   kind: 'image' | 'pdf' | 'text' | 'document' | 'other'
   content: string
+}
+
+export interface KbDocument {
+  id: string
+  name: string
+  ext: string
+  category: string
+  tags: string[]
+  size: number
+  sha256: string
+  note: string
+  starred: boolean
+  wordCount: number
+  createdAt: number
+  updatedAt: number
+}
+
+export interface KbCategory {
+  id: string
+  name: string
+  color: string
+  sortOrder: number
+  createdAt: number
+  updatedAt: number
+}
+
+export interface KbLibraryData {
+  docs: KbDocument[]
+  categories: KbCategory[]
+  totalBytes: number
+}
+
+export interface KbDocPreview {
+  kind: 'pdf' | 'document' | 'text' | 'csv' | 'html' | 'unsupported'
+  content: string
+  text: string
+}
+
+export interface KbImportResult {
+  imported: KbDocument[]
+  errors: { name: string; message: string }[]
 }
 
 export type AgentEvent =
@@ -1162,6 +1223,17 @@ export interface OnemailAPI {
   listAIModels(request: AIModelRequest): Promise<AIModelList>
   testAI(): Promise<{ ok: boolean; message: string }>
   importWorkspaceFiles(): Promise<{name:string; text:string; html?:string; pdf?:Uint8Array; error?:string}[]>
+  kbList(): Promise<KbLibraryData>
+  kbImportFiles(input: { filePaths?: string[]; category?: string; tags?: string[] }): Promise<KbImportResult>
+  kbCreateNote(input: { name: string; content?: string; category?: string; tags?: string[] }): Promise<KbDocument>
+  kbUpdateDoc(id: string, patch: Partial<Pick<KbDocument, 'name' | 'category' | 'tags' | 'note' | 'starred'>>): Promise<KbDocument>
+  kbUpdateDocs(ids: string[], patch: Partial<Pick<KbDocument, 'category' | 'tags' | 'starred'>>): Promise<void>
+  kbDeleteDocs(ids: string[]): Promise<void>
+  kbSaveCategory(input: { id?: string; name: string; color?: string }): Promise<KbCategory>
+  kbDeleteCategory(id: string): Promise<void>
+  kbPreview(id: string): Promise<KbDocPreview>
+  kbExportDocs(ids: string[]): Promise<number>
+  kbOpenFile(id: string): Promise<void>
   agentStart(request: AgentStartRequest): Promise<{ sessionId: string }>
   agentCancel(sessionId: string): Promise<void>
   automation: import('./automation').AutomationAPI

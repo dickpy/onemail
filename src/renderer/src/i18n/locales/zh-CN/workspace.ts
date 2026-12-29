@@ -64,6 +64,8 @@ export default {
     settings: '模型与渠道设置',
     reasoning: '思考过程',
     steps: '已执行 {{count}} 步',
+    durationTaken: '用时 {{time}}',
+    workingFor: '思考与执行中（{{time}}）',
     sourcesLabel: '来源',
     mailPreview: '邮件预览',
     loadingMail: '正在加载邮件…',

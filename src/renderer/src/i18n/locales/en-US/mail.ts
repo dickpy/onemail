@@ -293,6 +293,7 @@ export default {
   },
   reply: {
     sendFailed: 'Send failed. Draft kept.',
+    replyAllShort: 'Reply all',
     replyTo: 'Reply to {{recipient}}',
     openFullComposer: 'Open full composer',
     discardDraft: 'Discard draft',

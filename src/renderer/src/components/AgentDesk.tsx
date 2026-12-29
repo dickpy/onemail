@@ -345,14 +345,12 @@ export function DeskPanel({
   mail,
   upload,
   library,
-  storageKey,
 }: {
   desk: Desk
   draft: ReactNode
   mail: (tab: DeskTab) => ReactNode
   upload: () => void
   library: () => void
-  storageKey: string
 }) {
   const { i18n } = useTranslation()
   const zh = i18n.language.startsWith('zh')
@@ -462,8 +460,6 @@ export function DeskPanel({
                   draft
                 ) : t.source ? (
                   mail(t)
-                ) : t.kind === 'library' ? (
-                  <Library storageKey={storageKey} desk={desk} zh={zh} upload={upload} />
                 ) : (
                   <Resource tab={t} desk={desk} />
                 )}
@@ -471,90 +467,6 @@ export function DeskPanel({
             ),
         )}
       </div>
-    </div>
-  )
-}
-function Library({
-  storageKey,
-  desk,
-  zh,
-  upload,
-}: {
-  storageKey: string
-  desk: Desk
-  zh: boolean
-  upload: () => void
-}) {
-  const [query, setQuery] = useState('')
-  const [docs, setDocs] = useState<DeskTab[]>(() => {
-    try {
-      return JSON.parse(localStorage.getItem(storageKey) || '[]')
-    } catch {
-      return []
-    }
-  })
-  const [error, setError] = useState(false)
-  function save(next: DeskTab[]) {
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(next))
-      setDocs(next)
-      setError(false)
-    } catch {
-      setError(true)
-    }
-  }
-  return (
-    <div className="desk-scroll desk-library">
-      <h3>{zh ? '文档与知识库' : 'Library'}</h3>
-      <input
-        placeholder={zh ? '搜索名称或正文' : 'Search text or title'}
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-      />
-      <button onClick={upload}>
-        <Paperclip size={15} />
-        {zh ? '打开文件' : 'Open files'}
-      </button>
-      <p>
-        {zh
-          ? '当前会话 · 仅保存文本至此设备，引用后随问题发送'
-          : 'Session · Save text locally. Attached text is shared with the model.'}
-      </p>
-      {desk.tabs
-        .filter((t) => t.text && !t.id.startsWith('kb:'))
-        .map((t) => (
-          <div key={t.id}>
-            <button onClick={() => desk.open(t)}>{t.name}</button>
-            <button
-              onClick={() =>
-                save([
-                  ...docs.filter((x) => x.id !== 'kb:' + t.id),
-                  { name: t.name, text: t.text, kind: 'text', id: 'kb:' + t.id },
-                ])
-              }
-            >
-              {zh ? '存入知识库' : 'Save text'}
-            </button>
-          </div>
-        ))}
-      {error && <p role="alert">{zh ? '本地空间不足，保存失败' : 'Local storage full'}</p>}
-      <h4>{zh ? '本地知识库' : 'Local knowledge'}</h4>
-      {docs
-        .filter((t) => (t.name + t.text).toLowerCase().includes(query.toLowerCase()))
-        .map((t) => (
-          <div key={t.id}>
-            <button onClick={() => desk.open(t)}>{t.name}</button>
-            <button
-              onClick={() => desk.cite(t)}
-              disabled={desk.refs.length >= 4 && !desk.refs.some((x) => x.id === t.id)}
-            >
-              {desk.refs.some((x) => x.id === t.id) ? '✓' : zh ? '引用' : 'Attach'}
-            </button>
-            <button aria-label={zh ? '移除' : 'Remove'} onClick={() => save(docs.filter((x) => x !== t))}>
-              <Trash2 size={14} />
-            </button>
-          </div>
-        ))}
     </div>
   )
 }

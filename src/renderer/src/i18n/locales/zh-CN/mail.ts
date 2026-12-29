@@ -293,6 +293,7 @@ export default {
   },
   reply: {
     sendFailed: '发送失败，已保留草稿',
+    replyAllShort: '回复全部',
     replyTo: '回复 {{recipient}}',
     openFullComposer: '打开完整撰写窗口',
     discardDraft: '丢弃草稿',

@@ -5,7 +5,7 @@ import {
 import {
   AlignCenter, AlignJustify, AlignLeft, AlignRight, Baseline, Bold, Check, Clock3, Feather, FileText, Forward,
   Highlighter, IndentDecrease, IndentIncrease, Italic, List, ListOrdered, Maximize2, Minimize2,
-  Languages, Paperclip, PenLine, Plus, Redo2, RemoveFormatting, Reply, Send, Smile, Star, Strikethrough,
+  Languages, Paperclip, PenLine, Plus, Redo2, RemoveFormatting, Reply, ReplyAll, Send, Smile, Star, Strikethrough,
   Trash2, Underline, Undo2, UserRoundPlus, Users, X
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -14,7 +14,7 @@ import type {
 } from '../../../shared/types'
 import { useApp } from '../store'
 import { deliveryWarnings, replyDraft, report, submitMessage } from '../mailActions'
-import { addressLine, escapeHtml, formatBytes, parseAddresses } from '../utils'
+import { addressLine, cn, escapeHtml, formatBytes, parseAddresses } from '../utils'
 import {
   composeEmailBodyHtml, DEFAULT_EMAIL_BODY_STYLE as DEFAULT_BODY_STYLE, EMAIL_BODY_FONTS as BODY_FONTS, unwrapEmailBodyHtml
 } from '../emailBody'
@@ -80,6 +80,18 @@ function editorPlainText(node: HTMLElement | null): string {
 
 function sameAddressList(left: Address[], right: Address[]): boolean {
   return left.map(item => item.email.trim().toLowerCase()).join('|') === right.map(item => item.email.trim().toLowerCase()).join('|')
+}
+
+function mergeAddresses(primary: Address[], extra: Address[]): Address[] {
+  const seen = new Set<string>()
+  const result: Address[] = []
+  for (const item of [...primary, ...extra]) {
+    const key = item.email.trim().toLowerCase()
+    if (!key || seen.has(key)) continue
+    seen.add(key)
+    result.push(item)
+  }
+  return result
 }
 
 function displayAddress(address: Address): string {
@@ -297,6 +309,9 @@ export function InlineReply({ message, onForward }: { message: MessageDetail; on
   const accounts = useApp(state => state.accounts)
   const account = accounts.find(item => item.id === message.accountId)
   const editing = useApp(state => state.replyId === message.id)
+  const replyMode = useApp(state => state.replyMode === 'replyAll' ? 'replyAll' : 'reply')
+  const replyModeRef = useRef<'reply' | 'replyAll'>(replyMode)
+  replyModeRef.current = replyMode
   const composer = useApp(state => state.composer)
   const { openComposer, toast } = useApp.getState()
   const [draft, setDraft] = useState<Draft>()
@@ -341,7 +356,8 @@ export function InlineReply({ message, onForward }: { message: MessageDetail; on
   const latest = useRef<Draft | undefined>(undefined)
   const pending = useRef(Promise.resolve())
   const { request, busy, cancel } = useWriting(message.accountId)
-  const reply = replyDraft(message, 'reply', '')
+  const reply = replyDraft(message, replyMode, '')
+  const singleReply = replyDraft(message, 'reply', '')
   const defaultStyle = (): MailBodyStyle => ({
     ...DEFAULT_BODY_STYLE,
     fontSize: settings?.reading.textSize || DEFAULT_BODY_STYLE.fontSize
@@ -472,8 +488,8 @@ export function InlineReply({ message, onForward }: { message: MessageDetail; on
     localStorage.setItem('onemail.reply.width', String(next))
   }
 
-  const makeDraft = (body: string): Draft => {
-    const base = replyDraft(message, 'reply', body)
+  const makeDraft = (body: string, mode: 'reply' | 'replyAll' = replyModeRef.current): Draft => {
+    const base = replyDraft(message, mode, body)
     return {
       attachments: [],
       references: [],
@@ -487,7 +503,7 @@ export function InlineReply({ message, onForward }: { message: MessageDetail; on
       bodyStyle,
       id: latest.current?.id || draft?.id || crypto.randomUUID(),
       accountId: message.accountId,
-      mode: 'reply',
+      mode,
       updatedAt: Date.now()
     }
   }
@@ -497,7 +513,7 @@ export function InlineReply({ message, onForward }: { message: MessageDetail; on
     setFormatMenu(null)
     setSlash(null)
     slashSelected.current = null
-    if (useApp.getState().replyId === message.id) useApp.setState({ replyId: '' })
+    if (useApp.getState().replyId === message.id) useApp.setState({ replyId: '', replyMode: 'reply' })
   }
 
   function save() {
@@ -506,10 +522,11 @@ export function InlineReply({ message, onForward }: { message: MessageDetail; on
     dirty.current = false
     setSaving(true)
     pending.current = pending.current.then(async () => {
+      const defaults = payload.mode === 'replyAll' ? replyDraft(message, 'replyAll', '') : singleReply
       const empty = !payload.text.trim() && !payload.attachments.length &&
-        sameAddressList(payload.to, reply.to ?? []) && sameAddressList(payload.cc, reply.cc ?? []) &&
+        sameAddressList(payload.to, defaults.to ?? []) && sameAddressList(payload.cc, defaults.cc ?? []) &&
         sameAddressList(payload.bcc, []) &&
-        payload.subject === (reply.subject || '')
+        payload.subject === (defaults.subject || '')
       if (empty) await window.onemail.deleteDraft(payload.id)
       else await window.onemail.saveDraft(payload)
       if (latest.current === payload) setDraft(empty ? undefined : payload)
@@ -697,6 +714,33 @@ export function InlineReply({ message, onForward }: { message: MessageDetail; on
   }, [editing, loaded])
 
   useEffect(() => {
+    if (!editing || !loaded) return
+    const current = latest.current
+    const switchedToAll = replyMode === 'replyAll' && current?.mode !== 'replyAll'
+    const switchedToSingle = replyMode === 'reply' && current?.mode === 'replyAll'
+    if (!switchedToAll && !switchedToSingle) return
+    const toKey = (list: Address[]) => list.map(item => item.email.toLowerCase()).sort().join(',')
+    const prevDefault = switchedToAll ? singleReply : replyDraft(message, 'replyAll', '')
+    const nextDefault = switchedToAll ? replyDraft(message, 'replyAll', '') : singleReply
+    const toChanged = toKey(current?.to ?? []) !== toKey(prevDefault.to ?? [])
+    const ccChanged = toKey(current?.cc ?? []) !== toKey(prevDefault.cc ?? [])
+    const nextTo = toChanged ? mergeAddresses(nextDefault.to ?? [], current?.to ?? []) : nextDefault.to ?? []
+    const nextCc = switchedToAll ? nextDefault.cc ?? [] : ccChanged ? current?.cc ?? [] : []
+    setToAddresses(nextTo)
+    setCcAddresses(nextCc)
+    const next: Draft = current
+      ? { ...current, mode: replyMode, to: nextTo, cc: nextCc, updatedAt: Date.now() }
+      : makeDraft(editorPlainText(editor.current), replyMode)
+    next.to = nextTo
+    next.cc = nextCc
+    latest.current = next
+    const hasBody = Boolean(next.text.trim() || next.attachments.length)
+    if (hasBody) dirty.current = true
+    else dirty.current = false
+    setDraft(hasBody ? next : undefined)
+  }, [editing, loaded, replyMode])
+
+  useEffect(() => {
     const onSelectionChange = () => saveEditorSelection()
     document.addEventListener('selectionchange', onSelectionChange)
     return () => document.removeEventListener('selectionchange', onSelectionChange)
@@ -708,20 +752,25 @@ export function InlineReply({ message, onForward }: { message: MessageDetail; on
     let active = true
     void window.onemail.listDrafts().then(items => {
       if (!active || dirty.current) return
-      const found = items.find(item => item.sourceId === message.id && item.mode === 'reply' && item.accountId === message.accountId)
+      const found = items.find(item => item.sourceId === message.id && (item.mode === 'reply' || item.mode === 'replyAll') && item.accountId === message.accountId)
       setDraft(found)
       latest.current = found
       setText(found?.text || '')
       setAttachments(found?.attachments ?? [])
-      setToAddresses(found?.to ?? reply.to ?? [])
-      setCcAddresses(found?.cc ?? reply.cc ?? [])
+      const initialMode = useApp.getState().replyMode === 'replyAll' ? 'replyAll' : 'reply'
+      const initialDefaults = replyDraft(message, initialMode, '')
+      setToAddresses(found?.to ?? initialDefaults.to ?? [])
+      setCcAddresses(found?.cc ?? initialDefaults.cc ?? [])
       setBccAddresses(found?.bcc ?? [])
       setToQuery('')
       setCcQuery('')
       setBccQuery('')
       setShowBcc(Boolean(found?.bcc?.length))
-      setSubjectText(found?.subject ?? reply.subject ?? '')
+      setSubjectText(found?.subject ?? singleReply.subject ?? '')
       setBodyStyle(found?.bodyStyle ?? defaultStyle())
+      if (found?.mode === 'replyAll') {
+        useApp.setState(state => state.replyId === message.id && state.replyMode !== 'replyAll' ? { replyMode: 'replyAll' } : {})
+      }
     }).catch(report).finally(() => { if (active) setLoaded(true) })
     return () => { active = false }
   }, [message.id, composer])
@@ -1077,14 +1126,14 @@ export function InlineReply({ message, onForward }: { message: MessageDetail; on
       await submitMessage({ ...nextPayload, followUpDays, followUpAt, keepTask }, nextPayload.id)
       latest.current = undefined
       setText('')
-      setToAddresses(reply.to ?? [])
-      setCcAddresses(reply.cc ?? [])
+      setToAddresses(singleReply.to ?? [])
+      setCcAddresses(singleReply.cc ?? [])
       setBccAddresses([])
       setToQuery('')
       setCcQuery('')
       setBccQuery('')
       setShowBcc(false)
-      setSubjectText(reply.subject || '')
+      setSubjectText(singleReply.subject || '')
       setBodyStyle(defaultStyle())
       setAttachments([])
       setDraft(undefined)
@@ -1112,14 +1161,14 @@ export function InlineReply({ message, onForward }: { message: MessageDetail; on
       setDraft(undefined)
       setText('')
       setAttachments([])
-      setToAddresses(reply.to ?? [])
-      setCcAddresses(reply.cc ?? [])
+      setToAddresses(singleReply.to ?? [])
+      setCcAddresses(singleReply.cc ?? [])
       setBccAddresses([])
       setToQuery('')
       setCcQuery('')
       setBccQuery('')
       setShowBcc(false)
-      setSubjectText(reply.subject || '')
+      setSubjectText(singleReply.subject || '')
       setBodyStyle(defaultStyle())
       finish()
       if (old) toast('info', t('mail.toast.draftDiscarded'), () => {
@@ -1147,11 +1196,14 @@ export function InlineReply({ message, onForward }: { message: MessageDetail; on
 
   if (!editing || !loaded) return <div className="reply-dock">
     <div className="reply-actions">
-      <button className="primary" disabled={!loaded} onClick={() => useApp.getState().startReply(message.id)}>
-        <Reply size={17} />{draft ? t('mail.reply.continueEditing') : t('mail.reply.reply')}
+      <button className={cn('reply-single', !draft && 'primary')} disabled={!loaded} onClick={() => useApp.getState().startReply(message.id, 'reply')}>
+        <Reply size={17} /><span>{draft?.mode === 'reply' ? t('mail.reply.continueEditing') : t('mail.reply.reply')}</span>
       </button>
-      <button onClick={onForward}><Forward size={17} />{t('mail.reader.forward')}</button>
-      <button className="reply-assistant" onClick={() => openAssistantWithMail(message.id, message.subject, message.accountId)}>
+      <button className={cn('reply-all', draft?.mode === 'replyAll' && 'primary')} disabled={!loaded} onClick={() => useApp.getState().startReply(message.id, 'replyAll')}>
+        <ReplyAll size={17} /><span>{draft?.mode === 'replyAll' ? t('mail.reply.continueEditing') : t('mail.reply.replyAllShort')}</span>
+      </button>
+      <button onClick={onForward}><Forward size={17} /><span>{t('mail.reader.forward')}</span></button>
+      <button className="reply-assistant" onClick={() => openAssistantWithMail(message.id, message.subject, message.accountId, true)}>
         <img src={gemini} alt="" draggable={false} />{t('mail.reader.aiAssistant')}
       </button>
     </div>
@@ -1190,7 +1242,7 @@ export function InlineReply({ message, onForward }: { message: MessageDetail; on
         }
       }} />
     <header>
-      <Reply size={18} />
+      {replyMode === 'replyAll' ? <ReplyAll size={18} /> : <Reply size={18} />}
       <b>{previewLabel}</b><span className="spacer" />
       <button className="icon-button" title={t('mail.reply.openFullComposer')} disabled={sending} onClick={async () => {
         if (editor.current) syncEditorDraft()
