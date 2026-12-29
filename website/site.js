@@ -1,8 +1,4 @@
 const by = selector => document.querySelector(selector)
-const storyLayout = by('#local-story-layout')
-if (storyLayout && (location.protocol === 'file:' || ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname))) {
-  storyLayout.replaceWith(storyLayout.content.cloneNode(true))
-}
 const asset = key => key === 'detail' ? 'assets/detail.png' : 'assets/webp/' + key + '.webp'
 const film = by('dialog')
 const video = film.querySelector('video')
@@ -10,7 +6,7 @@ function playFilm() {
   film.showModal()
   video.play().catch(() => {})
 }
-by('#film').onclick = playFilm
+by('#film')?.addEventListener('click', playFilm)
 film.querySelector('button').onclick = () => film.close()
 film.onclick = event => { if (event.target === film) film.close() }
 film.onclose = () => video.pause()
@@ -154,5 +150,19 @@ for (const option of scenarios) {
       button.setAttribute('aria-pressed', String(button === option))
       document.getElementById(button.getAttribute('aria-controls')).hidden = button !== option
     }
+  })
+}
+
+// This illustration never connects to an account or sends a message.
+for (const button of document.querySelectorAll('.demo-confirm')) {
+  button.addEventListener('click', () => {
+    button.disabled = true
+    button.textContent = '✓ 已发送'
+    button.setAttribute('aria-label', '模拟发送完成')
+    setTimeout(() => {
+      button.textContent = '确认发送'
+      button.setAttribute('aria-label', '演示确认发送，不会实际发信')
+      button.disabled = false
+    }, 2800)
   })
 }

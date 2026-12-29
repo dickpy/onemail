@@ -4,56 +4,35 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>多邮箱与 AI 邮件助手 ｜ onemail</title>
-<meta name="description" content="多邮箱收信、AI 回复与本地知识库。预览飞书、企业微信和 QQ 机器人如何提醒新邮件、跟进报价和日报。">
+<meta name="description" content="多邮箱收信、AI 回复与本地知识库。用飞书、企业微信和 QQ 跟进重要邮件。">
 <link rel="icon" href="assets/webp/logo.webp">
 <link rel="preload" as="image" href="assets/webp/sea-gallery.webp">
-<link rel="stylesheet" href="site.css?v=relay1">
-<script defer src="site.js?v=relay1"></script>
+<link rel="stylesheet" href="site.css?v=coast6">
+<script defer src="site.js?v=coast6"></script>
 </head>
 <body>
 <header>
 <a class="brand" href="index.html"><img src="assets/webp/logo.webp" alt="">onemail</a>
 <nav aria-label="主导航"><a href="index.html" aria-current="page">产品首页</a><a href="themes.html">主题市场</a><a href="plugins.html">插件市场</a><a href="changelog.html">更新日志</a></nav>
-<div class="site-actions"><button id="film"><svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="10" cy="10" r="9"/><path d="M8 6.5L14 10L8 13.5Z" fill="currentColor" stroke="none"/></svg>观看短片</button>
+<div class="site-actions">
 <a class="repo" href="https://github.com/dickpy/onemail" target="_blank" rel="noopener noreferrer" aria-label="GitHub · dickpy/onemail"><svg width="19" height="19" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.39v-1.49c-2.23.48-2.7-.95-2.7-.95-.36-.92-.89-1.17-.89-1.17-.73-.5.05-.49.05-.49.8.06 1.23.83 1.23.83.71 1.22 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.65-.89-3.65-3.96 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.22 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.08-1.87 3.75-3.66 3.95.29.25.55.74.55 1.49v2.2c0 .22.14.47.55.39A8 8 0 0 0 8 0Z"/></svg><span>GitHub</span></a></div>
 </header>
 <main>
 <section class="cover">
-<h1>One mail is all email</h1>
-<p>多个邮箱一起读，重要来信推到飞书、企业微信和 QQ。<a href="#automation">开发预览 ↓</a></p>
-<a class="download" href="https://onemail.chat/downloads/onemail-Setup-0.1.3-x64.exe" download><svg width="16" height="16" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M0 0h9v9H0zM11 0h9v9h-9zM0 11h9v9H0zM11 11h9v9h-9z"/></svg>下载 Windows 版</a>
+<h1>One mail <span>is <em>all</em> email</span></h1>
+<p>所有邮箱，一处收信。让 AI 帮你读信、回复和跟进。</p>
+<div class="hero-buttons"><a class="download" href="https://onemail.chat/downloads/onemail-Setup-0.1.3-x64.exe" download><svg width="16" height="16" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M0 0h9v9H0zM11 0h9v9h-9zM0 11h9v9H0zM11 11h9v9h-9z"/></svg>下载 Windows 版</a><button id="film" aria-haspopup="dialog"><svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="10" cy="10" r="9"/><path d="M8 6.5L14 10L8 13.5Z" fill="currentColor" stroke="none"/></svg>观看短片</button></div>
 <figure id="mailbox" aria-label="onemail 交互演示，使用示例邮件">
 <img src="assets/detail.png" width="1480" height="920" fetchpriority="high" alt="下午好，陈安。今日收件箱和待办在左侧，右侧已打开发布会主视觉定稿确认邮件。">
 <div class="targets"></div>
 </figure>
 </section>
-<section class="relay wrap" id="automation">
-<div><small>开发预览　/　邮件自动化</small>
-<h2>重要的进展，<br>在聊天里见。</h2>
-<p>在电脑上设好规则，让 onemail 把值得跟进的邮件送到飞书、企业微信或 QQ。试试下面三种提醒。</p>
-<div class="examples" aria-label="选择提醒示例">
-<button aria-pressed="true" aria-controls="issue">新 Issue</button><button aria-pressed="false" aria-controls="price">报价变动</button><button aria-pressed="false" aria-controls="late">日报未到</button>
-</div>
-<p>还想回一封信？为本人私聊授权一个邮箱，就能查找来信，让 AI 起草回复。最后一步，由你确认发送。</p>
-<a href="changelog.html#next">了解本次更新 ↗</a></div>
-<div class="relay-stage" aria-live="polite">
-<article id="issue" >
-<div class="source">09:41　GitHub 发来 8 封通知</div>
-<div class="note"><div><img src="assets/webp/feishu.webp" width="26" height="26" alt="">飞书 · onemail 机器人</div><h3>onemail #128 · 导出附件时文件名重复</h3><p>按仓库和 Issue 编号去重。同一问题的 7 封后续讨论留在邮箱。</p></div>
-</article>
-<article id="price" hidden>
-<div class="source">14:20　收到第二版报价</div>
-<div class="note"><div><img src="assets/wecom.svg" width="26" height="26" alt="">企业微信 · onemail 机器人</div><h3>精密支架报价有变，请核对</h3><p>上次 ¥12,800，本次 ¥13,600。金额取自邮件片段，打开原信核对报价范围。</p></div>
-</article>
-<article id="late" hidden>
-<div class="source">18:00　已同步今日收件箱</div>
-<div class="note"><div><img src="assets/qq.svg" width="26" height="26" alt="">QQ · onemail 机器人</div><h3>还没收到今天的生产日报</h3><p>工作日 18:00 检查。今天没有找到来自生产部、主题含「生产日报」的邮件。</p></div>
-</article>
-<small>场景示意 · 需保持桌面端运行和邮箱同步</small></div></section>
-<section class="wrap library-story"><div><small>开发预览　/　文档与知识库</small><h2>写回复时，手边就有原件。</h2></div><p>把合同和报价单按项目分类，写信时直接从知识库引用。对交付日期没把握？点开引用，对照原件再改草稿。下次客户来信，从置顶或分组里接着聊。</p></section>
+
+<section class="gather wrap"><div><h2>所有邮箱，一个入口。</h2><p>工作、项目和私人来信汇到「今日」。先看谁在等你回复，再点开原信。</p></div>
+<div class="mailrow"><img loading="lazy" alt="" src="assets/gmail.svg"><img loading="lazy" alt="" src="assets/webp/outlook-official.webp"><img loading="lazy" alt="" src="assets/webp/qqmail.webp"><img loading="lazy" alt="" src="assets/webp/netease-mail.webp"><img loading="lazy" alt="" src="assets/webp/aliyun.webp"></div></section>
 <section class="story wrap" id="ai">
-<div><h2>从一封信，聊到一份草稿。</h2>
-<p>从一封需要确认的邮件开始，看看 AI 怎么接着往下做。</p>
+<div><h2>和你的邮箱，<br>聊一聊。</h2>
+<p>查找往来、核对附件、起草回复。需要印刷规格时，直接从知识库引用原件。</p>
 <div class="steps">
 <button data-image="today" aria-pressed="true">今天，谁还在等我回复？<span>五个邮箱的来信和待办都在「今日」。点开第一条，回到知夏发来的两版方案。</span></button>
 <button data-image="chat" aria-pressed="false">知夏在等我确认什么？<span>把原信带进对话，助手会列出两版的区别和交付时间。点开来源就能核对原文。</span></button>
@@ -62,29 +41,17 @@
 </div></div>
 <img class="screen" src="assets/webp/today.webp" width="1480" height="920" loading="lazy" alt="今日来信和待办">
 </section>
-<section class="why" id="why"><div class="wrap">
-<h2>为什么选择 <span>onemail</span>？</h2>
-<div class="reasons">
-<article>
-<div class="painting"><img src="assets/webp/collection.webp" loading="lazy" alt=""></div>
-<h3>让不同的邮箱，共用一个收件箱</h3>
-<p>工作、项目和私人邮件都能接进来。在「今日」一起看重要来信和待办，点头像就能切回单个邮箱。</p>
-<div class="providers"><img src="assets/gmail.svg" loading="lazy" alt="Gmail"><img src="assets/webp/qqmail.webp" loading="lazy" alt="QQ 邮箱"><img src="assets/webp/netease-mail.webp" loading="lazy" alt="网易邮箱"><img src="assets/webp/feishu.webp" loading="lazy" alt="飞书邮箱"><img src="assets/webp/outlook-official.webp" loading="lazy" alt="Outlook"><small>＋ IMAP</small></div>
-</article>
-<article>
-<div class="painting"><img src="assets/webp/collection.webp" loading="lazy" alt=""></div>
-<h3>像用 Codex 一样处理邮件</h3>
-<p>用一句话交代任务。让 Agent 查找往来、核对附件、起草回复。可选 Codex、Claude，也能接入自定义模型渠道。</p>
-<a href="#ai">看助手如何处理来信 <span aria-hidden="true">↗</span></a>
-</article>
-<article>
-<div class="painting"><img src="assets/webp/collection.webp" loading="lazy" alt=""></div>
-<h3>给收件箱换一张喜欢的信纸</h3>
-<p>从十款内置主题开始，微调字体、间距和阅读布局。再装上备忘录、AI 用量监控，把常用工具放在手边。</p>
-<div><a href="themes.html">主题市场 <span aria-hidden="true">↗</span></a><a href="plugins.html">插件市场 <span aria-hidden="true">↗</span></a></div>
-</article>
-</div></div></section>
-<template id="local-story-layout">
+
+<section class="coast" id="automation"><div class="wrap duo"><div><h2>重要的邮件，<br>主动来找你。</h2>
+<p>给重要来信设好规则，让电脑上的 onemail 在同步邮件时通知你。授权本人私聊后，还能查邮件、起草回复，确认后再发送。</p>
+<div class="examples" role="group" aria-label="切换消息通道"><button aria-label="飞书" title="飞书" aria-pressed="true" aria-controls="feishu"><img width="32" height="32" src="assets/webp/feishu.webp" alt=""></button><button aria-label="企业微信" title="企业微信" aria-pressed="false" aria-controls="wecom"><img width="32" height="32" src="assets/wecom.svg" alt=""></button><button aria-label="QQ" title="QQ" aria-pressed="false" aria-controls="qq"><img width="32" height="32" src="assets/qq.svg" alt=""></button></div></div>
+<div class="devices"><img loading="lazy" src="assets/webp/agent.webp" alt="onemail 助手工作台"><div class="handset" aria-label="手机回复演示" aria-live="polite">
+<article id="feishu" ><b>飞书 · onemail</b><p><strong>知夏发来邮件</strong><br>印刷文件已就绪，请确认。</p><p>请帮我起草回复</p><p>回复草稿<br>文件已核对，可以印刷。</p><button type="button" class="demo-confirm" aria-label="演示确认发送，不会实际发信">确认发送</button></article><article id="wecom" hidden><b>企业微信 · onemail</b><p><strong>客户确认交期</strong><br>样件周五可以交付吗？</p><p>帮我回信确认</p><p>回复草稿<br>周五交付，我会提前发出物流单号。</p><button type="button" class="demo-confirm" aria-label="演示确认发送，不会实际发信">确认发送</button></article><article id="qq" hidden><b>QQ · onemail</b><p><strong>设计稿已更新</strong><br>请确认新一版海报。</p><p>回复选 A 版</p><p>回复草稿<br>请使用 A 版，保留产品标签。</p><button type="button" class="demo-confirm" aria-label="演示确认发送，不会实际发信">确认发送</button></article></div></div>
+</div></section>
+<section class="wrap duo missing"><div><h2>没收到的邮件，<br>也能提醒你。</h2><p>每个工作日 18:00，检查团队日报。邮箱同步成功后还找不到今天的来信，onemail 就会通知你。</p></div>
+<div class="memo"><img src="assets/webp/logo.webp" width="40" alt=""><b>onemail</b><strong>今天的生产日报还没收到</strong><p>截至 18:00，收件箱里没有来自生产部的日报。</p></div></section>
+<section class="wrap duo looks"><div><h2>你的邮箱，<br>当然要像你。</h2><p>选一张喜欢的信纸，调好字号和间距，把常用工具放在手边。</p><a href="themes.html">主题市场 ↗</a>　　 <a href="plugins.html">插件市场 ↗</a></div>
+<div class="fan"><img loading="lazy" alt="" src="assets/webp/demo-forest.webp"><img loading="lazy" alt="" src="assets/webp/demo-iris.webp"><img loading="lazy" alt="" src="assets/webp/demo-paper.webp"></div></section>
 <section class="wrap voices" id="voices">
 <h2>听听他们怎么说</h2>
 <div class="quotes">
@@ -97,7 +64,7 @@
 <div class="person"><span><img loading="lazy" src="assets/webp/people.webp" alt=""></span><b lang="en">Camille Laurent</b><small>品牌设计师</small></div>
 </article>
 <article>
-<blockquote>“周会前我常问一句，“和供应商还有哪几件事没敲定？”看到交期那一条，我会点回原信，看看对方用的原话。”</blockquote>
+<blockquote>“周会前我常问一句，‘和供应商还有哪几件事没敲定？’看到交期那一条，我会点回原信，看看对方用的原话。”</blockquote>
 <div class="person"><span><img loading="lazy" src="assets/webp/people.webp" alt=""></span><b lang="en">Naomi Brooks</b><small>产品经理</small></div>
 </article>
 <article>
@@ -113,8 +80,8 @@
 <div class="person"><span><img loading="lazy" src="assets/webp/people.webp" alt=""></span><b lang="en">Freja Lind</b><small>杂志编辑</small></div>
 </article>
 </div></section>
-</template>
-<section class="compare" id="compare"><div class="wrap">
+
+<details class="comparison"><summary>对比邮箱功能</summary><section class="compare" id="compare"><div class="wrap">
 <h2>三款邮箱，功能对比</h2>
 <p>从收件箱到 AI 助手，看看每款产品能为你做什么。</p>
 <table aria-label="网易邮箱大师、QQ 邮箱与 onemail 功能对比">
@@ -158,7 +125,9 @@
 <div>资料来源　<a href="https://app.mi.com/details?id=com.netease.mail" target="_blank" rel="noopener">网易邮箱大师 ↗</a>　<a href="https://apps.apple.com/cn/app/id897003024" target="_blank" rel="noopener">网易会员 ↗</a>　<a href="https://apps.apple.com/cn/app/id473225145" target="_blank" rel="noopener">QQ 邮箱 ↗</a>　<a href="https://m.ithome.com/html/967524.htm" target="_blank" rel="noopener">Agently Mail 报道 ↗</a></div>
 </div>
 </div></section>
+</details>
+<section class="finish"><a class="download" href="https://onemail.chat/downloads/onemail-Setup-0.1.3-x64.exe" download><svg width="16" height="16" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M0 0h9v9H0zM11 0h9v9h-9zM0 11h9v9H0zM11 11h9v9h-9z"/></svg>下载 Windows 版</a></section>
 <footer class="wrap"><a class="brand" href="index.html"><img src="assets/webp/logo.webp" alt="">onemail</a><a href="changelog.html">更新日志</a><a href="https://onemail.chat/downloads/onemail-Setup-0.1.3-x64.exe.sha256" download>Windows x64 · SHA-256</a></footer>
 </main>
-<dialog aria-label="onemail 产品短片"><div><b>onemail</b><button aria-label="关闭短片">×</button></div><video controls playsinline preload="none" src="assets/onemail.mp4"></video></dialog>
+<dialog aria-label="onemail 产品短片"><div><b>onemail</b><button aria-label="关闭短片">×</button></div><video controls playsinline preload="none" src="assets/onemail.mp4?v=coast6"></video></dialog>
 </body></html>
