@@ -1,3 +1,9 @@
+const siteHeader = document.querySelector('body > header')
+if (siteHeader) {
+  const syncHeader = () => document.documentElement.style.setProperty('--nav-height', siteHeader.offsetHeight + 'px')
+  syncHeader()
+  new ResizeObserver(syncHeader).observe(siteHeader)
+}
 const by = selector => document.querySelector(selector)
 const asset = key => key === 'detail' ? 'assets/detail.png' : 'assets/webp/' + key + '.webp'
 const film = by('dialog')
@@ -116,18 +122,27 @@ if (themes) {
     ['海岸画报','coast-light','#dddedc'],['镰仓日暮','enoden-light','#f4cfad'],
     ['液态玻璃','liquid-light','#cce7f8'],['星轨来信','orbit-light','#d5cdea']
   ]
-  const buttons = catalog.map(([name,key,wash,tone]) => {
+  const buttons = catalog.map(([name,key,wash,tone],index) => {
     const button = document.createElement('button')
     const sample = document.createElement('i')
-    sample.style.background = tone ? 'linear-gradient(110deg,'+tone+' 32%,'+wash+' 33% 62%,white 63%)' : 'url('+asset(key)+') center 6% / cover'
+    sample.style.background = tone ? 'linear-gradient(110deg,'+tone+' 32%,'+wash+' 33% 62%,white 63%)' : 'url(assets/art-'+key.split('-')[0]+'.png) center / cover'
     button.append(sample,name)
     button.setAttribute('aria-pressed',String(key === 'demo-mist'))
     button.onclick = () => display(key,name,() => {
       buttons.forEach(item => item.setAttribute('aria-pressed',String(item === button)))
       themes.style.setProperty('--wash',wash)
       by('.theme-stage h2').textContent = name
+      by('#folio').textContent = String(index+1).padStart(2,'0')+' / '+catalog.length
+      const stage = by('.theme-stage')
+      stage.style.setProperty('--painting', tone ? 'var(--coast)' : sample.style.backgroundImage)
+      by('.theme-guide').textContent = tone
+        ? '在客户端「设置 → 外观 → 桌面主题」中选择' + name + '。'
+        : '在客户端「插件市场」安装' + name + '，再前往「设置 → 外观」启用。'
+      if (stage.getBoundingClientRect().top < by('header').getBoundingClientRect().bottom - 1) {
+        stage.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})
+      }
     })
-    by(tone ? '.swatches' : '.plugins').append(button)
+    by(tone ? '.swatches:not(.plugins)' : '.swatches.plugins').append(button)
     return button
   })
   if (!navigator.connection?.saveData) {
@@ -201,38 +216,10 @@ window.addEventListener('resize', refreshJumps)
 new ResizeObserver(refreshJumps).observe(document.body)
 refreshJumps()
 if (themes) {
-  const choices = [...themes.querySelectorAll('.swatches button')]
+  const choices = [...themes.querySelectorAll('.swatches:not(.plugins) button'), ...themes.querySelectorAll('.plugins button')]
   let current = 0
   choices.forEach((item, index) => item.addEventListener('click', () => {current = index}))
   for (const step of themes.querySelectorAll('[data-step]')) {
     step.onclick = () => choices[(current + Number(step.dataset.step) + choices.length) % choices.length].click()
-  }
-  const preview = by('.paper-preview')
-  const status = by('#studio-status')
-  let photo
-  by('.ink input').oninput = event => {
-    preview.style.setProperty('--ink',event.target.value)
-    status.textContent = '强调色 ' + event.target.value.toUpperCase()
-  }
-  by('.pick-photo input').onchange = async event => {
-    const file = event.target.files[0]
-    if (!file) return
-    if (!['image/png','image/webp','image/jpeg'].includes(file.type) || file.size > 16*1024*1024) {
-      status.textContent = '请选择不超过 16 MB 的 JPG、PNG 或 WebP 图片。'
-      return
-    }
-    const url = URL.createObjectURL(file)
-    const image = new Image()
-    image.src = url
-    try {
-      await image.decode()
-      if (photo) URL.revokeObjectURL(photo)
-      photo = url
-      preview.style.backgroundImage = 'url("' + url + '")'
-      status.textContent = '已应用 ' + file.name
-    } catch {
-      URL.revokeObjectURL(url)
-      status.textContent = '无法读取这张照片，请换一张重试。'
-    }
   }
 }
