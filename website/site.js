@@ -167,10 +167,6 @@ for (const button of document.querySelectorAll('.demo-confirm')) {
   })
 }
 
-// Keep downloads on the same port, including the 8443 endpoint.
-for (const link of document.querySelectorAll('a[href^="downloads/"]')) {
-  if (location.protocol === 'file:') link.href = 'https://onemail.chat:8443/' + link.getAttribute('href')
-}
 const editions = [...document.querySelectorAll('.archive aside a')]
 if (editions.length) {
   const markEdition = () => {
