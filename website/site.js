@@ -146,3 +146,13 @@ if (themes) {
     window.addEventListener('load',warm,{once:true})
   }
 }
+
+const scenarios = document.querySelectorAll('.examples button')
+for (const option of scenarios) {
+  option.addEventListener('click', () => {
+    for (const button of scenarios) {
+      button.setAttribute('aria-pressed', String(button === option))
+      document.getElementById(button.getAttribute('aria-controls')).hidden = button !== option
+    }
+  })
+}

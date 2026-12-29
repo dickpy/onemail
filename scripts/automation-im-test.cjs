@@ -137,6 +137,19 @@ async function run(kind) {
   }
   const id = await ipc['automation:route'](route, 'secret')
   assert(!JSON.stringify(im.list()).includes('secret'))
+  if (kind === 'qq') {
+    client.emit('disconnected', { willReconnect: true })
+    assert.equal(im.list()[0].state, 'offline')
+    client.emit('disconnected', { willReconnect: false })
+    assert.equal(im.list()[0].state, 'disconnected')
+    const old = client
+    await ipc['automation:reconnectQQ'](id)
+    assert.notEqual(client, old)
+    old.emit('disconnected', { willReconnect: true })
+    assert.equal(im.list()[0].state, 'connecting')
+    client.emit('resumed')
+    assert.equal(im.list()[0].state, 'ok')
+  }
   const command = (msg, user = route.target, group = false) => {
     const msgid = crypto.randomUUID()
     if (kind === 'qq')

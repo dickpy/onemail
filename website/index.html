@@ -4,30 +4,55 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>多邮箱与 AI 邮件助手 ｜ onemail</title>
-<meta name="description" content="把多个邮箱放在一个工作台。用 AI 整理今日来信、核对邮件与附件，起草回复。">
+<meta name="description" content="多邮箱收信、AI 回复与本地知识库。预览飞书、企业微信和 QQ 机器人如何提醒新邮件、跟进报价和日报。">
 <link rel="icon" href="assets/webp/logo.webp">
 <link rel="preload" as="image" href="assets/webp/sea-gallery.webp">
-<link rel="stylesheet" href="site.css?v=sea2">
-<script defer src="site.js?v=sea2"></script>
+<link rel="stylesheet" href="site.css?v=relay1">
+<script defer src="site.js?v=relay1"></script>
 </head>
 <body>
 <header>
 <a class="brand" href="index.html"><img src="assets/webp/logo.webp" alt="">onemail</a>
 <nav aria-label="主导航"><a href="index.html" aria-current="page">产品首页</a><a href="themes.html">主题市场</a><a href="plugins.html">插件市场</a><a href="changelog.html">更新日志</a></nav>
-<button id="film"><svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="10" cy="10" r="9"/><path d="M8 6.5L14 10L8 13.5Z" fill="currentColor" stroke="none"/></svg>观看短片</button>
+<div class="site-actions"><button id="film"><svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="10" cy="10" r="9"/><path d="M8 6.5L14 10L8 13.5Z" fill="currentColor" stroke="none"/></svg>观看短片</button>
+<a class="repo" href="https://github.com/dickpy/onemail" target="_blank" rel="noopener noreferrer" aria-label="GitHub · dickpy/onemail"><svg width="19" height="19" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.39v-1.49c-2.23.48-2.7-.95-2.7-.95-.36-.92-.89-1.17-.89-1.17-.73-.5.05-.49.05-.49.8.06 1.23.83 1.23.83.71 1.22 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.65-.89-3.65-3.96 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.22 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.08-1.87 3.75-3.66 3.95.29.25.55.74.55 1.49v2.2c0 .22.14.47.55.39A8 8 0 0 0 8 0Z"/></svg><span>GitHub</span></a></div>
 </header>
 <main>
 <section class="cover">
 <h1>One mail is all email</h1>
-<p>所有邮箱，一个 AI 助手。读懂往来，理清待办，起草回复。</p>
+<p>多个邮箱一起读，重要来信推到飞书、企业微信和 QQ。<a href="#automation">开发预览 ↓</a></p>
 <a class="download" href="https://onemail.chat/downloads/onemail-Setup-0.1.3-x64.exe" download><svg width="16" height="16" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M0 0h9v9H0zM11 0h9v9h-9zM0 11h9v9H0zM11 11h9v9h-9z"/></svg>下载 Windows 版</a>
 <figure id="mailbox" aria-label="onemail 交互演示，使用示例邮件">
 <img src="assets/detail.png" width="1480" height="920" fetchpriority="high" alt="下午好，陈安。今日收件箱和待办在左侧，右侧已打开发布会主视觉定稿确认邮件。">
 <div class="targets"></div>
 </figure>
 </section>
+<section class="relay wrap" id="automation">
+<div><small>开发预览　/　邮件自动化</small>
+<h2>重要的进展，<br>在聊天里见。</h2>
+<p>在电脑上设好规则，让 onemail 把值得跟进的邮件送到飞书、企业微信或 QQ。试试下面三种提醒。</p>
+<div class="examples" aria-label="选择提醒示例">
+<button aria-pressed="true" aria-controls="issue">新 Issue</button><button aria-pressed="false" aria-controls="price">报价变动</button><button aria-pressed="false" aria-controls="late">日报未到</button>
+</div>
+<p>还想回一封信？为本人私聊授权一个邮箱，就能查找来信，让 AI 起草回复。最后一步，由你确认发送。</p>
+<a href="changelog.html#next">了解本次更新 ↗</a></div>
+<div class="relay-stage" aria-live="polite">
+<article id="issue" >
+<div class="source">09:41　GitHub 发来 8 封通知</div>
+<div class="note"><div><img src="assets/webp/feishu.webp" width="26" height="26" alt="">飞书 · onemail 机器人</div><h3>onemail #128 · 导出附件时文件名重复</h3><p>按仓库和 Issue 编号去重。同一问题的 7 封后续讨论留在邮箱。</p></div>
+</article>
+<article id="price" hidden>
+<div class="source">14:20　收到第二版报价</div>
+<div class="note"><div><img src="assets/wecom.svg" width="26" height="26" alt="">企业微信 · onemail 机器人</div><h3>精密支架报价有变，请核对</h3><p>上次 ¥12,800，本次 ¥13,600。金额取自邮件片段，打开原信核对报价范围。</p></div>
+</article>
+<article id="late" hidden>
+<div class="source">18:00　已同步今日收件箱</div>
+<div class="note"><div><img src="assets/qq.svg" width="26" height="26" alt="">QQ · onemail 机器人</div><h3>还没收到今天的生产日报</h3><p>工作日 18:00 检查。今天没有找到来自生产部、主题含「生产日报」的邮件。</p></div>
+</article>
+<small>场景示意 · 需保持桌面端运行和邮箱同步</small></div></section>
+<section class="wrap library-story"><div><small>开发预览　/　文档与知识库</small><h2>写回复时，手边就有原件。</h2></div><p>把合同和报价单按项目分类，写信时直接从知识库引用。对交付日期没把握？点开引用，对照原件再改草稿。下次客户来信，从置顶或分组里接着聊。</p></section>
 <section class="story wrap" id="ai">
-<div><h2>邮箱即上下文。</h2>
+<div><h2>从一封信，聊到一份草稿。</h2>
 <p>从一封需要确认的邮件开始，看看 AI 怎么接着往下做。</p>
 <div class="steps">
 <button data-image="today" aria-pressed="true">今天，谁还在等我回复？<span>五个邮箱的来信和待办都在「今日」。点开第一条，回到知夏发来的两版方案。</span></button>

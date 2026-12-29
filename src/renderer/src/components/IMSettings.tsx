@@ -1,3 +1,5 @@
+import qq from '../assets/qq.svg'
+import wecom from '../assets/wecom.svg'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -11,8 +13,7 @@ import {
   CheckCircle2,
   LoaderCircle,
   QrCode,
-  RefreshCw,
-  MessageCircle
+  RefreshCw
 } from 'lucide-react'
 import type { BotKind, PairState, Route } from '../../../shared/automation'
 import { useApp } from '../store'
@@ -173,6 +174,7 @@ export function IMSettings() {
   const statuses: Record<string, string> = {
     ok: t('已连接', 'Connected'),
     connecting: t('连接中', 'Connecting'),
+    disconnected: t('已断开', 'Disconnected'),
     offline: t('重连中', 'Reconnecting'),
     error: t('检查连接', 'Check connection'),
     untested: t('待测试', 'Untested'),
@@ -215,9 +217,9 @@ export function IMSettings() {
     k.startsWith('feishu') ? (
       <img width="31" src={feishu} />
     ) : k === 'qq' ? (
-      <MessageCircle size={29} color="#189fe6" />
-    ) : k === 'wecom' ? (
-      <MessagesSquare color="#2086da" size={29} />
+      <img src={qq} alt="" width="30" />
+    ) : k.startsWith('wecom') ? (
+      <img src={wecom} alt="" width="30" />
     ) : (
       <Webhook size={25} />
     )
@@ -454,8 +456,8 @@ export function IMSettings() {
             const open = (focus ?? routes[0].id) === r.id
             return (
               <div className="im-box" key={r.id}>
-                <button className="au-flex im-head" onClick={() => expand(open ? '' : r.id)}>
-                  {logo(r.kind)}
+                <button className="au-flex im-head" aria-expanded={open} onClick={() => expand(open ? '' : r.id)}>
+                  <span className="im-mark">{logo(r.kind)}</span>
                   <span>
                     <b>{r.name}</b>
                     <small>
@@ -468,6 +470,9 @@ export function IMSettings() {
                 </button>
                 {open && (
                   <>
+                    {r.kind === 'qq' && ['error', 'disconnected'].includes(r.state || '') && (
+                      <p role="alert">{t('QQ 连接异常，请检查网络、机器人凭据和私聊权限。', 'Check network, bot credentials and private chat permissions.')}</p>
+                    )}
                     <div className="im-details">
                       <div className="at-line">
                         {t('接收会话', 'Recipient')}
@@ -491,6 +496,12 @@ export function IMSettings() {
                     </div>
                     <div className="au-flex">
                       <span className="aw-space" />
+                      {r.kind === 'qq' && r.enabled && ['offline', 'error', 'disconnected'].includes(r.state || '') && (
+                        <button className="au-btn" disabled={loading}
+                          onClick={() => void run(() => api.reconnectQQ(r.id), t('已请求重新连接 QQ', 'QQ reconnect requested'))}>
+                          <RefreshCw size={14} />{t('重新连接', 'Reconnect')}
+                        </button>
+                      )}
                       <button className="au-btn" onClick={() => edit(r)}>
                         {t('编辑连接', 'Edit')}
                       </button>
@@ -508,10 +519,10 @@ export function IMSettings() {
             )
           })}
           <h3>{t('可添加', 'Available')}</h3>
-          <div className="im-box">
+          <div className="im-box im-catalog">
             {(Object.keys(kinds) as Route['kind'][]).map((k) => (
               <button key={k} className="au-flex im-head" onClick={() => start(k)}>
-                {logo(k)}
+                <span className="im-mark">{logo(k)}</span>
                 {kinds[k]}
                 <span className="aw-space" />
                 {['feishu', 'wecom', 'qq'].includes(k) && (

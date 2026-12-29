@@ -38,6 +38,24 @@ export const settingsGroups: SettingsGroup[] = [
     ]
   },
   {
+    heading: 'intelligence',
+    tabs: [
+      { id: 'ai', icon: Server, fields: [
+        'ai.channels', 'ai.baseUrl', 'ai.apiKey', 'ai.defaultModel', 'ai.summaryModel', 'ai.draftModel',
+        'ai.options.classificationModel', 'ai.options.analysisModel', 'ai.options.dailyBudget', 'ai.options.maxConcurrency'
+      ] },
+      { id: 'assistant', icon: Bot, fields: [
+        'ai.options.autoInsights', 'ai.allowMailContent', 'ai.localOnly', 'ai.options.privacyAndStyle', 'ai.options.tone', 'ai.options.learnSnippets'
+      ] },
+      { id: 'smart-inbox', icon: Inbox, fields: ['smartInbox.enabled', 'smartInbox.vipOnly', 'ai.smartCategory', 'center.categories'] },
+      { id: 'im', icon: Plug, fields: [] },
+      { id: 'mcp', icon: Plug, fields: [
+        'mcp.enable', 'mcp.requireApproval', 'mcp.readOnly', 'mcp.port', 'mcp.configureCodex',
+        'mcp.folderTitle', 'mcp.activityTitle'
+      ] }
+    ]
+  },
+  {
     heading: 'accounts',
     tabs: [
       { id: 'accounts', icon: Users, fields: ['accounts.add', 'autoreply.title'] },
@@ -60,24 +78,6 @@ export const settingsGroups: SettingsGroup[] = [
       { id: 'labels', icon: Tag, fields: [] },
       { id: 'vip', icon: Star, fields: [] },
       { id: 'scheduled', icon: CalendarClock, fields: [] }
-    ]
-  },
-  {
-    heading: 'intelligence',
-    tabs: [
-      { id: 'ai', icon: Server, fields: [
-        'ai.channels', 'ai.baseUrl', 'ai.apiKey', 'ai.defaultModel', 'ai.summaryModel', 'ai.draftModel',
-        'ai.options.classificationModel', 'ai.options.analysisModel', 'ai.options.dailyBudget', 'ai.options.maxConcurrency'
-      ] },
-      { id: 'assistant', icon: Bot, fields: [
-        'ai.options.autoInsights', 'ai.allowMailContent', 'ai.localOnly', 'ai.options.privacyAndStyle', 'ai.options.tone', 'ai.options.learnSnippets'
-      ] },
-      { id: 'smart-inbox', icon: Inbox, fields: ['smartInbox.enabled', 'smartInbox.vipOnly', 'ai.smartCategory', 'center.categories'] },
-      { id: 'im', icon: Plug, fields: [] },
-      { id: 'mcp', icon: Plug, fields: [
-        'mcp.enable', 'mcp.requireApproval', 'mcp.readOnly', 'mcp.port', 'mcp.configureCodex',
-        'mcp.folderTitle', 'mcp.activityTitle'
-      ] }
     ]
   },
   {

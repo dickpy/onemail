@@ -158,6 +158,7 @@ const api: OnemailAPI = {
     savePair: (id, name) => ipcRenderer.invoke('automation:savePair', id, name),
     saveRoute:(route,secret)=>ipcRenderer.invoke('automation:route',route,secret),
     removeRoute:id=>ipcRenderer.invoke('automation:remove',id),
+    reconnectQQ:id=>ipcRenderer.invoke('automation:reconnectQQ',id),
     testRoute:id=>ipcRenderer.invoke('automation:test',id),
     parse:prompt=>ipcRenderer.invoke('automation:parse',prompt),
     preview:(task,days)=>ipcRenderer.invoke('automation:preview',task,days),

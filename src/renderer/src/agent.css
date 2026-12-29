@@ -1865,3 +1865,13 @@ html[data-motion="reduced"] .agent-panel.agent-floating { animation: none; }
 .agent-plus-menu .agent-option span { display: flex; flex-direction: column; gap: 3px; }
 .agent-plus-menu .agent-option b { font-size: 12.5px; font-weight: 500; color: var(--text); }
 .agent-plus-menu .agent-option small { font-size: 11px; color: var(--muted); }
+
+.agent-history-group.session-section {display:flex;width:100%;align-items:center;gap:7px;color:var(--muted);text-align:left}
+.session-section span {flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.session-section:hover {color:var(--text)}
+.session-section[aria-expanded=false] svg:last-child {transform:rotate(-90deg)}
+.session-move {display:grid;padding:5px;margin:3px 6px;border:1px solid var(--border);background:var(--surface);border-radius:10px;max-height:220px;overflow:auto}
+.session-move button,.session-move small {padding:7px;text-align:left;font-size:12px;overflow-wrap:anywhere;border-radius:6px}
+.session-move button:hover,.session-move button[aria-pressed=true] {background:var(--selection);color:var(--tone)}
+.session-move small {color:var(--muted)}
+.agent-history-row:is(:hover,:focus-within) :is(time,.agent-history-current) {display:none}

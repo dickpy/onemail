@@ -17,7 +17,7 @@ import {
   Search,
   Sparkles,
   Check,
-  ChevronDown,
+  ChevronDown, FolderInput, Folder,
   Gauge,
   History,
   Eye,
@@ -961,7 +961,7 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
     }
     try {
       await window.onemail.updateAgentSession(session.id, change, range)
-      if (change.remove) workingCopies.delete(session.id)
+      if (change.remove) moveTo(session.id, '')
       if(change.remove){forgetDesk(sessionKey+session.id);workingCopies.delete(session.id)}
       if (change.remove && session.id === sessionId) startNew()
       loadSessions()
@@ -1058,10 +1058,35 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
   const modelChannelName = activeModelOption?.channel || ''
   const modelControlTitle = [modelChannelName, shortModelName(modelLabel)].filter(Boolean).join(' · ')
   const modelSelected = (item: AgentModelOption) => item.id === model && (item.channelId ?? '') === (modelChannel || activeModelOption?.channelId || '')
+  const [moving, setMoving] = useState('')
+  const [foldedGroups, setFoldedGroups] = useState<string[]>([])
+  const readFolders = (): Record<string, string> => {
+    try {
+      const data = JSON.parse(readStore('agent.folders.v1') || '{}')
+      return data && typeof data === 'object' && Object.values(data).every(v => typeof v === 'string') ? data : {}
+    } catch { return {} }
+  }
+  const [folders, setFolders] = useState(readFolders)
+  useEffect(() => {
+    const refresh = () => setFolders(readFolders())
+    window.addEventListener('agent-folders-changed', refresh)
+    return () => window.removeEventListener('agent-folders-changed', refresh)
+  }, [])
+  const moveTo = (id: string, name: string) => {
+    const next = readFolders()
+    if (name) next[id] = name
+    else delete next[id]
+    writeStore('agent.folders.v1', JSON.stringify(next))
+    window.dispatchEvent(new Event('agent-folders-changed'))
+    setFolders(next)
+    setMoving('')
+    setFoldedGroups([])
+  }
+  const folderNames = [...new Set(sessions.map(item => folders[item.id]).filter(Boolean))].sort()
   const sessionText = sessionFilter.trim().toLowerCase()
   const runningIds = new Set(taskData.runs.filter(run => run.status === 'running').map(run => run.id))
   const matchingSessions = sessions.filter(item => !runningIds.has(item.id) &&
-    (item.title || t('workspace.agent.unnamedSession')).toLowerCase().includes(sessionText) &&
+    ((item.title || t('workspace.agent.unnamedSession')) + ' ' + (folders[item.id] || '')).toLowerCase().includes(sessionText) &&
     ((workspace && !searchVisible) || historyEngine === 'all' || item.engine === historyEngine)
   )
   const dayStart = (value: number) => { const date = new Date(value); date.setHours(0, 0, 0, 0); return date.getTime() }
@@ -1072,11 +1097,12 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
   }
   const sessionGroup = (session: AgentSession) => {
     if (session.pinned) return 'pinned'
+    if (folders[session.id]) return 'folder:' + folders[session.id]
     if (session.updatedAt >= todayStart) return 'today'
     if (session.updatedAt >= daysAgo(1)) return 'yesterday'
     return session.updatedAt >= daysAgo(6) ? 'week' : 'earlier'
   }
-  const sessionGroups = (['pinned', 'today', 'yesterday', 'week', 'earlier'] as const).map(key => ({
+  const sessionGroups = ['pinned', ...folderNames.map(name => 'folder:' + name), 'today', 'yesterday', 'week', 'earlier'].map(key => ({
     key, items: matchingSessions.filter(session => sessionGroup(session) === key)
   })).filter(group => group.items.length)
   const sessionTime = (value: number, key: string) => {
@@ -1220,9 +1246,16 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
           <div className="agent-history-list">
             {sessionGroups.map((group) => (
               <div key={group.key}>
-                <div className="agent-history-group">{t(`workspace.agent.historyGroup.${group.key}`)}</div>
-                {group.items.map((session) => (
-                  <div key={session.id} className={cn('agent-history-row', session.id === sessionId && view !== 'tasks' && view !== 'library' && 'cur')}>
+                <button className="agent-history-group session-section"
+                  aria-expanded={!!sessionText || !foldedGroups.includes(group.key)}
+                  onClick={() => setFoldedGroups(old => old.includes(group.key) ? old.filter(k => k !== group.key) : [...old, group.key])}>
+                  {group.key === 'pinned' ? <Pin size={13}/> : group.key.startsWith('folder:') ? <Folder size={14}/> : null}
+                  <span>{group.key.startsWith('folder:') ? group.key.slice(7) : t(`workspace.agent.historyGroup.${group.key}`)}</span>
+                  <small>{group.items.length}</small><ChevronDown size={13}/>
+                </button>
+                {(sessionText || !foldedGroups.includes(group.key)) && group.items.map((session) => (
+                  <div key={session.id}>
+                  <div className={cn('agent-history-row', session.id === sessionId && view !== 'tasks' && view !== 'library' && 'cur')}>
                     <button className="agent-session-open" disabled={busy && session.id !== sessionId} onClick={() => openSession(session)}>
                     {!workspace && <span className="agent-history-logo"><EngineLogo id={session.engine} size={20} /></span>}
                     <span className="agent-history-copy">
@@ -1233,12 +1266,24 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
                     <time>{sessionTime(session.updatedAt, group.key)}</time>
                     </button>
                     <div className="agent-session-actions">
+                      <button title={zh ? '移动到分组' : 'Move to group'} aria-expanded={moving === session.id}
+                        onClick={() => setMoving(moving === session.id ? '' : session.id)}><FolderInput size={14}/></button>
                       <button title={t(session.pinned ? 'workspace.agent.unpin' : 'workspace.agent.pin')} onClick={() => manageSession(session, 'pin')}>
                         {session.pinned ? <PinOff size={14}/> : <Pin size={14}/>}
                       </button>
                       <button title={t('workspace.agent.rename')} onClick={() => manageSession(session, 'rename')}><Pencil size={14}/></button>
                       <button title={t('workspace.agent.remove')} disabled={busy && session.id === sessionId} onClick={() => manageSession(session, 'remove')}><Trash2 size={14}/></button>
                     </div>
+                  </div>
+                  {moving === session.id && <div className="session-move" onKeyDown={e => { if (e.key === 'Escape') setMoving('') }}>
+                    {folderNames.map(name => <button key={name} aria-pressed={folders[session.id] === name} onClick={() => moveTo(session.id, name)}>{name}</button>)}
+                    <button onClick={async () => {
+                      const name = await promptValue(zh ? '新建分组' : 'New group', '')
+                      if (name?.trim()) moveTo(session.id, name.trim())
+                    }}>{zh ? '＋ 新建分组' : '+ New group'}</button>
+                    {folders[session.id] && <button onClick={() => moveTo(session.id, '')}>{zh ? '移出分组' : 'Remove from group'}</button>}
+                    {session.pinned && <small>{zh ? '取消置顶后显示在所属分组' : 'Unpin to show in group'}</small>}
+                  </div>}
                   </div>
                 ))}
               </div>

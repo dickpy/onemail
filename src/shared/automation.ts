@@ -15,6 +15,7 @@ export interface AutomationAPI {
   savePair: (id: string, name: string) => Promise<string>
   saveRoute: (route: Route, secret: string) => Promise<string>
   removeRoute: (id: string) => Promise<void>
+  reconnectQQ: (id: string) => Promise<void>
   testRoute: (id: string) => Promise<void>
   parse: (prompt: string) => Promise<{ watch: Watch; name: string; ai: boolean; time?: string; scheduled?: boolean }>
   preview: (

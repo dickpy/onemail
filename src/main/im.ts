@@ -106,9 +106,9 @@ export function registerIM(
         if (!conn) throw Error()
         await conn.push(r, title, body, actions, replyId)
       }
-      statuses.set(r.id, 'ok')
+      if (r.kind !== 'qq') statuses.set(r.id, 'ok')
     } catch {
-      statuses.set(r.id, 'error')
+      if (r.kind !== 'qq') statuses.set(r.id, 'error')
       throw Error(
         r.kind === 'qq'
           ? 'QQ 发送失败，请检查机器人权限、接收人和主动消息额度'
@@ -265,7 +265,7 @@ export function registerIM(
       bot
         .on('ready', () => state('ok'))
         .on('resumed', () => state('ok'))
-        .on('disconnected', () => state('offline'))
+        .on('disconnected', ({ willReconnect }) => state(willReconnect ? 'offline' : 'disconnected'))
         .on('error', () => state('error'))
         .on('message', (_, msg) => {
           if (msg.kind === 'c2c' && !msg.author.isBot && msg.content) receive(msg.author.id, msg.messageId, msg.content)
@@ -479,6 +479,18 @@ export function registerIM(
     writeJson('im-routes', routes)
     writeSecret(creds(r), undefined)
     reset()
+  })
+  ipcMain.handle('automation:reconnectQQ', (_, id: string) => {
+    guard()
+    const route = routes.find(r => r.id === id && r.enabled && r.kind === 'qq')
+    if (!route || !readSecret(creds(route))) throw Error('请检查 QQ 通道配置')
+    const key = group(route)
+    const old = connections.get(key)
+    connections.delete(key)
+    old?.close()
+    for (const r of routes) if (group(r) === key) statuses.delete(r.id)
+    connect(route)
+    change()
   })
   ipcMain.handle('automation:test', (_, id: string) => {
     guard()
