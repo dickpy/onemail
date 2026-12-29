@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>多邮箱与 AI 邮件助手 ｜ onemail</title>
+<meta name="description" content="多邮箱收信、AI 回复与本地知识库。用飞书、企业微信和 QQ 跟进重要邮件。">
+<link rel="canonical" href="https://onemail.chat/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="onemail">
+<meta property="og:title" content="onemail — One mail is all email">
+<meta property="og:description" content="所有邮箱，一处收信。让 AI 帮你读信、回复和跟进。">
+<meta property="og:url" content="https://onemail.chat/">
+<meta property="og:image" content="https://onemail.chat/assets/og-cover.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="icon" href="assets/webp/logo.webp">
+<link rel="preload" as="image" href="assets/webp/sea-gallery.webp">
+<script>if(/^https?:$/.test(location.protocol)&&/\/(index)?\.html$/.test(location.pathname))location.replace(location.pathname.replace(/\/(index)?\.html$/,'/')+location.search+location.hash)</script>
+<link rel="stylesheet" href="site.css?v=folio15">
+<script defer src="site.js?v=folio15"></script>
+</head>
+<body>
+<header>
+<a class="brand" href="/"><img src="assets/webp/logo.webp" alt="">onemail</a>
+<nav aria-label="主导航"><a href="/" aria-current="page">产品首页</a><a href="/themes">主题市场</a><a href="/plugins">插件市场</a><a href="/changelog">更新日志</a></nav>
+<div class="site-actions">
+<a class="repo" href="https://github.com/dickpy/onemail" target="_blank" rel="noopener noreferrer" aria-label="GitHub · dickpy/onemail"><svg width="19" height="19" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.39v-1.49c-2.23.48-2.7-.95-2.7-.95-.36-.92-.89-1.17-.89-1.17-.73-.5.05-.49.05-.49.8.06 1.23.83 1.23.83.71 1.22 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.65-.89-3.65-3.96 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.22 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.08-1.87 3.75-3.66 3.95.29.25.55.74.55 1.49v2.2c0 .22.14.47.55.39A8 8 0 0 0 8 0Z"/></svg><span>GitHub</span></a></div>
+</header>
+<main>
+<section class="cover">
+<h1>One mail <span>is <em>all</em> email</span></h1>
+<p>所有邮箱，一处收信。让 AI 帮你读信、回复和跟进。</p>
+<div class="hero-buttons"><a class="download" href="https://onemail-files-1259342303.cos.ap-shanghai.myqcloud.com/files/onemail-Setup-0.1.4-x64.exe"><svg width="16" height="16" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M0 0h9v9H0zM11 0h9v9h-9zM0 11h9v9H0zM11 11h9v9h-9z"/></svg>下载 Windows 版</a><button id="film" aria-haspopup="dialog"><svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="10" cy="10" r="9"/><path d="M8 6.5L14 10L8 13.5Z" fill="currentColor" stroke="none"/></svg>观看短片</button></div><a class="alt-get" data-alt href="https://onemail-files-1259342303.cos.ap-shanghai.myqcloud.com/files/onemail-Setup-0.1.4-x64.zip">备用下载（ZIP）</a>
+<figure id="mailbox" aria-label="onemail 交互演示，使用示例邮件">
+<img src="assets/detail.png" width="1480" height="920" fetchpriority="high" alt="下午好，陈安。今日收件箱和待办在左侧，右侧已打开发布会主视觉定稿确认邮件。">
+<div class="targets"></div>
+</figure>
+</section>
+
+<section class="gather wrap"><div><h2>所有邮箱，一个入口。</h2><p>工作、项目和私人来信汇到「今日」。先看谁在等你回复，再点开原信。</p></div>
+<div class="provider-shelf"><div><img loading="lazy" src="assets/gmail.svg" alt=""><span>Gmail</span></div><div><img loading="lazy" src="assets/webp/outlook-official.webp" alt=""><span>Outlook</span></div><div><img loading="lazy" src="assets/webp/qqmail.webp" alt=""><span>QQ 邮箱</span></div><div><img loading="lazy" src="assets/webp/netease-mail.webp" alt=""><span>网易邮箱</span></div><div><img loading="lazy" src="assets/webp/aliyun.webp" alt=""><span>阿里邮箱</span></div><div><img loading="lazy" src="assets/webp/feishu.webp" alt=""><span>飞书邮箱</span></div><div><img loading="lazy" src="assets/microsoftexchange.svg" alt=""><span>Exchange</span></div><div><img loading="lazy" src="assets/exmail.png" alt=""><span>腾讯企业邮</span></div><div><img loading="lazy" src="assets/netease-qiye.png" alt=""><span>网易企业邮</span></div><div><img loading="lazy" src="assets/mail189.png" alt=""><span>189 邮箱</span></div></div><p>也可通过 IMAP 与 SMTP 接入其他邮箱。</p></section>
+<section class="story wrap" id="ai">
+<div><h2>和你的邮箱，<br>聊一聊。</h2>
+<p>查找往来、核对附件、起草回复。需要印刷规格时，直接从知识库引用原件。</p>
+<div class="steps">
+<button data-image="today" aria-pressed="true">今天，谁还在等我回复？<span>五个邮箱的来信和待办都在「今日」。点开第一条，回到知夏发来的两版方案。</span></button>
+<button data-image="chat" aria-pressed="false">知夏在等我确认什么？<span>把原信带进对话，助手会列出两版的区别和交付时间。点开来源就能核对原文。</span></button>
+<button data-image="agent" aria-pressed="false">选 A 版，帮我起草回复。<span>助手接着刚才的讨论写好草稿。你可以对照原文修改，确认后再发送。</span></button>
+<button data-image="found" aria-pressed="false">上次的合同在哪封信里？<span>说出发件人和大致时间，从多个邮箱找到相关往来和附件。</span></button>
+</div></div>
+<img class="screen" src="assets/webp/today.webp" width="1480" height="920" loading="lazy" alt="今日来信和待办">
+</section>
+
+<section class="coast" id="automation"><div class="wrap duo"><div><h2>重要的邮件，<br>主动来找你。</h2>
+<p>给重要来信设好规则，让电脑上的 onemail 在同步邮件时通知你。授权本人私聊后，还能查邮件、起草回复，确认后再发送。</p>
+<div class="examples" role="group" aria-label="切换消息通道"><button aria-label="飞书" title="飞书" aria-pressed="true" aria-controls="feishu"><img width="32" height="32" src="assets/webp/feishu.webp" alt=""></button><button aria-label="企业微信" title="企业微信" aria-pressed="false" aria-controls="wecom"><img width="32" height="32" src="assets/wecom.svg" alt=""></button><button aria-label="QQ" title="QQ" aria-pressed="false" aria-controls="qq"><img width="32" height="32" src="assets/qq.svg" alt=""></button></div></div>
+<div class="devices"><img loading="lazy" src="assets/webp/agent.webp" alt="onemail 助手工作台"><div class="handset" aria-label="手机回复演示" aria-live="polite">
+<article id="feishu" ><b>飞书 · onemail</b><p><strong>知夏发来邮件</strong><br>印刷文件已就绪，请确认。</p><p>请帮我起草回复</p><p>回复草稿<br>文件已核对，可以印刷。</p><button type="button" class="demo-confirm" aria-label="演示确认发送，不会实际发信">确认发送</button></article><article id="wecom" hidden><b>企业微信 · onemail</b><p><strong>客户确认交期</strong><br>样件周五可以交付吗？</p><p>帮我回信确认</p><p>回复草稿<br>周五交付，我会提前发出物流单号。</p><button type="button" class="demo-confirm" aria-label="演示确认发送，不会实际发信">确认发送</button></article><article id="qq" hidden><b>QQ · onemail</b><p><strong>设计稿已更新</strong><br>请确认新一版海报。</p><p>回复选 A 版</p><p>回复草稿<br>请使用 A 版，保留产品标签。</p><button type="button" class="demo-confirm" aria-label="演示确认发送，不会实际发信">确认发送</button></article></div></div>
+</div></section>
+<section class="wrap duo missing"><div><h2>没收到的邮件，<br>也能提醒你。</h2><p>每个工作日 18:00，检查团队日报。邮箱同步成功后还找不到今天的来信，onemail 就会通知你。</p></div>
+<div class="memo"><img src="assets/webp/logo.webp" width="40" alt=""><b>onemail</b><strong>今天的生产日报还没收到</strong><p>截至 18:00，收件箱里没有来自生产部的日报。</p></div></section>
+<section class="wrap duo looks"><div><h2>你的邮箱，<br>当然要像你。</h2><p>选一张喜欢的信纸，调好字号和间距，把常用工具放在手边。</p><a href="/themes">主题市场 ↗</a>　　 <a href="/plugins">插件市场 ↗</a></div>
+<div class="fan"><img loading="lazy" alt="" src="assets/webp/demo-forest.webp"><img loading="lazy" alt="" src="assets/webp/demo-iris.webp"><img loading="lazy" alt="" src="assets/webp/demo-paper.webp"></div></section>
+<section class="wrap voices" id="voices">
+<h2>听听他们怎么说</h2>
+<div class="quotes">
+<article>
+<blockquote>“三个项目，三个邮箱。以前一开电脑就挨个刷新。现在我先看「今日」，把等我回复的那几封处理完，再去写代码。”</blockquote>
+<div class="person"><span><img loading="lazy" src="assets/webp/people.webp" alt=""></span><b lang="en">Elliot Hayes</b><small>独立开发者</small></div>
+</article>
+<article>
+<blockquote>“客户在邮件里改了海报尺寸，又在附件里换了截稿日期。我让助手把两版要求并排列出来，才发现印刷时间也提前了。”</blockquote>
+<div class="person"><span><img loading="lazy" src="assets/webp/people.webp" alt=""></span><b lang="en">Camille Laurent</b><small>品牌设计师</small></div>
+</article>
+<article>
+<blockquote>“周会前我常问一句，‘和供应商还有哪几件事没敲定？’看到交期那一条，我会点回原信，看看对方用的原话。”</blockquote>
+<div class="person"><span><img loading="lazy" src="assets/webp/people.webp" alt=""></span><b lang="en">Naomi Brooks</b><small>产品经理</small></div>
+</article>
+<article>
+<blockquote>“我只记得那份报价是三月寄来的，连对方发到了哪个邮箱都不记得。好在说出供应商和月份，就找到了那张报价单。”</blockquote>
+<div class="person"><span><img loading="lazy" src="assets/webp/people.webp" alt=""></span><b lang="en">Matteo Rinaldi</b><small>采购经理</small></div>
+</article>
+<article>
+<blockquote>“我平时就用 Codex。现在排查客户报的问题，直接把前几封信和日志附件一起带进对话，省了来回复制的工夫。”</blockquote>
+<div class="person"><span><img loading="lazy" src="assets/webp/people.webp" alt=""></span><b lang="en">Arjun Mehta</b><small>软件工程师</small></div>
+</article>
+<article>
+<blockquote>“上午第一杯咖啡的时间，我会读完约稿简报。谁交了初稿，谁还在等修改意见，读完就知道该先给谁写信。”</blockquote>
+<div class="person"><span><img loading="lazy" src="assets/webp/people.webp" alt=""></span><b lang="en">Freja Lind</b><small>杂志编辑</small></div>
+</article>
+</div></section>
+
+<details class="comparison"><summary>对比邮箱功能</summary><section class="compare" id="compare"><div class="wrap">
+<h2>三款邮箱，功能对比</h2>
+<p>从收件箱到 AI 助手，看看每款产品能为你做什么。</p>
+<table aria-label="网易邮箱大师、QQ 邮箱与 onemail 功能对比">
+<thead><tr><th scope="col">功能</th>
+<th scope="col"><img src="assets/webp/netease-mail.webp" loading="lazy" alt="">网易邮箱大师</th>
+<th scope="col"><img src="assets/webp/qqmail.webp" loading="lazy" alt="">QQ 邮箱</th>
+<th scope="col"><span class="brand"><img loading="lazy" src="assets/webp/logo.webp" alt="">onemail</span></th></tr></thead>
+<tbody>
+<tr>
+<th scope="row"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v13H3z M3 7l9 7 9-7 M7 3h10"/></svg>多邮箱接入</th>
+<td data-product="网易邮箱大师">跨服务商管理邮箱</td><td data-product="QQ 邮箱">添加其他邮箱，同步收发</td><td data-product="onemail">统一收件箱，按账户快速切换</td>
+</tr>
+<tr>
+<th scope="row"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v16H4z M8 3v4m8-4v4M4 10h16m-11 5 2 2 4-4"/></svg>今日与待办</th>
+<td data-product="网易邮箱大师">邮件转待办，同步日程</td><td data-product="QQ 邮箱">日历、记事本和来信提醒</td><td data-product="onemail">来信与待办同屏，点开回到原信</td>
+</tr>
+<tr>
+<th scope="row"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0zm-2 5 6 6"/></svg>Agent 操作</th>
+<td data-product="网易邮箱大师">Mail Agent 管理文件夹、标签</td><td data-product="QQ 邮箱">Agently Mail 使用独立的智能体邮箱¹</td><td data-product="onemail">在已接入的邮箱里查信、置顶、打标签和起草回复</td>
+</tr>
+<tr>
+<th scope="row"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4m4 0h10M3 17h10m4 0h4M11 7a2 2 0 1 0-4 0 2 2 0 1 0 4 0m6 10a2 2 0 1 0-4 0 2 2 0 1 0 4 0"/></svg>AI 渠道</th>
+<td data-product="网易邮箱大师">内置 AI 助理与智能问答</td><td data-product="QQ 邮箱">个人邮箱自定义渠道未确认</td><td data-product="onemail">接入 Codex、Claude 或自定义 API</td>
+</tr>
+<tr>
+<th scope="row"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM17.5 14v7M14 17.5h7"/></svg>主题切换</th>
+<td data-product="网易邮箱大师">第三方主题扩展未确认</td><td data-product="QQ 邮箱">第三方主题扩展未确认</td><td data-product="onemail">10 款内置主题，另有 4 款主题插件</td>
+</tr>
+<tr>
+<th scope="row"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h6a3 3 0 1 1 6 0h6v6a3 3 0 1 0 0 6v3h-7a3 3 0 1 0-6 0H3z"/></svg>工具扩展</th>
+<td data-product="网易邮箱大师">云文件、待办日程</td><td data-product="QQ 邮箱">日历、记事本、文件中转站</td><td data-product="onemail">插件市场、AI 用量监控与 MCP 工具</td>
+</tr>
+<tr>
+<th scope="row"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18v13H3zM3 7V5l15-3v5m3 5h-6v4h6"/></svg>使用费用</th>
+<td data-product="网易邮箱大师">免费下载，另有大师会员</td><td data-product="QQ 邮箱">免费下载，另有邮箱会员</td><td data-product="onemail">可自带模型，费用按所选服务计算</td>
+</tr>
+</tbody></table>
+<div class="sources">
+<p>¹ Agently Mail 是 QQ 邮箱团队为智能体提供的独立邮箱，与个人收件箱隔离。</p>
+<p>比较依据为 onemail Windows 客户端及另外两款产品的公开移动端说明。未确认表示资料未说明，功能和计费以实际版本及账户权益为准。</p>
+<div>资料来源　<a href="https://app.mi.com/details?id=com.netease.mail" target="_blank" rel="noopener">网易邮箱大师 ↗</a>　<a href="https://apps.apple.com/cn/app/id897003024" target="_blank" rel="noopener">网易会员 ↗</a>　<a href="https://apps.apple.com/cn/app/id473225145" target="_blank" rel="noopener">QQ 邮箱 ↗</a>　<a href="https://m.ithome.com/html/967524.htm" target="_blank" rel="noopener">Agently Mail 报道 ↗</a></div>
+</div>
+</div></section>
+</details>
+<section class="finish"><a class="download" href="https://onemail-files-1259342303.cos.ap-shanghai.myqcloud.com/files/onemail-Setup-0.1.4-x64.exe"><svg width="16" height="16" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M0 0h9v9H0zM11 0h9v9h-9zM0 11h9v9H0zM11 11h9v9h-9z"/></svg>下载 Windows 版</a><div class="get-options"><a href="https://onemail-files-1259342303.cos.ap-shanghai.myqcloud.com/files/onemail-Setup-0.1.4-x64.zip" data-alt>备用下载（ZIP）</a><a href="https://onemail-files-1259342303.cos.ap-shanghai.myqcloud.com/files/onemail-Portable-0.1.4-x64.exe">便携版</a><a href="https://onemail-files-1259342303.cos.ap-shanghai.myqcloud.com/files/onemail-Setup-0.1.4-x64.exe.sha256">SHA-256</a></div></section>
+<footer class="wrap"><a class="brand" href="/"><img src="assets/webp/logo.webp" alt="">onemail</a><a href="/changelog">更新日志</a><a href="https://onemail-files-1259342303.cos.ap-shanghai.myqcloud.com/files/onemail-Setup-0.1.4-x64.exe.sha256">Windows x64 · SHA-256</a></footer>
+</main>
+<dialog aria-label="onemail 产品短片"><div><b>onemail</b><button aria-label="关闭短片">×</button></div><video controls playsinline preload="none" src="https://onemail-files-1259342303.cos.ap-shanghai.myqcloud.com/assets/onemail.mp4"></video></dialog>
+</body></html>
