@@ -121,7 +121,7 @@ if (themes) {
     const sample = document.createElement('i')
     sample.style.background = tone ? 'linear-gradient(110deg,'+tone+' 32%,'+wash+' 33% 62%,white 63%)' : 'url('+asset(key)+') center 6% / cover'
     button.append(sample,name)
-    button.setAttribute('aria-pressed',String(key === 'enoden-light'))
+    button.setAttribute('aria-pressed',String(key === 'demo-mist'))
     button.onclick = () => display(key,name,() => {
       buttons.forEach(item => item.setAttribute('aria-pressed',String(item === button)))
       themes.style.setProperty('--wash',wash)
@@ -165,4 +165,78 @@ for (const button of document.querySelectorAll('.demo-confirm')) {
       button.disabled = false
     }, 2800)
   })
+}
+
+// Keep downloads on the same port, including the 8443 endpoint.
+for (const link of document.querySelectorAll('a[href^="downloads/"]')) {
+  if (location.protocol === 'file:') link.href = 'https://onemail.chat:8443/' + link.getAttribute('href')
+}
+const editions = [...document.querySelectorAll('.archive aside a')]
+if (editions.length) {
+  const markEdition = () => {
+    const current = editions.filter(a => document.querySelector(a.hash).getBoundingClientRect().top <= 140).pop() || editions[0]
+    editions.forEach(a => {
+      if (a === current) a.setAttribute('aria-current', 'location')
+      else a.removeAttribute('aria-current')
+    })
+  }
+  window.addEventListener('scroll', markEdition, { passive: true })
+  markEdition()
+}
+const jumps = document.createElement('div')
+jumps.className = 'page-jumps'
+for (const [label, bottom] of [['回到顶部', false], ['直达底部', true]]) {
+  const button = document.createElement('button')
+  button.title = label
+  button.setAttribute('aria-label', label)
+  button.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14M6 14l6-6 6 6M12 8v13"/></svg>'
+  button.onclick = () => window.scrollTo({top: bottom ? document.documentElement.scrollHeight : 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'})
+  jumps.append(button)
+}
+document.body.append(jumps)
+function refreshJumps() {
+  const distance = document.documentElement.scrollHeight - innerHeight
+  jumps.hidden = distance < 4
+  jumps.firstChild.disabled = scrollY < 2
+  jumps.lastChild.disabled = scrollY >= distance - 2
+}
+window.addEventListener('scroll', refreshJumps, {passive:true})
+window.addEventListener('resize', refreshJumps)
+new ResizeObserver(refreshJumps).observe(document.body)
+refreshJumps()
+if (themes) {
+  const choices = [...themes.querySelectorAll('.swatches button')]
+  let current = 0
+  choices.forEach((item, index) => item.addEventListener('click', () => {current = index}))
+  for (const step of themes.querySelectorAll('[data-step]')) {
+    step.onclick = () => choices[(current + Number(step.dataset.step) + choices.length) % choices.length].click()
+  }
+  const preview = by('.paper-preview')
+  const status = by('#studio-status')
+  let photo
+  by('.ink input').oninput = event => {
+    preview.style.setProperty('--ink',event.target.value)
+    status.textContent = '强调色 ' + event.target.value.toUpperCase()
+  }
+  by('.pick-photo input').onchange = async event => {
+    const file = event.target.files[0]
+    if (!file) return
+    if (!['image/png','image/webp','image/jpeg'].includes(file.type) || file.size > 16*1024*1024) {
+      status.textContent = '请选择不超过 16 MB 的 JPG、PNG 或 WebP 图片。'
+      return
+    }
+    const url = URL.createObjectURL(file)
+    const image = new Image()
+    image.src = url
+    try {
+      await image.decode()
+      if (photo) URL.revokeObjectURL(photo)
+      photo = url
+      preview.style.backgroundImage = 'url("' + url + '")'
+      status.textContent = '已应用 ' + file.name
+    } catch {
+      URL.revokeObjectURL(url)
+      status.textContent = '无法读取这张照片，请换一张重试。'
+    }
+  }
 }

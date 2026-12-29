@@ -7,8 +7,8 @@
 <meta name="description" content="把多个邮箱放在一个工作台。用 AI 整理今日来信、核对邮件与附件，起草回复。">
 <link rel="icon" href="assets/webp/logo.webp">
 
-<link rel="stylesheet" href="site.css?v=coast6">
-<script defer src="site.js?v=coast6"></script>
+<link rel="stylesheet" href="site.css?v=folio14">
+<script defer src="site.js?v=folio14"></script>
 </head>
 <body>
 <header>
@@ -17,11 +17,21 @@
 <div class="site-actions">
 <a class="repo" href="https://github.com/dickpy/onemail" target="_blank" rel="noopener noreferrer" aria-label="GitHub · dickpy/onemail"><svg width="19" height="19" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.39v-1.49c-2.23.48-2.7-.95-2.7-.95-.36-.92-.89-1.17-.89-1.17-.73-.5.05-.49.05-.49.8.06 1.23.83 1.23.83.71 1.22 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.65-.89-3.65-3.96 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.22 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.08-1.87 3.75-3.66 3.95.29.25.55.74.55 1.49v2.2c0 .22.14.47.55.39A8 8 0 0 0 8 0Z"/></svg><span>GitHub</span></a></div>
 </header>
-<main>
-<section class="themes"><aside><h1>主题市场</h1>
-<h2>内置主题　10</h2><div class="swatches"></div>
-<h2>主题插件　04</h2><div class="swatches plugins"></div></aside>
-<div class="theme-stage"><h2 aria-live="polite">镰仓日暮</h2><img class="screen" src="assets/webp/enoden-light.webp" width="1480" height="920" alt="镰仓日暮"></div></section>
+<main class="gallery">
+<section class="themes">
+<aside><h1>主题市场</h1><p>从清晨的雾光，到镰仓的日暮。<br>选一种风景，陪你读信。</p>
+<h2>日常配色</h2><div class="swatches"></div>
+<h2>风景与材质</h2><div class="swatches plugins"></div>
+<a class="create-link" href="#studio">制作我的主题 ↓</a></aside>
+<div class="theme-stage"><div class="stage-head"><h2 aria-live="polite">雾光</h2><div><button aria-label="上一个主题" data-step="-1">←</button><button aria-label="下一个主题" data-step="1">→</button></div></div>
+<img class="screen" src="assets/webp/demo-mist.webp" width="1480" height="920" alt="雾光"></div></section>
+<section class="studio wrap" id="studio"><div><h2>下一款主题，<br>由你落笔。</h2>
+<p>更多主题将陆续加入。也可以从一张自己的照片开始，选好强调色，看看它们放在一起的样子。</p>
+<label class="pick-photo">选择本地图片<input type="file" accept="image/jpeg,image/png,image/webp"></label>
+<label class="ink">强调色 <input type="color" value="#315f59"></label>
+<p role="status" id="studio-status"></p>
+<p>在客户端打开「设置 → 外观」，选择桌面主题，上传同一张背景图，再设置强调色。图片只在本机预览。</p></div>
+<div class="paper-preview"><div><b>收件箱</b><span>今天</span><strong>周末，一起去海边吧。</strong><p>我找到了那条通向灯塔的小路。<br>周六早上，在老地方见？</p><i>回复</i></div></div></section>
 </main>
 <dialog aria-label="onemail 产品短片"><div><b>onemail</b><button aria-label="关闭短片">×</button></div><video controls playsinline preload="none" src="assets/onemail.mp4?v=coast6"></video></dialog>
 </body></html>
