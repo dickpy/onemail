@@ -5,7 +5,7 @@ import tailwindcss from '@tailwindcss/vite'
 
 export default defineConfig({
   main: {
-    plugins: [externalizeDepsPlugin()],
+    plugins: [externalizeDepsPlugin({ exclude: ['@tencent-connect/qqbot-nodejs', '@tencent-connect/qqbot-connector'] })],
     build: {
       rollupOptions: {
         input: {

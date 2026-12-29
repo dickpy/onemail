@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Bell, CalendarDays, ChevronRight, Clock3, Ellipsis, FilePenLine, History, Mail, MessageSquare,
-  Monitor, Pencil, Play, Plus, ReceiptText, ShieldCheck, Sunrise, Trash2, X } from 'lucide-react'
+import { Bell, CalendarDays, Clock3, History, Mail, ShieldCheck, X } from 'lucide-react'
 import type { Account, AgentMessage, AgentModelOption } from '../../../shared/types'
 import { nextRun, type AgentRun, type AgentTask, type AgentTaskInput, type TaskState } from '../../../shared/agentSchedule'
 import { useApp } from '../store'
 import { confirmAction } from './PromptDialog'
 import { parsePreview } from './AgentDraft'
+import { Automations, RoutePicker } from './Automations'
 import { AgentAnswer } from './AgentAnswer'
 
 const weekdays = [1,2,3,4,5]
@@ -22,12 +22,6 @@ const preset = (days: number[]) => presets.findIndex(p => p.length === days.leng
 const dateTime = (time: number) => new Date(time).toLocaleString(undefined, {
   month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hourCycle:'h23'
 })
-
-function TaskIcon({ name }: { name: string }) {
-  const Icon = /简报|早报|morning/i.test(name) ? Sunrise : /周报|报告|report/i.test(name) ? FilePenLine :
-    /报销|发票|invoice/i.test(name) ? ReceiptText : /会议|meeting/i.test(name) ? CalendarDays : MessageSquare
-  return <span className="at-icon"><Icon size={20}/></span>
-}
 
 export function useTaskState(active: boolean) {
   const [data, setData] = useState<TaskState>({ tasks: [], runs: [] })
@@ -48,16 +42,14 @@ export function useTaskState(active: boolean) {
   return data
 }
 
-export function AgentTasks({ data, accounts, scope, initialRun, busy, continueChat, close }: {
-  data: TaskState; accounts: Account[]; scope: string; initialRun?: string; busy: boolean
+export function AgentTasks({ data, accounts, scope, seed, initialRun, busy, continueChat, close }: {
+  data: TaskState; accounts: Account[]; scope: string; seed?:string; initialRun?: string; busy: boolean
   continueChat: (run: AgentRun) => void; close: () => void
 }) {
   const { i18n } = useTranslation()
   const zh = i18n.language.startsWith('zh')
   const tr = (cn: string, en: string) => zh ? cn : en
-  const [filter,setFilter] = useState(0)
-  const [menu,setMenu] = useState('')
-  const [showAll,setShowAll] = useState(false)
+  const [editing,setEditing]=useState(false)
   const [form,setForm] = useState<AgentTaskInput>()
   const [custom,setCustom] = useState(false)
   const [selected,setSelected] = useState(initialRun)
@@ -73,7 +65,6 @@ export function AgentTasks({ data, accounts, scope, initialRun, busy, continueCh
     accounts.find(a=>a.id===id)?.email || tr('邮箱不可用','Unavailable')
   const freq = [tr('每天','Daily'),tr('工作日','Weekdays'),tr('每周五','Fridays'),tr('每月 1 日','Monthly on the 1st'),tr('自定义','Custom')]
   const days = zh ? [...'日一二三四五六'] : ['Su','Mo','Tu','We','Th','Fr','Sa']
-  const frequency = (d:number[]) => freq[preset(d)] ?? (zh?'每周':'')+everyDay.filter(n=>d.includes(n)).map(n=>days[n]).join(' ')
   useEffect(()=>{ void window.onemail.agentModels('builtin').then(r=>setModels(r.models)).catch(report) },[])
   useEffect(()=>{
     let ignore=false
@@ -87,18 +78,19 @@ export function AgentTasks({ data, accounts, scope, initialRun, busy, continueCh
     }
     return ()=>{ignore=true}
   },[run?.id,run?.status])
-  const dismiss = () => { setForm(undefined); setSelected(undefined); setMenu('') }
+  const dismiss = () => { setForm(undefined); setSelected(undefined) }
   useEffect(()=>{
+    if(editing)return
     const key = (e:KeyboardEvent) => {
       if (e.key!=='Escape' || e.isComposing || document.querySelector('dialog[open],.prompt-dialog')) return
       e.preventDefault()
       e.stopPropagation()
-      if (form || selected || menu) dismiss()
+      if (form || selected) dismiss()
       else close()
     }
     document.addEventListener('keydown',key)
     return ()=>document.removeEventListener('keydown',key)
-  },[form,selected,menu,close])
+  },[form,selected,close,editing])
   const start = (idx:number) => {
     const template = templates[idx]
     setCustom(false)
@@ -115,72 +107,28 @@ export function AgentTasks({ data, accounts, scope, initialRun, busy, continueCh
   const save = async () => {
     if (!form || saving) return
     setSaving(true)
-    try { await window.onemail.taskSave(form);setFilter(0);dismiss() }
+    try { await window.onemail.taskSave(form);dismiss() }
     catch(error){report(error)}
     finally{setSaving(false)}
   }
-  const groups = [tasks,tasks.filter(item=>item.enabled),tasks.filter(item=>!item.enabled)]
   const missingModel = form?.model && !models.some(m=>m.id===form.model && m.channelId===form.channelId)
   const valid = form && !missingModel && form.name.trim() && form.prompt.trim() && form.time && (!custom || form.days.length) &&
     accounts.length && (!form.accountId || accounts.some(a=>a.id===form.accountId))
   const preview = message ? parsePreview(message.content) : undefined
   const selectedTask = tasks.find(t=>t.id===run?.taskId)
-  return <div className="at-page" onClick={()=>setMenu('')}>
-    <div className="at-inner">
-      <div className="at-line"><div><h1>{tr('定时任务','Scheduled tasks')}</h1>
-        <p>{tr('让助手按时查阅和整理邮件，把结果送到这里。','Automate recurring mail reviews and follow up here.')}</p></div>
-        <button className="aw-review" onClick={()=>start(0)}><Plus size={16}/>{tr('新建任务','New task')}</button>
-      </div>
-      <div className="at-tabs">
-        {[tr('全部任务','All'),tr('已启用','Active'),tr('已暂停','Paused')].map((label,i)=>
-          <button key={label} aria-pressed={filter===i} onClick={()=>setFilter(i)}>{label}<span>{groups[i].length}</span></button>)}
-        <span className="aw-space"/><small><Monitor size={14}/>{tr('本机运行','On device')} · {Intl.DateTimeFormat().resolvedOptions().timeZone}</small>
-      </div>
-      {tasks.length>0 ? <>
-        <div className="at-row at-label"><span>{tr('任务名称','Task')}</span><span>{tr('执行时间','Schedule')}</span>
-          <span>{tr('最近执行','Last run')}</span><span>{tr('启用','On')}</span></div>
-        {groups[filter].map(task=>{
-          const last=runs.find(item=>item.taskId===task.id)
-          const active=last?.status==='running'
-          return <div key={task.id} className="at-row">
-            <button className="at-name" disabled={active} onClick={()=>edit(task)}><TaskIcon name={task.name}/>
-              <span><b>{task.name}</b><small>{account(task.accountId)}</small></span></button>
-            <div>{frequency(task.days)} {task.time}<small>{task.next ? tr('下次 ','Next ')+dateTime(task.next) : tr('已暂停','Paused')}</small></div>
-            {last ? <button className={'at-status '+last.status} onClick={()=>setSelected(last.id)}>
-              {status[last.status]}<small>{dateTime(last.started)}</small></button> : <small>{tr('尚未运行','Not run yet')}</small>}
-            <button className="at-switch" role="switch" aria-checked={task.enabled} aria-label={task.name} disabled={active}
-              onClick={()=>void window.onemail.taskSave({...task,enabled:!task.enabled}).catch(report)}/>
-            <div className="at-actions">
-              <button className="agent-icon" aria-label={tr('任务操作','Task options')} onClick={e=>{e.stopPropagation();setMenu(menu===task.id?'':task.id)}}><Ellipsis size={17}/></button>
-              {menu===task.id && <div className="at-menu">
-                <button disabled={active} onClick={()=>void window.onemail.taskRun(task.id).catch(report)}><Play size={15}/>{tr('立即运行','Run now')}</button>
-                <button disabled={active} onClick={()=>edit(task)}><Pencil size={15}/>{tr('编辑任务','Edit')}</button>
-                <button disabled={active} onClick={()=>void remove(task).catch(report)}><Trash2 size={15}/>{tr('删除任务','Delete')}</button>
-              </div>}
-            </div>
-          </div>
-        })}
-        {!groups[filter].length && <p>{tr('此分类暂无任务','No matching tasks')}</p>}
-      </> : <div className="at-start">
-        <h2>{tr('从常用任务开始','Start from a template')}</h2>
-        {templates.map((item,i)=><button key={item[0]} onClick={()=>start(i)}><TaskIcon name={item[0]}/>
-          <span><b>{item[zh?0:2]}</b><small>{item[zh?1:3]}</small></span><ChevronRight size={17}/></button>)}
-      </div>}
-      {runs.length>0 && <>
-        <div className="at-line at-logs"><h2>{tr('最近运行','Recent runs')}</h2>
-          {runs.length>3 && <button className="aw-link" onClick={()=>setShowAll(!showAll)}>{showAll?tr('收起','Less'):tr('全部记录','View all')}</button>}
-        </div>
-        <div className="at-list">{runs.slice(0,showAll?200:3).map(item=>
-          <button key={item.id} onClick={()=>setSelected(item.id)}><small>{dateTime(item.started)}</small><TaskIcon name={item.name}/>
-            <b>{item.name}</b><span>{status[item.status]}</span><span className="aw-space"/><ChevronRight size={16}/></button>)}</div>
-      </>}
-    </div>
+  return <div className="at-page">
+    <Automations data={data} accounts={accounts} scope={scope} seed={seed} onEditing={setEditing}
+      edit={edit} remove={remove} show={setSelected} schedule={(p,n,time)=>{
+        start(0)
+        if(p)setForm(f=>f&&{...f,prompt:p,name:n||f.name,time:time||f.time})
+      }}/>
     {(form || run) && <div className="at-mask" onMouseDown={e=>{if(e.target===e.currentTarget)dismiss()}}>
       <section className="at-drawer" role="dialog" aria-modal="true" aria-label={tr('定时任务','Scheduled tasks')}>
         <div className="at-line at-header">{form?<Clock3 size={20}/>:<History size={20}/>}
           <h2>{form?(form.id?tr('编辑定时任务','Edit task'):tr('新建定时任务','New task')):tr('运行结果','Run result')}</h2>
           <span className="aw-space"/><button className="agent-icon" onClick={dismiss} aria-label={tr('关闭','Close')}><X size={17}/></button></div>
         {form ? <><div className="at-body">
+          {!form.id&&<div className="au-flex au-presets">{templates.map((x,i)=><button key={i} className="au-btn" onClick={()=>start(i)}>{x[zh?0:2]}</button>)}</div>}
           <label>{tr('任务名称','Name')}<input autoFocus maxLength={80} value={form.name} onChange={e=>patch({name:e.target.value})}/></label>
           <label>{tr('让助手做什么','Instructions')}<textarea maxLength={8000} value={form.prompt} onChange={e=>patch({prompt:e.target.value})}/></label>
           <div className="at-pair"><label>{tr('重复周期','Repeat')}
@@ -209,6 +157,8 @@ export function AgentTasks({ data, accounts, scope, initialRun, busy, continueCh
                 {models.map((m,i)=><option key={i} value={i}>{m.label} · {m.channel}</option>)}
               </select>
             </label></div>
+          <label>{tr('推送结果（仅本人私聊）','Send results (private only)')}
+            <RoutePicker privateOnly routes={data.routes||[]} id={form.routeId} pick={routeId=>patch({routeId})}/></label>
           <div className="at-line at-notify"><Bell size={17}/><span>{tr('完成后通知我','Notify me when finished')}</span>
             <span className="aw-space"/><button role="switch" className="at-switch" aria-label={tr('桌面通知','Notifications')} aria-checked={form.notify} onClick={()=>patch({notify:!form.notify})}/></div>
           <p className="at-note"><ShieldCheck size={17}/>{tr('后台只查阅和起草。发送、删除或批量修改需在会话中确认。','Background runs only read and draft. Confirm any changes in chat.')}</p>

@@ -654,7 +654,7 @@ async function main() {
       await hit('.aw-fold')
       await hit('.aw-task-link')
       await page.locator('.at-status.done').first().waitFor({timeout:25000})
-      await page.locator('.at-inner > .at-line .aw-review').first().click()
+      await page.locator('.au-schedule').first().click()
       await page.locator('.at-drawer input').first().fill('客户回信追踪')
       await page.locator('.at-drawer textarea').fill('检查三天内未回复的客户邮件，选 A 版，帮我写个回复。')
       await page.locator('.at-drawer input[type=time]').fill('09:00')

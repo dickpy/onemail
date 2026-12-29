@@ -157,6 +157,22 @@ export async function initDatabase(): Promise<void> {
     CREATE INDEX IF NOT EXISTS idx_mail_internet_id ON messages(account_id, internet_id);
     CREATE INDEX IF NOT EXISTS idx_mail_snooze ON messages(snoozed_until);
     CREATE INDEX IF NOT EXISTS idx_mail_category ON messages(account_id, category, date DESC);`)
+  // Assign an immutable local arrival number. SQLite can reuse the highest deleted rowid.
+  if(!columns.has('arrival_no')){
+    db.run('BEGIN')
+    try{
+      db.run('ALTER TABLE messages ADD COLUMN arrival_no INTEGER')
+      db.run('UPDATE messages SET arrival_no=rowid')
+      db.run('COMMIT')
+    }catch(e){db.run('ROLLBACK');throw e}
+  }
+  db.run(`CREATE INDEX IF NOT EXISTS idx_mail_arrival ON messages(arrival_no);
+    CREATE TABLE IF NOT EXISTS arrival_cursor (id INTEGER PRIMARY KEY, n INTEGER);
+    INSERT OR IGNORE INTO arrival_cursor SELECT 1,COALESCE(MAX(arrival_no),0) FROM messages;
+    CREATE TRIGGER IF NOT EXISTS mail_arrived AFTER INSERT ON messages BEGIN
+      UPDATE arrival_cursor SET n=n+1 WHERE id=1;
+      UPDATE messages SET arrival_no=(SELECT n FROM arrival_cursor WHERE id=1) WHERE id=NEW.id;
+    END;`)
   // Populate the compact list index for databases created before actionable inboxes.
   db.run('BEGIN')
   try {
@@ -458,6 +474,17 @@ export function mailUnreadByAccount(): Record<string, number> {
   for (const accountId of ids) counts[accountId] = 0
   for (const row of result) counts[String(row.account_id)] = Number(row.unread)
   return counts
+}
+
+// Local insertion order avoids losing delayed IMAP deliveries with older Date headers.
+export function mailCursor() {
+  return Number(rows('SELECT n FROM arrival_cursor WHERE id=1',[])[0]?.n||0)
+}
+export function arrivalsSince(cursor:number, accountId:string, last:number){
+  const {where,params}=baseFilters({accountId})
+  where.push(folderFilter(folderKinds.inbox,params),'arrival_no > ?','arrival_no <= ?')
+  return rows('SELECT arrival_no AS seq,'+summaryColumns+' FROM messages WHERE '+where.join(' AND ')+
+    ' ORDER BY arrival_no LIMIT 300',[...params,cursor,last]).map(row=>({seq:Number(row.seq),mail:rowToSummary(row)}))
 }
 
 export function listMessages(query: ListQuery): MessageSummary[] {

@@ -1,3 +1,4 @@
+import { IMSettings } from './IMSettings'
 import { DateField, LabelColor } from './FieldPicker'
 import { desktopStyles } from '../../../shared/types'
 import { RuleSettings } from './RuleSettings'
@@ -1083,6 +1084,7 @@ export function SettingsModal({ tab }: { tab: string }) {
             <WritingPreferences ai={local.ai} change={patch => applyNested('ai', patch)} />
           </> : null}
 
+          {tab === 'im' && <IMSettings/>}
           {tab === 'mcp' ? <>
             <SettingsCard icon={Plug} setting="mcp.title" description={t('settings.mcp.subtitle')}>
               <SwitchRow setting="mcp.enable" value={local.mcp.enabled} onChange={(value) => void setMcpEnabled(value)} />

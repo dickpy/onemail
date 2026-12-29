@@ -1164,6 +1164,7 @@ export interface OnemailAPI {
   importWorkspaceFiles(): Promise<{name:string; text:string; html?:string; pdf?:Uint8Array; error?:string}[]>
   agentStart(request: AgentStartRequest): Promise<{ sessionId: string }>
   agentCancel(sessionId: string): Promise<void>
+  automation: import('./automation').AutomationAPI
   taskState(): Promise<import('./agentSchedule').TaskState>
   taskSave(task: import('./agentSchedule').AgentTaskInput): Promise<void>
   taskDelete(id: string): Promise<void>

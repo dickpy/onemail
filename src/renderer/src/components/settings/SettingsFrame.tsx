@@ -26,7 +26,7 @@ export function SettingsFrame({ tab, children }: { tab: string; children: ReactN
   })
   const [opener] = useState(() => document.activeElement as HTMLElement | null)
   const [destination, setDestination] = useState<{ id: string; field?: string }>()
-  const autoSave = !['accounts', 'rules', 'scheduled', 'transfer', 'about', 'labels', 'vip'].includes(tab)
+  const autoSave = !['im', 'accounts', 'rules', 'scheduled', 'transfer', 'about', 'labels', 'vip'].includes(tab)
 
   useEffect(() => () => opener?.focus({ preventScroll: true }), [opener])
   useEffect(() => () => resizeCleanup.current?.(), [])

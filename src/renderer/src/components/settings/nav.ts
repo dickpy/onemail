@@ -73,6 +73,7 @@ export const settingsGroups: SettingsGroup[] = [
         'ai.options.autoInsights', 'ai.allowMailContent', 'ai.localOnly', 'ai.options.privacyAndStyle', 'ai.options.tone', 'ai.options.learnSnippets'
       ] },
       { id: 'smart-inbox', icon: Inbox, fields: ['smartInbox.enabled', 'smartInbox.vipOnly', 'ai.smartCategory', 'center.categories'] },
+      { id: 'im', icon: Plug, fields: [] },
       { id: 'mcp', icon: Plug, fields: [
         'mcp.enable', 'mcp.requireApproval', 'mcp.readOnly', 'mcp.port', 'mcp.configureCodex',
         'mcp.folderTitle', 'mcp.activityTitle'

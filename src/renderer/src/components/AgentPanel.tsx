@@ -14,7 +14,7 @@ import {
   Trash2,
   ArrowDown,
   ArrowUp,
-  Clock3,
+  Clock3, Workflow,
   Search,
   Sparkles,
   Check,
@@ -297,6 +297,7 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
   const [previewFold, setPreviewFold] = useState<boolean>()
   const collapsed = previewFold ?? sidebarCollapsed
   const [searchVisible, setSearchVisible] = useState(false)
+  const [taskSeed,setTaskSeed]=useState('')
   const [taskRun, setTaskRun] = useState<string>()
   const taskData = useTaskState(workspace && open)
   const [homeSummary, setHomeSummary] = useState('')
@@ -708,6 +709,12 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
   const send = async (text: string) => {
     const prompt = text.trim()
     if (!prompt || busy || catalogLoading || (workspace && !accounts.length)) return
+    if(workspace && /^(?:\/watch\s|\/自动化\s|创建自动化[：: ]|新建监控[：: ]|(?:帮我|请)?(?:持续监控|盯着|盯住|监控).+(?:提醒|推送|通知))/.test(prompt)){
+      setTaskSeed(prompt.replace(/^(?:\/watch|\/自动化|创建自动化|新建监控)[：: ]\s*/,''))
+      setInput('')
+      showTasks()
+      return
+    }
     const messageIds = [...new Set([...attached.filter(mail => !mail.attachmentId).map(mail => mail.id), ...(useSelection ? contextIds : [])])]
     if (messageIds.length > 12) {
       toast('info', t('workspace.agent.contextLimit'))
@@ -1075,12 +1082,12 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
     }
     openSession({id:run.id, title:run.name, engine:'builtin', createdAt:run.started, updatedAt:run.started})
   }
-  const latestRun = taskData.runs.find(run => run.accountId === accountFilter && ['draft','done'].includes(run.status))
+  const latestRun = taskData.runs.find(run => !run.hit && run.accountId === accountFilter && ['draft','done'].includes(run.status))
   const greeting = clock.getHours()<6 ? tr('夜深了','Good evening') : clock.getHours()<12 ? tr('早上好','Good morning')
     : clock.getHours()<18 ? tr('下午好','Good afternoon') : tr('晚上好','Good evening')
   const person = accounts[0]?.fullName?.trim()
   const toggleText = collapsed ? tr('展开会话栏','Expand sidebar') : tr('收起会话栏','Collapse sidebar')
-  const taskLabel = tr('定时任务','Scheduled tasks')
+  const taskLabel = tr('自动化','Automation')
   const writeLabel = t(draft ? 'workspace.agent.editMail' : 'workspace.agent.write')
   const searchLabel = t('workspace.agent.searchSessions')
   const heading = sessions.find(item => item.id === sessionId)?.title || t('workspace.agent.workspace')
@@ -1103,8 +1110,8 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
                 <BookOpen size={18}/><span>{zh?'文档与知识库':'Library'}</span>
               </button>
               <button className="aw-nav aw-task-link" title={taskLabel} aria-pressed={view==='tasks'}
-              onClick={()=>showTasks()}>
-              <Clock3 size={17}/><span>{taskLabel}</span>
+              onClick={()=>{setTaskSeed('');showTasks()}}>
+              <Workflow size={17}/><span>{taskLabel}</span>
               {taskData.tasks.some(item=>item.enabled) && <small>{taskData.tasks.filter(item=>item.enabled).length}</small>}
             </button>
             {(!searchVisible || collapsed) && <button className="aw-nav aw-search" title={searchLabel}
@@ -1606,7 +1613,7 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
   if (workspace) return (
     <section ref={panelRef} className={cn('agent-panel agent-full', split && 'aw-split', welcome && 'aw-welcome')}>
       {history}
-      {view === 'tasks' ? <AgentTasks data={taskData} accounts={allAccounts} scope={accountFilter}
+      {view === 'tasks' ? <AgentTasks seed={taskSeed} data={taskData} accounts={allAccounts} scope={accountFilter}
         initialRun={taskRun} busy={busy} continueChat={resume} close={()=>setView('chat')}/> :
         <div className="aw-main">
           {(!welcome || split) && head}

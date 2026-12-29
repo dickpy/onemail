@@ -8,11 +8,14 @@ export interface AgentTaskInput {
   accountId: string
   model?: string
   channelId?: string
+  watch?: import('./automation').Watch
+  routeId?: string
   notify: boolean
   enabled: boolean
 }
 export interface AgentTask extends AgentTaskInput {
   id: string
+  track?: import('./automation').Tracking
   next: number | null
 }
 export interface AgentRun {
@@ -23,9 +26,12 @@ export interface AgentRun {
   started: number
   ended?: number
   status: 'running' | 'done' | 'draft' | 'failed' | 'interrupted'
+  delivery?: {routeId:string; title:string; body:string; ok:boolean; error?:string; source?:string}
+  hit?: import('./automation').Hit
+  skipped?: string
   error?: string
 }
-export interface TaskState { tasks: AgentTask[]; runs: AgentRun[] }
+export interface TaskState { routes?:import('./automation').Route[];  tasks: AgentTask[]; runs: AgentRun[] }
 
 export function nextRun(schedule: Pick<AgentTaskInput, 'time' | 'days'>, after = Date.now()) {
   const [hour, minute] = schedule.time.split(':').map(Number)
