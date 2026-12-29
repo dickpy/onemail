@@ -647,3 +647,19 @@ html[data-theme='dark'] .au-prompt > img {
 }
 
 .im-page .im-details + .au-flex {flex-wrap:wrap}
+#im-platforms { scroll-margin: 20px; outline: none; }
+#im-platforms h3 { margin: 18px 0 4px; font-size: 15px; }
+#im-platforms p { margin: 0 0 16px; }
+.im-catalog + .im-catalog { margin-top: 10px; }
+.im-catalog .im-head > svg { margin-left: auto; flex: none; color: var(--muted); }
+.im-catalog .im-head:hover > svg { color: var(--tone); }
+.im-catalog .im-head small.au-flex { display: flex; }
+.im-page .im-catalog .im-head b { font-size: 13px; font-weight: 600; }
+.im-page .im-off { color: var(--muted); }
+@container channels (min-width: 571px) {
+  .im-page .im-catalog { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .im-page .im-details { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); column-gap: 22px; }
+  .im-details .at-line:nth-child(2) { border-top: none; }
+  .im-details .at-line { flex-direction: column; align-items: start; gap: 5px; color: var(--muted); font-size: 12px; }
+  .im-details .at-line > span { text-align: left; color: var(--text); max-width: 100%; font-size: 13px; }
+}

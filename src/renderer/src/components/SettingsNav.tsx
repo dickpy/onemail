@@ -2,7 +2,7 @@ import { BrandMark } from './Brand'
 import { Search, X } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { settingsGroups, settingsTabs } from './settings/nav'
+import { settingsGroups, settingsPinnedTabs, settingsTabs } from './settings/nav'
 
 export function SettingsNav({ tab, onSelect }: {
   tab: string
@@ -12,7 +12,7 @@ export function SettingsNav({ tab, onSelect }: {
   const [search, setSearch] = useState('')
   const [cursor, setCursor] = useState(0)
   const input = useRef<HTMLInputElement>(null)
-  const list = useRef<HTMLElement>(null)
+  const list = useRef<HTMLDivElement>(null)
   const query = search.trim().toLowerCase()
   const terms = query.split(/\s+/)
   const results = query ? settingsTabs.flatMap(item => {
@@ -70,27 +70,38 @@ export function SettingsNav({ tab, onSelect }: {
         <X size={14} />
       </button> : <kbd>Ctrl F</kbd>}
     </div>
-    <nav ref={list} aria-label={t('common.nav.settings')}>
-      {query ? <div id="settings-results" className="settings-nav-results" role="listbox">
-        {results.map(({ item, page, label, field }, index) => (
-          <button key={`${item.id}-${field}`} role="option" id={`settings-result-${index}`} aria-selected={index === selected}
-            onClick={() => select(item.id, field)}>
-            <item.icon size={16} />
-            <span>{label}{field && label !== page ? <small>{page}</small> : null}</span>
-          </button>
-        ))}
-        {!results.length && <p className="settings-nav-empty">{t('settings.nav.noMatch')}</p>}
-      </div> : <div className="settings-nav-groups">
-        {settingsGroups.map(group => <div key={group.heading}>
-          {group.heading && <h2>{t(`settings.nav.group.${group.heading}`)}</h2>}
-          {group.tabs.map(item => (
-            <button key={item.id} aria-current={tab === item.id ? 'page' : undefined} data-tab={item.id}
-              onClick={() => select(item.id)}>
+    <nav aria-label={t('common.nav.settings')}>
+      <div ref={list} className="settings-nav-scroll">
+        {query ? <div id="settings-results" className="settings-nav-results" role="listbox">
+          {results.map(({ item, page, label, field }, index) => (
+            <button key={`${item.id}-${field}`} role="option" id={`settings-result-${index}`} aria-selected={index === selected}
+              onClick={() => select(item.id, field)}>
               <item.icon size={16} />
-              <span>{t(`settings.nav.${item.id}`)}</span>
+              <span>{label}{field && label !== page ? <small>{page}</small> : null}</span>
             </button>
           ))}
-        </div>)}
+          {!results.length && <p className="settings-nav-empty">{t('settings.nav.noMatch')}</p>}
+        </div> : <div className="settings-nav-groups">
+          {settingsGroups.map(group => <div key={group.heading}>
+            {group.heading && <h2>{t(`settings.nav.group.${group.heading}`)}</h2>}
+            {group.tabs.map(item => (
+              <button key={item.id} aria-current={tab === item.id ? 'page' : undefined} data-tab={item.id}
+                onClick={() => select(item.id)}>
+                <item.icon size={16} />
+                <span>{t(`settings.nav.${item.id}`)}</span>
+              </button>
+            ))}
+          </div>)}
+        </div>}
+      </div>
+      {!query && <div className="settings-nav-pinned">
+        {settingsPinnedTabs.map(item => (
+          <button key={item.id} aria-current={tab === item.id ? 'page' : undefined} data-tab={item.id}
+            onClick={() => select(item.id)}>
+            <item.icon size={16} />
+            <span>{t(`settings.nav.${item.id}`)}</span>
+          </button>
+        ))}
       </div>}
     </nav>
   </aside>

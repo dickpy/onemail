@@ -33,7 +33,7 @@ import type {
 
 const api: OnemailAPI = {
   platform: process.platform,
-  appVersion: process.env.npm_package_version ?? '0.1.0',
+  appVersion: ipcRenderer.sendSync('app:get-version') || process.env.npm_package_version || '0.1.4',
   pluginList: () => ipcRenderer.invoke('plugin:list'),
   pluginInstall: (id: string) => ipcRenderer.invoke('plugin:install', id),
   pluginUninstall: (id: string) => ipcRenderer.invoke('plugin:uninstall', id),
@@ -181,6 +181,9 @@ const api: OnemailAPI = {
   kbPreview: (id: string) => ipcRenderer.invoke('kb:preview', id),
   kbExportDocs: (ids: string[]) => ipcRenderer.invoke('kb:export-docs', ids),
   kbOpenFile: (id: string) => ipcRenderer.invoke('kb:open-file', id),
+  kbAutoImportGet: () => ipcRenderer.invoke('kb:auto-import:get'),
+  kbAutoImportSave: (config) => ipcRenderer.invoke('kb:auto-import:save', config),
+  kbAutoImportScan: (days: number) => ipcRenderer.invoke('kb:auto-import:scan', days),
   agentStart: (request: AgentStartRequest) => ipcRenderer.invoke('agent:start', request),
   agentCancel: (sessionId: string) => ipcRenderer.invoke('agent:cancel', sessionId),
   agentModels: (engine: AgentEngine) => ipcRenderer.invoke('agent:models', engine),
@@ -247,7 +250,10 @@ const api: OnemailAPI = {
   ,
   checkUpdate: () => ipcRenderer.invoke('app:check-update')
   ,
-  downloadUpdate: (url: string, digest?: string, size?: number) => ipcRenderer.invoke('app:download-update', url, digest, size),
+  downloadUpdate: (url: string, digest?: string, size?: number, install?: boolean) => ipcRenderer.invoke('app:download-update', url, digest, size, install),
+  getUpdateStatus: () => ipcRenderer.invoke('app:update-status'),
+  installUpdate: () => ipcRenderer.invoke('app:install-update'),
+  importInlineData: (item: { name?: string; data?: string; type?: string }) => ipcRenderer.invoke('files:import-data', item),
   previewFloatingPanel: () => ipcRenderer.invoke('notch:preview'),
   helloStatus: () => ipcRenderer.invoke('security:hello-status'),
   helloVerify: () => ipcRenderer.invoke('security:hello-verify'),

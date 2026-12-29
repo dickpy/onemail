@@ -5,6 +5,11 @@ import { useApp } from '../../store'
 import { AddAccount } from '../AddAccount'
 import { SettingsNav } from '../SettingsNav'
 
+const SETTINGS_PANEL_SIZE_KEY = 'onemail.settingsPanel.size'
+const SETTINGS_PANEL_SIZE_VERSION = 4
+const SETTINGS_PANEL_MIN_WIDTH = 480
+const SETTINGS_PANEL_MIN_HEIGHT = 380
+
 export function SettingsFrame({ tab, children }: { tab: string; children: ReactNode }) {
   const { t } = useTranslation()
   const accountForm = useApp(state => state.accountForm)
@@ -13,11 +18,12 @@ export function SettingsFrame({ tab, children }: { tab: string; children: ReactN
   const dialog = useRef<HTMLDivElement>(null)
   const page = useRef<HTMLDivElement>(null)
   const resizeCleanup = useRef<(() => void) | null>(null)
-  const [size, setSize] = useState<{ width: number; height: number } | null>(() => {
+  type PanelSize = { v: number; width: number; height: number; vw: number; vh: number }
+  const [size, setSize] = useState<PanelSize | null>(() => {
     try {
-      const saved = JSON.parse(localStorage.getItem('onemail.settingsPanel.size') || 'null')
-      if (saved && Number.isFinite(saved.width) && Number.isFinite(saved.height)) {
-        return { width: saved.width, height: saved.height }
+      const saved = JSON.parse(localStorage.getItem(SETTINGS_PANEL_SIZE_KEY) || 'null')
+      if (saved?.v === SETTINGS_PANEL_SIZE_VERSION && Number.isFinite(saved.width) && Number.isFinite(saved.height) && saved.vw > 0 && saved.vh > 0) {
+        return { v: SETTINGS_PANEL_SIZE_VERSION, width: saved.width, height: saved.height, vw: saved.vw, vh: saved.vh }
       }
     } catch {
       // ignore invalid stored size
@@ -26,10 +32,32 @@ export function SettingsFrame({ tab, children }: { tab: string; children: ReactN
   })
   const [opener] = useState(() => document.activeElement as HTMLElement | null)
   const [destination, setDestination] = useState<{ id: string; field?: string }>()
-  const autoSave = !['im', 'accounts', 'rules', 'scheduled', 'transfer', 'about', 'labels', 'vip'].includes(tab)
+  const autoSave = !['im', 'accounts', 'rules', 'scheduled', 'transfer', 'labels', 'vip'].includes(tab)
 
   useEffect(() => () => opener?.focus({ preventScroll: true }), [opener])
   useEffect(() => () => resizeCleanup.current?.(), [])
+
+  useEffect(() => {
+    const handleResize = () => {
+      const vw = window.innerWidth
+      const vh = window.innerHeight
+      setSize(current => {
+        if (!current || current.vw <= 0 || current.vh <= 0) return current
+        if (Math.abs(current.vw - vw) < 2 && Math.abs(current.vh - vh) < 2) return current
+        const next: PanelSize = {
+          v: SETTINGS_PANEL_SIZE_VERSION,
+          width: Math.round(Math.min(Math.max(SETTINGS_PANEL_MIN_WIDTH, current.width * (vw / current.vw)), vw - 24)),
+          height: Math.round(Math.min(Math.max(SETTINGS_PANEL_MIN_HEIGHT, current.height * (vh / current.vh)), vh - 24)),
+          vw,
+          vh
+        }
+        try { localStorage.setItem(SETTINGS_PANEL_SIZE_KEY, JSON.stringify(next)) } catch { /* ignore */ }
+        return next
+      })
+    }
+    window.addEventListener('resize', handleResize)
+    return () => window.removeEventListener('resize', handleResize)
+  }, [])
 
   useEffect(() => {
     const handlePointerDown = (event: PointerEvent) => {
@@ -53,11 +81,16 @@ export function SettingsFrame({ tab, children }: { tab: string; children: ReactN
     event.stopPropagation()
     const rect = frame.getBoundingClientRect()
     const origin = { x: event.clientX, y: event.clientY, width: rect.width, height: rect.height }
-    let latest = { width: rect.width, height: rect.height }
+    const startVw = window.innerWidth
+    const startVh = window.innerHeight
+    let latest: PanelSize = { v: SETTINGS_PANEL_SIZE_VERSION, width: rect.width, height: rect.height, vw: startVw, vh: startVh }
     const move = (moveEvent: PointerEvent) => {
       latest = {
-        width: Math.round(Math.min(Math.max(560, origin.width + origin.x - moveEvent.clientX), window.innerWidth - 24)),
-        height: Math.round(Math.min(Math.max(420, origin.height + origin.y - moveEvent.clientY), window.innerHeight - 24))
+        v: SETTINGS_PANEL_SIZE_VERSION,
+        width: Math.round(Math.min(Math.max(SETTINGS_PANEL_MIN_WIDTH, origin.width + origin.x - moveEvent.clientX), window.innerWidth - 24)),
+        height: Math.round(Math.min(Math.max(SETTINGS_PANEL_MIN_HEIGHT, origin.height + origin.y - moveEvent.clientY), window.innerHeight - 24)),
+        vw: window.innerWidth,
+        vh: window.innerHeight
       }
       setSize(latest)
     }
@@ -66,7 +99,7 @@ export function SettingsFrame({ tab, children }: { tab: string; children: ReactN
       window.removeEventListener('pointerup', up)
       resizeCleanup.current = null
       try {
-        localStorage.setItem('onemail.settingsPanel.size', JSON.stringify(latest))
+        localStorage.setItem(SETTINGS_PANEL_SIZE_KEY, JSON.stringify(latest))
       } catch {
         // ignore storage failures
       }
@@ -150,7 +183,7 @@ export function SettingsFrame({ tab, children }: { tab: string; children: ReactN
       <div className="settings-resize" aria-hidden="true" onPointerDown={startResize}
         onDoubleClick={() => {
           setSize(null)
-          localStorage.removeItem('onemail.settingsPanel.size')
+          localStorage.removeItem(SETTINGS_PANEL_SIZE_KEY)
         }} />
       {accountForm ? <AddAccount /> : <>
         <SettingsNav tab={tab} onSelect={(id, field) => {

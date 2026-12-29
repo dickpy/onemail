@@ -91,6 +91,28 @@ function createWindow(): void {
     return { action: 'deny' }
   })
 
+  mainWindow.webContents.on('context-menu', (_event, params) => {
+    const items: Electron.MenuItemConstructorOptions[] = []
+    if (params.isEditable) {
+      items.push(
+        { label: mainT('edit.undo'), role: 'undo', enabled: params.editFlags.canUndo },
+        { label: mainT('edit.redo'), role: 'redo', enabled: params.editFlags.canRedo },
+        { type: 'separator' },
+        { label: mainT('edit.cut'), role: 'cut', enabled: params.editFlags.canCut },
+        { label: mainT('edit.copy'), role: 'copy', enabled: params.editFlags.canCopy },
+        { label: mainT('edit.paste'), role: 'paste', enabled: params.editFlags.canPaste },
+        { type: 'separator' },
+        { label: mainT('edit.selectAll'), role: 'selectAll' }
+      )
+    } else if (params.selectionText.trim()) {
+      items.push(
+        { label: mainT('edit.copy'), role: 'copy', enabled: params.editFlags.canCopy },
+        { label: mainT('edit.selectAll'), role: 'selectAll' }
+      )
+    }
+    if (items.length) Menu.buildFromTemplate(items).popup({ window: mainWindow ?? undefined })
+  })
+
   mainWindow.on('close', (event) => {
     const settings = getSettings()
     if (settings.general.closeToTray && !quitting) {

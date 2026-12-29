@@ -6,6 +6,7 @@ import type { KbCategory, KbDocPreview, KbDocument, KbImportResult, KbLibraryDat
 import { readJson, writeJson } from './store'
 import { extract } from './attachmentText'
 import { previewOfficeDocument } from './documentPreview'
+import { emit } from './events'
 
 // Enriched fields attached to KbDocument objects sent to the renderer:
 //   excerpt: first 500 chars of extracted plain text (for list previews / quick matching)
@@ -22,7 +23,7 @@ interface KbStoreFile {
 const MAX_FILE_BYTES = 30 * 1024 * 1024
 const MAX_STORED_TEXT = 120_000
 const MAX_RETURN_TEXT = 80_000
-const ALLOWED_EXTENSIONS = ['pdf', 'docx', 'pptx', 'xlsx', 'txt', 'md', 'csv', 'json', 'html']
+export const ALLOWED_EXTENSIONS = ['pdf', 'docx', 'pptx', 'xlsx', 'txt', 'md', 'markdown', 'csv', 'json', 'html', 'htm']
 const PALETTE = ['#4b7db0', '#3f8a68', '#b8853a', '#7b6cab', '#b85f73', '#3d8c92']
 const DEFAULT_CATEGORIES: { name: string; color: string }[] = [
   { name: '工作资料', color: '#4b7db0' },
@@ -110,7 +111,8 @@ function loadStore(): KbStoreFile {
           tags: Array.isArray(item.tags) ? item.tags.map(String) : [],
           note: item.note || '',
           starred: Boolean(item.starred),
-          category: item.category || ''
+          category: item.category || '',
+          ...(item.sourceMail && typeof item.sourceMail.messageId === 'string' ? { sourceMail: item.sourceMail } : {})
         }))
     : []
   const store: KbStoreFile = {
@@ -180,6 +182,24 @@ function cleanCategoryName(value: unknown): string {
   return typeof value === 'string' ? value.trim().slice(0, 40) : ''
 }
 
+export function ensureKbCategory(name: string): void {
+  const clean = cleanCategoryName(name)
+  if (!clean) return
+  const store = loadStore()
+  if (store.categories.some(item => item.name === clean)) return
+  const now = Date.now()
+  const maxOrder = store.categories.reduce((max, item) => Math.max(max, item.sortOrder), -1)
+  store.categories.push({
+    id: crypto.randomUUID(),
+    name: clean,
+    color: PALETTE[store.categories.length % PALETTE.length],
+    sortOrder: maxOrder + 1,
+    createdAt: now,
+    updatedAt: now
+  })
+  saveStore(store)
+}
+
 function cleanDisplayName(raw: string, ext: string): string {
   const trimmed = raw.trim().replace(/[\\/:*?"<>|\r\n]/g, ' ').replace(/\s+/g, ' ').trim()
   if (!trimmed) throw new Error('文档名称不能为空')
@@ -203,7 +223,7 @@ async function extractPlainText(file: string, ext: string): Promise<string> {
     return office ? stripHtml(office.content) : ''
   }
   const raw = await fs.promises.readFile(file, 'utf8')
-  if (ext === 'html') return stripHtml(raw)
+  if (ext === 'html' || ext === 'htm') return stripHtml(raw)
   if (ext === 'json') {
     try {
       return JSON.stringify(JSON.parse(raw)).replace(/\s+/g, ' ').slice(0, MAX_STORED_TEXT)
@@ -218,10 +238,16 @@ async function importOne(
   store: KbStoreFile,
   srcPath: string,
   category: string,
-  tags: string[]
+  tags: string[],
+  options?: {
+    displayName?: string
+    sourceMail?: KbDocument['sourceMail']
+    appendTags?: string[]
+  }
 ): Promise<{ doc: KbDocument; duplicate: boolean }> {
-  const name = path.basename(srcPath)
-  const ext = path.extname(name).slice(1).toLowerCase()
+  const rawName = (options?.displayName || path.basename(srcPath)).trim()
+  const rawExt = path.extname(rawName).slice(1).toLowerCase()
+  const ext = rawExt === 'htm' ? 'html' : rawExt
   if (!ALLOWED_EXTENSIONS.includes(ext)) throw new Error(`不支持的文件格式 .${ext || '未知'}，支持 PDF、Word、Excel、PPT、TXT、MD、CSV、JSON、HTML`)
   const stat = await fs.promises.stat(srcPath).catch(() => undefined)
   if (!stat || !stat.isFile()) throw new Error('找不到该文件或文件已被移动')
@@ -231,23 +257,34 @@ async function importOne(
   const buffer = await fs.promises.readFile(srcPath)
   const sha256 = crypto.createHash('sha256').update(buffer).digest('hex')
   const existing = store.docs.find(item => item.sha256 === sha256 && item.size === stat.size)
-  if (existing && fs.existsSync(sourceFile(existing))) return { doc: existing, duplicate: true }
+  if (existing && fs.existsSync(sourceFile(existing))) {
+    if (options?.sourceMail) {
+      const mergedTags = cleanTags([...existing.tags, ...tags, ...(options.appendTags || [])])
+      existing.tags = mergedTags
+      if (!existing.sourceMail) existing.sourceMail = options.sourceMail
+      existing.updatedAt = Date.now()
+      saveStore(store)
+    }
+    return { doc: existing, duplicate: true }
+  }
 
   const now = Date.now()
   const id = crypto.randomUUID()
+  const mergedTags = cleanTags([...tags, ...(options?.appendTags || [])])
   const doc: KbDocument = {
     id,
-    name,
+    name: cleanDisplayName(rawName, ext),
     ext,
     category,
-    tags: [...tags],
+    tags: mergedTags,
     size: stat.size,
     sha256,
     note: '',
     starred: false,
     wordCount: 0,
     createdAt: now,
-    updatedAt: now
+    updatedAt: now,
+    ...(options?.sourceMail ? { sourceMail: options.sourceMail } : {})
   }
   const dest = sourceFile(doc)
   try {
@@ -262,6 +299,23 @@ async function importOne(
   }
   store.docs.push(doc)
   return { doc, duplicate: false }
+}
+
+export async function importMailAttachmentFile(input: {
+  filePath: string
+  filename: string
+  category: string
+  tags: string[]
+  sourceMail: NonNullable<KbDocument['sourceMail']>
+}): Promise<{ doc: KbDocument; duplicate: boolean }> {
+  const store = loadStore()
+  const result = await importOne(store, input.filePath, input.category, input.tags, {
+    displayName: input.filename,
+    sourceMail: input.sourceMail,
+  })
+  saveStore(store)
+  emit({ type: 'kb-library-changed', payload: { imported: result.duplicate ? 0 : 1 } })
+  return result
 }
 
 function findDoc(store: KbStoreFile, id: string): KbDocument {
@@ -494,7 +548,7 @@ async function previewDoc(id: string): Promise<KbDocPreview> {
     const raw = await fs.promises.readFile(file, 'utf8')
     return { kind: 'csv', content: raw, text: raw }
   }
-  if (doc.ext === 'html') {
+  if (doc.ext === 'html' || doc.ext === 'htm') {
     const raw = await fs.promises.readFile(file, 'utf8')
     return { kind: 'html', content: raw, text: stripHtml(raw) }
   }

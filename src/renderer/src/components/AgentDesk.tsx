@@ -20,6 +20,9 @@ import {
 } from 'lucide-react'
 import type { AgentSource } from '../../../shared/types'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+import { MarkdownContent, isMarkdownName, htmlPreviewDocument } from './ui/MarkdownContent'
+import { outputs } from './agentOutputs'
+export { outputs } from './agentOutputs'
 import './agent-desk.css'
 
 export type DeskTab = {
@@ -84,20 +87,6 @@ export function useDesk(key: string) {
   return { ...state, open, close, patch, cite, hide: () => patch({ active: '', second: '', full: false }) }
 }
 type Desk = ReturnType<typeof useDesk>
-const fence =
-  /^\x60{3}(html|csv|markdown|md|json|text|xml|python|javascript|typescript|css|sql)[ \t]*\r?\n([\s\S]*?)^\x60{3}[ \t]*\r?$/gm
-export function outputs(text: string, key: string) {
-  const tabs: DeskTab[] = []
-  const prose = text.replace(fence, (_, kind: string, body: string) => {
-    const name =
-      body.match(/<(?:title|h1)>([^<]{1,60})<\//i)?.[1] ||
-      body.match(/^# (.{1,60})$/m)?.[1] ||
-      'Output ' + (tabs.length + 1)
-    tabs.push({ id: key + ':' + tabs.length, name: name + '.' + kind, kind, text: body.trim(), generated: true })
-    return ''
-  })
-  return { tabs, prose: prose.trim() }
-}
 export async function importFiles() {
   const files = await window.onemail.importWorkspaceFiles()
   return files.map((f) => {
@@ -108,25 +97,10 @@ export async function importFiles() {
     return {
       ...f,
       id: crypto.randomUUID(),
-      kind: f.name.split('.').pop()!.toLowerCase(),
+      kind: f.name.split('.').pop()!.toLowerCase().replace(/^markdown$/, 'md').replace(/^htm$/, 'html'),
       text: f.text || doc.content.textContent || '',
     }
   })
-}
-function safePage(raw: string) {
-  const template = document.createElement('template')
-  template.innerHTML = raw
-  template.content
-    .querySelectorAll('script,meta,base,link,iframe,object,embed,form,template,svg a')
-    .forEach((x) => x.remove())
-  template.content.querySelectorAll('*').forEach((x) => {
-    for (const attr of Array.from(x.attributes))
-      if (/^(on|href|xlink:href|src|action|target)/i.test(attr.name)) x.removeAttribute(attr.name)
-  })
-  return (
-    "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none';style-src 'unsafe-inline';base-uri 'none';form-action 'none'\"><style>body{font:14px/1.65 system-ui;margin:22px;overflow-wrap:anywhere}</style>" +
-    template.innerHTML
-  )
 }
 function csv(text: string) {
   const rows: string[][] = []
@@ -228,15 +202,19 @@ function Resource({ tab, desk }: { tab: DeskTab; desk: Desk }) {
   const { i18n } = useTranslation()
   const zh = i18n.language.startsWith('zh')
   const text = tab.text || ''
+  const isMarkdown = isMarkdownName(tab.name, tab.kind)
   const html = tab.html || (tab.kind === 'html' ? text : '')
   const rows = tab.kind === 'csv' && text.length < 100000 ? csv(text) : null
   const linked = desk.refs.some((x) => x.id === tab.id)
   function edit(value: string) {
-    const next = { ...tab, text: value }
+    const next = { ...tab, text: value, ...(tab.html !== undefined ? { html: value } : {}) }
     desk.patch({
       tabs: desk.tabs.map((t) => (t === tab ? next : t)),
       refs: desk.refs.map((t) => (t.id === tab.id ? next : t)),
     })
+  }
+  function openHtmlFromDoc(rawHtml: string, name: string) {
+    desk.open({ id: crypto.randomUUID(), kind: 'html', name, text: rawHtml, generated: true })
   }
   return (
     <>
@@ -260,9 +238,9 @@ function Resource({ tab, desk }: { tab: DeskTab; desk: Desk }) {
             ))}
           </select>
         )}
-        {(tab.pdf || html || rows) && (
+        {(tab.pdf || html || rows || isMarkdown) && (
           <button onClick={() => setSource(!source)}>
-            {source ? (zh ? '预览' : 'Preview') : zh ? '文本' : 'Text'}
+            {source ? (zh ? '预览' : 'Preview') : isMarkdown ? (zh ? '编辑' : 'Edit') : zh ? '文本' : 'Text'}
           </button>
         )}
         <button
@@ -276,8 +254,8 @@ function Resource({ tab, desk }: { tab: DeskTab; desk: Desk }) {
           onClick={() => {
             const a = document.createElement('a')
             a.href = URL.createObjectURL(
-              new Blob([tab.pdf ? new Uint8Array(tab.pdf) : html ? safePage(html) : text], {
-                type: tab.pdf ? 'application/pdf' : 'text/plain',
+              new Blob([tab.pdf ? new Uint8Array(tab.pdf) : html ? htmlPreviewDocument(html) : text], {
+                type: tab.pdf ? 'application/pdf' : html ? 'text/html' : isMarkdown ? 'text/markdown' : tab.kind === 'csv' ? 'text/csv' : 'text/plain',
               }),
             )
             a.download = tab.name + (tab.html && tab.kind !== 'html' ? '.html' : '')
@@ -291,7 +269,7 @@ function Resource({ tab, desk }: { tab: DeskTab; desk: Desk }) {
       {!source && tab.pdf ? (
         <PdfPage data={tab.pdf} />
       ) : !source && html ? (
-        <iframe title={tab.name} sandbox="" srcDoc={safePage(html)} />
+        <iframe title={tab.name} sandbox="" srcDoc={htmlPreviewDocument(html)} />
       ) : !source && rows ? (
         <div className="desk-scroll">
           <table>
@@ -320,6 +298,10 @@ function Resource({ tab, desk }: { tab: DeskTab; desk: Desk }) {
           </table>
           {rows.length > 500 || rows.some((r) => r.length > 60) ? '… 500 × 60' : ''}
         </div>
+      ) : !source && isMarkdown ? (
+        <div className="desk-scroll desk-md">
+          <MarkdownContent text={text} onOpenHtml={openHtmlFromDoc} />
+        </div>
       ) : (
         <textarea
           aria-label={tab.name}
@@ -337,6 +319,8 @@ const icons: Record<string, typeof FileText> = {
   csv: Sheet,
   xlsx: Sheet,
   html: Code2,
+  md: FileText,
+  markdown: FileText,
   library: BookOpen,
 }
 export function DeskPanel({

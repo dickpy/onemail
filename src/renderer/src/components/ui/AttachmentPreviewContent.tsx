@@ -1,6 +1,7 @@
 import { FileText } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { AttachmentPreview } from '../../../../shared/types'
+import { MarkdownContent, isMarkdownName } from './MarkdownContent'
 
 export function AttachmentPreviewContent({
   preview,
@@ -17,7 +18,11 @@ export function AttachmentPreviewContent({
   if (preview.kind === 'document') {
     return <iframe className="document-preview-frame" sandbox="" srcDoc={preview.content} title={t('mail.attachments.documentPreview', { filename: title })} />
   }
-  if (preview.kind === 'text') return <pre className="text-preview">{preview.content}</pre>
+  if (preview.kind === 'text') {
+    return isMarkdownName(title)
+      ? <div className="attachment-md-preview"><MarkdownContent text={preview.content} /></div>
+      : <pre className="text-preview">{preview.content}</pre>
+  }
   return (
     <div className="preview-unsupported">
       <FileText size={25} />

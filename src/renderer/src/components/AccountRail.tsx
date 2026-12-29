@@ -1,16 +1,17 @@
 import { useEffect, useState } from 'react'
-import { CalendarDays, Moon, MoreHorizontal, Palette, Plus, Puzzle, Settings, Store, Sun } from 'lucide-react'
+import { Moon, MoreHorizontal, Palette, Plus, Settings, Store, Sun } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useApp } from '../store'
 import { cn } from '../utils'
 import { pluginIcon } from '../plugins/icons'
 import gemini from '../assets/ai/gemini.svg'
 import { ProviderLogo } from './ProviderLogo'
+import { RailAppLogo, pluginRailLogoKind, type RailLogoKind } from './RailAppLogo'
 const MAX_RAIL_PLUGINS = 4
 
-const destinations = [
-  ['plugins', Store],
-  ['calendar', CalendarDays]
+const destinations: ['plugins' | 'calendar', RailLogoKind][] = [
+  ['plugins', 'plugins'],
+  ['calendar', 'calendar']
 ] as const
 
 function badge(value: number, unreadLabel: string) {
@@ -130,14 +131,15 @@ export function AccountRail() {
     </div>
     {railPlugins.length > 0 && <div className="rail-plugins">
       {railPlugins.slice(0, MAX_RAIL_PLUGINS).map(plugin => {
+        const logoKind = pluginRailLogoKind(plugin)
         const Icon = pluginIcon(plugin.icon)
         const label = t('common.rail.openPlugin', { name: plugin.name })
         return <button key={plugin.id}
-          className={cn('rail-plugin-button', view === 'plugin' && activePluginId === plugin.id && 'active')}
+          className={cn('rail-plugin-button', logoKind && 'rail-logo-button', view === 'plugin' && activePluginId === plugin.id && 'active')}
           title={label} aria-label={label} aria-pressed={view === 'plugin' && activePluginId === plugin.id}
           onClick={() => openPlugin(plugin.id)}>
           <span className="rail-plugin-icon">
-            <Icon size={19} weight="regular" />
+            {logoKind ? <RailAppLogo kind={logoKind} /> : <Icon size={19} weight="regular" />}
           </span>
         </button>
       })}
@@ -169,12 +171,12 @@ export function AccountRail() {
       </button>
     </div>}
     <div className="rail-footer">
-      {destinations.map(([key, Icon]) => <button key={key}
-        className={cn('rail-app-button', view === key && 'active')}
+      {destinations.map(([key, logoKind]) => <button key={key}
+        className={cn('rail-app-button', 'rail-logo-button', view === key && 'active')}
         title={t(`common.nav.${key === 'plugins' ? 'plugins' : key}`)}
         aria-label={t(`common.nav.${key === 'plugins' ? 'plugins' : key}`)}
         aria-pressed={view === key}
-        onClick={() => setView(view === key ? 'mail' : key)}><Icon size={18}/></button>)}
+        onClick={() => setView(view === key ? 'mail' : key)}><RailAppLogo kind={logoKind}/></button>)}
     </div>
     <div className="rail-bottom">
       <div className="rail-theme-switch" role="group" aria-label={t('settings.appearance.theme')}>

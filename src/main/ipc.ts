@@ -1,6 +1,7 @@
 import { localAIEndpoint, signInAI } from './localModels'
 import { registerAgentTasks } from './agentTasks'
 import { registerKbHandlers } from './kbStore'
+import { registerKbAutoImportHandlers } from './kbAutoImport'
 import { registerRules } from './rules'
 import { moveMail, updateFlags } from './mailActions'
 import { mainT, setMainLanguage } from './i18n'
@@ -757,9 +758,33 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
     const { checkForUpdates } = await import('./update')
     return await checkForUpdates(app.getVersion())
   })
-  ipcMain.handle('app:download-update', async (_event, url: string, digest?: string, size?: number) => {
+  ipcMain.on('app:get-version', event => {
+    event.returnValue = app.getVersion()
+  })
+  ipcMain.handle('app:download-update', async (_event, url: string, digest?: string, size?: number, install = true) => {
     const { downloadAndInstall } = await import('./update')
-    return await downloadAndInstall(url, digest, size)
+    return await downloadAndInstall(url, digest, size, install)
+  })
+  ipcMain.handle('app:update-status', async () => {
+    const { getUpdateStatus } = await import('./update')
+    return getUpdateStatus()
+  })
+  ipcMain.handle('app:install-update', async () => {
+    const { installDownloadedAndRestart } = await import('./update')
+    return installDownloadedAndRestart()
+  })
+  ipcMain.handle('files:import-data', async (_event, item: { name?: string; data?: string; type?: string }) => {
+    const data = item?.data
+    if (!data || typeof data !== 'string' || !data.startsWith('data:')) return null
+    const match = /^data:([^;]*);base64,(.+)$/i.exec(data)
+    if (!match) return null
+    const filename = path.basename(String(item.name || `file-${Date.now()}`)).replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_') || `file-${Date.now()}`
+    const dir = path.join(app.getPath('temp'), 'onemail-attachments')
+    await fs.promises.mkdir(dir, { recursive: true })
+    const filePath = path.join(dir, `${crypto.randomUUID().slice(0, 8)}-${filename}`)
+    await fs.promises.writeFile(filePath, Buffer.from(match[2], 'base64'))
+    const stat = await fs.promises.stat(filePath)
+    return { id: crypto.randomUUID(), filename, contentType: item.type || match[1] || 'application/octet-stream', size: stat.size, path: filePath }
   })
   ipcMain.handle('transfer:create', async () => {
     const { createTransfer } = await import('./transfer')
@@ -880,6 +905,7 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
   registerRules()
   registerAgentTasks(isUnlocked, getWindow)
   registerKbHandlers()
+  registerKbAutoImportHandlers()
   ipcMain.handle('contacts:list', () => readJson<Contact[]>('contacts', []))
   ipcMain.handle('contacts:save', (_event, contact: Contact) => {
     const contacts = readJson<Contact[]>('contacts', [])
@@ -992,7 +1018,7 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
   ipcMain.handle('ai:models', (_event, request: { channelId?: string; baseUrl: string; apiKey?: string }) => listAIModels(request))
   ipcMain.handle('ai:test', () => testAI())
   ipcMain.handle('agent:import-files', async () => {
-    const extensions = ['pdf','docx','pptx','xlsx','txt','md','csv','json','html']
+    const extensions = ['pdf','docx','pptx','xlsx','txt','md','markdown','csv','json','html','htm']
     const { filePaths } = await dialog.showOpenDialog({
       properties: ['openFile','multiSelections'], filters: [{ name: 'Documents', extensions }]
     })
@@ -1004,7 +1030,7 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
         if (!extensions.includes(ext.slice(1)) || (await fs.promises.stat(file)).size > 12 * 1024 * 1024) throw Error('Unsupported format / 12 MB limit')
         const office = await previewOfficeDocument(file, ext)
         const html = office?.kind === 'document' ? office.content :
-          ext === '.html' ? await fs.promises.readFile(file, 'utf8') : undefined
+          (ext === '.html' || ext === '.htm') ? await fs.promises.readFile(file, 'utf8') : undefined
         const text = office ? '' : await extract(file, ext)
         const pdf = ext === '.pdf' ? await fs.promises.readFile(file) : undefined
         if (!pdf && !html && !text.trim()) throw Error('No readable text')
@@ -1112,7 +1138,10 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
   ipcMain.handle('mcp:approval', (_event, id: string, approved: boolean, selected?:string[]) => {
     resolveApproval(id, approved, selected)
   })
-  ipcMain.handle('shell:open', (_event, url: string) => shell.openExternal(url))
+  ipcMain.handle('shell:open', (_event, url: string) => {
+    if (typeof url !== 'string' || !/^(https?:|mailto:)/i.test(url)) return Promise.resolve()
+    return shell.openExternal(url)
+  })
   ipcMain.handle('window:show-message', async (_event, id: string) => {
     getWindow()?.show()
     send('app:open-message', id)

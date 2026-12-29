@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { BookOpen, Check, FileText, Loader2, Search, X } from 'lucide-react'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import type { KbDocPreview, KbDocument } from '../../../shared/types'
+import { MarkdownContent, isMarkdownName, htmlPreviewDocument } from './ui/MarkdownContent'
 
 export interface KbRefFile {
   id: string
@@ -102,8 +103,10 @@ export function KbDocMiniPreview({ doc }: { doc: EnrichedDoc | undefined }) {
   if (!preview) return <div className="kbp-empty">暂无预览</div>
   if (preview.kind === 'pdf') return <PdfPreview base64={preview.content} />
   if (preview.kind === 'document' || preview.kind === 'html') {
-    const html = preview.kind === 'html' ? preview.content.replace(/<script[\s\S]*?<\/script>/gi, '') : preview.content
-    return <iframe className="kbp-frame" sandbox="" srcDoc={html} title={doc.name} />
+    return <iframe className="kbp-frame" sandbox="" srcDoc={preview.kind === 'html' ? htmlPreviewDocument(preview.content) : preview.content} title={doc.name} />
+  }
+  if (preview.kind === 'text' && (isMarkdownName(doc.name) || doc.ext === 'md' || doc.ext === 'markdown')) {
+    return <div className="kbp-md"><MarkdownContent text={preview.content} /></div>
   }
   if (preview.kind === 'csv') {
     const lines = preview.content.split(/\r?\n/).filter(l => l.trim()).slice(0, 200)

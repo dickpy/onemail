@@ -104,8 +104,12 @@ async function previewFile(file: string): Promise<AttachmentPreview> {
     }
     const office = await previewOfficeDocument(file, ext)
     if (office) return office
-    if (size < 1_000_000 && /\.(txt|csv|log|md|json|ics|xml)$/.test(ext)) {
+    if (size < 1_000_000 && /\.(txt|csv|log|md|markdown|json|ics|xml)$/.test(ext)) {
       return {kind:'text',content:await fs.promises.readFile(file,'utf8')}
+    }
+    if (size < 1_000_000 && /\.html?$/.test(ext)) {
+      const raw = await fs.promises.readFile(file,'utf8')
+      return { kind: 'document', content: raw }
     }
   }
   return {kind:'other',content:''}

@@ -8,6 +8,8 @@ export default defineConfig({
     plugins: [externalizeDepsPlugin({ exclude: ['@tencent-connect/qqbot-nodejs', '@tencent-connect/qqbot-connector'] })],
     build: {
       rollupOptions: {
+        // Keep ws optional native modules inside its runtime try/catch.
+        external: ['bufferutil', 'utf-8-validate'],
         input: {
           index: resolve(__dirname, 'src/main/index.ts')
         }

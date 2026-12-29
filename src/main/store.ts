@@ -106,7 +106,7 @@ export const defaultSettings: Settings = {
     model: '',
     summaryModel: '',
     draftModel: '',
-    allowMailContent: false,
+    allowMailContent: true,
     localOnly: false,
     localAccountIds: [],
     writing: {},
@@ -179,6 +179,8 @@ export const defaultSettings: Settings = {
     closeToTray: true,
     language: 'zh-CN',
     checkUpdates: true,
+    autoUpdate: true,
+    updateSource: 'auto',
     appLock: false,
     sendUndoSeconds: 10
   },
@@ -233,6 +235,7 @@ export function getSettings(): Settings {
       oauthBrandReset?: boolean
       avatarsDefaultOff?: boolean
       agentReadOnlyDefault?: boolean
+      allowMailContentDefaultOn?: boolean
     }>('migrations', {})
     let migrated = false
     if (!migrations.oauthBrandReset) {
@@ -251,6 +254,11 @@ export function getSettings(): Settings {
       settingsCache.mcp.readOnly = true
       settingsCache.mcp.requireApproval = true
       migrations.agentReadOnlyDefault = true
+      migrated = true
+    }
+    if (!migrations.allowMailContentDefaultOn) {
+      settingsCache.ai.allowMailContent = true
+      migrations.allowMailContentDefaultOn = true
       migrated = true
     }
     if (migrated) {

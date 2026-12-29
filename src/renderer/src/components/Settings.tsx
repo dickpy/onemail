@@ -39,11 +39,12 @@ import {
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
-import type { Account, AgentActivity, AutoReplySettings, Contact, LanSyncInfo, ScheduledSend, Settings as SettingsType, StorageUsage, UpdateInfo } from '../../../shared/types'
+import type { Account, AgentActivity, AutoReplySettings, Contact, LanSyncInfo, ScheduledSend, Settings as SettingsType, StorageUsage } from '../../../shared/types'
 import { useApp } from '../store'
 import { report } from '../mailActions'
 import { Avatar } from './Avatar'
 import { BrandMark } from './Brand'
+import { AboutSettings } from './AboutSettings'
 import { ProviderLogo } from './ProviderLogo'
 import { cn, formatBytes } from '../utils'
 import { ConfirmDialog, PromptDialog } from './PromptDialog'
@@ -93,9 +94,6 @@ export function SettingsModal({ tab }: { tab: string }) {
   const [contacts, setContacts] = useState<Contact[]>([])
   const [scheduled, setScheduled] = useState<ScheduledSend[]>([])
   const [transfer, setTransfer] = useState<{ code: string; payload: string } | null>(null)
-  const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null)
-  const [updateBusy, setUpdateBusy] = useState<'check' | 'download' | null>(null)
-  const [updateProgress, setUpdateProgress] = useState<{ percent: number; downloaded: number; total: number } | null>(null)
   const [lanInfo, setLanInfo] = useState<LanSyncInfo | null>(null)
   const [joinLink, setJoinLink] = useState('')
   const [pinPromptOpen, setPinPromptOpen] = useState(false)
@@ -113,10 +111,6 @@ export function SettingsModal({ tab }: { tab: string }) {
       // ignore transient status errors
     }
   }
-
-  useEffect(() => window.onemail.onEvent(event => {
-    if (event.type === 'update-progress') setUpdateProgress(event.payload)
-  }), [])
 
   useEffect(() => {
     if (settings) setLocal(settings)
@@ -927,64 +921,7 @@ export function SettingsModal({ tab }: { tab: string }) {
             </p>
           </SettingsCard> : null}
 
-          {tab === 'about' ? <>
-            <SettingsCard>
-              <div className="about-card">
-                <BrandMark size={54} />
-                <div>
-                  <b>onemail</b>
-                  <span>{t('settings.about.tagline')}</span>
-                  <small>{t('settings.about.version', { version: window.onemail.appVersion })}</small>
-                </div>
-              </div>
-              <p className="sc-note">{t('settings.about.description')}</p>
-            </SettingsCard>
-            <SettingsCard icon={Cloud} setting="about.checkUpdate">
-              <div className="sc-button-row">
-                <button className="btn" disabled={!!updateBusy} onClick={async () => {
-                  setUpdateBusy('check')
-                  try {
-                    const result = await window.onemail.checkUpdate()
-                    setUpdateInfo(result)
-                    toast(result.updateAvailable ? 'info' : 'success', result.message)
-                  } catch (error) {
-                    toast('error', error instanceof Error ? error.message : String(error))
-                  } finally {
-                    setUpdateBusy(null)
-                  }
-                }}>
-                  {updateBusy === 'check' ? <span className="spinner"/> : <Cloud size={14}/>} {t(updateBusy === 'check' ? 'settings.about.checking' : 'settings.about.checkUpdate')}
-                </button>
-                {updateInfo?.updateAvailable && updateInfo.url ? (
-                  <button className="btn primary" disabled={!!updateBusy} onClick={async () => {
-                    setUpdateBusy('download')
-                    setUpdateProgress({ percent: 0, downloaded: 0, total: updateInfo.size ?? 0 })
-                    try {
-                      const result = await window.onemail.downloadUpdate(updateInfo.url!, updateInfo.digest, updateInfo.size)
-                      toast(result.ok ? 'success' : 'error', result.message)
-                      if (!result.ok) {
-                        setUpdateBusy(null)
-                        setUpdateProgress(null)
-                      }
-                    } catch (error) {
-                      setUpdateBusy(null)
-                      setUpdateProgress(null)
-                      toast('error', error instanceof Error ? error.message : String(error))
-                    }
-                  }}>
-                    {updateBusy === 'download' ? <span className="spinner"/> : null}
-                    {t(updateBusy === 'download' ? 'settings.about.downloading' : 'settings.about.downloadInstall', { version: updateInfo.latest })}
-                  </button>
-                ) : null}
-              </div>
-              {updateInfo ? <p className={cn('sc-note', 'update-result', updateInfo.updateAvailable && 'available')} role="status">{updateInfo.message}</p> : null}
-              {updateBusy === 'download' && updateProgress ? <div className="update-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={updateProgress.percent}>
-                <div><i style={{ width: `${updateProgress.percent}%` }}/></div>
-                <span>{updateProgress.percent}%{updateProgress.total ? ` · ${formatBytes(updateProgress.downloaded)} / ${formatBytes(updateProgress.total)}` : ''}</span>
-              </div> : null}
-              {updateInfo?.updateAvailable && updateInfo.notes ? <p className="update-notes">{updateInfo.notes}</p> : null}
-            </SettingsCard>
-          </> : null}
+          {tab === 'about' ? <AboutSettings /> : null}
 
           {tab === 'sync' ? <>
             <SettingsCard icon={Cloud} setting="sync.title" description={t('settings.sync.subtitle')}

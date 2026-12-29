@@ -55,6 +55,7 @@ import type { AgentRun } from '../../../shared/agentSchedule'
 import postcard from '../assets/assistant-post.png'
 import gemini from '../assets/ai/gemini.svg'
 import { AgentDraft, parsePreview, workingDraft, type Preview, type WorkingDraft } from './AgentDraft'
+import { inferRecipientsForDraft } from '../draftRecipients'
 import { AgentMailPane } from './AgentMailPane'
 import { LibraryView } from './LibraryView'
 import { KbPickerModal, KbRefPreviewModal } from './KbPickerModal'
@@ -763,17 +764,75 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
     } else if(results.tabs.length)desk.open(...results.tabs)
     const { preview } = parsePreview(results.prose)
     if (!preview || draftRef.current !== sentDraft.current) return
-    updateDraft(workingDraft(preview, accounts[0].id, sentDraft.current))
-    showDraft()
-    setSearchVisible(false)
-    setSessionFilter('')
+    const fallbackAccountId = attached.length
+      ? (useApp.getState().messages.find(m => m.id === attached[0].id)?.accountId ?? accounts[0].id)
+      : accounts[0].id
+    const candidateIds = [...new Set([
+      ...attached.filter(item => !item.attachmentId).map(item => item.id),
+      ...(last.sources ?? []).map(source => source.id)
+    ])]
+    const base = workingDraft(preview, fallbackAccountId, sentDraft.current)
+    void inferRecipientsForDraft({
+      subject: base.subject,
+      text: base.text,
+      explicitTo: preview.to,
+      explicitCc: preview.cc,
+      candidateIds,
+      prompt: lastPrompt.current,
+      accounts: allAccounts,
+      defaultAccountId: base.accountId
+    }).then(recipients => {
+      const next: WorkingDraft = {
+        ...base,
+        accountId: base.accountId || recipients.accountId,
+        recipient: recipients.to || base.recipient,
+        cc: recipients.cc || base.cc || '',
+        reply: base.reply ?? recipients.reply
+      }
+      updateDraft(next)
+      showDraft()
+      setSearchVisible(false)
+      setSessionFilter('')
+    }).catch(() => {
+      updateDraft(base)
+      showDraft()
+      setSearchVisible(false)
+      setSessionFilter('')
+    })
   }, [busy, feed, status])
 
-  const openDraft = async (preview?: Preview) => {
+  const openDraft = async (preview?: Preview, candidateIdsOverride?: string[], promptHint?: string) => {
     if (!accounts.length) return
     if (preview && draft && (draft.text !== preview.text || draft.subject !== preview.subject) &&
         !await confirmAction(t('workspace.agent.replace'))) return
-    if (preview || !draft) updateDraft(workingDraft(preview || { subject: '', text: '' }, accounts[0].id, draft))
+    const next = workingDraft(preview || { subject: '', text: '' }, draft?.accountId || accounts[0].id, preview ? undefined : draft)
+    updateDraft(next)
+    const candidateIds = [...new Set(candidateIdsOverride ?? [
+      ...attached.filter(item => !item.attachmentId).map(item => item.id),
+      ...(mailRequest ? [mailRequest.id] : [])
+    ])]
+    if (!next.recipient || !next.cc) {
+      void inferRecipientsForDraft({
+        subject: next.subject,
+        text: next.text,
+        explicitTo: preview?.to ?? next.recipient,
+        explicitCc: preview?.cc ?? next.cc,
+        candidateIds,
+        prompt: promptHint ?? lastPrompt.current,
+        accounts: allAccounts,
+        defaultAccountId: next.accountId || accounts[0].id
+      }).then(recipients => {
+        const current = draftRef.current
+        if (!current || current.id !== next.id) return
+        updateDraft({
+          ...current,
+          accountId: current.recipient ? current.accountId : (recipients.accountId || current.accountId),
+          recipient: current.recipient || recipients.to,
+          cc: current.cc || recipients.cc || '',
+          reply: current.reply ?? recipients.reply
+        })
+      }).catch(() => undefined)
+    }
     setView('chat')
     setSessionFilter('')
     setSearchVisible(false)
@@ -1443,18 +1502,29 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
                       onOpenSource={workspace ? (source, quote) => {
                         desk.open({id:'mail:'+source.id,kind:'mail',name:source.subject||source.sender,source,quote})
                       } : undefined}
+                      onOpenHtml={(html, name) => {
+                        const existing = desk.tabs.find(tab => tab.kind === 'html' && tab.text === html) ||
+                          desk.tabs.find(tab => tab.kind === 'html' && tab.name === name)
+                        desk.open(existing || { id: `html:${item.id}:${name}`, kind: 'html', name, text: html, generated: true })
+                      }}
                       retry={question?.kind === 'user' ? () => void send(question.text) : undefined} />
                     if (!workspace) return answer
                     return <div key={item.id} className="aw-answer">
                       <img src={gemini} alt=""/>
                       <div>{answer}
-                        {complete && results.tabs.map(tab=><button key={tab.id} className="aw-draft-card" onClick={()=>desk.open(desk.tabs.find(x=>x.id===tab.id)||tab)}>
+                        {complete && results.tabs.filter(tab => tab.kind !== 'html').map(tab=><button key={tab.id} className="aw-draft-card" onClick={()=>desk.open(desk.tabs.find(x=>x.id===tab.id)||tab)}>
                           <PanelsTopLeft size={18}/><span><b>{tab.name}</b></span><ArrowUpRight size={16}/>
                         </button>)}
-                        {complete && preview && <button className="aw-draft-card" onClick={() => void openDraft(preview)}>
+                        {complete && preview && <button className="aw-draft-card" onClick={() => void openDraft(preview, [
+                          ...attached.filter(item => !item.attachmentId).map(entry => entry.id),
+                          ...(item.sources ?? []).map(source => source.id)
+                        ], question?.kind === 'user' ? question.text : undefined)}>
                           <FilePenLine size={20}/><span><b>{preview.subject || t('workspace.agent.draft')}</b><small>{preview.text}</small></span><ArrowUpRight size={16}/>
                         </button>}
-                        {complete && !preview && !results.tabs.length && <button className="aw-link aw-convert" onClick={() => void openDraft({subject: '', text: item.text})}>
+                        {complete && !preview && !results.tabs.length && <button className="aw-link aw-convert" onClick={() => void openDraft({subject: '', text: item.text}, [
+                          ...attached.filter(entry => !entry.attachmentId).map(entry => entry.id),
+                          ...(item.sources ?? []).map(source => source.id)
+                        ], question?.kind === 'user' ? question.text : undefined)}>
                           <FilePenLine size={14}/>{t('workspace.agent.manual')}</button>}
                       </div>
                     </div>
@@ -1790,6 +1860,11 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
       {split && <DeskPanel key={sessionId} desk={desk} upload={()=>upload(true)} library={library}
         draft={draft && <AgentDraft draft={draft} accounts={accounts}
           originalId={attached.filter(a => !a.attachmentId).length === 1 ? attached.find(a => !a.attachmentId)?.id : undefined}
+          sourceIds={[...new Set([
+            ...attached.filter(a => !a.attachmentId).map(a => a.id),
+            ...(draft.reply?.sourceId ? [draft.reply.sourceId] : []),
+            ...feed.filter(item => item.kind === 'assistant').slice(-1).flatMap(item => (item.sources ?? []).map(source => source.id))
+          ])]}
           onChange={updateDraft} onClose={() => desk.close('draft')}
           onHandoff={() => { updateDraft(); desk.close('draft',true) }} />}
         mail={tab=><AgentMailPane key={tab.source!.id+tab.quote} source={tab.source!} quote={tab.quote} onClose={()=>desk.close(tab.id)}/>} />}

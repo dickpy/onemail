@@ -442,16 +442,12 @@ export function IMSettings() {
         </div>
       ) : (
         <>
-          <div className="at-line">
-            <b>{t('已配置', 'Configured')}</b>
-            <button className="au-btn primary" onClick={() => start('feishu')}>
-              <Plus size={16} />
-              {t('添加通道', 'Add channel')}
+          {!!routes.length && <div className="at-line im-summary">
+            <b>{t('已配置', 'Configured')} · {routes.length}</b>
+            <button className="au-btn" onClick={() => document.getElementById('im-platforms')?.focus()}>
+              <Plus size={16} />{t('添加通道', 'Add channel')}
             </button>
-          </div>
-          {!routes.length && (
-            <p>{t('选择下方平台，添加第一个消息通道。', 'Choose a platform below to add your first channel.')}</p>
-          )}
+          </div>}
           {routes.map((r) => {
             const open = (focus ?? routes[0].id) === r.id
             return (
@@ -465,7 +461,7 @@ export function IMSettings() {
                     </small>
                   </span>
                   <span className="aw-space" />
-                  <small className={'im-' + r.state}>● {statuses[r.state || 'untested']}</small>
+                  <small className={'im-state im-' + (r.enabled ? r.state : 'off')}>● {statuses[r.enabled ? r.state || 'untested' : 'off']}</small>
                   {open ? <ChevronUp size={17} /> : <ChevronDown size={17} />}
                 </button>
                 {open && (
@@ -518,21 +514,23 @@ export function IMSettings() {
               </div>
             )
           })}
-          <h3>{t('可添加', 'Available')}</h3>
-          <div className="im-box im-catalog">
-            {(Object.keys(kinds) as Route['kind'][]).map((k) => (
-              <button key={k} className="au-flex im-head" onClick={() => start(k)}>
-                <span className="im-mark">{logo(k)}</span>
-                {kinds[k]}
-                <span className="aw-space" />
-                {['feishu', 'wecom', 'qq'].includes(k) && (
-                  <small className="au-flex">
-                    <QrCode size={14} />
-                    {t('扫码连接', 'Scan QR')}
-                  </small>
-                )}
-                <Plus size={16} />
-              </button>
+          <div id="im-platforms" tabIndex={-1}>
+            <h3>{t('添加通道', 'Add channel')}</h3>
+            <p>{t('选择平台扫码连接，或使用 Webhook 接收邮件提醒。', 'Scan a QR code to connect or receive alerts via webhook.')}</p>
+            {([['feishu', 'wecom', 'qq'], ['feishuHook', 'wecomHook', 'webhook']] as const).map((group, index) => (
+              <div className="im-catalog" key={group[0]}>
+                {group.map(k => (
+                  <button key={k} className="au-flex im-head" onClick={() => start(k)}>
+                    <span className="im-mark">{logo(k)}</span>
+                    <span><b>{kinds[k]}</b>
+                      <small className="au-flex">{index === 0
+                        ? <><QrCode size={13} />{t('扫码连接', 'Scan QR')}</>
+                        : t('仅推送', 'Push only')}</small>
+                    </span>
+                    <Plus size={16} />
+                  </button>
+                ))}
+              </div>
             ))}
           </div>
         </>

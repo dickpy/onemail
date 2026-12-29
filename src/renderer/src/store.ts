@@ -55,6 +55,7 @@ interface Toast {
   kind: 'info' | 'success' | 'error'
   text: string
   undo?: () => void
+  actionLabel?: string
   duration?: number
 }
 
@@ -152,7 +153,7 @@ interface State {
   setMcpApproval(approval: McpApproval | null): void
   openAccountForm(mode?: 'add' | 'edit', accountId?: string): void
   closeAccountForm(): void
-  toast(kind: Toast['kind'], text: string, undo?: () => void, duration?: number): void
+  toast(kind: Toast['kind'], text: string, undo?: () => void, duration?: number, actionLabel?: string): void
   dismissToast(id: string): void
   undoLast(): void
   setNewestFirst(value: boolean): void
@@ -485,7 +486,14 @@ export const useApp = create<State>((set, get) => ({
         set({approvalQueue,mcpApproval:approvalQueue[0] ?? null})
       }
       if (event.type === 'update-available') {
-        get().toast('info', event.payload.message)
+        get().toast('info', event.payload.message, () => { get().openSettings('about') }, 15000, i18n.t('settings.about.viewUpdate'))
+        return
+      }
+      if (event.type === 'update-status' && event.payload.state === 'downloaded' && event.payload.info) {
+        const info = event.payload.info
+        get().toast('success', i18n.t('settings.about.downloadedToast', { version: info.latest }), () => {
+          void window.onemail.installUpdate()
+        }, 30000, i18n.t('settings.about.restartInstall'))
         return
       }
       if (event.type === 'mail-changed') {
@@ -898,11 +906,14 @@ export const useApp = create<State>((set, get) => ({
     if (get().view === 'add-account') get().setView('mail')
   },
 
-  toast(kind, text, undo, duration) {
+  toast(kind, text, undo, duration, actionLabel) {
     if (!undo && get().toasts.some((item) => item.kind === kind && item.text === text)) return
     const id = Math.random().toString(36).slice(2)
     const retained = get().toasts.filter(item => item.undo || item.kind==='error')
-    set({ toasts: [...retained, { id, kind, text, undo, duration }], lastUndo: undo ?? get().lastUndo })
+    set({
+      toasts: [...retained.filter(item => item.text !== text || item.kind !== kind), { id, kind, text, undo, duration, actionLabel }],
+      lastUndo: actionLabel ? get().lastUndo : undo ?? get().lastUndo
+    })
     setTimeout(() => get().dismissToast(id), duration ?? (undo ? 7000 : kind==='error' ? 5200 : 2600))
   },
 

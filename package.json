@@ -1,6 +1,6 @@
 {
   "name": "onemail-windows",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "onemail - a native multi-account mail client for Windows",
   "main": "./out/main/index.js",
   "author": "onemail",
@@ -49,6 +49,7 @@
     "lucide-react": "^1.91.0",
     "mailparser": "^3.15.4",
     "mammoth": "^1.13.1",
+    "marked": "^16.4.0",
     "nodemailer": "^10.6.6",
     "pdfjs-dist": "^6.5.438",
     "qrcode": "^1.5.4",

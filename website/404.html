@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>页面未找到 ｜ onemail</title>
+<meta name="robots" content="noindex">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="icon" href="assets/webp/logo.webp">
+<script>
+(function () {
+  var known = { '/themes': 1, '/plugins': 1, '/changelog': 1, '/film': 1, '/': 1 }
+  var path = location.pathname.replace(/\/index\.html$/, '/').replace(/\.html$/, '').replace(/\/+$/, '') || '/'
+  if (path !== location.pathname && known[path]) location.replace(path + location.search + location.hash)
+})()
+</script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100svh;display:grid;place-items:center;padding:24px;background:#fffcf4 url(assets/webp/sea-gallery.webp) 50% 15%/cover no-repeat;color:#202921;font:16px/1.7 "Segoe UI","Microsoft YaHei",sans-serif}
+main{width:min(92vw,560px);padding:48px 44px;background:#fffcf4eb;backdrop-filter:blur(12px);border:1px solid #24261f1f;border-radius:24px;box-shadow:0 24px 70px #29261222;text-align:center}
+.brand{display:inline-flex;align-items:center;gap:10px;font:bold 30px/1 Arial;letter-spacing:-1.4px;color:#202921;text-decoration:none}
+.brand img{width:36px}
+.code{margin:28px 0 4px;font:400 64px/1 Georgia,serif;color:#163f33}
+h1{margin:8px 0;font:600 26px/1.4 Georgia,"Noto Serif SC",SimSun,serif;color:#202921}
+p{margin:8px 0 28px;color:#64655b}
+.actions{display:flex;justify-content:center;gap:14px;flex-wrap:wrap}
+.actions a{display:inline-flex;align-items:center;padding:14px 24px;border-radius:32px;font-weight:600;font-size:15px;text-decoration:none}
+.primary{background:#163f33;color:#fff}
+.secondary{border:1px solid #163f3340;color:#163f33}
+</style>
+</head>
+<body>
+<main>
+<a class="brand" href="/"><img src="assets/webp/logo.webp" alt="">onemail</a>
+<div class="code">404</div>
+<h1>这封信没有找到收件地址</h1>
+<p>你访问的页面可能已移动或不存在。回到首页继续了解 onemail。</p>
+<div class="actions"><a class="primary" href="/">返回首页</a><a class="secondary" href="/changelog">查看更新日志</a></div>
+</main>
+</body>
+</html>

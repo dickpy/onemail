@@ -7,7 +7,7 @@ import type { Attachment } from '../shared/types'
 
 const textCache = new Map<string, Promise<string[]>>()
 const digestCache = new Map<string, string>()
-const searchableExtension = /\.(txt|csv|log|md|json|xml|html?|pdf|docx)$/i
+const searchableExtension = /\.(txt|csv|log|md|markdown|json|xml|html?|pdf|docx)$/i
 
 export function clearAttachmentIndex() {
   textCache.clear()

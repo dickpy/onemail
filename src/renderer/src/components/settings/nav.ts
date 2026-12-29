@@ -89,9 +89,18 @@ export const settingsGroups: SettingsGroup[] = [
         'oauth.redirectPort', 'oauth.microsoftTenant'
       ] },
       { id: 'transfer', icon: Database, fields: ['storage.title', 'center.data', 'general.exportData', 'general.importData', 'transfer.title', 'transfer.importHeading'] },
-      { id: 'about', icon: Info, fields: ['about.checkUpdate'] }
     ]
   }
 ]
 
-export const settingsTabs = settingsGroups.flatMap(group => group.tabs)
+export const settingsPinnedTabs: SettingsTab[] = [
+  { id: 'about', icon: Info, fields: [
+    'about.checkUpdate', 'about.updateStatus', 'general.checkUpdates', 'general.autoUpdate',
+    'general.updateSource', 'about.notes', 'about.projectFeedback'
+  ] }
+]
+
+export const settingsTabs = [
+  ...settingsGroups.flatMap(group => group.tabs),
+  ...settingsPinnedTabs
+]

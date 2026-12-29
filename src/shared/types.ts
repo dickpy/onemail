@@ -655,6 +655,8 @@ export interface Settings {
     closeToTray: boolean
     language: 'zh-CN' | 'en'
     checkUpdates: boolean
+    autoUpdate: boolean
+    updateSource?: 'auto' | 'official' | 'github'
     appLock: boolean
     sendUndoSeconds: number
   }
@@ -952,8 +954,17 @@ export interface UpdateInfo {
   size?: number
   publishedAt?: string
   notes?: string
+  source?: 'official' | 'github'
+  downloaded?: boolean
   updateAvailable: boolean
   message: string
+}
+
+export interface UpdateStatusEvent {
+  state: 'checking' | 'downloading' | 'downloaded' | 'error' | 'idle'
+  info?: UpdateInfo
+  percent?: number
+  message?: string
 }
 
 export interface ReplyCandidate {
@@ -1012,6 +1023,59 @@ export interface KbDocument {
   wordCount: number
   createdAt: number
   updatedAt: number
+  sourceMail?: {
+    messageId: string
+    subject: string
+    from: string
+    fromEmail?: string
+    date: number
+    accountId?: string
+    ruleId?: string
+  }
+}
+
+export interface KbAutoImportRule {
+  id: string
+  name: string
+  enabled: boolean
+  accountIds: string[]
+  fromContains: string
+  subjectContains: string
+  excludeContains: string
+  extensions: string[]
+  category: string
+  tags: string[]
+}
+
+export interface KbAutoImportConfig {
+  enabled: boolean
+  rules: KbAutoImportRule[]
+}
+
+export interface KbAutoImportRecord {
+  id: string
+  docId?: string
+  filename: string
+  subject: string
+  from: string
+  date: number
+  status: 'imported' | 'duplicate' | 'skipped' | 'error'
+  reason?: string
+}
+
+export interface KbAutoImportState extends KbAutoImportConfig {
+  importedCount: number
+  lastRunAt?: number
+  running?: boolean
+  recent: KbAutoImportRecord[]
+}
+
+export interface KbAutoImportScanResult {
+  scannedMessages: number
+  imported: number
+  duplicates: number
+  skipped: number
+  errors: number
 }
 
 export interface KbCategory {
@@ -1091,10 +1155,12 @@ export type AppEvent =
   | { type: 'settings'; payload: Settings }
   | { type: 'update-available'; payload: UpdateInfo }
   | { type: 'update-progress'; payload: { percent: number; downloaded: number; total: number } }
+  | { type: 'update-status'; payload: UpdateStatusEvent }
   | { type: 'ai-stream'; payload: { requestId: string; delta: string } }
   | { type: 'mcp-approval'; payload: McpApproval }
   | { type: 'approval-ended'; payload: string }
   | { type: 'mail-changed' }
+  | { type: 'kb-library-changed'; payload?: { imported?: number } }
   | { type: 'agent'; payload: AgentEvent }
 
 export interface OnemailAPI {
@@ -1234,6 +1300,9 @@ export interface OnemailAPI {
   kbPreview(id: string): Promise<KbDocPreview>
   kbExportDocs(ids: string[]): Promise<number>
   kbOpenFile(id: string): Promise<void>
+  kbAutoImportGet(): Promise<KbAutoImportState>
+  kbAutoImportSave(config: KbAutoImportConfig): Promise<KbAutoImportState>
+  kbAutoImportScan(days: number): Promise<KbAutoImportScanResult>
   agentStart(request: AgentStartRequest): Promise<{ sessionId: string }>
   agentCancel(sessionId: string): Promise<void>
   automation: import('./automation').AutomationAPI
@@ -1274,7 +1343,10 @@ export interface OnemailAPI {
   setPin(pin: string | null): Promise<void>
   resolveMcpApproval(id: string, approved: boolean, selected?: string[]): Promise<void>
   checkUpdate(): Promise<UpdateInfo>
-  downloadUpdate(url: string, digest?: string, size?: number): Promise<{ ok: boolean; message: string }>
+  downloadUpdate(url: string, digest?: string, size?: number, install?: boolean): Promise<{ ok: boolean; message: string }>
+  getUpdateStatus(): Promise<UpdateStatusEvent | null>
+  installUpdate(): Promise<{ ok: boolean; message: string }>
+  importInlineData(item: { name?: string; data?: string; type?: string }): Promise<DraftAttachment | null>
   previewFloatingPanel(): Promise<void>
   helloStatus(): Promise<{ ok: boolean; result: string }>
   helloVerify(): Promise<{ ok: boolean; result: string }>

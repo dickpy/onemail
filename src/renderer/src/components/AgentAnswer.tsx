@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { ChevronDown, Copy, Mail, RefreshCw } from 'lucide-react'
 import type { AgentSource } from '../../../shared/types'
 import { useApp } from '../store'
+import { MarkdownContent } from './ui/MarkdownContent'
 
 interface AnswerProps {
   text: string
@@ -11,11 +12,12 @@ interface AnswerProps {
   retry?: () => void
   complete: boolean
   onOpenSource?: (source: AgentSource, quote?: string) => void
+  onOpenHtml?: (html: string, name: string) => void
 }
 
 const marker = /\[mail:(\d+)(?::([^\]\n]{1,160}))?\]/g
 
-export function AgentAnswer({ text, sources = [], retry, complete, onOpenSource }: AnswerProps) {
+export function AgentAnswer({ text, sources = [], retry, complete, onOpenSource, onOpenHtml }: AnswerProps) {
   const { t, i18n } = useTranslation()
   const selected = useApp(state => state.selectedMessage?.id)
   const openMessage = useApp(state => state.openMessage)
@@ -48,12 +50,10 @@ export function AgentAnswer({ text, sources = [], retry, complete, onOpenSource 
       previous.top === next.top && previous.left === next.left ? previous : next)
   }
 
-  function inline(value: string): ReactNode {
-    return value.split(/(\*\*[^*]+\*\*|\x60[^\x60]+\x60|\[mail:\d+(?::[^\]\n]{1,160})?\])/g).map((part, index) => {
-      if (part.length > 4 && part.startsWith('**') && part.endsWith('**')) return <strong key={index}>{inline(part.slice(2, -2))}</strong>
-      if (part.length > 2 && part.startsWith('\x60') && part.endsWith('\x60')) return <code key={index}>{part.slice(1, -1)}</code>
+  function renderCitations(value: string): ReactNode {
+    return value.split(/(\[mail:\d+(?::[^\]\n]{1,160})?\])/g).map((part, index) => {
       const match = /^\[mail:(\d+)(?::([^\]\n]{1,160}))?\]$/.exec(part)
-      if (!match) return part
+      if (!match) return <span key={index}>{part}</span>
       const source = byNumber.get(Number(match[1]))
       if (!source) return <span key={index} className="agent-missing" title={t('workspace.agent.unavailable')}>[{match[1]}]</span>
       return <button key={index} className="agent-citation" aria-label={source.subject} aria-current={selected === source.id}
@@ -70,44 +70,6 @@ export function AgentAnswer({ text, sources = [], retry, complete, onOpenSource 
     })
   }
 
-  const blocks: ReactNode[] = []
-  const lines = text.trim().split(/\r?\n/).map(line => line.trim())
-  const cells = (line: string) => line.replace(/^\||\x7c$/g, '').split('|').map(cell => cell.trim())
-  for (let index = 0; index < lines.length; index++) {
-    const line = lines[index]
-    if (!line || /^---+$/.test(line)) continue
-    if (line.includes('|') && lines[index + 1]?.includes('|') && cells(lines[index + 1]).every(cell => /^:?-{2,}:?$/.test(cell))) {
-      const columns = cells(line)
-      const rows = []
-      index++
-      while (lines[index + 1]?.includes('|')) rows.push(cells(lines[++index]))
-      blocks.push(<div key={index} className="agent-table"><table>
-        <thead><tr>{columns.map((column, i) => <th key={i}>{inline(column)}</th>)}</tr></thead>
-        <tbody>{rows.map((row, i) => <tr key={i}>{row.map((cell, j) => <td key={j}>{inline(cell)}</td>)}</tr>)}</tbody>
-      </table></div>)
-      continue
-    }
-    const ordered = /^\d+[.)]\s+/
-    const bullet = /^[-*·]\s+/
-    if (ordered.test(line) || bullet.test(line)) {
-      const List = ordered.test(line) ? 'ol' : 'ul'
-      const prefix = List === 'ol' ? ordered : bullet
-      const items = []
-      while (index < lines.length && prefix.test(lines[index])) {
-        items.push(<li key={index}>{inline(lines[index].replace(prefix, ''))}</li>)
-        index++
-      }
-      index--
-      blocks.push(<List key={index}>{items}</List>)
-    } else if (/^#{1,6}\s+/.test(line)) {
-      blocks.push(<p key={index} className="agent-heading">{inline(line.replace(/^#{1,6}\s+/, ''))}</p>)
-    } else if (line.startsWith('> ')) {
-      blocks.push(<blockquote key={index}>{inline(line.slice(2))}</blockquote>)
-    } else {
-      blocks.push(<p key={index}>{inline(line)}</p>)
-    }
-  }
-
   async function copy() {
     const notes = references.filter(source => cited.has(source.number)).map(source => '[' + source.number + '] ' + source.subject)
     try {
@@ -119,7 +81,7 @@ export function AgentAnswer({ text, sources = [], retry, complete, onOpenSource 
   }
 
   return <div className="agent-answer">
-    <div className="agent-msg assistant">{blocks}{!complete && <span className="agent-stream-caret" aria-hidden="true" />}</div>
+    <div className="agent-msg assistant"><MarkdownContent text={text} renderText={renderCitations} onOpenHtml={onOpenHtml} />{!complete && <span className="agent-stream-caret" aria-hidden="true" />}</div>
     {complete && references.length > 0 && <details className="agent-sources">
       <summary><Mail size={13}/>{t('workspace.agent.sourcesLabel')} · {references.length}<ChevronDown size={12} className="chev"/></summary>
       <div className="agent-source-list">

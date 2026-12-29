@@ -2,14 +2,16 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import {
-  ArrowLeft, Check, ChevronLeft, ChevronRight, Clock3, Download, Edit3, ExternalLink,
+  ArrowLeft, Check, ChevronLeft, ChevronRight, Clock3, Download, Edit3, ExternalLink, Mail,
   FileText, Folder, Info, LayoutGrid, List, Loader2, Maximize2, MoreHorizontal,
-  PanelLeftClose, PanelRightClose, PenLine, Plus, Search, ShieldCheck, Star, Tag, Trash2, Upload, X
+  PanelLeftClose, PanelRightClose, Paperclip, PenLine, Plus, Search, ShieldCheck, Star, Tag, Trash2, Upload, X
 } from 'lucide-react'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import type { KbCategory, KbDocPreview, KbDocument, KbImportResult } from '../../../shared/types'
 import { useApp } from '../store'
 import { confirmAction, promptValue } from './PromptDialog'
+import { MarkdownContent, isMarkdownName, htmlPreviewDocument } from './ui/MarkdownContent'
+import { KbAutoImportPanel } from './KbAutoImportPanel'
 import './library.css'
 
 type Doc = KbDocument & { text?: string; excerpt?: string }
@@ -18,7 +20,7 @@ type SortMode = 'updated' | 'name' | 'size'
 type ViewMode = 'list' | 'grid'
 
 const CATEGORY_COLORS = ['#4b7db0', '#3f8a68', '#b8853a', '#7b6cab', '#b85f73', '#3d8c92']
-const SUPPORTED_EXTS = new Set(['pdf', 'docx', 'xlsx', 'pptx', 'txt', 'md', 'csv', 'json', 'html'])
+const SUPPORTED_EXTS = new Set(['pdf', 'docx', 'xlsx', 'pptx', 'txt', 'md', 'markdown', 'csv', 'json', 'html'])
 
 const TYPE_LABELS: Record<string, { zh: string; en: string }> = {
   pdf: { zh: 'PDF', en: 'PDF' },
@@ -34,7 +36,7 @@ function typeGroup(ext: string): string {
   if (ext === 'docx') return 'word'
   if (ext === 'xlsx') return 'excel'
   if (ext === 'pptx') return 'ppt'
-  if (ext === 'md') return 'md'
+  if (ext === 'md' || ext === 'markdown') return 'md'
   return 'text'
 }
 
@@ -239,94 +241,6 @@ function CsvTable({ content }: { content: string }) {
   )
 }
 
-function inlineMarkdown(text: string): ReactNode[] {
-  return text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).map((part, index) => {
-    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) return <strong key={index}>{part.slice(2, -2)}</strong>
-    if (part.startsWith('`') && part.endsWith('`') && part.length > 2) return <code key={index}>{part.slice(1, -1)}</code>
-    return <span key={index}>{part}</span>
-  })
-}
-
-function renderMarkdown(text: string): ReactNode[] {
-  const lines = text.split(/\r?\n/)
-  const out: ReactNode[] = []
-  let index = 0
-  while (index < lines.length) {
-    const line = lines[index]
-    const trimmed = line.trim()
-    if (!trimmed) { index++; continue }
-    if (trimmed.startsWith('```')) {
-      const code: string[] = []
-      index++
-      while (index < lines.length && !lines[index].trim().startsWith('```')) code.push(lines[index++])
-      index++
-      out.push(<pre key={`c-${index}`}><code>{code.join('\n')}</code></pre>)
-      continue
-    }
-    const h = trimmed.match(/^(#{1,4})\s+(.*)$/)
-    if (h) {
-      const level = h[1].length
-      const content = inlineMarkdown(h[2])
-      if (level === 1) out.push(<h1 key={`h-${index}`} data-heading={h[2]}>{content}</h1>)
-      else if (level === 2) out.push(<h2 key={`h-${index}`} data-heading={h[2]}>{content}</h2>)
-      else if (level === 3) out.push(<h3 key={`h-${index}`} data-heading={h[2]}>{content}</h3>)
-      else out.push(<h4 key={`h-${index}`} data-heading={h[2]}>{content}</h4>)
-      index++
-      continue
-    }
-    if (/^[-*•]\s+/.test(trimmed)) {
-      const items: string[] = []
-      while (index < lines.length && /^[-*•]\s+/.test(lines[index].trim())) items.push(lines[index++].trim().replace(/^[-*•]\s+/, ''))
-      out.push(<ul key={`ul-${index}`}>{items.map((item, i) => <li key={i}>{inlineMarkdown(item)}</li>)}</ul>)
-      continue
-    }
-    if (/^\d+[.)]\s+/.test(trimmed)) {
-      const items: string[] = []
-      while (index < lines.length && /^\d+[.)]\s+/.test(lines[index].trim())) items.push(lines[index++].trim().replace(/^\d+[.)]\s+/, ''))
-      out.push(<ol key={`ol-${index}`}>{items.map((item, i) => <li key={i}>{inlineMarkdown(item)}</li>)}</ol>)
-      continue
-    }
-    if (trimmed.startsWith('>')) {
-      out.push(<blockquote key={`q-${index}`}>{inlineMarkdown(trimmed.replace(/^>\s?/, ''))}</blockquote>)
-      index++
-      continue
-    }
-    if (/^---+$/.test(trimmed)) { out.push(<hr key={`hr-${index}`} />); index++; continue }
-    if (trimmed.includes('|') && /^\|?[\s:|-]+\|?$/.test(lines[index + 1]?.trim() ?? '')) {
-      const cells = (value: string) => value.replace(/^\||\|$/g, '').split('|').map(c => c.trim())
-      const headers = cells(trimmed)
-      index += 2
-      const body: string[][] = []
-      while (index < lines.length && lines[index].includes('|') && lines[index].trim()) body.push(cells(lines[index++]))
-      out.push(
-        <div key={`t-${index}`} className="kb-table-wrap" style={{ marginBottom: 12 }}>
-          <table className="kb-table">
-            <thead><tr>{headers.map((hd, i) => <th key={i}>{inlineMarkdown(hd)}</th>)}</tr></thead>
-            <tbody>{body.map((row, ri) => <tr key={ri}>{row.map((c, ci) => <td key={ci}>{inlineMarkdown(c)}</td>)}</tr>)}</tbody>
-          </table>
-        </div>
-      )
-      continue
-    }
-    out.push(<p key={`p-${index}`}>{inlineMarkdown(line)}</p>)
-    index++
-  }
-  return out
-}
-
-function safeHtmlPage(raw: string): string {
-  const template = document.createElement('template')
-  template.innerHTML = raw
-  template.content.querySelectorAll('script,style,meta,link,iframe,object,embed,form,base').forEach(el => el.remove())
-  template.content.querySelectorAll('*').forEach(el => {
-    for (const attr of Array.from(el.attributes)) {
-      if (/^(on|srcdoc|action|formaction)/i.test(attr.name)) el.removeAttribute(attr.name)
-      if (/^(href|src|xlink:href)$/i.test(attr.name) && /^\s*(javascript|vbscript|data:text\/html)/i.test(attr.value)) el.removeAttribute(attr.name)
-    }
-  })
-  return `<!doctype html><html><head><meta charset="utf-8"><style>body{font:14px/1.7 system-ui,"Microsoft YaHei",sans-serif;margin:20px;color:#1e293b;overflow-wrap:anywhere}table{border-collapse:collapse}td,th{border:1px solid #dbe2ec;padding:6px 9px}img{max-width:100%}</style></head><body>${template.innerHTML}</body></html>`
-}
-
 function extractOutline(preview: KbDocPreview, ext: string): { text: string; level: number }[] {
   const items: { text: string; level: number }[] = []
   if (preview.kind === 'document') {
@@ -348,7 +262,7 @@ function extractOutline(preview: KbDocPreview, ext: string): { text: string; lev
     })
     return items.slice(0, 40)
   }
-  if (ext === 'md') {
+  if (ext === 'md' || ext === 'markdown') {
     for (const line of preview.content.split(/\r?\n/)) {
       const m = line.match(/^(#{1,3})\s+(.+)$/)
       if (m) items.push({ text: m[2].slice(0, 60), level: m[1].length })
@@ -390,7 +304,7 @@ function DocPreviewRenderer({ doc, zoom, mode, setMode }: {
   if (error) return <div className="kb-center-msg"><Info size={20} /><span>预览加载失败：{error}</span><span style={{ fontSize: 11 }}>可尝试导出或用系统程序打开</span></div>
   if (!preview) return <div className="kb-center-msg">暂无预览</div>
 
-  const isMd = doc.ext === 'md'
+  const isMd = isMarkdownName(doc.name, doc.ext)
 
   if (preview.kind === 'pdf') {
     return (
@@ -408,10 +322,10 @@ function DocPreviewRenderer({ doc, zoom, mode, setMode }: {
   } else if (preview.kind === 'html') {
     body = mode === 'raw'
       ? <pre className="kb-pre">{preview.content}</pre>
-      : <iframe className="kb-frame" sandbox="" srcDoc={safeHtmlPage(preview.content)} title={doc.name} />
+      : <iframe className="kb-frame" sandbox="" srcDoc={htmlPreviewDocument(preview.content)} title={doc.name} />
   } else if (preview.kind === 'text') {
     body = isMd && mode !== 'raw'
-      ? <div className="kb-md">{renderMarkdown(preview.content)}</div>
+      ? <div className="kb-md"><MarkdownContent text={preview.content} /></div>
       : <pre className="kb-pre">{preview.content}</pre>
   } else {
     body = <div className="kb-center-msg"><FileText size={24} /><span>该格式暂不支持在线预览</span><span>可点击「用系统打开」或「导出」查看完整原文件</span></div>
@@ -507,6 +421,17 @@ function DocInfoPanel({ doc, categories, onPatch, onRename }: {
 
   return (
     <div className="kb-info-scroll">
+      {doc.sourceMail && (
+        <div className="kb-info-section kb-source-mail">
+          <div className="kb-info-label"><span>来源邮件</span></div>
+          <div className="kb-source-mail-subject" title={doc.sourceMail.subject}>{doc.sourceMail.subject || '(无主题)'}</div>
+          <div className="kb-source-mail-meta">{doc.sourceMail.from}{doc.sourceMail.fromEmail ? ` <${doc.sourceMail.fromEmail}>` : ''}</div>
+          <div className="kb-source-mail-meta">{doc.sourceMail.date ? new Date(doc.sourceMail.date).toLocaleString('zh-CN') : ''}</div>
+          <button type="button" className="kb-btn sm" style={{ marginTop: 8, width: '100%' }} onClick={() => { void useApp.getState().openMessage(doc.sourceMail!.messageId) }}>
+            <Mail size={13} />查看原邮件
+          </button>
+        </div>
+      )}
       <div className="kb-info-section">
         <div className="kb-info-label"><span>所属分类</span></div>
         <select className="kb-field-select" style={{ height: 32 }} value={doc.category || ''} onChange={e => void onPatch(doc.id, { category: e.target.value })}>
@@ -869,6 +794,10 @@ export function LibraryView({ onCountChange }: { onCountChange?: (count: number)
   const [previewMode, setPreviewMode] = useState('default')
   const [previewZoom, setPreviewZoom] = useState(1)
   const [readerDocId, setReaderDocId] = useState<string>()
+  const [autoImportOpen, setAutoImportOpen] = useState(false)
+  const [autoImportActiveCount, setAutoImportActiveCount] = useState(0)
+  const [mailSourceOnly, setMailSourceOnly] = useState(false)
+  const accounts = useApp(state => state.accounts)
 
   useEffect(() => {
     const closeReader = () => setReaderDocId(undefined)
@@ -915,6 +844,19 @@ export function LibraryView({ onCountChange }: { onCountChange?: (count: number)
   }, [onCountChange])
 
   useEffect(() => { void refresh() }, [refresh])
+
+  useEffect(() => {
+    void window.onemail.kbAutoImportGet().then(state => {
+      setAutoImportActiveCount(state.enabled ? state.rules.filter(rule => rule.enabled).length : 0)
+    }).catch(() => {})
+    return window.onemail.onEvent(event => {
+      if (event.type !== 'kb-library-changed') return
+      void refresh()
+      void window.onemail.kbAutoImportGet().then(state => {
+        setAutoImportActiveCount(state.enabled ? state.rules.filter(rule => rule.enabled).length : 0)
+      }).catch(() => {})
+    })
+  }, [refresh])
 
   const applyImportResult = useCallback(async (result: KbImportResult) => {
     await refresh()
@@ -1143,6 +1085,7 @@ export function LibraryView({ onCountChange }: { onCountChange?: (count: number)
     const q = query.trim().toLowerCase()
     const weekAgo = Date.now() - 7 * 86400000
     const list = docs.filter(doc => {
+      if (mailSourceOnly && !doc.sourceMail) return false
       if (categoryFilter !== null && doc.category !== categoryFilter) return false
       if (scopeFilter === 'star' && !doc.starred) return false
       if (scopeFilter === 'recent' && doc.createdAt < weekAgo && doc.updatedAt < weekAgo) return false
@@ -1159,12 +1102,18 @@ export function LibraryView({ onCountChange }: { onCountChange?: (count: number)
       if (sortMode === 'size') return b.size - a.size
       return (b.createdAt || b.updatedAt) - (a.createdAt || a.updatedAt)
     })
-  }, [docs, categoryFilter, scopeFilter, tagFilter, typeFilter, query, sortMode, zh])
+  }, [docs, categoryFilter, scopeFilter, tagFilter, typeFilter, query, sortMode, zh, mailSourceOnly])
 
   const selectedDoc = useMemo(() => docs.find(d => d.id === selectedId), [docs, selectedId])
   const readerDoc = useMemo(() => docs.find(d => d.id === readerDocId), [docs, readerDocId])
+  const mailDocs = useMemo(() => docs.filter(doc => !!doc.sourceMail).sort((a, b) => b.createdAt - a.createdAt), [docs])
+  const openSourceMail = useCallback(async (messageId: string) => {
+    await useApp.getState().openMessage(messageId)
+  }, [])
 
-  const crumbTitle = categoryFilter !== null
+  const crumbTitle = mailSourceOnly
+    ? t2('来自邮件附件', 'From mail attachments')
+    : categoryFilter !== null
     ? (categoryFilter || t2('未分类', 'Uncategorized'))
     : tagFilter
       ? `${t2('标签：', 'Tag: ')}${tagFilter}`
@@ -1173,11 +1122,13 @@ export function LibraryView({ onCountChange }: { onCountChange?: (count: number)
       : t2('全部文档', 'All documents')
 
   const resetFilters = () => {
+    setAutoImportOpen(false)
     setScopeFilter('all')
     setCategoryFilter(null)
     setTagFilter(null)
     setTypeFilter('all')
     setQuery('')
+    setMailSourceOnly(false)
   }
 
   const toggleCheck = (id: string) => {
@@ -1298,13 +1249,22 @@ export function LibraryView({ onCountChange }: { onCountChange?: (count: number)
         {/* Left navigation */}
         <div className="kb-tree">
           <div className="kb-tree-group">{t2('资料库', 'Library')}</div>
-          <button type="button" className={`kb-tree-item${scopeFilter === 'all' && categoryFilter === null && !tagFilter ? ' active' : ''}`} onClick={() => { resetFilters() }}>
+          <button type="button" className={`kb-tree-item${!autoImportOpen && scopeFilter === 'all' && categoryFilter === null && !tagFilter && !mailSourceOnly ? ' active' : ''}`} onClick={() => { setAutoImportOpen(false); resetFilters() }}>
             <FileText /><span className="kb-tree-label">{t2('全部文档', 'All documents')}</span><span className="kb-tree-count">{docs.length}</span>
           </button>
-          <button type="button" className={`kb-tree-item${scopeFilter === 'recent' && categoryFilter === null ? ' active' : ''}`} onClick={() => { resetFilters(); setScopeFilter('recent') }}>
+          <button type="button" data-testid="kb-auto-import-nav" className={`kb-tree-item${autoImportOpen ? ' active' : ''}`} onClick={() => { setReaderDocId(undefined); setAutoImportOpen(true) }}>
+            <Paperclip /><span className="kb-tree-label">{t2('邮件自动收集', 'Mail auto-collect')}</span>
+            {autoImportActiveCount > 0
+              ? <span className="kb-tree-count kb-auto-dot" title={t2('自动收集已开启', 'Auto-import active')}>{autoImportActiveCount}</span>
+              : <span className="kb-tree-off">{t2('关', 'Off')}</span>}
+          </button>
+          <button type="button" className={`kb-tree-item${!autoImportOpen && mailSourceOnly ? ' active' : ''}`} onClick={() => { setAutoImportOpen(false); resetFilters(); setMailSourceOnly(true) }}>
+            <Mail /><span className="kb-tree-label">{t2('邮件附件文档', 'Mail attachments')}</span><span className="kb-tree-count">{mailDocs.length || ''}</span>
+          </button>
+          <button type="button" className={`kb-tree-item${!autoImportOpen && scopeFilter === 'recent' && categoryFilter === null ? ' active' : ''}`} onClick={() => { setAutoImportOpen(false); resetFilters(); setScopeFilter('recent') }}>
             <Clock3 /><span className="kb-tree-label">{t2('最近导入', 'Recently imported')}</span>
           </button>
-          <button type="button" className={`kb-tree-item${scopeFilter === 'star' && categoryFilter === null ? ' active' : ''}`} onClick={() => { resetFilters(); setScopeFilter('star') }}>
+          <button type="button" className={`kb-tree-item${!autoImportOpen && scopeFilter === 'star' && categoryFilter === null ? ' active' : ''}`} onClick={() => { setAutoImportOpen(false); resetFilters(); setScopeFilter('star') }}>
             <Star /><span className="kb-tree-label">{t2('我的收藏', 'Starred')}</span><span className="kb-tree-count">{docs.filter(d => d.starred).length || ''}</span>
           </button>
 
@@ -1418,6 +1378,27 @@ export function LibraryView({ onCountChange }: { onCountChange?: (count: number)
         </div>
 
         {/* Middle document list */}
+        {autoImportOpen ? (
+          <div className="kb-list kb-auto-import-wrap" style={{ flex: 1, overflowY: 'auto' }}>
+            <KbAutoImportPanel
+              zh={zh}
+              categories={categories}
+              accounts={accounts}
+              mailDocs={mailDocs}
+              onOpenDoc={id => { setAutoImportOpen(false); setSelectedId(id); setDetailTab('preview') }}
+              onOpenMail={id => { void openSourceMail(id) }}
+              onDataChanged={() => { void refresh() }}
+              onBrowseMailDocs={() => {
+                setAutoImportOpen(false)
+                resetFilters()
+                setMailSourceOnly(true)
+                if (mailDocs[0]) setSelectedId(mailDocs[0].id)
+                setDetailTab('preview')
+                void refresh()
+              }}
+            />
+          </div>
+        ) : (
         <div className="kb-list">
           <div className="kb-toolbar">
             <div className="kb-crumb">
@@ -1545,6 +1526,7 @@ export function LibraryView({ onCountChange }: { onCountChange?: (count: number)
                         <div className="kb-name-main" title={doc.name}>{doc.name}</div>
                         <div className="kb-name-tags">
                           {doc.tags.slice(0, 2).map(tag => <span key={tag} className="kb-mini-tag">{tag}</span>)}
+                          {doc.sourceMail && !doc.tags.length && <span className="kb-mini-tag kb-mail-source-tag" title={`来自邮件：${doc.sourceMail.subject}`}>{t2('邮件附件', 'Mail')}</span>}
                           <span className="kb-mini-tag muted">{doc.wordCount ? `${doc.wordCount.toLocaleString()} 字` : doc.ext.toUpperCase()}</span>
                         </div>
                       </div>
@@ -1558,6 +1540,7 @@ export function LibraryView({ onCountChange }: { onCountChange?: (count: number)
                         <div className="kb-pop-menu" onClick={e => e.stopPropagation()}>
                           <button type="button" onClick={() => { setMenuForId(undefined); void openFile(doc.id) }}><ExternalLink />{t2('用系统程序打开', 'Open with app')}</button>
                           <button type="button" onClick={() => { setMenuForId(undefined); void exportDocs([doc.id]) }}><Download />{t2('导出原文件', 'Export original')}</button>
+                          {doc.sourceMail && <button type="button" onClick={() => { setMenuForId(undefined); void openSourceMail(doc.sourceMail!.messageId) }}><Mail />{t2('打开来源邮件', 'Open source email')}</button>}
                           <button type="button" onClick={() => { setMenuForId(undefined); void renameDoc(doc) }}><Edit3 />{t2('重命名', 'Rename')}</button>
                           <div className="kb-pop-sep" />
                           <button type="button" className="danger" onClick={() => { setMenuForId(undefined); void deleteDocs([doc.id]) }}><Trash2 />{t2('从文档库移除', 'Remove from library')}</button>
@@ -1610,8 +1593,10 @@ export function LibraryView({ onCountChange }: { onCountChange?: (count: number)
             <span>{t2('支持拖拽文件导入 · 双击全屏阅读', 'Drag files to import · Double-click to read')}</span>
           </div>
         </div>
+        )}
 
         {/* Right details & preview */}
+        {!autoImportOpen && (
         <div className="kb-detail">
           {checkedIds.length > 1 ? (
             <div style={{ padding: 14, overflowY: 'auto' }}>
@@ -1671,6 +1656,7 @@ export function LibraryView({ onCountChange }: { onCountChange?: (count: number)
                   <button type="button" className="kb-btn sm" onClick={() => setReaderDocId(selectedDoc.id)}><Maximize2 />{t2('全屏阅读', 'Full screen')}</button>
                   <button type="button" className="kb-btn sm" onClick={() => void exportDocs([selectedDoc.id])}><Download />{t2('导出', 'Export')}</button>
                   <button type="button" className="kb-btn sm" onClick={() => void openFile(selectedDoc.id)}><ExternalLink />{t2('系统打开', 'Open')}</button>
+                  {selectedDoc.sourceMail && <button type="button" className="kb-btn sm" onClick={() => void openSourceMail(selectedDoc.sourceMail!.messageId)}><Mail />{t2('原邮件', 'Source mail')}</button>}
                 </div>
               </div>
               <div className="kb-tabs">
@@ -1701,6 +1687,7 @@ export function LibraryView({ onCountChange }: { onCountChange?: (count: number)
             </div>
           )}
         </div>
+        )}
 
         {dropActive && (
           <div className="kb-drop-overlay">
