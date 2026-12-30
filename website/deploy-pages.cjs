@@ -7,6 +7,8 @@ const root = __dirname
 const repo = 'dickpy/onemail'
 const domain = 'onemail.chat'
 const branch = 'gh-pages'
+// Enable only after the DOWNLOADS binding is configured on Cloudflare Pages.
+const useCounter = process.argv.includes('--with-download-counter')
 
 function gh(args, input) {
   return execFileSync('gh', ['api', ...args], {
@@ -21,6 +23,7 @@ function listFiles(dir, prefix = '') {
   const out = []
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     if (['deploy-pages.cjs', '.git', 'onemail.mp4'].includes(entry.name)) continue
+    if (!useCounter && ['_worker.js','_routes.json'].includes(entry.name)) continue
     const rel = prefix ? `${prefix}/${entry.name}` : entry.name
     const full = path.join(dir, entry.name)
     if (entry.isDirectory()) {
@@ -36,6 +39,7 @@ function listFiles(dir, prefix = '') {
           referenced.add(`assets/webp/${key}.webp`)
         }
         for (const name of ['coast','enoden','liquid','orbit']) referenced.add('assets/art-'+name+'.png')
+        for (const name of ['great-vibes','cormorant-garamond']) referenced.add('assets/'+name+'-LICENSE.txt')
         referenced.add('assets/detail.png')
         for (const item of listFiles(full, rel)) {
           if (referenced.has(item.path)) out.push(item)
@@ -43,6 +47,8 @@ function listFiles(dir, prefix = '') {
       } else {
         out.push(...listFiles(full, rel))
       }
+    } else if (!useCounter && rel === 'site.js') {
+      out.push({ path: rel, content: fs.readFileSync(full,'utf8').split('// Optional Pages counter.')[0] })
     } else out.push({ path: rel, full })
   }
   return out
