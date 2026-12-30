@@ -389,7 +389,7 @@ export async function downloadAndInstall(
   if (downloading) return { ok: false, message: mainT('update.busy') }
   if (!isTrustedUpdateUrl(url)) return { ok: false, message: mainT('update.notInstaller') }
   if (downloadedFile && fs.existsSync(downloadedFile) && downloadedInfo?.url === url) {
-    if (install) launchDownloadedInstaller(false)
+    if (install) launchDownloadedInstaller(true)
     return { ok: true, message: mainT('update.readyToInstall') }
   }
   let file = ''
@@ -478,16 +478,15 @@ function launchDownloadedInstaller(quitAfterLaunch: boolean): void {
     return
   }
   installingOnQuit = true
-  spawnDelayedInstaller(downloadedFile)
+  spawnInstaller(downloadedFile, quitAfterLaunch)
   if (quitAfterLaunch) setTimeout(() => app.quit(), 400)
 }
 
-function spawnDelayedInstaller(file: string): void {
-  const quoted = file.replace(/'/g, "''")
-  const child = spawn('powershell.exe', [
-    '-NoProfile', '-WindowStyle', 'Hidden', '-Command',
-    `Start-Sleep -Seconds 3; Start-Process -FilePath '${quoted}' -ArgumentList '/S'`
-  ], { detached: true, stdio: 'ignore', windowsHide: true })
+function spawnInstaller(file: string, restartAfterInstall: boolean): void {
+  // Launch NSIS directly. A detached Windows PowerShell exits without running the
+  // command on some systems, so the installer used to never start.
+  const args = ['/S', '--updated', ...(restartAfterInstall ? ['--force-run'] : [])]
+  const child = spawn(file, args, { detached: true, stdio: 'ignore', windowsHide: true })
   child.once('error', (error) => {
     installingOnQuit = false
     publishStatus({ state: 'error', message: error.message })
@@ -508,7 +507,7 @@ function registerQuitHook(): void {
     if (installingOnQuit || !downloadedFile || !fs.existsSync(downloadedFile)) return
     if (!getSettings().general.autoUpdate) return
     installingOnQuit = true
-    spawnDelayedInstaller(downloadedFile)
+    spawnInstaller(downloadedFile, false)
   })
 }
 

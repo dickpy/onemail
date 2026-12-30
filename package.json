@@ -1,6 +1,6 @@
 {
   "name": "onemail-windows",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "description": "onemail - a native multi-account mail client for Windows",
   "main": "./out/main/index.js",
   "author": "onemail",
@@ -14,6 +14,7 @@
     "test:inbox": "npm run build && node scripts/inbox-e2e.cjs",
     "test:automation": "npm run build && node scripts/automation-im-test.cjs && node scripts/automation-e2e.cjs",
     "test:features": "npm run build && node scripts/features-e2e.cjs",
+    "test:update": "npm run build && node scripts/update-install-e2e.cjs",
     "build:hello": "dotnet publish hello-helper -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false",
     "dist": "npm run build:hello && electron-vite build && electron-builder --win nsis portable",
     "dist:dir": "npm run build:hello && electron-vite build && electron-builder --win dir",

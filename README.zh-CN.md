@@ -12,13 +12,13 @@
 
 Windows x64 · IMAP / SMTP · Gmail API · Microsoft Graph
 
-[产品官网](https://onemail.chat/)　·　[下载 Windows 版](https://onemail-files-1259342303.cos.ap-shanghai.myqcloud.com/files/onemail-Setup-0.1.8-x64.exe)　·　[更新日志](https://onemail.chat/changelog)　·　[反馈问题](https://github.com/dickpy/onemail/issues)
+[产品官网](https://onemail.chat/)　·　[下载 Windows 版](https://onemail-files-1259342303.cos.ap-shanghai.myqcloud.com/files/onemail-Setup-0.1.9-x64.exe)　·　[更新日志](https://onemail.chat/changelog)　·　[反馈问题](https://github.com/dickpy/onemail/issues)
 
 </div>
 
 ![onemail 工作台，左侧汇总多邮箱的今日待办，右侧阅读原信](website/assets/detail.png)
 
-> **v0.1.8**　在私聊里查多个邮箱并连续追问；新建本人私聊默认开启远程助手、AI 连续对话和「标题和摘要」；修复绑定邮箱失效后不回复，优化收件箱加载和顶部标签。[查看更新日志](https://onemail.chat/changelog#v0-1-8)
+> **v0.1.9**　修复应用内更新：「重启安装」现在会直接启动已校验的安装包，并在升级完成后重新打开 onemail。从 0.1.7 或 0.1.8 升级请手动安装一次 v0.1.9，之后的版本可在应用内正常更新。[查看更新日志](https://onemail.chat/changelog#v0-1-9)
 
 ## 把重要来信送到飞书、企业微信和 QQ
 

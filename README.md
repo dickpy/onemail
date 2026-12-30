@@ -12,13 +12,13 @@
 
 Windows x64 · IMAP / SMTP · Gmail API · Microsoft Graph
 
-[Website](https://onemail.chat/)　·　[Download for Windows](https://onemail-files-1259342303.cos.ap-shanghai.myqcloud.com/files/onemail-Setup-0.1.8-x64.exe)　·　[Changelog](https://onemail.chat/changelog)　·　[Report an issue](https://github.com/dickpy/onemail/issues)
+[Website](https://onemail.chat/)　·　[Download for Windows](https://onemail-files-1259342303.cos.ap-shanghai.myqcloud.com/files/onemail-Setup-0.1.9-x64.exe)　·　[Changelog](https://onemail.chat/changelog)　·　[Report an issue](https://github.com/dickpy/onemail/issues)
 
 </div>
 
 ![onemail workspace showing today's to-dos from multiple mailboxes on the left and the original email on the right](website/assets/detail.png)
 
-> **v0.1.8**　Query multiple mailboxes and ask follow-up questions in private chat; new personal chats enable the remote assistant, multi-turn AI, and title-and-summary push by default; fixed replies stopping when a linked mailbox became invalid; improved inbox loading and top tabs. [View changelog](https://onemail.chat/changelog#v0-1-8)
+> **v0.1.9**　Fixed in-app updates: "Restart & install" now launches the verified installer directly and reopens onemail after upgrading. Users on 0.1.7 or 0.1.8 should install v0.1.9 manually once; later updates work in-app. [View changelog](https://onemail.chat/changelog#v0-1-9)
 
 ## Deliver important emails to Feishu, WeCom, and QQ
 

@@ -151,9 +151,9 @@ export function AboutSettings() {
 
   const remoteNotes = updateInfo?.notes?.trim()
   const latestLabel = remoteNotes && updateInfo?.latest || window.onemail.appVersion
-  const localNotes = window.onemail.appVersion === '0.1.8' && (i18n.language.startsWith('zh')
-    ? ['飞书等私聊支持跨邮箱查信，查看或总结邮件后可以接着追问。','新建本人私聊默认开启全部可用邮箱、AI 连续对话和摘要推送。已有通道保留原授权，失效时可一键重选。','点击通道的「对话」直接打开对应消息。优化批量处理、收件箱加载和顶部标签。']
-    : ['Search multiple inboxes and ask follow-up questions in private chats.','New private channels enable all active mailboxes, AI chat and notification summaries by default. Existing permissions are preserved. Repair missing bindings in Channels.','Open the right conversation directly from Channels. Improved inbox loading, bulk actions and tab navigation.'])
+  const localNotes = window.onemail.appVersion === '0.1.9' && (i18n.language.startsWith('zh')
+    ? ['修复应用内更新：点击「重启安装」后会直接运行已校验的安装包，并在升级完成后重新打开 onemail。','退出应用时仍可按设置静默安装更新，不再依赖可能被系统提前结束的 PowerShell 进程。','从 0.1.7 / 0.1.8 升级请手动安装一次 0.1.9；之后的版本可在应用内正常更新。']
+    : ['Fixed in-app updates: “Restart & install” now runs the verified installer directly and reopens onemail after upgrading.','Installing on exit still works without relying on a PowerShell process that some systems terminate early.','Install v0.1.9 manually once from 0.1.7 / 0.1.8; later updates work in-app.'])
 
   const linkRow = (Icon: typeof Globe, title: string, description: string, onClick: () => void, key: string) => (
     <button type="button" key={key} className="about-link-row" onClick={onClick}>
