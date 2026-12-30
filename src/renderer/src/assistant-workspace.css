@@ -11,7 +11,6 @@
 .rail-assistant:hover {background:var(--chrome-control)}
 .rail-assistant[aria-pressed=true] {background:var(--surface);box-shadow:0 2px 7px #10244a12,inset 0 0 0 1px var(--hairline)}
 .rail-assistant[aria-pressed=true]::after {content:"";position:absolute;left:-7px;top:10px;height:20px;width:3px;border-radius:3px;background:var(--tone)}
-.mail-tab.assistant-tab {flex:0 0 auto;min-width:115px}
 .mail-tab.assistant-tab .mail-tab-main {gap:7px}
 .workspace.app-content-mode:has(.agent-full) {grid-template-columns:var(--rail-size) minmax(0,1fr)}
 .app-shell .agent-panel.agent-full {

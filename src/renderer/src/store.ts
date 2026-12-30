@@ -78,6 +78,7 @@ interface State {
   assistantScope: string | null
   closeAssistant(): void
   assistantPinned: boolean
+  assistantChannelRequest?: string
   assistantMailRequest: AssistantMailRequest | null
   openAssistantWithMail(id: string, title?: string, accountId?: string, newSession?: boolean): void
   resetToToday(): void
@@ -268,6 +269,16 @@ function restoredTabView(tab: MailTab): Partial<State> {
 
 const pageSize = 120
 let listVersion = 0
+let refreshTimer: ReturnType<typeof setTimeout> | undefined
+
+// Coalesce bursts from multiple syncing accounts without delaying user actions.
+function refreshAfterSync() {
+  if (refreshTimer !== undefined) return
+  refreshTimer = setTimeout(() => {
+    refreshTimer = undefined
+    void useApp.getState().loadMail()
+  }, 50)
+}
 let readerVersion = 0
 let readDelay: number | undefined
 
@@ -462,7 +473,7 @@ export const useApp = create<State>((set, get) => ({
       if (event.type === 'sync') {
         const next = get().syncStatus.filter((item) => item.accountId !== event.payload.accountId)
         set({ syncStatus: [...next, event.payload] })
-        if (event.payload.state === 'idle') void get().loadMail()
+        if (event.payload.state === 'idle') refreshAfterSync()
         return
       }
       if (event.type === 'toast') {
@@ -497,7 +508,7 @@ export const useApp = create<State>((set, get) => ({
         return
       }
       if (event.type === 'mail-changed') {
-        void get().loadMail()
+        refreshAfterSync()
       }
     })
     const electron = window as unknown as { onemail?: { onEvent?: unknown } }
@@ -616,6 +627,8 @@ export const useApp = create<State>((set, get) => ({
   },
 
   async loadMail(scope) {
+    clearTimeout(refreshTimer)
+    refreshTimer = undefined
     const version = ++listVersion
     const state = get()
     const current = scope ?? state.scope
@@ -631,9 +644,11 @@ export const useApp = create<State>((set, get) => ({
       const visible = new Set(visibleAccounts(state).map(account => account.id))
       const messages = [...drafts.filter(item => visible.has(item.accountId)).map(draftSummary),...page]
       const selected = get().selectedMessage
-      const summary = messages.find(item => item.id === selected?.id)
+      const summary = selected && messages.find(item => item.id === selected.id)
+      const selectedIds = get().selectedIds
+      const pageIds = selectedIds.length ? new Set(messages.map(item => item.id)) : undefined
       set({ messages, counts, unreadByAccount, loadingMessages:false, hasMore:page.length === pageSize,
-        selectedIds:get().selectedIds.filter(id => messages.some(item => item.id === id)),
+        selectedIds:pageIds ? selectedIds.filter(id => pageIds.has(id)) : selectedIds,
         ...(summary && selected ? {selectedMessage:{...selected,...summary,to:selected.to,cc:selected.cc}} : {}) })
       if (get().view === 'mail') get().syncActiveTab({ title: summary && selected ? (summary.subject || i18n.t('mail.common.noSubject')).slice(0, 42) : tabScopeTitle(current) })
     } catch (error) {

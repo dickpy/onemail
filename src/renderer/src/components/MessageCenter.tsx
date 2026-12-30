@@ -1,7 +1,8 @@
 import {useState,useEffect,useRef} from 'react'
 import {useTranslation} from 'react-i18next'
 import {Search,Send,LockKeyhole} from 'lucide-react'
-import type {Route,ChatLine} from '../../../shared/automation'
+import {routeAccounts, type Route, type ChatLine} from '../../../shared/automation'
+import {useApp} from '../store'
 import qq from '../assets/qq.svg'
 import wecom from '../assets/wecom.svg'
 import feishu from '../assets/mail/feishu.png'
@@ -36,12 +37,22 @@ export function useChannelInbox(routes?:Route[]){
 export function MessageCenter({inbox}:{inbox:ReturnType<typeof useChannelInbox>}){
   const {i18n}=useTranslation()
   const t=(zh:string,en:string)=>i18n.language.startsWith('zh')?zh:en
-  const [id,select]=useState(inbox.list[0]?.id||'')
+  const request = useApp(s => s.assistantChannelRequest)
+  const accounts = useApp(s => s.accounts)
+  const [id,select]=useState(request||inbox.list[0]?.id||'')
   const [q,search]=useState('')
-  const r=inbox.list.find(x=>x.id===id)||inbox.list[0]
+  const r=inbox.list.find(x=>x.id===(request || id))||inbox.list[0]
+  const unavailable = r?.remote && !routeAccounts(r, accounts.filter(a=>a.enabled&&!a.hidden).map(a=>a.id)).length
   const [drafts,set]=useState<Record<string,string>>({})
   const [sending,wait]=useState(false)
   const [err,fail]=useState('')
+  useEffect(() => {
+    if (!request) return
+    select(request)
+    search('')
+    fail('')
+    useApp.setState({ assistantChannelRequest: undefined })
+  }, [request])
   const log=useRef<HTMLDivElement>(null)
   const rows=inbox.logs[r?.id]||[]
   const last=rows.at(-1)?.at
@@ -75,7 +86,7 @@ export function MessageCenter({inbox}:{inbox:ReturnType<typeof useChannelInbox>}
     </aside>
     {!r?<section><p>{t('在设置 → 消息通道中连接 QQ、飞书或企业微信私聊','Connect a private chat in Settings → Channels')}</p></section>:
     <section>
-      <header><strong>{r.name===name(r)?r.name+' · '+t('本人私聊','Private chat'):name(r)+' · '+r.name}</strong><small>{r.state==='ok'?t('● 已连接','● Connected'):r.state}　{r.remote?r.assistant?t('AI 私聊已开启','AI chat on'):t('邮件指令已开启','Mail commands on'):t('仅私聊 · 在通道设置开启远程助手','Chat only')}</small></header>
+      <header><strong>{r.name===name(r)?r.name+' · '+t('本人私聊','Private chat'):name(r)+' · '+r.name}</strong><small>{r.state==='ok'?t('● 已连接','● Connected'):r.state}　{unavailable?t('邮箱绑定不可用 · 请在消息通道中重选','Mailbox unavailable · update channel settings'):r.remote?r.assistant?t('AI 私聊已开启','AI chat on'):t('邮件指令已开启','Mail commands on'):t('仅私聊 · 在通道设置开启远程助手','Chat only')}</small></header>
       <div className="om-stream" ref={log} role="log">
         {!rows.length&&<p>{t('从手机给机器人发送一条私聊，消息会出现在这里。','Send a private message to the bot.')}</p>}
         {rows.filter(m=>matches(r.name+name(r))||matches(m.text)).map((m,j)=>

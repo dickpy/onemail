@@ -5,9 +5,10 @@ import { WSClient } from '@wecom/aibot-node-sdk'
 import { QQBot } from '@tencent-connect/qqbot-nodejs'
 import { startPair } from './imPair'
 import { z } from 'zod'
-import { readJson, readSecret, writeJson, writeSecret } from './store'
+import { getSettings, readJson, readSecret, writeJson, writeSecret } from './store'
 import type { ChatLine, Route } from '../shared/automation'
-import { safeMail } from '../shared/automation'
+import { inboxRequest, ordinalIndex } from './imMail'
+import { privateDefaults, routeAccounts, safeMail } from '../shared/automation'
 import { redactCodes } from '../shared/mailTasks'
 import { activeAccountIds, agentCanAccess, getMessageSummary, listMessages } from './db'
 import { deliverMail } from './scheduled'
@@ -31,10 +32,23 @@ const schema = z.object({
   remote: z.boolean(),
   enabled: z.boolean(),
   summary: z.boolean(),
-  accountId: z.string().max(200)
+  accountId: z.string().max(200),
+  accountIds: z.union([z.literal('all'), z.array(z.string().min(1).max(200)).min(1)]).optional()
 })
 const isApp = (r: Route) => r.kind === 'feishu' || r.kind === 'wecom' || r.kind === 'qq'
 const creds = (r: Route) => 'im-' + r.id
+function privateText(type: string, raw: string): string {
+  try {
+    const data = JSON.parse(raw)
+    if (type === 'text') return typeof data.text === 'string' ? data.text : ''
+    if (type === 'post' && Array.isArray(data.content)) {
+      const lines = data.content.map((row: { tag: string; text?: string }[]) =>
+        row.map(item => item.tag === 'text' || item.tag === 'a' ? item.text : '').join(''))
+      return [data.title, ...lines].filter(Boolean).join('\n')
+    }
+  } catch { /* Ignore malformed events. */ }
+  return ''
+}
 function checkHook(kind: string, secret: string) {
   const u = new URL(secret)
   if (
@@ -79,9 +93,13 @@ export function registerIM(
   const statuses = new Map<string, string>()
   const seen = new Set<string>()
   const contexts = new Map<string, { task: string; expires: number }>()
-  const pendingMessages = new Map<string,Promise<void>>()
-  const results = new Map<string,{ids:string[],until:number}>()
-  const turns = new Map<string,string[]>()
+  const pendingMessages = new Map<string, Promise<void>>()
+  const turns = new Map<string, string[]>()
+  const results = new Map<string, { ids: string[]; focus?: string; until: number }>()
+  function remember(r: Route, ids: string[], focus?: string) {
+    results.set(r.id, { ids, focus, until: Date.now() + 600000 })
+    turns.delete(r.id)
+  }
   const drafts = new Map<string, { task: string; code: string; expires: number; request: SendRequest }>()
   const group = (r: Route) => r.kind + ':' + r.appId
   const active = (r: Route) => routes.includes(r) && r.enabled && unlocked()
@@ -99,19 +117,24 @@ export function registerIM(
       writeSecret(chatKey(r), JSON.stringify(rows.slice(-200)))
     } catch { console.warn('Unable to save local channel history') }
   }
-  const valid = (r: Route) =>
-    active(r) && r.private && r.remote && isApp(r) && !!r.accountId && activeAccountIds().includes(r.accountId)
+  const scope = (r: Route) => active(r) && isApp(r) ? routeAccounts(r, activeAccountIds()) : []
+  const valid = (r: Route) => scope(r).length > 0
+  const accessible = (id: string, allowed: string[]) => {
+    const mail = getMessageSummary(id)
+    return mail && allowed.includes(mail.accountId) && agentCanAccess(mail) && safeMail(mail) ? mail : undefined
+  }
   const push = async (id: string, title: string, body = '', source = '', taskId = '') => {
     const r = routes.find((item) => item.id === id)
     if (!r || !active(r)) throw Error('消息通道不可用')
     const actions: Action[] = []
-    if (valid(r) && source && getMessageSummary(source)?.accountId === r.accountId) {
+    if (source && accessible(source, scope(r))) {
       const reply = '回复 ' + encodeURIComponent(source) + (taskId ? ' ' + taskId : '')
       actions.push({ text: '起草回复', command: reply })
       if (taskId)
         actions.push({ text: '稍后提醒', command: '稍后 ' + taskId }, { text: '结束跟进', command: '完成 ' + taskId })
     }
     await deliver(r, title, r.summary ? body : '', actions)
+    if (source && actions.length && active(r)) remember(r, [source], source)
   }
   async function deliver(r: Route, title: string, body: string, actions: Action[] = [], replyId?: string) {
     if (!active(r)) throw Error('通道已停用')
@@ -138,19 +161,21 @@ export function registerIM(
     }
   }
   async function handle(r: Route, text: string, replyId: string) {
-    if (!valid(r)) return
+    if (!active(r) || !r.remote) return
+    const allowed = scope(r)
+    if (!allowed.length)
+      return deliver(r, '邮箱绑定不可用', '请在 onemail「设置 → 消息通道」重新选择启用的邮箱。', [], replyId)
+    const accounts = getAccounts().filter(a => allowed.includes(a.id))
+    const address = (id: string) => accounts.find(a => a.id === id)?.email
     const reply = (title: string, body = '', actions?: Action[]) =>
       valid(r) ? deliver(r, title, body, actions, replyId) : Promise.resolve()
     const pending = drafts.get(r.id)
-    const get = (id: string) => {
-      const mail = getMessageSummary(id)
-      return mail && mail.accountId === r.accountId && agentCanAccess(mail) && safeMail(mail) ? mail : undefined
-    }
+    const get = (id: string) => accessible(id, scope(r))
     if (/^确认发送 /.test(text)) {
       if (!pending || pending.expires < Date.now() || text !== '确认发送 ' + pending.code)
         return reply('确认已失效，请重新起草')
       const m = get(pending.request.sourceId!)
-      if (!m || m.messageId !== pending.request.inReplyTo || m.from.email !== pending.request.to[0].email)
+      if (!m || m.accountId !== pending.request.accountId || m.messageId !== pending.request.inReplyTo || m.from.email !== pending.request.to[0].email)
         return reply('原信已变化，请重新起草')
       drafts.delete(r.id)
       try {
@@ -180,40 +205,28 @@ export function registerIM(
       return reply(
         follow(text.slice(3), r.id, text.startsWith('稍后') ? 'later' : 'done') ? '已更新跟进事项' : '此事项不可用'
       )
-    const recent = results.get(r.id)
+    const previous = results.get(r.id)
+    const recent = previous && previous.until > Date.now() ? previous : undefined
+    if (!recent && previous) {
+      results.delete(r.id)
+      turns.delete(r.id)
+    }
+    if (/^(?:我|你|现在|当前|请问|能|可以|已|有|查看|查到|访问|绑定|连接|管理|查询|哪些|多少|几个|了|的|可用|所有|全部|支持|帮我|列出|看到|个|一共|\s)*邮箱[？?。]?$/.test(text))
+      return reply('可查询的邮箱 · ' + accounts.length, accounts.map(a => a.email).join('\n'))
     let requestText=''
     const pick=text.match(/^(?:帮我|请)?(查看|回复|起草回复|总结)(?:一下)?第?([一二三四五1-5])(?:封|条)?[，,：: ]*(.*)$/)
     if(pick){
       const index='一二三四五'.indexOf(pick[2])
-      const id=recent && recent.until>Date.now() && recent.ids[index<0?Number(pick[2])-1:index]
-      if(!id||!get(id))return reply('请先重新查询邮件')
+      const id = recent?.ids[index < 0 ? Number(pick[2]) - 1 : index]
+      const selected = id && get(id)
+      if (!selected || !recent) return reply('请先重新查询邮件')
+      remember(r, recent.ids, selected.id)
       if(pick[1]==='总结'){
-        const out=await runAI({kind:'summary',accountId:r.accountId,messageIds:[id]})
-        return get(id)?reply('邮件摘要',out.text):undefined
+        const out=await runAI({kind:'summary',accountId:selected.accountId,messageIds:[selected.id]})
+        return get(selected.id)?reply('邮件摘要',out.text):undefined
       }
       requestText=pick[3]
-      text=(pick[1]==='查看'?'查看 ':'回复 ')+encodeURIComponent(id)
-    }
-    const natural=text.match(/^(?:请|帮我|请帮我|麻烦)?(?:查一下|查找|搜一下|看看|查询|搜索|找一下)(.*)$/)
-    const today=!!natural && natural[1].includes('今天')
-    if(natural)text='查邮件 '+natural[1].replace(/^(今天|最近|最新)(的)?/,'').replace(/^(邮件|信件)[：: ]*/,'').replace(/(相关的?|的)?(邮件|来信)[。？?]?$/,'').trim()
-    if (/^(查邮件|查信|最新邮件|搜索邮件)/.test(text)) {
-      const q = text.replace(/^(查邮件|查信|最新邮件|搜索邮件)[：: ]*/, '').toLowerCase()
-      const list = listMessages({ accountId: r.accountId, unified: 'inbox', limit: 300, newestFirst: true })
-        .filter(
-          (m) =>
-            agentCanAccess(m) &&
-            safeMail(m) &&
-            (!today||new Date(m.date).toDateString()===new Date().toDateString()) &&
-            q.split(/\s+/).every(k=>(m.from.email + ' ' + (m.from.name||'') + ' ' + m.subject + ' ' + m.snippet).toLowerCase().includes(k))
-        )
-        .slice(0, 5)
-      results.set(r.id,{ids:list.map(m=>m.id),until:Date.now()+600000})
-      return reply(
-        list.length?'匹配邮件 · 可回复「查看第1封」「总结第1封」「回复第1封，确认交期」':'最近匹配的邮件',
-        list.map((m, i) => i + 1 + '. ' + m.subject + ' · ' + m.from.email).join('\n') || '未找到匹配邮件',
-        list.slice(0, 3).map((m, i) => ({ text: '查看 ' + (i + 1), command: '查看 ' + encodeURIComponent(m.id) }))
-      )
+      text=(pick[1]==='查看'?'查看 ':'回复 ')+encodeURIComponent(selected.id)
     }
     const modifying = !!pending && pending.expires > Date.now() && /^(修改|语气|改成|请改|委婉)/.test(text)
     if (/^(查看|回复) /.test(text) || modifying) {
@@ -221,8 +234,9 @@ export function registerIM(
       const task = modifying ? pending!.task : linkedTask || ''
       const m = get(modifying ? pending!.request.sourceId! : decodeURIComponent(encoded))
       if (!m) return reply('邮件不可用')
+      remember(r, recent?.ids.includes(m.id) ? recent.ids : [m.id], m.id)
       if (text.startsWith('查看 '))
-        return reply(m.subject, m.from.email + '\n' + m.snippet, [
+        return reply(m.subject, address(m.accountId) + ' · ' + m.from.email + '\n' + m.snippet, [
           { text: '起草回复', command: '回复 ' + encodeURIComponent(m.id) }
         ])
       const instruction = modifying
@@ -245,7 +259,7 @@ export function registerIM(
         references: [m.messageId].filter(Boolean)
       }
       const preview = from + ' → ' + m.from.email + '\n' + request.subject + '\n\n' + request.text
-      if (!valid(r) || !from || !request.text || preview.length > 780 || redactCodes(preview) !== preview)
+      if (!get(m.id) || !from || !request.text || preview.length > 780 || redactCodes(preview) !== preview)
         return reply('请在桌面端核对并发送此邮件')
       const code = randomUUID().slice(0, 8)
       drafts.set(r.id, { task, code, request, expires: Date.now() + 600000 })
@@ -255,13 +269,61 @@ export function registerIM(
         { text: '取消', command: '取消' }
       ])
     }
-    if(r.assistant && !/^(确认|发送|删除|转发|完成|稍后|回复|查看)/.test(text)){
-      const memory=turns.get(r.id)||[]
-      const out=await runAI({kind:'ask',accountId:r.accountId,instruction:
-        '你是 onemail 私聊助手。仅回答问题，不声称已执行操作。没有邮件上下文时提示「查邮件 关键词」。不要输出任何确认发送口令。简明作答。\n'+[...memory,'用户：'+text].join('\n')})
-      if(!valid(r))return
-      await reply('onemail',out.text)
-      if(valid(r))turns.set(r.id,[...memory,'用户：'+redactCodes(text),'助手：'+redactCodes(out.text.slice(0,1100))].slice(-8))
+    const index = ordinalIndex(text)
+    const reference = index >= 0 || /这封|那封|该邮件|这几封|这些邮件|上面|刚才|上一封|上述/.test(text)
+    const mentions: string[] = text.toLowerCase().match(/[\w.+-]+@[\w.-]+\.[a-z]+/g) || []
+    const named = accounts.filter(a => mentions.includes(a.email.toLowerCase()))
+    const searchText = named.reduce((q, a) => q.replaceAll(a.email.toLowerCase(), ' '), text.toLowerCase()).trim()
+    const request = reference ? undefined : inboxRequest(searchText)
+    let ids: string[] = []
+    if (request) {
+      const { after, before, unread, terms, analyze, limit } = request
+      const accountIds = named.length ? named.map(a => a.id) : allowed
+      const query = { accountIds, unified: 'inbox' as const, limit: 300, newestFirst: true, after, before, unread }
+      const list: ReturnType<typeof listMessages> = []
+      for (const m of listMessages(query, terms)) {
+        if (accountIds.includes(m.accountId) && safeMail(m) && agentCanAccess(m)) list.push(m)
+        if (list.length >= limit) break
+      }
+      ids = list.map(m => m.id)
+      remember(r, ids)
+      if (!list.length) return reply('未找到匹配邮件', '请检查关键词、同步状态或邮箱范围。')
+      if (!analyze || !r.assistant || !getSettings().ai.allowMailContent) {
+        const info = analyze && r.assistant ? '请先在桌面端允许 AI 处理邮件内容。\n' : ''
+        return reply(
+          '匹配邮件 · 可回复「查看第1封」「总结第1封」「回复第1封，确认交期」',
+          info + list.map((m, i) => (i + 1) + '. ' + m.subject.slice(0, 85) + ' · ' + m.from.email + '\n收件箱：' + address(m.accountId)).join('\n'),
+          list.slice(0, 3).map((m, i) => ({ text: '查看 ' + (i + 1), command: '查看 ' + encodeURIComponent(m.id) }))
+        )
+      }
+    } else if (reference || (recent?.ids.length && !/^(你好|您好|早上好|谢谢|hi|hello)[！!。]?$/i.test(text))) {
+      if (!recent?.ids.length || (index >= 0 && !recent.ids[index])) return reply('请先重新查询邮件')
+      ids = index >= 0 ? [recent.ids[index]] : recent.focus && !/这几封|这些邮件|全部/.test(text) ? [recent.focus] : recent.ids
+      if (index >= 0) remember(r, recent.ids, ids[0])
+    }
+    if (r.assistant && !/^(确认|发送|删除|转发|完成|稍后|回复)/.test(text)) {
+      const mails = ids.map(id => accessible(id, allowed)).filter(m => m !== undefined)
+      if (mails.length !== ids.length) return reply('邮件不可用，请重新查询')
+      if (ids.length && !getSettings().ai.allowMailContent) return reply('请先在桌面端允许 AI 处理邮件内容')
+      const accountIds = ids.length ? [...new Set(mails.map(m => m.accountId))] : allowed
+      const conversation = results.get(r.id)
+      const keepTurns = ids.length > 0 || !conversation?.ids.length
+      const memory = keepTurns ? turns.get(r.id) || [] : []
+      const sources = mails.map((m, i) => (i + 1) + '. 收件邮箱：' + address(m.accountId)).join('\n')
+      const out = await runAI({
+        kind: 'ask', accountIds, messageIds: ids,
+        instruction: [
+          '你是 onemail 私聊助手。仅回答问题，不声称已执行操作，不输出确认发送口令。简明作答。',
+          ids.length ? '只依据所附的 ' + ids.length + ' 封邮件回答，标明来源，不能推断邮箱总数或全部邮件。' + sources :
+            '未附带邮件。需要查信时提示用户发送「查邮件 关键词」或「最新邮件」。',
+          ...memory, '用户：' + text
+        ].join('\n')
+      })
+      if (!valid(r)) return
+      if (ids.some(id => !get(id))) return reply('邮件不可用，请重新查询')
+      await reply('onemail', out.text)
+      if (valid(r) && keepTurns && conversation === results.get(r.id))
+        turns.set(r.id, [...memory, '用户：' + redactCodes(text), '助手：' + redactCodes(out.text.slice(0,1100))].slice(-8))
       return
     }
     if (r.kind === 'qq')
@@ -291,10 +353,10 @@ export function registerIM(
       if (seen.size > 1500) seen.delete(seen.values().next().value!)
       record(route, true, cmd.trim())
       change()
-      if (!valid(route)) return
+      if (!route.remote) return
       const before = pendingMessages.get(route.id) || Promise.resolve()
-      const job = before.then(()=>handle(route, cmd.trim().slice(0, 1500), id)).catch(() => {
-        if (valid(route)) void deliver(route, '操作未完成', '请检查本机模型配置和邮件权限', [], id).catch(() => {})
+      const job = before.then(() => handle(route, cmd.trim().slice(0, 1500), id)).catch(async () => {
+        if (active(route)) await deliver(route, '操作未完成', '请检查本机模型配置和邮件权限，或发送「最新邮件」直接查信。', [], id).catch(() => {})
       })
       pendingMessages.set(route.id, job)
       void job.finally(()=>{if(pendingMessages.get(route.id)===job)pendingMessages.delete(route.id)})
@@ -381,8 +443,9 @@ export function registerIM(
       })
       const events = new Lark.EventDispatcher({ loggerLevel: Lark.LoggerLevel.fatal }).register({
         'im.message.receive_v1': async (e) => {
-          if (e.message.chat_type !== 'p2p' || e.message.message_type !== 'text') return
-          receive(e.sender.sender_id?.open_id || '', e.message.message_id, JSON.parse(e.message.content).text)
+          if (e.message.chat_type !== 'p2p' || e.sender.sender_type === 'app') return
+          const text = privateText(e.message.message_type, e.message.content)
+          if (text) receive(e.sender.sender_id?.open_id || '', e.message.message_id, text)
         },
         'card.action.trigger': async (e: any) => {
           const cmd = e.action?.value?.command
@@ -413,9 +476,14 @@ export function registerIM(
                 : [])
             ]
           }
+          const plain = t.private && !actions.length
           const res = await api.im.message.create({
             params: { receive_id_type: t.private ? 'open_id' : 'chat_id' },
-            data: { receive_id: t.target, msg_type: 'interactive', content: JSON.stringify(card), uuid: randomUUID() }
+            data: {
+              receive_id: t.target, msg_type: plain ? 'text' : 'interactive',
+              content: JSON.stringify(plain ? { text: [title, body].filter(Boolean).join('\n') } : card),
+              uuid: randomUUID()
+            }
           })
           if (res.code !== 0) throw Error()
         }
@@ -469,12 +537,13 @@ export function registerIM(
       pair = undefined
     }
   })
-  ipcMain.handle('automation:savePair', (_, id, name) => {
+  ipcMain.handle('automation:savePair', (_, id, name, options = privateDefaults) => {
     guard()
     if (!pair || pair.id !== id) throw Error('请重新扫码')
     const { secret, ...bot } = pair.credentials()
     const saved = saveRoute(
-      { ...bot, id: '', name, private: true, accountId: '', enabled: true, summary: false, remote: false },
+      { ...bot, id: '', name, private: true, accountId: '', enabled: true,
+        remote: options.remote, summary: options.summary, assistant: options.assistant, accountIds: options.accountIds },
       secret
     )
     pair.stop()
@@ -494,7 +563,7 @@ export function registerIM(
     if (
       (inUse(r.id) &&
         previous &&
-        ['kind', 'target', 'private', 'appId', 'summary', 'accountId'].some(
+        ['kind', 'target', 'private', 'appId', 'summary'].some(
           (k) => r[k as keyof Route] !== previous[k as keyof Route]
         )) ||
       (inUse(r.id) && !isApp(r) && secret)
@@ -511,8 +580,13 @@ export function registerIM(
         throw Error('请填写 QQ 机器人 App ID 和会话 OpenID')
       if (!r.appId || !r.target || (r.kind === 'feishu' && !r.target.startsWith(r.private ? 'ou_' : 'oc_')))
         throw Error('请检查应用与接收人 ID')
-      if (r.remote && (!r.private || !r.accountId || !activeAccountIds().includes(r.accountId)))
-        throw Error('请限定本人私聊与邮箱')
+      if (r.remote) {
+        const activeIds = activeAccountIds()
+        const ids = r.accountIds ?? [r.accountId]
+        if (!r.private || (ids !== 'all' && ids.some(id => !activeIds.includes(id))))
+          throw Error('请限定本人私聊与可用邮箱')
+        if (r.accountIds) r.accountId = ''
+      }
       if (
         routes.some(
           (t) => t.id !== r.id && group(t) === group(r) && (t.target === r.target || readSecret(creds(t)) !== value)
@@ -520,8 +594,12 @@ export function registerIM(
       )
         throw Error('请检查重复会话或应用密钥')
     }
-    if (!r.remote) r.assistant=false
-    if (previous && (group(previous) !== group(r) || previous.target !== r.target || previous.private !== r.private || (previous.accountId && previous.accountId !== r.accountId)))
+    if (!r.remote) {
+      r.assistant = false
+      r.accountId = ''
+      delete r.accountIds
+    }
+    if (previous && (group(previous) !== group(r) || previous.target !== r.target || previous.private !== r.private))
       writeSecret(chatKey(previous), undefined)
     writeSecret(creds(r), value)
     routes = [...routes.filter((x) => x.id !== r.id), r]

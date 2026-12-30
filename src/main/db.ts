@@ -30,6 +30,16 @@ import { attachmentTextAvailable, attachmentTextSearch,cachedAttachment, cachedD
 
 let db: Database
 let dbFile: string
+let savedVersion: string | undefined
+let upsert: ReturnType<Database['prepare']> | undefined
+
+function databaseVersion() {
+  return JSON.stringify([rows('PRAGMA schema_version')[0].schema_version, changeCount()])
+}
+
+function changeCount() {
+  return Number(rows('SELECT total_changes() AS n')[0].n)
+}
 let saveTimer: NodeJS.Timeout | null = null
 
 export function activeAccountIds(range: MailRange & { accountId?: string } = {}): string[] {
@@ -70,6 +80,9 @@ export async function initDatabase(): Promise<void> {
   fs.mkdirSync(dir, { recursive: true })
   dbFile = path.join(dir, 'mail.sqlite')
   db = fs.existsSync(dbFile) ? new SQL.Database(fs.readFileSync(dbFile)) : new SQL.Database()
+  upsert = undefined
+  countCache.clear()
+  savedVersion = databaseVersion()
   db.run(`
     CREATE TABLE IF NOT EXISTS messages (
       id TEXT PRIMARY KEY,
@@ -153,6 +166,7 @@ export async function initDatabase(): Promise<void> {
     db.run('ALTER TABLE agent_sessions ADD COLUMN pinned INTEGER DEFAULT 0')
   }
   db.run(`CREATE INDEX IF NOT EXISTS idx_mail_order ON messages(account_id, folder_path, pinned DESC, date DESC, id);
+    CREATE INDEX IF NOT EXISTS idx_mail_search_order ON messages(account_id, date DESC, id);
     CREATE INDEX IF NOT EXISTS idx_mail_thread ON messages(account_id, thread_id, date);
     CREATE INDEX IF NOT EXISTS idx_mail_internet_id ON messages(account_id, internet_id);
     CREATE INDEX IF NOT EXISTS idx_mail_snooze ON messages(snoozed_until);
@@ -182,11 +196,12 @@ export async function initDatabase(): Promise<void> {
       for (const row of batch) {
         const mail = JSON.parse(String(row.json)) as MessageDetail
         mail.cardPreference = row.card_preference as MessageSummary['cardPreference']
-        const task = mailTasks(mail, mailText(mail))
+        const text = mailText(mail)
+        const task = mailTasks(mail, text)
         db.run(`UPDATE messages SET internet_id=?, thread_id=?, answered=MAX(answered,?), needs_reply=?, needs_action=?, deadline=?,
           due_at=?,recipients=?,awaits_reply=?,automatic=?,card_hint=?,has_promise=?,task_version=6 WHERE id=?`,
           [mail.messageId || String(row.id), mail.threadId || '', Number(!!mail.answered), Number(task.reply),
-            Number(task.requiresAction),task.due || null,task.dueAt ?? null,...indexedFields(mail),String(row.id)])
+            Number(task.requiresAction),task.due || null,task.dueAt ?? null,...indexedFields(mail, text),String(row.id)])
       }
     }
     db.run('COMMIT')
@@ -207,19 +222,41 @@ export function persistSoon(): void {
 
 export function persistNow(): void {
   if (!db) return
-  const data = Buffer.from(db.export())
+  // Explicit sync/quit flushes can precede the pending debounced save.
+  const version = databaseVersion()
+  if (version === savedVersion && fs.existsSync(dbFile)) return
+  upsert?.free()
+  upsert = undefined
+  // sql.js reopens the connection on export, resetting total_changes().
+  // Invalidate before I/O so a failed write can always be retried.
+  savedVersion = undefined
+  countCache.clear()
+  const data = db.export()
   const temp = `${dbFile}.tmp`
   fs.writeFileSync(temp, data)
   fs.renameSync(temp, dbFile)
+  savedVersion = databaseVersion()
+  if (saveTimer) clearTimeout(saveTimer)
+  saveTimer = null
 }
 
 function rows(sql: string, params: SqlValue[] = []): Record<string, SqlValue>[] {
   const stmt = db.prepare(sql)
-  stmt.bind(params)
-  const out: Record<string, SqlValue>[] = []
-  while (stmt.step()) out.push(stmt.getAsObject())
-  stmt.free()
-  return out
+  try {
+    stmt.bind(params)
+    const out: Record<string, SqlValue>[] = []
+    if (!stmt.step()) return out
+    const names = stmt.getColumnNames()
+    do {
+      const values = stmt.get()
+      const row: Record<string, SqlValue> = {}
+      for (let i = 0; i < names.length; i++) row[names[i]] = values[i]
+      out.push(row)
+    } while (stmt.step())
+    return out
+  } finally {
+    stmt.free()
+  }
 }
 
 function cardHint(message:MessageSummary) {
@@ -239,15 +276,16 @@ export function chooseCard(id:string,internetId:string,kind:MessageSummary['card
   return getMessageSummary(id)!
 }
 
-function indexedFields(message:MessageSummary):SqlValue[] {
+function indexedFields(message:MessageSummary, text: string):SqlValue[] {
   return [
     JSON.stringify({to:message.to || [],cc:message.cc || []}),
-    Number(expectsResponse(message.subject,mailText(message))),Number(isAutomatic(message)),cardHint(message),Number(!!promiseText(message.snippet))
+    Number(expectsResponse(message.subject,text)),Number(isAutomatic(message)),cardHint(message),Number(!!promiseText(message.snippet))
   ]
 }
 
 export function upsertMessage(message: MessageDetail | MessageSummary, detail?: MessageDetail): boolean {
-  const existing = rows('SELECT internet_id,json,card_preference FROM messages WHERE id = ?', [message.id])[0]
+  const existing = rows(detail ? 'SELECT internet_id,card_preference FROM messages WHERE id = ?' :
+    'SELECT internet_id,json,card_preference FROM messages WHERE id = ?', [message.id])[0]
   const cardPreference = existing?.internet_id === (message.messageId || message.id)
     ? existing.card_preference as MessageSummary['cardPreference'] : message.cardPreference
   const previous = existing && !detail && existing.internet_id === (message.messageId || message.id)
@@ -256,9 +294,10 @@ export function upsertMessage(message: MessageDetail | MessageSummary, detail?: 
     ...message, snippet:message.snippet || previous?.snippet || '',
     attachments:message.attachments ?? (message.hasAttachments ? previous?.attachments : undefined)
   })
-  const task = mailTasks(message,mailText(content))
+  const text = mailText(content)
+  const task = mailTasks(message, text)
   const payload = JSON.stringify(content)
-  db.run(
+  upsert ??= db.prepare(
     `INSERT INTO messages (id, account_id, folder_path, uid, remote_id, date, subject, from_name, from_email, snippet,
       unread, starred, draft, has_attachments, labels, category, category_source, pinned, snoozed_until, size, json,
       internet_id, thread_id, answered, needs_reply, needs_action, deadline, task_version,
@@ -290,7 +329,8 @@ export function upsertMessage(message: MessageDetail | MessageSummary, detail?: 
       automatic=excluded.automatic,card_hint=excluded.card_hint,has_promise=excluded.has_promise,task_version=excluded.task_version,
       card_preference=excluded.card_preference,
       size = excluded.size,
-      json = excluded.json`,
+      json = excluded.json`)
+  upsert.run(
     [
       message.id,
       message.accountId,
@@ -314,7 +354,7 @@ export function upsertMessage(message: MessageDetail | MessageSummary, detail?: 
       message.size ?? null,
       payload, message.messageId || message.id, message.threadId || '', Number(!!message.answered),
       Number(task.reply), Number(task.requiresAction), task.due ?? null,
-      task.dueAt ?? null,...indexedFields({...content,cardPreference}),cardPreference ?? null,message.pinned == null ? null : Number(message.pinned)
+      task.dueAt ?? null,...indexedFields({...content,cardPreference}, text),cardPreference ?? null,message.pinned == null ? null : Number(message.pinned)
     ]
   )
   persistSoon()
@@ -372,8 +412,8 @@ const summaryColumns = `id, account_id, folder_path, uid, remote_id, date, subje
   json_extract(json,'$.attachments[0].size') AS first_attachment_size,
   json_array_length(json,'$.attachments') AS attachment_total`
 
-function folderFilter(kinds: string[], params: SqlValue[]) {
-  const folders = getFolders().filter(folder => kinds.includes(folder.kind))
+function folderFilter(kinds: string[], params: SqlValue[], source = getFolders()) {
+  const folders = source.filter(folder => kinds.includes(folder.kind))
   if (!folders.length) return '0'
   const terms = folders.map(folder => {
     params.push(folder.accountId, folder.path)
@@ -421,28 +461,52 @@ const folderKinds = {
   archive: ['archive', 'all'], all: []
 }
 
+// One entry per counter. Include external folder/contact filters and expire on
+// the first snooze boundary, even when no database write occurs.
+type Counts = Record<string, number>
+const countCache = new Map<string, { key: string; at: number; until: number; counts: Counts }>()
+
+function counter(name: string, inputs: unknown) {
+  const at = Date.now()
+  const key = JSON.stringify([changeCount(), inputs])
+  const previous = countCache.get(name)
+  const hit = previous && previous.key === key && at >= previous.at && at < previous.until
+  return {
+    at,
+    cached: hit ? { ...previous.counts } : undefined,
+    save(counts: Counts) {
+      const next = rows('SELECT MIN(snoozed_until) AS n FROM messages WHERE snoozed_until > ?', [at])[0].n
+      countCache.set(name, { key, at, until: Number(next ?? Infinity), counts: { ...counts } })
+      return counts
+    }
+  }
+}
+
 export function mailCounts(range: MailRange) {
   const ids = activeAccountIds(range)
   const counts: Record<string, number> = {}
   if (!ids.length) return counts
   const params: SqlValue[] = []
+  const folders = getFolders()
   const filters = {
-    inbox: folderFilter(['inbox'], params),
+    inbox: folderFilter(['inbox'], params, folders),
     vip: vipFilter(params),
-    sent: folderFilter(['sent'], params),
-    drafts: folderFilter(['drafts'], params)
+    sent: folderFilter(['sent'], params, folders),
+    drafts: folderFilter(['drafts'], params, folders)
   }
   const start = new Date()
   start.setHours(0, 0, 0, 0)
   const end = new Date(start)
   end.setDate(end.getDate() + 1)
   params.push(start.getTime(), end.getTime())
+  const cache = counter('mail', [filters, params, ids])
+  if (cache.cached) return cache.cached
   const grouped = rows(`SELECT ${filters.inbox} AS in_inbox, ${filters.vip} AS vip, ${filters.sent} AS sent,
     ${filters.drafts} AS in_drafts, category, COUNT(*) AS total, SUM(unread) AS unread, SUM(starred) AS starred,
     SUM(needs_reply AND NOT answered AND NOT completed) AS reply, SUM(needs_action AND NOT needs_reply AND NOT answered AND NOT completed) AS actions,
     SUM(date >= ? AND date < ?) AS received_today, SUM(priority OR pinned OR starred) AS important
     FROM messages WHERE account_id IN (${ids.map(() => '?')}) AND (snoozed_until IS NULL OR snoozed_until<=?)
-    GROUP BY in_inbox,vip,sent,in_drafts,category`, [...params,...ids,Date.now()])
+    GROUP BY in_inbox,vip,sent,in_drafts,category`, [...params,...ids,cache.at])
   function add(key: string, value: SqlValue) { counts[key] = (counts[key] || 0) + Number(value) }
   for (const row of grouped) {
     if (row.in_inbox) {
@@ -457,9 +521,9 @@ export function mailCounts(range: MailRange) {
     if (row.in_drafts) add('drafts',row.total)
     add('starred',row.starred)
   }
-  add('snoozed',rows(`SELECT COUNT(*) AS n FROM messages WHERE account_id IN (${ids.map(() => '?')}) AND snoozed_until>?`,[...ids,Date.now()])[0].n)
+  add('snoozed',rows(`SELECT COUNT(*) AS n FROM messages WHERE account_id IN (${ids.map(() => '?')}) AND snoozed_until>?`,[...ids,cache.at])[0].n)
   add('drafts',rows(`SELECT COUNT(*) AS n FROM drafts WHERE account_id IN (${ids.map(() => '?')})`,ids)[0].n)
-  return counts
+  return cache.save(counts)
 }
 
 export function mailUnreadByAccount(): Record<string, number> {
@@ -468,12 +532,14 @@ export function mailUnreadByAccount(): Record<string, number> {
   if (!ids.length) return counts
   const params: SqlValue[] = []
   const folders = folderFilter(['inbox'], params)
+  const cache = counter('unread', [folders, params, ids])
+  if (cache.cached) return cache.cached
   const result = rows(`SELECT account_id, COUNT(*) AS unread FROM messages
     WHERE ${folders} AND unread=1 AND (snoozed_until IS NULL OR snoozed_until<=?) AND account_id IN (${ids.map(() => '?').join(',')})
-    GROUP BY account_id`, [...params,Date.now(), ...ids])
+    GROUP BY account_id`, [...params,cache.at, ...ids])
   for (const accountId of ids) counts[accountId] = 0
   for (const row of result) counts[String(row.account_id)] = Number(row.unread)
-  return counts
+  return cache.save(counts)
 }
 
 // Local insertion order avoids losing delayed IMAP deliveries with older Date headers.
@@ -487,8 +553,15 @@ export function arrivalsSince(cursor:number, accountId:string, last:number){
     ' ORDER BY arrival_no LIMIT 300',[...params,cursor,last]).map(row=>({seq:Number(row.seq),mail:rowToSummary(row)}))
 }
 
-export function listMessages(query: ListQuery): MessageSummary[] {
+export function listMessages(query: ListQuery, terms: string[] = []): MessageSummary[] {
   const { where, params } = baseFilters(query)
+  for (const term of terms) {
+    // Literal substrings, including % and _, within the selected mailboxes and folders.
+    where.push(`(instr(lower(subject), ?) OR instr(lower(from_name), ?) OR instr(lower(from_email), ?)
+      OR instr(lower(snippet), ?) OR instr(lower(json_extract(json,'$.text')), ?))`)
+    const value = term.toLowerCase()
+    params.push(value, value, value, value, value)
+  }
   if (query.folderPath) {
     where.push('folder_path = ?')
     params.push(query.folderPath)
@@ -514,6 +587,22 @@ export function listMessages(query: ListQuery): MessageSummary[] {
   const sql = `SELECT ${summaryColumns} FROM messages WHERE ${where.join(' AND ')} ORDER BY ${order}, id LIMIT ? OFFSET ?`
   params.push(query.limit ?? 100, query.offset ?? 0)
   return rows(sql, params).map(rowToSummary)
+}
+
+// Remote operations need routing fields only, never the message body.
+export function messageRoutes(ids: string[]) {
+  const routes = new Map<string, { id: string; accountId: string; folderPath: string; uid: number; remoteId?: string }>()
+  for (let start = 0; start < ids.length; start += 500) {
+    const batch = ids.slice(start, start + 500)
+    const data = rows(`SELECT id, account_id, folder_path, uid, remote_id FROM messages
+      WHERE id IN (${batch.map(() => '?')}) AND json IS NOT NULL AND json != ''`, batch)
+    for (const row of data) {
+      const id = String(row.id)
+      routes.set(id, { id, accountId: String(row.account_id), folderPath: String(row.folder_path),
+        uid: Number(row.uid), remoteId: row.remote_id ? String(row.remote_id) : undefined })
+    }
+  }
+  return routes
 }
 
 export function getMessageSummary(id: string): MessageSummary | undefined {
@@ -735,7 +824,7 @@ export async function listAttachmentItems(query: AttachmentQuery, signal?:AbortS
     where.push('(instr(lower(from_name),?)>0 OR instr(lower(from_email),?)>0)')
     params.push(sender,sender)
   }
-  const paid=readJson<string[]>('reimbursements',[])
+  const paid = new Set(readJson<string[]>('reimbursements',[]))
   const searchContent = getSettings().sync.searchCachedAttachments !== false
   const bodyMatches=new Set<string>()
   const needle=query.text?.trim().toLowerCase()
@@ -789,7 +878,7 @@ export async function listAttachmentItems(query: AttachmentQuery, signal?:AbortS
           contentIndexed: searchContent && attachmentTextAvailable(attachment),
           invoice: kind === 'invoice' ? {
             amount,
-            invoiceNumber,issuer:info?.details[0],key,legacyKey,settled:paid.includes(key) || paid.includes(legacyKey),
+            invoiceNumber,issuer:info?.details[0],key,legacyKey,settled:paid.has(key) || paid.has(legacyKey),
             date:issued
           } : undefined
         } satisfies MailAttachmentItem]
@@ -810,7 +899,7 @@ export async function listAttachmentItems(query: AttachmentQuery, signal?:AbortS
     const repeats=new Set(group.map(item=>item.messageId)).size>1
     for (const item of group) {
       const invoice=item.invoice!
-      if (conflict) invoice.settled=paid.includes(invoice.key)
+      if (conflict) invoice.settled=paid.has(invoice.key)
       invoice.review=conflict || repeats || !invoice.amount || !invoice.date || !invoice.invoiceNumber
     }
   }

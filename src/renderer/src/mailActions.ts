@@ -126,10 +126,23 @@ export function report(error: unknown) {
   useApp.getState().toast('error',text)
 }
 
+// Keep find's first-match semantics without retaining an index across mailbox updates.
+function batchLookup<T extends { id: string }>(messages: T[], ids: string[]) {
+  if (ids.length < 8) return (id: string) => messages.find(item => item.id === id)
+  const wanted = new Set(ids)
+  const matches = new Map<string, T>()
+  for (const message of messages) {
+    if (wanted.delete(message.id)) matches.set(message.id, message)
+    if (!wanted.size) break
+  }
+  return (id: string) => matches.get(id)
+}
+
 export async function changeFlags(ids:string[],flags:{seen?:boolean;flagged?:boolean}) {
   const state = useApp.getState()
+  const lookup = batchLookup(state.messages, ids)
   const before = new Map(ids.map(id => {
-    const mail = state.messages.find(item => item.id === id) || (state.selectedMessage?.id === id ? state.selectedMessage : undefined)
+    const mail = lookup(id) || (state.selectedMessage?.id === id ? state.selectedMessage : undefined)
     return [id, { unread: mail?.unread, starred: mail?.starred }]
   }))
   if (flags.seen !== undefined && ids.includes(state.selectedMessage?.id ?? '')) cancelMarkRead()
@@ -160,8 +173,9 @@ export async function changeFlags(ids:string[],flags:{seen?:boolean;flagged?:boo
 
 export async function changePinned(ids: string[], pinned: boolean) {
   const state = useApp.getState()
+  const lookup = batchLookup(state.messages, ids)
   const previous = new Map(ids.map(id => {
-    const mail = state.messages.find(item => item.id === id) || (state.selectedMessage?.id === id ? state.selectedMessage : undefined)
+    const mail = lookup(id) || (state.selectedMessage?.id === id ? state.selectedMessage : undefined)
     return [id, !!mail?.pinned]
   }))
   await window.onemail.pinMessages(ids, pinned)
@@ -180,21 +194,23 @@ export async function changePinned(ids: string[], pinned: boolean) {
 
 export function moveOut(ids: string[], action:'archive'|'delete'|'move'|'spam'|'snooze', value?: string | number) {
   const state = useApp.getState()
-  const targets = [...new Set(ids)].filter(id => !state.hiddenIds.includes(id) && !id.startsWith('draft:'))
+  const hidden = new Set(state.hiddenIds)
+  const targets = [...new Set(ids)].filter(id => !hidden.has(id) && !id.startsWith('draft:'))
   if (!targets.length) return
+  const moving = new Set(targets)
   const before = positionKey(state)
   const current = state.selectedMessage
   const list = visibleRows()
   const index = list.findIndex(item => item.id === current?.id)
-  const next = list.slice(index+1).find(item => !targets.includes(item.id)) ??
-    list.slice(0,index).reverse().find(item => !targets.includes(item.id))
-  const moveReader = current && targets.includes(current.id)
+  const next = list.slice(index+1).find(item => !moving.has(item.id)) ??
+    list.slice(0,index).reverse().find(item => !moving.has(item.id))
+  const moveReader = current && moving.has(current.id)
   useApp.setState({hiddenIds:[...state.hiddenIds,...targets],selectedIds:[]})
   if (moveReader) {
     state.closeMessage()
     if (next) void state.openMessage(next.id,true)
   }
-  const unhide = () => useApp.setState(now => ({hiddenIds:now.hiddenIds.filter(id => !targets.includes(id))}))
+  const unhide = () => useApp.setState(now => ({hiddenIds:now.hiddenIds.filter(id => !moving.has(id))}))
   const perform = async () => {
     try {
       if (action === 'snooze') await window.onemail.snoozeMessages(targets,Number(value))
@@ -204,10 +220,13 @@ export function moveOut(ids: string[], action:'archive'|'delete'|'move'|'spam'|'
       else await window.onemail.deleteMessages(targets)
       if (action === 'move') {
         const groups = new Map<string, string[]>()
+        const lookup = batchLookup(state.messages, targets)
         for (const id of targets) {
-          const folderPath = state.messages.find(item => item.id === id)?.folderPath
+          const folderPath = lookup(id)?.folderPath
           if (!folderPath) continue
-          groups.set(folderPath, [...(groups.get(folderPath) || []), id])
+          const group = groups.get(folderPath)
+          if (group) group.push(id)
+          else groups.set(folderPath, [id])
         }
         if (groups.size) state.toast('info', i18n.t('common.action.updated', { count: targets.length }), () => {
           void Promise.all([...groups].map(([folderPath, ids]) => window.onemail.moveMessages(ids, folderPath)))
@@ -238,8 +257,12 @@ export function handleDrop(event: React.DragEvent, kind:'label'|'folder'|'archiv
   event.preventDefault()
   event.stopPropagation()
   const state = useApp.getState()
-  const requested = JSON.parse(event.dataTransfer.getData(dragType)) as string[]
-  const selected = state.messages.filter(item => requested.includes(item.id) && !item.localDraftId)
+  const idsFromDrag = JSON.parse(event.dataTransfer.getData(dragType)) as string[]
+  // A full-list drag in display order needs no membership index.
+  const all = idsFromDrag.length === state.messages.length &&
+    state.messages.every((item, index) => item.id === idsFromDrag[index])
+  const requested = all ? null : new Set(idsFromDrag)
+  const selected = state.messages.filter(item => !item.localDraftId && (!requested || requested.has(item.id)))
   if (!selected.length) return
   if (accountId && selected.some(item => item.accountId !== accountId)) {
     state.toast('info', i18n.t('common.action.sameAccount'))

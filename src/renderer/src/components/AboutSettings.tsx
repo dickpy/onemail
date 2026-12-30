@@ -151,9 +151,9 @@ export function AboutSettings() {
 
   const remoteNotes = updateInfo?.notes?.trim()
   const latestLabel = remoteNotes && updateInfo?.latest || window.onemail.appVersion
-  const localNotes = window.onemail.appVersion === '0.1.7' && (i18n.language.startsWith('zh')
-    ? ['AI 助手新增消息中心，统一查看私聊、搜索和回复。在通道编辑中可开启连续 AI 对话。','一句话生成自动化草稿，支持工作日、组合条件和通道匹配。','更新优先读取腾讯云清单，调整 Windows 任务栏图标。']
-    : ['Search and reply to private chats in Messages. Opt into AI chat per channel.','Draft rules with compound conditions and weekdays.','Direct update manifest and Windows icon improvements.'])
+  const localNotes = window.onemail.appVersion === '0.1.8' && (i18n.language.startsWith('zh')
+    ? ['飞书等私聊支持跨邮箱查信，查看或总结邮件后可以接着追问。','新建本人私聊默认开启全部可用邮箱、AI 连续对话和摘要推送。已有通道保留原授权，失效时可一键重选。','点击通道的「对话」直接打开对应消息。优化批量处理、收件箱加载和顶部标签。']
+    : ['Search multiple inboxes and ask follow-up questions in private chats.','New private channels enable all active mailboxes, AI chat and notification summaries by default. Existing permissions are preserved. Repair missing bindings in Channels.','Open the right conversation directly from Channels. Improved inbox loading, bulk actions and tab navigation.'])
 
   const linkRow = (Icon: typeof Globe, title: string, description: string, onClick: () => void, key: string) => (
     <button type="button" key={key} className="about-link-row" onClick={onClick}>

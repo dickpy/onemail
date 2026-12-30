@@ -348,6 +348,13 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
   const [taskRun, setTaskRun] = useState<string>()
   const taskData = useTaskState(workspace && open)
   const inbox = useChannelInbox(workspace && open ? taskData.routes : undefined)
+  const channelRequest = useApp(state => state.assistantChannelRequest)
+  useEffect(() => {
+    if (!workspace || !open || !channelRequest) return
+    setMenuOpen(null)
+    setSearchVisible(false)
+    setView('messages')
+  }, [workspace, open, channelRequest])
   const [homeSummary, setHomeSummary] = useState('')
   const [clock, setClock] = useState(() => new Date())
   const zh = i18n.language.startsWith('zh')

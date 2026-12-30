@@ -1,6 +1,6 @@
 {
   "name": "onemail-windows",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "onemail - a native multi-account mail client for Windows",
   "main": "./out/main/index.js",
   "author": "onemail",

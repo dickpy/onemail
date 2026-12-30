@@ -15,7 +15,7 @@ export interface AutomationAPI {
   startPair: (kind: BotKind) => Promise<string>
   pairState: (id: string) => Promise<PairState>
   cancelPair: (id: string) => Promise<void>
-  savePair: (id: string, name: string) => Promise<string>
+  savePair: (id: string, name: string, options?: PrivateOptions) => Promise<string>
   saveRoute: (route: Route, secret: string) => Promise<string>
   removeRoute: (id: string) => Promise<void>
   reconnectQQ: (id: string) => Promise<void>
@@ -54,11 +54,23 @@ export type Route = {
   private: boolean
   assistant?: boolean
   remote: boolean
-  accountId: string
+  accountId: string // Legacy single-mailbox binding
+  accountIds?: 'all' | string[]
   summary: boolean
   enabled: boolean
   state?: string
 }
+export type PrivateOptions = Pick<Route, 'remote' | 'assistant' | 'summary' | 'accountIds'>
+export const privateDefaults = {
+  remote: true, assistant: true, summary: true, accountIds: 'all'
+} as const
+
+export function routeAccounts(route: Route, active: string[]) {
+  if (!route.private || !route.remote) return []
+  const scope = route.accountIds ?? [route.accountId]
+  return scope === 'all' ? active : active.filter(id => scope.includes(id))
+}
+
 export interface Hit {
   key: string
   id: string

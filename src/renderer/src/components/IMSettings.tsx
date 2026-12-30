@@ -15,7 +15,7 @@ import {
   QrCode,
   RefreshCw
 } from 'lucide-react'
-import type { BotKind, PairState, Route } from '../../../shared/automation'
+import { privateDefaults, routeAccounts, type BotKind, type PairState, type Route } from '../../../shared/automation'
 import { useApp } from '../store'
 import { useTaskState } from './AgentTasks'
 import { confirmAction } from './PromptDialog'
@@ -25,11 +25,14 @@ function PairPanel({
   kind,
   platform,
   name,
+  route, patch,
   onSaved
 }: {
   kind: BotKind
   platform: string
   name: string
+  route: Route
+  patch: (p: Partial<Route>) => void
   onSaved: (id: string) => void
 }) {
   const { i18n } = useTranslation()
@@ -71,7 +74,8 @@ function PairPanel({
   const save = async () => {
     busy(true)
     try {
-      onSaved(await api.savePair(ticket, name.trim()))
+      const { remote, assistant, summary, accountIds } = route
+      onSaved(await api.savePair(ticket, name.trim(), { remote, assistant, summary, accountIds }))
     } catch (e) {
       say(String(e))
       busy(false)
@@ -118,13 +122,8 @@ function PairPanel({
             <br />
             {t('接收人', 'Recipient')} · {state.target}
           </small>
-          <small>
-            {t(
-              '仅推送标题。保存后可在「编辑连接」中开启查信和确认发送。',
-              'Title only. Enable remote access later under Edit.'
-            )}
-          </small>
-          <button className="au-btn primary" disabled={saving || !name.trim()} onClick={() => void save()}>
+          <ChannelOptions route={route} patch={patch} />
+          <button className="au-btn primary" disabled={saving || !name.trim() || emptySelection(route)} onClick={() => void save()}>
             {t('确认并保存通道', 'Confirm and save')}
           </button>
         </>
@@ -151,42 +150,58 @@ function PairPanel({
   )
 }
 
-function Conversation({route}: {route: Route}) {
+function emptySelection(r: Route) {
+  return r.remote && Array.isArray(r.accountIds) && !r.accountIds.length
+}
+
+function ChannelOptions({ route: v, patch }: { route: Route; patch: (p: Partial<Route>) => void }) {
   const { i18n } = useTranslation()
-  const t = (cn:string,en:string) => i18n.language.startsWith('zh') ? cn : en
-  const api = window.onemail.automation
-  const [rows,setRows] = useState<import('../../../shared/automation').ChatLine[]>([])
-  const [draft,type] = useState('')
-  const [busy,wait] = useState(false)
-  const [error,fail] = useState('')
-  useEffect(()=>{
-    let live=true
-    const load=()=>api.history(route.id).then(data=>{if(live)setRows(data)}).catch(e=>{if(live)fail(String(e))})
-    void load()
-    const timer=setInterval(load,3000)
-    return ()=>{ live=false;clearInterval(timer) }
-  },[route.id])
-  return <div className="im-chat">
-    <small>{t('本机加密保留最近 200 条 · ','Last 200 messages on this device · ')}
-      {route.remote?t('可发送「最新邮件」','Try 最新邮件'):t('可直接私聊，查信请在编辑中开启远程操作','Private chat enabled. Edit to allow mail commands.')}</small>
-    <div className="im-log" role="log">{rows.slice().reverse().map((row,j)=>
-      <div key={rows.length-j} className={row.incoming?'':'mine'}>
-        <small>{row.incoming?route.name:'onemail'} · {new Date(row.at).toLocaleString()}</small>
-        <div>{row.text}</div>
-      </div>)}
-      {!rows.length && <small>{t('从手机给机器人发一条消息试试','Message the bot to start')}</small>}
-    </div>
-    {error && <p role="alert">{error}</p>}
-    <form className="au-flex" onSubmit={async e=>{
-      e.preventDefault()
-      if(busy || !draft.trim())return
-      wait(true);fail('')
-      try {await api.say(route.id,draft);type('');setRows(await api.history(route.id))}
-      catch(err){fail(String(err))} finally{wait(false)}
-    }}>
-      <input disabled={busy||!route.enabled} maxLength={180} placeholder={t('回复私聊…','Reply…')} value={draft} onChange={e=>type(e.target.value)}/>
-      <button className="au-btn" disabled={!route.enabled||busy||!draft.trim()}>{t('发送','Send')}</button>
-    </form>
+  const t = (cn: string, en: string) => i18n.language.startsWith('zh') ? cn : en
+  const accounts = useApp(s => s.accounts).filter(a => a.enabled && !a.hidden)
+  const selected = routeAccounts(v, accounts.map(a => a.id))
+  return <div className="im-options">
+    {v.private && <>
+      <label>
+        {t('远程助手 · 查信和确认发送', 'Remote search & send')}
+        <select value={!v.remote ? 'off' : v.accountIds === 'all' ? 'all' : 'custom'}
+          onChange={e => {
+            const mode = e.target.value
+            patch({ remote: mode !== 'off', accountId: '', assistant: mode !== 'off' && (!v.remote || v.assistant),
+              accountIds: mode === 'all' ? 'all' : mode === 'custom' ? selected : undefined })
+          }}>
+          <option value="all">{t('全部启用的邮箱', 'All active mailboxes')} · {accounts.length}</option>
+          <option value="custom">{t('指定邮箱（可多选）', 'Selected mailboxes')} · {selected.length}</option>
+          <option value="off">{t('关闭', 'Off')}</option>
+        </select>
+      </label>
+      {v.remote && v.accountIds !== 'all' && <div className="im-mailboxes">
+        {accounts.map(a => <label key={a.id}>
+          <input type="checkbox" checked={selected.includes(a.id)}
+            onChange={e => patch({ accountId: '', accountIds: e.target.checked ? [...selected, a.id] : selected.filter(id => id !== a.id) })} />
+          {a.email}
+        </label>)}
+        {!selected.length && <small role="alert">{t('请选择可用邮箱', 'Select an available mailbox')}</small>}
+      </div>}
+      {v.remote && <label>
+        {t('AI 私聊 · 使用已配置模型','AI chat · configured model')}
+        <select value={v.assistant ? '1' : '0'} onChange={e => patch({ assistant: e.target.value === '1' })}>
+          <option value="0">{t('仅邮件指令','Mail commands only')}</option>
+          <option value="1">{t('开启连续对话','Enable AI conversation')}</option>
+        </select>
+      </label>}
+    </>}
+    <label>
+      {t('推送内容', 'Content')}
+      <select value={+v.summary} onChange={e => patch({ summary: !!+e.target.value })}>
+        <option value="0">{t('仅标题', 'Title only')}</option>
+        <option value="1">{t('标题和摘要（可能包含原文片段）', 'Title and summary (may include excerpts)')}</option>
+      </select>
+    </label>
+    {v.private && v.remote && <small>
+      {t('请核实接收人是本人。私聊可查询所选邮箱，发送邮件前需确认。', 'Verify your ID. Private chat can search these mailboxes. Sending requires confirmation.')}
+      {v.accountIds === 'all' && t('全部邮箱包含以后新增的可见邮箱。', 'All includes future active, visible mailboxes.')}
+      {v.assistant && t('对话和相关邮件会交给已配置的模型处理。', 'Chat and relevant email are shared with your configured model.')}
+    </small>}
   </div>
 }
 
@@ -195,7 +210,8 @@ export function IMSettings() {
   const t = (cn: string, en: string) => (i18n.language.startsWith('zh') ? cn : en)
   const api = window.onemail.automation
   const accounts = useApp((s) => s.accounts)
-  const [chat,showChat] = useState('')
+  const visible = accounts.filter(a => a.enabled && !a.hidden)
+  const activeIds = visible.map(a => a.id)
   const { routes = [] } = useTaskState(true)
   const [v, set] = useState<Route>(),
     [secret, key] = useState(''),
@@ -235,10 +251,10 @@ export function IMSettings() {
       appId: '',
       target: '',
       accountId: '',
-      private: false,
-      remote: false,
       enabled: true,
-      summary: false
+      ...(['feishu', 'wecom', 'qq'].includes(kind)
+        ? { private: true, ...privateDefaults }
+        : { private: false, remote: false, summary: false })
     })
   const patch = (p: Partial<Route>) => v && set({ ...v, ...p })
   async function run(work: () => Promise<unknown>, msg: string) {
@@ -314,6 +330,8 @@ export function IMSettings() {
                 kind={v.kind as BotKind}
                 platform={kinds[v.kind]}
                 name={v.name}
+                route={v}
+                patch={patch}
                 onSaved={(id) => {
                   expand(id)
                   edit()
@@ -351,7 +369,8 @@ export function IMSettings() {
                     {t('接收会话', 'Recipient')}
                     <select
                       value={+v.private}
-                      onChange={(e) => patch({ private: !!+e.target.value, target: '', remote: false, accountId: '' })}
+                      onChange={(e) => patch({ private: !!+e.target.value, target: '', accountId: '',
+                        ...(+e.target.value ? privateDefaults : { remote: false, assistant: false, summary: false, accountIds: undefined }) })}
                     >
                       <option value="0">{t('群聊 · 仅推送', 'Group · outgoing only')}</option>
                       <option value="1">{t('本人私聊', 'My private chat')}</option>
@@ -375,42 +394,9 @@ export function IMSettings() {
                       onChange={(e) => patch({ target: e.target.value })}
                     />
                   </label>
-                  {v.private && (
-                    <label>
-                      {t('远程助手 · 允许查信和确认发送', 'Remote search & send')}
-                      <select
-                        value={v.remote ? v.accountId : ''}
-                        onChange={(e) => patch({ remote: !!e.target.value, accountId: e.target.value })}
-                      >
-                        <option value="">{t('关闭', 'Off')}</option>
-                        {accounts
-                          .filter((a) => a.enabled && !a.hidden)
-                          .map((a) => (
-                            <option key={a.id} value={a.id}>
-                              {a.email}
-                            </option>
-                          ))}
-                      </select>
-                    </label>
-                  )}
                 </>
               )}
-              {v.private && v.remote && <label>
-                {t('AI 私聊 · 将普通对话发给已配置模型','AI chat · share conversation with configured model')}
-                <select value={v.assistant?'1':'0'} onChange={e=>patch({assistant:e.target.value==='1'})}>
-                  <option value="0">{t('仅邮件指令','Mail commands only')}</option>
-                  <option value="1">{t('开启连续对话','Enable AI conversation')}</option>
-                </select>
-              </label>}
-              <label>
-                {t('推送内容', 'Content')}
-                <select value={+v.summary} onChange={(e) => patch({ summary: !!+e.target.value })}>
-                  <option value="0">{t('仅标题', 'Title only')}</option>
-                  <option value="1">
-                    {t('标题和摘要（可能包含原文片段）', 'Title and summary (may include excerpts)')}
-                  </option>
-                </select>
-              </label>
+              <ChannelOptions route={v} patch={patch} />
               <label>
                 {t('启用通道', 'Enabled')}
                 <input type="checkbox" checked={v.enabled} onChange={(e) => patch({ enabled: e.target.checked })} />
@@ -433,14 +419,6 @@ export function IMSettings() {
                         )
                   : t('仅支持 HTTPS。此通道仅用于推送。', 'HTTPS only · one-way notifications.')}
               </p>
-              {v.remote && (
-                <p>
-                  {t(
-                    '请核实本人 ID。该用户可查阅指定邮箱，并在私聊确认后发送回复。',
-                    'Verify the owner ID. This user can search and confirm replies from the selected account.'
-                  )}
-                </p>
-              )}
               <div className="au-flex">
                 {v.id && (
                   <button
@@ -462,7 +440,7 @@ export function IMSettings() {
                 <span className="aw-space" />
                 <button
                   className="au-btn primary"
-                  disabled={loading || !v.name || (!v.id && !secret)}
+                  disabled={loading || !v.name || (!v.id && !secret) || (v.remote && v.accountIds !== 'all' && !routeAccounts(v, activeIds).length)}
                   onClick={() =>
                     void run(
                       async () => {
@@ -497,6 +475,8 @@ export function IMSettings() {
           </div>}
           {routes.map((r) => {
             const open = focus === r.id
+            const selected = routeAccounts(r, activeIds)
+            const missing = r.private && r.remote && !selected.length
             return (
               <div className="im-box" key={r.id}>
                 <div className="im-row">
@@ -512,14 +492,23 @@ export function IMSettings() {
                   <small className={'im-state im-' + (r.enabled ? r.state : 'off')}>● {statuses[r.enabled ? r.state || 'untested' : 'off']}</small>
                   {open ? <ChevronUp size={17} /> : <ChevronDown size={17} />}
                 </button>
-                {r.private && <button className="au-btn" aria-expanded={chat===r.id} onClick={()=>showChat(chat===r.id?'':r.id)}><MessagesSquare size={15}/>{t('对话','Chat')}</button>}
+                {r.private && <button className="au-btn" onClick={() => {
+                  useApp.setState({ settingsTab: null, assistantChannelRequest: r.id, assistantMailRequest: null })
+                  useApp.getState().setView('assistant')
+                }}><MessagesSquare size={15}/>{t('对话','Chat')}</button>}
                 <button className="au-btn" onClick={()=>edit(r)}><Pencil size={15}/>{t('编辑','Edit')}</button>
                 <button className="au-btn im-remove" disabled={loading} onClick={async()=>{
                   if(await confirmAction(t('删除通道及本机对话记录？','Delete channel and local chat history?'),true))
                     void run(()=>api.removeRoute(r.id),t('通道已删除','Channel deleted'))
                 }}><Trash2 size={15}/>{t('删除','Delete')}</button>
                 </div>
-                {chat===r.id && r.private && <Conversation key={[r.id,r.target,r.appId,r.accountId].join(':')} route={r}/>}
+                {missing && <div className="im-binding-error" role="alert">
+                  {t('绑定的邮箱不可用，请重新选择。', 'Mailbox unavailable. Update the selection.')}
+                  {!!activeIds.length && <button className="au-link" disabled={loading} onClick={() =>
+                    void run(() => api.saveRoute({ ...r, accountId: '', accountIds: 'all' }, ''), t('已切换到全部启用的邮箱', 'All active mailboxes selected'))}>
+                    {t('使用全部启用的邮箱', 'Use all active mailboxes')} · {activeIds.length}
+                  </button>}
+                </div>}
                 {open && (
                   <>
                     {r.kind === 'qq' && ['error', 'disconnected'].includes(r.state || '') && (
@@ -532,7 +521,8 @@ export function IMSettings() {
                       </div>
                       <div className="at-line">
                         {t('允许远程操作', 'Remote access')}
-                        <span>{r.remote ? accounts.find((a) => a.id === r.accountId)?.email : t('关闭', 'Off')}</span>
+                        <span>{!r.remote ? t('关闭', 'Off') : r.accountIds === 'all' ? t('全部启用的邮箱', 'All active mailboxes') + ' · ' + selected.length :
+                          visible.filter(a => selected.includes(a.id)).map(a => a.email).join(', ') || t('不可用','Unavailable')}</span>
                       </div>
                       <div className="at-line">
                         {t('推送内容', 'Content')}

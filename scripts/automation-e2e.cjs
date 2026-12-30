@@ -98,7 +98,13 @@ async function test() {
     accountId: '',
     summary: true
   }
-  save('im-routes', [route])
+  const chat = { ...route, kind:'feishu', private:true, remote:true, assistant:true, enabled:false, appId:'bot' }
+  const secondId = crypto.randomUUID()
+  save('im-routes', [route,
+    { ...chat, id:crypto.randomUUID(), name:'First chat', target:'ou_first', accountId:'studio' },
+    { ...chat, id:secondId, appId:'other-bot', name:'Second chat', target:'ou_second', accountId:'obsolete' }
+  ])
+  fs.writeFileSync(path.join(dir, 'im-' + secondId + '.secret'), 'test-only')
   fs.writeFileSync(path.join(dir, 'im-' + key + '.secret'), 'https://automation.example.test/push')
   const subjects = [
     '[dickpy/dsh-imagegen] 图片预览异常 #124',
@@ -245,7 +251,21 @@ async function test() {
     await page.locator('.au-route .au-link').click()
     await page.locator('.im-head').first().waitFor()
     await snap('settings')
-    await page.locator('.im-page .primary').first().click()
+    const stale = page.locator('.im-box').filter({hasText:'Second chat'})
+    await stale.locator('.im-binding-error button').click()
+    await page.waitForFunction(async () => (await window.onemail.taskState()).routes.find(r=>r.name==='Second chat').accountIds==='all')
+    await stale.locator('.im-row .au-btn').nth(1).click()
+    const scope = page.locator('.im-options select').first()
+    assert.equal(await scope.inputValue(), 'all')
+    await scope.selectOption('custom')
+    assert(await page.locator('.im-mailboxes input').first().isChecked())
+    await page.locator('.im-mailboxes input').first().uncheck()
+    assert(await page.locator('.im-editor .primary').isDisabled())
+    await page.locator('.im-mailboxes input').first().check()
+    await page.locator('.im-editor .primary').click()
+    await stale.waitFor()
+    assert.deepEqual((await state()).routes.find(r=>r.name==='Second chat').accountIds, ['studio'])
+    await page.locator('.im-catalog button').nth(process.env.ONEMAIL_QR_SMOKE === '1' ? 0 : 5).click()
     if (process.env.ONEMAIL_QR_SMOKE === '1') {
       const kind = page.locator('.im-editor select').first()
       for (const platform of ['feishu', 'wecom', 'qq']) {
@@ -259,8 +279,6 @@ async function test() {
         await page.locator('.im-editor input[type=password]').waitFor()
         assert.equal(await qr.count(), 0)
       }
-    } else {
-      await page.locator('.im-mode button').last().click()
     }
     await snap('add')
     await page.keyboard.press('Escape')
@@ -282,6 +300,11 @@ async function test() {
     assert(!JSON.stringify(await state()).includes('example.test/mock'))
     assert(fs.readFileSync(path.join(dir, 'im-' + id + '.secret'), 'utf8').startsWith('enc:'))
     await page.evaluate((id) => window.onemail.automation.removeRoute(id), id)
+    await page.locator('.au-go').click()
+    await page.locator('.au-route .au-link').click()
+    await stale.locator('.im-row .au-btn').first().click()
+    await page.locator('.om-center header').filter({hasText:'Second chat'}).waitFor()
+    assert.equal(await page.locator('.im-page').count(), 0)
     assert.deepEqual(errors, [])
     console.log(
       'OK: preview, dedup, OTP exclusion, follow-up, changes, sync gating, failed delivery, retry, UI, secrets'

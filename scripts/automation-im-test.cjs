@@ -42,6 +42,13 @@ async function run(kind) {
     pushes = [],
     sent = []
   let client, events
+  let active = ['a', 'b']
+  let allowMailContent = true
+  const calls = []
+  const second = { ...mail, id: 'other|INBOX|2', accountId: 'b', subject: '采购合同', messageId: 'b' }
+  const rows = [second, mail, { ...mail, id: 'blocked', subject: '采购验证码' },
+    { ...mail, id: 'hidden', accountId: 'hidden' }, { ...mail, id: 'restricted' }]
+  const queries = []
   class WS extends EventEmitter {
     constructor() {
       super()
@@ -81,6 +88,7 @@ async function run(kind) {
   })
   const { registerIM } = load('main/im.ts', {
     './imPair': pairing,
+    './imMail': load('main/imMail.ts', {}),
     '@tencent-connect/qqbot-nodejs': { QQBot: WS },
     electron: {
       ipcMain: { handle: (k, fn) => (ipc[k] = (...args) => fn(null, ...args)) },
@@ -107,20 +115,24 @@ async function run(kind) {
     },
     '@wecom/aibot-node-sdk': { WSClient: WS },
     './store': {
+      getSettings: () => ({ai:{allowMailContent}}),
       readJson: (k, d) => store[k] || d,
       writeJson: (k, v) => (store[k] = v),
       readSecret: (k) => store[k],
       writeSecret: (k, v) => (store[k] = v)
     },
     './db': {
-      activeAccountIds: () => ['a'],
-      agentCanAccess: () => true,
-      listMessages: () => [mail],
-      getMessageSummary: (id) => (id === mail.id ? mail : undefined)
+      activeAccountIds: () => active,
+      agentCanAccess: m => m.id !== 'restricted',
+      listMessages: (query, terms) => {
+        queries.push({query, terms})
+        return rows.filter(m => query.accountIds.includes(m.accountId) && terms.every(term => m.subject.includes(term)))
+      },
+      getMessageSummary: id => rows.find(m => m.id === id)
     },
     './scheduled': { deliverMail: async (r) => sent.push(r) },
-    './accounts': { getAccounts: () => [{ id: 'a', email: 'me@example.test' }] },
-    './ai': { runAI: async () => ({ text: '请确认交期' }) },
+    './accounts': { getAccounts: () => [{ id: 'a', email: 'me@example.test' }, { id: 'b', email: 'other@example.test' }] },
+    './ai': { runAI: async req => { calls.push(req); return { text: '请确认交期' } } },
     '../shared/automation': auto,
     '../shared/mailTasks': mailTasks
   })
@@ -270,6 +282,86 @@ async function run(kind) {
   command('你好')
   await wait()
   assert(history().at(-1).text.includes('请确认交期'))
+  active = ['b']
+  command('你好')
+  await wait()
+  assert.match(history().at(-1).text, /邮箱绑定不可用/)
+  active = ['a', 'b']
+  assert.throws(() => ipc['automation:route']({...route, id, accountIds: ['hidden']}, ''))
+  await ipc['automation:route']({...route, id, accountId:'', accountIds:'all', assistant:true}, '')
+  command('我有几个邮箱？')
+  await wait()
+  assert.match(history().at(-1).text, /other@example.test/)
+  command('今天有哪些未读邮件？')
+  await wait()
+  assert.equal(queries.at(-1).query.unread, true)
+  assert(queries.at(-1).query.after > 0)
+  assert.deepEqual(queries.at(-1).terms, [])
+  assert.match(history().at(-1).text, /采购合同/)
+  assert.match(history().at(-1).text, /me@example.test/)
+  assert(!history().at(-1).text.includes('验证码'))
+  command('帮我查一下 other@example.test 最近的邮件')
+  await wait()
+  assert.deepEqual(queries.at(-1).query.accountIds, ['b'])
+  assert.deepEqual(queries.at(-1).terms, [])
+  command('帮我总结最新一封邮件')
+  await wait()
+  assert.deepEqual(calls.at(-1).messageIds, [second.id])
+  command('帮我总结今天的邮件')
+  await wait()
+  assert.deepEqual(calls.at(-1).messageIds, [second.id, mail.id])
+  assert.deepEqual(calls.at(-1).accountIds, ['b', 'a'])
+  command('第一封的交期是什么时候？')
+  await wait()
+  assert.deepEqual(calls.at(-1).messageIds, [second.id])
+  assert.deepEqual(calls.at(-1).accountIds, ['b'])
+  command('多少钱？')
+  await wait()
+  assert.deepEqual(calls.at(-1).messageIds, [second.id])
+  command('总结第2封')
+  await wait()
+  assert.equal(calls.at(-1).accountId, 'a')
+  command('回复第1封，询问交期')
+  await wait()
+  assert.equal(calls.at(-1).accountId, 'b')
+  click(button())
+  await wait()
+  assert.equal(sent.at(-1).accountId, 'b')
+  await im.push(id, '采购合同', 'body', second.id, 'task')
+  command('这封邮件提到了什么？')
+  await wait()
+  assert.deepEqual(calls.at(-1).messageIds, [second.id])
+  const before = calls.length
+  allowMailContent = false
+  command('这封的金额呢？')
+  await wait()
+  assert.equal(calls.length, before)
+  assert.match(history().at(-1).text, /允许 AI/)
+  allowMailContent = true
+  active = ['a']
+  command('这封的金额呢？')
+  await wait()
+  assert.equal(calls.length, before)
+  assert.match(history().at(-1).text, /不可用/)
+  active = ['a','b']
+  await ipc['automation:route']({...route, id, accountId:'', accountIds:['b'], assistant:true}, '')
+  command('最新邮件')
+  await wait()
+  assert.deepEqual(queries.at(-1).query.accountIds, ['b'])
+  assert(!history().at(-1).text.includes('采购报价'))
+  command('查看 ' + encodeURIComponent(mail.id))
+  await wait()
+  assert.match(history().at(-1).text, /不可用/)
+  if (kind === 'feishu') {
+    const msg = { sender:{sender_id:{open_id:route.target}}, message:{message_id:'post',chat_type:'p2p',message_type:'post',
+      content:JSON.stringify({content:[[{tag:'text',text:'查邮件 采购'}]]})} }
+    const n = pushes.length
+    await events['im.message.receive_v1'](msg)
+    await events['im.message.receive_v1'](msg)
+    await wait()
+    assert.equal(pushes.length, n+1)
+    assert.match(history().at(-1).text,/采购合同/)
+  }
   const original = global.fetch
   if (kind === 'wecom')
     global.fetch = async (url) => ({
@@ -303,7 +395,7 @@ async function run(kind) {
   assert(!JSON.stringify(read()).includes('qr-secret'))
   const saved = ipc['automation:savePair'](scan, 'Paired')
   const paired = im.list().find((r) => r.id === saved)
-  assert(paired.private && !paired.remote && !paired.summary)
+  assert(paired.private && paired.remote && paired.summary && paired.assistant && paired.accountIds === 'all')
   assert.equal(paired.target, { wecom: 'user_me', qq: 'myqq', feishu: 'ou_me' }[kind])
   assert.equal(store['im-' + saved], 'qr-secret')
   assert.throws(() => ipc['automation:savePair'](scan, 'Replay'))

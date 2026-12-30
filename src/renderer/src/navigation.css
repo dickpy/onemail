@@ -95,8 +95,7 @@
 @media(max-height:700px){
   .app-shell .account-rail .rail-logo-button .rail-logo {width:24px;height:24px}
 }
-.app-shell .mail-tab.pinned {flex:0 0 auto;min-width:82px;max-width:155px;background:var(--chrome-control);height:32px}
-.app-shell .mail-tab.pinned.active {background:var(--surface);color:var(--tone)}
+.app-shell .mail-tab.pinned {flex:0 0 auto;min-width:82px;max-width:155px}
 .mail-tab.pinned .mail-tab-main{padding-inline:10px;gap:6px}
 .mail-tab.pinned .tab-pin {opacity:.66;transform:rotate(31deg)}
 .mail-tab.pinned+.mail-tab:not(.pinned),.mail-tab.pinned+.mail-tab-new{margin-left:6px}

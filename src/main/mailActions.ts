@@ -1,6 +1,6 @@
 import { getAccount } from './accounts'
 import { getFolders } from './folders'
-import { deleteMessages, getMessage, setMessageFlags, upsertMessage } from './db'
+import { messageRoutes, deleteMessages, getMessage, setMessageFlags, upsertMessage } from './db'
 import { gmailModify, gmailSetFlags } from './gmail'
 import { graphMove, graphSetFlags } from './graph'
 import { ewsMove, ewsSetFlags } from './ews'
@@ -78,9 +78,10 @@ export async function moveMail(ids: string[], operation: Move, targetPath?: stri
 }
 
 export async function updateFlags(ids: string[], flags: { seen?: boolean; flagged?: boolean; answered?: boolean }) {
-  const batches = new Map<string,MessageDetail[]>()
+  const routes = messageRoutes(ids)
+  const batches = new Map<string, Pick<MessageDetail, 'accountId' | 'folderPath' | 'remoteId' | 'uid' | 'id'>[]>()
   for (const id of ids) {
-    const mail = getMessage(id)
+    const mail = routes.get(id)
     if (!mail) continue
     const key = JSON.stringify([mail.accountId,mail.folderPath])
     const group = batches.get(key) ?? []

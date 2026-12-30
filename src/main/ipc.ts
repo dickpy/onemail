@@ -69,6 +69,7 @@ import {
   deleteMessages as dbDelete,
   getMessage,
   getMessageSummary,
+  messageRoutes,
   chooseCard,
   activeAccountIds,
   getMeta,
@@ -211,8 +212,7 @@ function snapshot(): AppSnapshot {
 
 async function getDetail(id: string): Promise<MessageDetail> {
   const cached = getMessage(id)
-  const summary = getMessageSummary(id)
-  const base = cached ?? summary
+  const base = cached ?? getMessageSummary(id)
   if (!base) throw new Error(mainT('mail.notFound'))
   const account = getAccount(base.accountId)
   if (!account) throw new Error(mainT('account.removed'))
@@ -234,19 +234,8 @@ async function getDetail(id: string): Promise<MessageDetail> {
         detail = cached
       }
     } else {
-      detail = summary
-        ? {
-            ...cached,
-            date: summary.date,
-            unread: summary.unread,
-            starred: summary.starred,
-            answered: summary.answered,
-            subject: summary.subject || cached.subject,
-            from: summary.from,
-            snippet: summary.snippet || cached.snippet,
-            labels: summary.labels
-          }
-        : cached
+      // getMessage already overlays the current summary on the stored body.
+      detail = cached
     }
   } else {
     const parsed = parseMessageKey(id)
@@ -258,13 +247,15 @@ async function getDetail(id: string): Promise<MessageDetail> {
 
 function groupMessageIds(ids: string[]): Map<string, { account: Account; folderPath: string; uids: number[]; remoteIds: string[] }> {
   const groups = new Map<string, { account: Account; folderPath: string; uids: number[]; remoteIds: string[] }>()
+  const routes = messageRoutes(ids)
+  const accounts = getAccounts()
   for (const id of ids) {
     const parsed = parseMessageKey(id)
     if (!parsed) continue
-    const account = getAccount(parsed.accountId)
+    const account = accounts.find(item => item.id === parsed.accountId)
     if (!account) continue
     const key = `${account.id}|${parsed.folderPath}`
-    const detail = getMessage(id)
+    const detail = routes.get(id)
     const group = groups.get(key) ?? { account, folderPath: parsed.folderPath, uids: [], remoteIds: [] }
     group.uids.push(parsed.uid)
     if (detail?.remoteId) group.remoteIds.push(detail.remoteId)

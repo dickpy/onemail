@@ -118,7 +118,7 @@ export function MailView() {
     const next = Math.min(saved, max)
     node.scrollTop = next
     setScrollTop(next)
-  }, [key, activeTabId, rows.length])
+  }, [key, activeTabId, rows.length > 0])
   useEffect(() => () => {
     if (scrollSaveTimer.current) window.clearTimeout(scrollSaveTimer.current)
     const pending = pendingScroll.current
@@ -132,13 +132,6 @@ export function MailView() {
     const first = saved ? rows.find(mail => mail.id === saved) : undefined
     void openMessage(first?.id ?? rows[0].id,true)
   },[rows,key,loadingMessages,loadingMessage,readingPane,selectedMessage,scope,openMessage])
-  useEffect(() => {
-    const node = scrollRef.current
-    if (!node || index < 0) return
-    const top = index * rowHeight
-    if (top < node.scrollTop || top + rowHeight > node.scrollTop + node.clientHeight) node.scrollTop = Math.max(0,top - rowHeight)
-  },[index,rowHeight,selectedMessage?.id])
-
   const persistAppearance = (patch: Partial<NonNullable<typeof settings>['appearance']>) => {
     const current = useApp.getState().settings
     if (!current) return
@@ -367,7 +360,9 @@ export function MailView() {
     const groups = new Map<DateGroupKey, MessageSummary[]>()
     for (const item of rows) {
       const group = dateGroupKey(item.date)
-      groups.set(group, [...(groups.get(group) || []), item])
+      const bucket = groups.get(group)
+      if (bucket) bucket.push(item)
+      else groups.set(group, [item])
     }
     return [...groups].map(([group, items]) => ({ key: group, items }))
   }, [rows, scope.kind])
@@ -386,8 +381,28 @@ export function MailView() {
         offset += rowHeight
       }
     }
-    return { output, total: offset }
+    const mails = output.filter(entry => entry.type === 'mail')
+    return { output, total: offset, mails, positions: new Map(mails.map((entry,i) => [entry.key,i])) }
   }, [groupedRows, collapsedGroups, rowHeight])
+  const pendingFocus = useRef<string | null>(null)
+  const reveal = (entry: typeof flowItems.mails[number]) => {
+    const node = scrollRef.current
+    if (!node) return
+    const bottom = entry.offset + entry.height
+    if (entry.offset < node.scrollTop) node.scrollTop = entry.offset
+    else if (bottom > node.scrollTop + node.clientHeight) node.scrollTop = bottom - node.clientHeight
+    setScrollTop(node.scrollTop)
+  }
+  useLayoutEffect(() => {
+    const pos = selectedMessage && flowItems.positions.get(selectedMessage.id)
+    if (pos != null) reveal(flowItems.mails[pos])
+  }, [selectedMessage?.id, rowHeight])
+  useLayoutEffect(() => {
+    const id = pendingFocus.current
+    if (!id) return
+    pendingFocus.current = null
+    scrollRef.current?.querySelector<HTMLElement>(`[data-mail="${CSS.escape(id)}"]`)?.focus({preventScroll:true})
+  })
   const visibleFlow = flowItems.output.filter(entry =>
     entry.offset + entry.height >= scrollTop - 300 && entry.offset <= scrollTop + window.innerHeight + 500)
   const flowStart = visibleFlow[0]?.offset ?? 0
@@ -521,14 +536,23 @@ export function MailView() {
                 role="option" aria-selected={active} tabIndex={0} draggable={!item.localDraftId} data-mail={item.id}
                 onClick={event => selectRow(event,item,rowIndex)}
                 onKeyDown={event => {
+                  if (event.target !== event.currentTarget) return
                   if (event.key === 'Enter') { event.preventDefault(); void openMessage(item.id); return }
                   if (event.key === ' ') { event.preventDefault(); toggleSelected(item.id, true); return }
-                  const nodes = [...document.querySelectorAll<HTMLElement>('.list-scroll .message-row')]
-                  const current = nodes.indexOf(event.currentTarget)
-                  const targetNode = event.key === 'ArrowDown' ? nodes[Math.min(nodes.length - 1, current + 1)]
-                    : event.key === 'ArrowUp' ? nodes[Math.max(0, current - 1)]
-                    : event.key === 'Home' ? nodes[0] : event.key === 'End' ? nodes[nodes.length - 1] : undefined
-                  if (targetNode) { event.preventDefault(); targetNode.focus({ preventScroll: false }) }
+                  const current = flowItems.positions.get(item.id)
+                  if (current == null) return
+                  const last = flowItems.mails.length - 1
+                  const step = Math.max(1, Math.floor((scrollRef.current?.clientHeight || rowHeight) / rowHeight))
+                  const next = event.key === 'ArrowDown' ? current + 1 : event.key === 'ArrowUp' ? current - 1
+                    : event.key === 'PageDown' ? current + step : event.key === 'PageUp' ? current - step
+                    : event.key === 'Home' ? 0 : event.key === 'End' ? last : undefined
+                  if (next == null) return
+                  event.preventDefault()
+                  const dest = flowItems.mails[Math.min(last, Math.max(0,next))]
+                  const mounted = scrollRef.current?.querySelector<HTMLElement>(`[data-mail="${CSS.escape(dest.key)}"]`)
+                  if (mounted) mounted.focus({preventScroll:true})
+                  else pendingFocus.current = dest.key
+                  reveal(dest)
                 }}
                 onDragStart={event => {
                   event.dataTransfer.effectAllowed = 'copyMove'

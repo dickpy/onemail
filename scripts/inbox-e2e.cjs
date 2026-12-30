@@ -477,6 +477,28 @@ async function main() {
       console.log('Flow passed')
       return
     }
+    if (process.env.ONEMAIL_TEST_LIST_KEYS) {
+      await hit('.nav-link[data-view="inbox"]')
+      const first = page.locator('.list-scroll .message-row').first()
+      await first.focus()
+      const focused = () => page.evaluate(() => document.activeElement?.dataset.mail)
+      const start = await focused()
+      assert.ok(start)
+      for (const key of ['PageDown','End']) {
+        await page.keyboard.press(key)
+        await page.waitForFunction(id => document.activeElement?.dataset.mail && document.activeElement.dataset.mail !== id, start)
+        assert.ok(await focused())
+      }
+      await page.keyboard.press('Home')
+      await page.waitForFunction(id => document.activeElement?.dataset.mail === id, start)
+      await page.keyboard.press('ArrowDown')
+      assert.notEqual(await focused(),start)
+      await page.keyboard.press('ArrowUp')
+      assert.equal(await focused(),start)
+      assert.deepEqual(errors,[])
+      console.log('Mail keyboard navigation passed')
+      return
+    }
     if (process.env.ONEMAIL_TEST_NAV) {
       await screenshot('today-default')
       const inbox = () => hit('.nav-link[data-view="inbox"]')

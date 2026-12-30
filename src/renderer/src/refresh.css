@@ -458,34 +458,70 @@ html[data-theme="dark"] .app-shell {
   -webkit-app-region: drag;
 }
 .mail-tab-track {
+  --tab-paper: var(--surface, var(--mail-paper));
+  --tab-join: calc(var(--panel-gap) + 1px);
+  position: relative;
+  z-index: 1;
   flex: 1;
   display: flex;
-  align-items: center;
-  gap: 4px;
+  align-items: flex-end;
+  gap: 2px;
   min-width: 0;
-  padding-right: 8px;
+  height: calc(100% + var(--tab-join));
+  padding-inline: 9px;
+  scroll-padding-inline: 9px;
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
   -webkit-app-region: drag;
 }
+.mail-tab-track:has(.assistant-tab.active) {
+  --tab-paper: color-mix(in srgb, var(--surface) 92%, var(--mail-soft));
+}
 .mail-tab {
+  position: relative;
   display: flex;
   align-items: center;
-  min-width: 128px;
-  max-width: 250px;
-  flex: 0 1 210px;
-  height: 32px;
-  border: 1px solid transparent;
-  border-radius: 9px;
-  color: var(--muted);
+  min-width: 124px;
+  max-width: 220px;
+  flex: 0 1 192px;
+  height: 33px;
+  margin-bottom: calc(3px + var(--tab-join));
+  border-radius: 8px;
+  color: var(--chrome-muted, var(--muted));
+  transition: color .12s, background-color .12s;
   -webkit-app-region: no-drag;
 }
-.mail-tab:hover { background: color-mix(in srgb, var(--card-bg) 34%, transparent); color: var(--text); }
-.mail-tab.active {
-  background: var(--chrome-control);
-  color: var(--text);
-  box-shadow: 0 1px 3px rgb(0 0 0 / 5%);
+.mail-tab:not(.active):hover { background: var(--chrome-control); color: var(--chrome-text); }
+.app-shell .mail-tab-track .mail-tab.active {
+  height: calc(36px + var(--tab-join));
+  padding-bottom: calc(3px + var(--tab-join));
+  margin-bottom: 0;
+  border-radius: 9px 9px 0 0;
+  background: var(--tab-paper);
+  color: var(--mail-text);
+  box-shadow: none;
+  transition: none;
+  z-index: 1;
+}
+.mail-tab.active::before, .mail-tab.active::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  width: 9px;
+  height: 9px;
+  pointer-events: none;
+  background: radial-gradient(circle at 0 0, transparent 8.4px, var(--tab-paper) 9px);
+}
+.mail-tab.active::before { right: 100%; }
+.mail-tab.active::after { left: 100%; transform: scaleX(-1); }
+.mail-tab:not(.active):not(:hover) + .mail-tab:not(.active):not(:hover)::before {
+  content: '';
+  position: absolute;
+  left: -1px;
+  height: 15px;
+  width: 1px;
+  background: color-mix(in srgb, currentColor 20%, transparent);
 }
 .mail-tab-main { gap: 7px; padding: 0 4px 0 11px; font-size: 12.5px; font-weight: 550; }
 .mail-tab.active .mail-tab-main { font-weight: 650; }
@@ -495,10 +531,11 @@ html[data-theme="dark"] .app-shell {
   width: 28px;
   height: 28px;
   flex: 0 0 28px;
-  align-self: center;
+  align-self: flex-end;
+  margin-bottom: calc(5.5px + var(--tab-join));
   display: grid;
   place-items: center;
-  margin-left: 2px;
+  margin-left: 5px;
   border-radius: 8px;
   color: var(--muted);
 }
