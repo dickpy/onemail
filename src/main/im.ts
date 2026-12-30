@@ -6,7 +6,7 @@ import { QQBot } from '@tencent-connect/qqbot-nodejs'
 import { startPair } from './imPair'
 import { z } from 'zod'
 import { readJson, readSecret, writeJson, writeSecret } from './store'
-import type { Route } from '../shared/automation'
+import type { ChatLine, Route } from '../shared/automation'
 import { safeMail } from '../shared/automation'
 import { redactCodes } from '../shared/mailTasks'
 import { activeAccountIds, agentCanAccess, getMessageSummary, listMessages } from './db'
@@ -81,6 +81,20 @@ export function registerIM(
   const drafts = new Map<string, { task: string; code: string; expires: number; request: SendRequest }>()
   const group = (r: Route) => r.kind + ':' + r.appId
   const active = (r: Route) => routes.includes(r) && r.enabled && unlocked()
+  const chatKey = (r: Route) => 'im-chat-' + r.id
+  function history(r: Route): ChatLine[] {
+    if (!safeStorage.isEncryptionAvailable()) throw Error('系统密钥存储不可用')
+    return JSON.parse(readSecret(chatKey(r)) || '[]')
+  }
+  function record(r: Route, incoming: boolean, text: string) {
+    if (!active(r) || !r.private || !isApp(r)) return
+    const clean = redactCodes(text.replace(/确认发送\s+[a-f0-9]{8}/gi, '确认发送 ••••'))
+    try {
+      const rows = history(r)
+      rows.push({at: Date.now(), incoming, text: clean.slice(0, 1500)})
+      writeSecret(chatKey(r), JSON.stringify(rows.slice(-200)))
+    } catch { console.warn('Unable to save local channel history') }
+  }
   const valid = (r: Route) =>
     active(r) && r.private && r.remote && isApp(r) && !!r.accountId && activeAccountIds().includes(r.accountId)
   const push = async (id: string, title: string, body = '', source = '', taskId = '') => {
@@ -105,6 +119,7 @@ export function registerIM(
         const conn = connections.get(group(r))
         if (!conn) throw Error()
         await conn.push(r, title, body, actions, replyId)
+        record(r, false, [title, body].filter(Boolean).join('\n'))
       }
       if (r.kind !== 'qq') statuses.set(r.id, 'ok')
     } catch {
@@ -238,10 +253,13 @@ export function registerIM(
     const receive = (user: string, id: string, cmd: string) => {
       if (!user || !id || typeof cmd !== 'string' || !cmd || seen.has(key + ':' + id) || connections.get(key) !== conn)
         return
-      const route = routes.find((x) => group(x) === key && x.target === user && valid(x))
+      const route = routes.find((x) => group(x) === key && x.target === user && active(x) && x.private)
       if (!route) return
       seen.add(key + ':' + id)
       if (seen.size > 1500) seen.delete(seen.values().next().value!)
+      record(route, true, cmd.trim())
+      change()
+      if (!valid(route)) return
       void handle(route, cmd.trim().slice(0, 1500), id).catch(() => {
         if (valid(route)) void deliver(route, '操作未完成', '请检查本机模型配置和邮件权限', [], id).catch(() => {})
       })
@@ -464,12 +482,25 @@ export function registerIM(
       )
         throw Error('请检查重复会话或应用密钥')
     }
+    if (previous && (group(previous) !== group(r) || previous.target !== r.target || previous.private !== r.private || previous.accountId !== r.accountId))
+      writeSecret(chatKey(previous), undefined)
     writeSecret(creds(r), value)
     routes = [...routes.filter((x) => x.id !== r.id), r]
     writeJson('im-routes', routes)
     reset()
     return r.id
   }
+  function chatRoute(id: string) {
+    guard()
+    const r = routes.find(x => x.id === id && x.private && isApp(x))
+    if (!r) throw Error('请选择已绑定的私聊')
+    return r
+  }
+  ipcMain.handle('automation:history', (_, id: string) => history(chatRoute(id)))
+  ipcMain.handle('automation:say', (_, id: string, raw: unknown) => {
+    const r = chatRoute(id)
+    return deliver(r, z.string().trim().min(1).max(180).parse(raw), '')
+  })
   ipcMain.handle('automation:remove', (_, id: string) => {
     guard()
     if (inUse(id)) throw Error('请先解除任务绑定')
@@ -477,6 +508,7 @@ export function registerIM(
     if (!r) return
     routes = routes.filter((x) => x !== r)
     writeJson('im-routes', routes)
+    writeSecret(chatKey(r), undefined)
     writeSecret(creds(r), undefined)
     reset()
   })

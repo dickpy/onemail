@@ -262,7 +262,7 @@ export function Automations({ data, accounts, scope, edit, remove, schedule, sho
           <div className="au-prompt">
             <img src={post} alt="" />
             <input
-              placeholder={tr('想让 onemail 帮你留意什么？', 'What should onemail watch for?')}
+              placeholder={tr('用一句话生成规则，例如：主题含报价、有附件且排除广告时提醒我', 'What should onemail watch for?')}
               value={prompt}
               maxLength={2000}
               onChange={(e) => setPrompt(e.target.value)}
@@ -485,7 +485,7 @@ function WatchEditor({
   const valid = !!(
     v.name.trim() &&
     v.prompt.trim() &&
-    (w.from || w.contains) &&
+    (w.from || w.contains || w.subject || w.attachment === 'yes') &&
     v.time &&
     (w.kind !== 'follow' || (w.due && w.goals.length && w.goals.every((x) => x.trim()))) &&
     (!v.routeId || route?.enabled)
@@ -565,7 +565,19 @@ function WatchEditor({
               />
             </label>
             <label className="au-field">
-              {tr('包含', 'Include')}
+              {tr('仅匹配主题（用 | 分隔任选词）', 'Subject · any (|)')}
+              <input value={w.subject || ''} onChange={e=>change({subject:e.target.value})}/>
+            </label>
+            <label className="au-field">
+              {tr('附件', 'Attachments')}
+              <select value={w.attachment || 'any'} onChange={e=>change({attachment:e.target.value as Watch['attachment']})}>
+                <option value="any">{tr('不限','Any')}</option><option value="yes">{tr('有附件','With attachments')}</option><option value="no">{tr('无附件','Without attachments')}</option>
+              </select>
+            </label>
+            <label className="au-field">
+              <select value={w.all?'all':'any'} onChange={e=>change({all:e.target.value==='all'})}>
+                <option value="any">{tr('包含任一词','Any keyword')}</option><option value="all">{tr('包含全部词','All keywords')}</option>
+              </select>
               <input
                 value={w.contains}
                 placeholder={tr('主题或摘要包含…', 'Subject or snippet contains…')}

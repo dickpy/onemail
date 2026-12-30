@@ -151,11 +151,51 @@ function PairPanel({
   )
 }
 
+function Conversation({route}: {route: Route}) {
+  const { i18n } = useTranslation()
+  const t = (cn:string,en:string) => i18n.language.startsWith('zh') ? cn : en
+  const api = window.onemail.automation
+  const [rows,setRows] = useState<import('../../../shared/automation').ChatLine[]>([])
+  const [draft,type] = useState('')
+  const [busy,wait] = useState(false)
+  const [error,fail] = useState('')
+  useEffect(()=>{
+    let live=true
+    const load=()=>api.history(route.id).then(data=>{if(live)setRows(data)}).catch(e=>{if(live)fail(String(e))})
+    void load()
+    const timer=setInterval(load,3000)
+    return ()=>{ live=false;clearInterval(timer) }
+  },[route.id])
+  return <div className="im-chat">
+    <small>{t('本机加密保留最近 200 条 · ','Last 200 messages on this device · ')}
+      {route.remote?t('可发送「最新邮件」','Try 最新邮件'):t('可直接私聊，查信请在编辑中开启远程操作','Private chat enabled. Edit to allow mail commands.')}</small>
+    <div className="im-log" role="log">{rows.slice().reverse().map((row,j)=>
+      <div key={rows.length-j} className={row.incoming?'':'mine'}>
+        <small>{row.incoming?route.name:'onemail'} · {new Date(row.at).toLocaleString()}</small>
+        <div>{row.text}</div>
+      </div>)}
+      {!rows.length && <small>{t('从手机给机器人发一条消息试试','Message the bot to start')}</small>}
+    </div>
+    {error && <p role="alert">{error}</p>}
+    <form className="au-flex" onSubmit={async e=>{
+      e.preventDefault()
+      if(busy || !draft.trim())return
+      wait(true);fail('')
+      try {await api.say(route.id,draft);type('');setRows(await api.history(route.id))}
+      catch(err){fail(String(err))} finally{wait(false)}
+    }}>
+      <input disabled={busy||!route.enabled} maxLength={180} placeholder={t('回复私聊…','Reply…')} value={draft} onChange={e=>type(e.target.value)}/>
+      <button className="au-btn" disabled={!route.enabled||busy||!draft.trim()}>{t('发送','Send')}</button>
+    </form>
+  </div>
+}
+
 export function IMSettings() {
   const { i18n } = useTranslation()
   const t = (cn: string, en: string) => (i18n.language.startsWith('zh') ? cn : en)
   const api = window.onemail.automation
   const accounts = useApp((s) => s.accounts)
+  const [chat,showChat] = useState('')
   const { routes = [] } = useTaskState(true)
   const [v, set] = useState<Route>(),
     [secret, key] = useState(''),
@@ -399,7 +439,7 @@ export function IMSettings() {
                   <button
                     disabled={loading}
                     onClick={() =>
-                      void confirmAction(t('删除此通道？', 'Delete channel?'), true).then(
+                      void confirmAction(t('删除通道及本机对话记录？', 'Delete channel?'), true).then(
                         (ok) =>
                           ok &&
                           void run(async () => {
@@ -449,9 +489,10 @@ export function IMSettings() {
             </button>
           </div>}
           {routes.map((r) => {
-            const open = (focus ?? routes[0].id) === r.id
+            const open = focus === r.id
             return (
               <div className="im-box" key={r.id}>
+                <div className="im-row">
                 <button className="au-flex im-head" aria-expanded={open} onClick={() => expand(open ? '' : r.id)}>
                   <span className="im-mark">{logo(r.kind)}</span>
                   <span>
@@ -464,6 +505,14 @@ export function IMSettings() {
                   <small className={'im-state im-' + (r.enabled ? r.state : 'off')}>● {statuses[r.enabled ? r.state || 'untested' : 'off']}</small>
                   {open ? <ChevronUp size={17} /> : <ChevronDown size={17} />}
                 </button>
+                {r.private && <button className="au-btn" aria-expanded={chat===r.id} onClick={()=>showChat(chat===r.id?'':r.id)}>{t('对话','Chat')}</button>}
+                <button className="au-btn" onClick={()=>edit(r)}>{t('编辑','Edit')}</button>
+                <button className="au-btn im-remove" disabled={loading} onClick={async()=>{
+                  if(await confirmAction(t('删除通道及本机对话记录？','Delete channel and local chat history?'),true))
+                    void run(()=>api.removeRoute(r.id),t('通道已删除','Channel deleted'))
+                }}>{t('删除','Delete')}</button>
+                </div>
+                {chat===r.id && r.private && <Conversation key={[r.id,r.target,r.appId,r.accountId].join(':')} route={r}/>}
                 {open && (
                   <>
                     {r.kind === 'qq' && ['error', 'disconnected'].includes(r.state || '') && (
@@ -498,9 +547,7 @@ export function IMSettings() {
                           <RefreshCw size={14} />{t('重新连接', 'Reconnect')}
                         </button>
                       )}
-                      <button className="au-btn" onClick={() => edit(r)}>
-                        {t('编辑连接', 'Edit')}
-                      </button>
+
                       <button
                         className="au-btn au-link"
                         disabled={loading || !r.enabled}

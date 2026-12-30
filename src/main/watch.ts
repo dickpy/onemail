@@ -15,6 +15,9 @@ export const watchSchema = z.object({
   dedup: z.enum(['message', 'issue', 'subject']),
   due: z.number().positive().optional(),
   goals: z.array(z.string().trim().min(1).max(80)).max(12),
+  subject: z.string().trim().max(500).optional(),
+  all: z.boolean().optional(),
+  attachment: z.enum(['any','yes','no']).optional(),
   analyze: z.boolean().optional()
 })
 const schema = z.object({
@@ -42,7 +45,7 @@ export async function parseWatch(prompt: string) {
     const result = await runAI({
       kind: 'ask',
       instruction:
-        'Convert this user request to one JSON object only. Use same language for name. No markdown. Format {"name":"short title","time":"08:30","scheduled":false,"watch":{"kind":"mail","from":"","contains":"","exclude":"","dedup":"message","goals":[]}}. scheduled=true only for a recurring digest/report. kind mail for new messages, missing for no mail by time, change for changes in money, follow for a specific delivery due. from exact email or @domain only if specified, contains literal substring in subject/snippet, exclude literal substrings, | separates alternatives. For GitHub new issue use notifications@github.com and dedup issue, contains repo name if specified. Other dedup: message or subject. goals are short exact words for follow e.g. 报价,交期. Do not invent filters. User: ' +
+        'Convert this user request to one JSON object only. Use same language for name. No markdown. Format {"name":"short title","time":"08:30","scheduled":false,"watch":{"kind":"mail","from":"","subject":"","contains":"","all":false,"attachment":"any","exclude":"","dedup":"message","goals":[]}}. scheduled=true only for a recurring digest/report. kind mail for new messages, missing for no mail by time, change for changes in money, follow for a specific delivery due. from exact email or @domain only if specified, subject matches subject only, attachment yes with files/no without files/any unrestricted, all=true requires every | separated contains keyword, otherwise any. contains literal substring in subject/snippet, exclude literal substrings, | separates alternatives. For GitHub new issue use notifications@github.com and dedup issue, contains repo name if specified. Other dedup: message or subject. goals are short exact words for follow e.g. 报价,交期. Do not invent filters. User: ' +
         prompt
     })
     const out = schema.parse(JSON.parse(result.text.match(/\{[\s\S]*\}/)?.[0] || ''))

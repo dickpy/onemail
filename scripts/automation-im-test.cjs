@@ -24,6 +24,12 @@ const mail = {
   snippet: '含税报价 ¥300，交期待定',
   messageId: 'm'
 }
+const filter = {...auto.ruleFromPrompt('报价'), subject:'采购|询价', contains:'报价|含税', all:true, attachment:'yes'}
+assert(auto.match(filter,{...mail,hasAttachments:true}))
+assert(!auto.match(filter,mail))
+assert(!auto.match({...filter,subject:'交期'},{...mail,hasAttachments:true}))
+assert(!auto.match({...filter,contains:'报价|运费'},{...mail,hasAttachments:true}))
+assert(auto.match({...filter,contains:'报价|运费',all:false,attachment:'no'},mail))
 const guard = { locked: false }
 async function run(kind) {
   const ipc = {},
@@ -204,6 +210,7 @@ async function run(kind) {
   guard.locked = false
   await wait()
   assert.equal(pushes.length, 0)
+  assert.deepEqual(ipc['automation:history'](id), [])
   command('查邮件 采购')
   await wait()
   if (kind === 'qq') assert(pushes.at(-1).to.msgId)
@@ -233,6 +240,21 @@ async function run(kind) {
     ['task', id, 'later'],
     ['task', id, 'tomorrow']
   ])
+  const history = () => ipc['automation:history'](id)
+  assert(history().some(row => row.incoming && row.text === '查邮件 采购'))
+  assert(!JSON.stringify(history()).includes(token))
+  await ipc['automation:route']({...route,id,remote:false}, 'secret')
+  const count = pushes.length
+  command('查邮件')
+  await wait()
+  assert.equal(pushes.length,count)
+  assert.equal(history().at(-1).text,'查邮件')
+  await ipc['automation:say'](id, '已收到')
+  assert.equal(history().at(-1).text,'已收到')
+  assert.equal(history().at(-1).incoming,false)
+  guard.locked = true
+  assert.throws(history)
+  guard.locked = false
   const original = global.fetch
   if (kind === 'wecom')
     global.fetch = async (url) => ({

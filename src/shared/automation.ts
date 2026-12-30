@@ -8,7 +8,10 @@ export type PairState =
   | { phase: 'verify'; code: string }
   | { phase: 'ready'; appId: string; target: string }
 
+export type ChatLine = { at: number; incoming: boolean; text: string }
 export interface AutomationAPI {
+  history: (id: string) => Promise<ChatLine[]>
+  say: (id: string, text: string) => Promise<void>
   startPair: (kind: BotKind) => Promise<string>
   pairState: (id: string) => Promise<PairState>
   cancelPair: (id: string) => Promise<void>
@@ -34,6 +37,9 @@ export interface Watch {
   dedup: 'message' | 'subject' | 'issue'
   due?: number
   goals: string[]
+  subject?: string
+  all?: boolean
+  attachment?: 'any' | 'yes' | 'no'
   analyze?: boolean
 }
 export type Route = {
@@ -98,6 +104,7 @@ export function ruleFromPrompt(prompt: string): Watch {
       prompt.match(/[“「"]([^”」"]+)[”」"]/)?.[1] ||
       prompt.match(/日报|周报|发票|账单|面试|OpenAI|合同|报价|快递|简历|GitHub|invoice/i)?.[0] ||
       '',
+    attachment: /无附件|没有附件|不带附件/.test(prompt) ? 'no' : /有附件|带附件|含附件/.test(prompt) ? 'yes' : 'any',
     exclude: issue ? 'pull request|[pr]|re:|closed #|merged #' : '',
     dedup: issue ? 'issue' : 'message',
     goals:
@@ -146,7 +153,11 @@ export function match(w: Watch, m: MessageSummary): Hit | undefined {
     body = currentText(m.snippet)
   const content = (m.subject + '\n' + body).toLowerCase()
   if (w.from && !terms(w.from).some((addr) => (addr.startsWith('@') ? from.endsWith(addr) : from === addr))) return
-  if (w.contains && !terms(w.contains).some((k) => content.includes(k))) return
+  if (w.attachment === 'yes' && !m.hasAttachments) return
+  if (w.attachment === 'no' && m.hasAttachments) return
+  if (w.subject && !terms(w.subject).some(k => m.subject.toLowerCase().includes(k))) return
+  const keywords = terms(w.contains)
+  if (w.contains && !(w.all ? keywords.every(k => content.includes(k)) : keywords.some(k => content.includes(k)))) return
   if (terms(w.exclude).some((k) => content.includes(k))) return
   if (/^(自动回复|automatic reply|out of office)/i.test(m.subject)) return
   const issue = m.subject.match(/#(\d+)\b/)

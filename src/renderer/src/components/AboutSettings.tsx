@@ -151,15 +151,9 @@ export function AboutSettings() {
 
   const remoteNotes = updateInfo?.notes?.trim()
   const latestLabel = remoteNotes && updateInfo?.latest || window.onemail.appVersion
-  const localNotes = window.onemail.appVersion === '0.1.5' && (i18n.language.startsWith('zh')
-    ? ['知识库支持按规则自动导入邮件和附件。',
-       'AI 回复支持 Markdown 排版，起草邮件时可直接选择收件人。',
-       '更新便签、AI 监控、插件市场和日历图标，优化消息通道设置。',
-       '关于页支持选择官网或 GitHub 更新源，查看下载进度和更新说明。']
-    : ['Import mail and attachments into your knowledge base using rules.',
-       'Read formatted AI replies and pick recipients while drafting.',
-       'Updated sidebar icons and redesigned channel settings.',
-       'Choose an update source, track downloads and view release notes in About.'])
+  const localNotes = window.onemail.appVersion === '0.1.6' && (i18n.language.startsWith('zh')
+    ? ['QQ、飞书、企业微信支持双向私聊，最近 200 条记录加密保存在本机。','通道列表直接编辑和删除。自动化支持主题、附件与多关键词组合。','调整 Windows 任务栏图标加载。']
+    : ['Private chat with local encrypted history.','Compact channels and flexible AI mail filters.','Updated Windows taskbar icon loading.'])
 
   const linkRow = (Icon: typeof Globe, title: string, description: string, onClick: () => void, key: string) => (
     <button type="button" key={key} className="about-link-row" onClick={onClick}>

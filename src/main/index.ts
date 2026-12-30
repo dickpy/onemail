@@ -68,7 +68,7 @@ function createWindow(): void {
     frame: false,
     backgroundColor: '#191919',
     title: 'onemail',
-    icon: iconPath(),
+    icon: process.platform === 'win32' ? path.join(__dirname, '../../resources/icon.ico') : iconPath(),
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.js'),
       contextIsolation: true,
