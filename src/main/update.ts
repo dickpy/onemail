@@ -295,11 +295,32 @@ function errorDetail(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
+async function checkMirror(current: string): Promise<UpdateInfo> {
+  if (process.env.ONEMAIL_UPDATE_BASE_URL || process.env.ONEMAIL_GITHUB_API_URL || process.arch !== 'x64')
+    throw Error('Custom update source')
+  const root = 'https://onemail-files-1259342303.cos.ap-shanghai.myqcloud.com/files/'
+  const manifest = await fetchText(root+'latest.yml', 8000)
+  const latest = manifest?.match(/^version: (\d+\.\d+\.\d+)\s*$/m)?.[1]
+  if (!latest || !manifest) throw Error('更新清单不可用')
+  const name = 'onemail-Setup-'+latest+'-x64.exe'
+  if (manifest.match(/^path: (.+)$/m)?.[1].trim() !== name) throw Error('安装包名称不一致')
+  const updateAvailable = compareVersions(latest,current)>0
+  const digest = updateAvailable ? await fetchInstallerDigest(root,name,root+name+'.sha256') : undefined
+  if (updateAvailable && !digest) throw Error('缺少安装包校验值')
+  return {current,latest,source:'official',updateAvailable,digest,
+    url:updateAvailable?root+name:undefined,
+    publishedAt:manifest.match(/^releaseDate:\s*['"]?([^'"\r\n]+)/m)?.[1],
+    message:updateAvailable?mainT('update.available',{version:latest,current}):mainT('update.upToDate',{version:current})}
+}
+
 export async function checkForUpdates(
   current = app.getVersion(),
   source?: Settings['general']['updateSource']
 ): Promise<UpdateInfo> {
   const preferred = source ?? getSettings().general.updateSource ?? 'auto'
+  if (preferred !== 'github') {
+    try { return cacheChecked(await checkMirror(current)) } catch { /* Try website, then GitHub. */ }
+  }
   if (preferred === 'official') return cacheChecked(await checkOfficial(current))
   if (preferred === 'github') return cacheChecked(await checkGitHub(current))
   try {

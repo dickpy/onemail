@@ -37,6 +37,9 @@ export interface Watch {
   dedup: 'message' | 'subject' | 'issue'
   due?: number
   goals: string[]
+  filters?: {field:'subject'|'sender'|'snippet'|'content';op:'contains'|'exclude'|'equals'|'starts';value:string}[]
+  anyFilter?: boolean
+  weekdaysOnly?: boolean
   subject?: string
   all?: boolean
   attachment?: 'any' | 'yes' | 'no'
@@ -49,6 +52,7 @@ export type Route = {
   appId: string
   target: string
   private: boolean
+  assistant?: boolean
   remote: boolean
   accountId: string
   summary: boolean
@@ -90,7 +94,7 @@ export function ruleFromPrompt(prompt: string): Watch {
   const issue = /github|issue|dsh-imagegen/i.test(prompt)
   const kind = /未收到|收不到|没收到|应收未收|missing/i.test(prompt)
     ? 'missing'
-    : /跟进|交期|催办|报价|follow.up/i.test(prompt)
+    : /跟进|交期|催办|follow.up/i.test(prompt)
       ? 'follow'
       : /涨价|账单|金额变化|价格变化|price change/i.test(prompt)
         ? 'change'
@@ -104,8 +108,9 @@ export function ruleFromPrompt(prompt: string): Watch {
       prompt.match(/[“「"]([^”」"]+)[”」"]/)?.[1] ||
       prompt.match(/日报|周报|发票|账单|面试|OpenAI|合同|报价|快递|简历|GitHub|invoice/i)?.[0] ||
       '',
-    attachment: /无附件|没有附件|不带附件/.test(prompt) ? 'no' : /有附件|带附件|含附件/.test(prompt) ? 'yes' : 'any',
-    exclude: issue ? 'pull request|[pr]|re:|closed #|merged #' : '',
+    attachment: /无附件|没有附件|不带附件|不含附件/.test(prompt) ? 'no' : /有附件|带附件|含附件|带有附件/.test(prompt) ? 'yes' : 'any',
+    weekdaysOnly:/工作日|周一至周五|weekdays/i.test(prompt),
+    exclude: issue ? 'pull request|[pr]|re:|closed #|merged #' : prompt.match(/(?:排除|不包含|忽略)[“「"]?([^，。,；;”」"\s]+)/)?.[1]||'',
     dedup: issue ? 'issue' : 'message',
     goals:
       kind === 'follow'
@@ -153,6 +158,15 @@ export function match(w: Watch, m: MessageSummary): Hit | undefined {
     body = currentText(m.snippet)
   const content = (m.subject + '\n' + body).toLowerCase()
   if (w.from && !terms(w.from).some((addr) => (addr.startsWith('@') ? from.endsWith(addr) : from === addr))) return
+  if (w.weekdaysOnly && [0,6].includes(new Date(m.date).getDay())) return
+  if (w.filters?.length) {
+    const checks=w.filters.map(({field,op,value})=>{
+      const source=({sender:from,subject:m.subject,snippet:body,content})[field].toLowerCase()
+      const key=value.trim().toLowerCase()
+      return op==='equals'?source===key:op==='starts'?source.startsWith(key):op==='exclude'?!source.includes(key):source.includes(key)
+    })
+    if (!(w.anyFilter ? checks.some(Boolean) : checks.every(Boolean))) return
+  }
   if (w.attachment === 'yes' && !m.hasAttachments) return
   if (w.attachment === 'no' && m.hasAttachments) return
   if (w.subject && !terms(w.subject).some(k => m.subject.toLowerCase().includes(k))) return

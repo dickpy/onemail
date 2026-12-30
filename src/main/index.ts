@@ -79,6 +79,11 @@ function createWindow(): void {
   })
 
   mainWindow.once('ready-to-show', () => {
+    if (process.platform === 'win32' && app.isPackaged && mainWindow) {
+      mainWindow.setAppDetails({appId:'local.onemail.windows',appIconPath:process.execPath,appIconIndex:0})
+      const icon = nativeImage.createFromPath(iconPath())
+      if (!icon.isEmpty()) mainWindow.setIcon(icon)
+    }
     mainWindow?.show()
   })
 

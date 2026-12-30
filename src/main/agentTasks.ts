@@ -41,7 +41,7 @@ function validate(value: AgentTaskInput): AgentTask {
   const watch = value.watch ? watchSchema.parse(value.watch) : undefined
   if (
     watch &&
-    ((!watch.contains && !watch.from && !watch.subject && watch.attachment !== "yes") ||
+    ((!watch.contains && !watch.from && !watch.subject && !watch.filters?.length && !["yes","no"].includes(watch.attachment || "")) ||
       (watch.kind === 'follow' && (!watch.goals.length || !watch.due)) ||
       (watch.kind === 'missing' && !value.days.length))
   )
@@ -49,7 +49,7 @@ function validate(value: AgentTaskInput): AgentTask {
   if (value.routeId && typeof value.routeId !== 'string') invalid()
   if (
     watch &&
-    (![watch.contains, watch.from, watch.subject || "", watch.attachment === "yes" ? "yes" : ""].some((s) => s.split('|').some((v) => v.trim())) ||
+    (![watch.contains, watch.from, watch.subject || "", watch.filters?.length || ["yes","no"].includes(watch.attachment || "") ? "filter" : ""].some((s) => s.split('|').some((v) => v.trim())) ||
       (watch.from && watch.from.split('|').some((x) => !/^([^@\s]+)?@[^@\s]+\.[^@\s]+$/.test(x.trim()))))
   )
     throw Error('请检查关键词或发件地址')

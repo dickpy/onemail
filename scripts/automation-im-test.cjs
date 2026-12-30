@@ -30,6 +30,11 @@ assert(!auto.match(filter,mail))
 assert(!auto.match({...filter,subject:'交期'},{...mail,hasAttachments:true}))
 assert(!auto.match({...filter,contains:'报价|运费'},{...mail,hasAttachments:true}))
 assert(auto.match({...filter,contains:'报价|运费',all:false,attachment:'no'},mail))
+const compound = {...filter,attachment:'any',filters:[{field:'subject',op:'starts',value:'采购'},{field:'sender',op:'equals',value:'nobody@example.test'}]}
+assert(!auto.match(compound,mail))
+assert(auto.match({...compound,anyFilter:true},mail))
+assert(!auto.match({...compound,anyFilter:true,weekdaysOnly:true},{...mail,date:+new Date(2026,11,26)}))
+assert.equal(auto.ruleFromPrompt('工作日收到带附件的报价邮件，排除广告，推送到飞书').kind,'mail')
 const guard = { locked: false }
 async function run(kind) {
   const ipc = {},
@@ -255,6 +260,16 @@ async function run(kind) {
   guard.locked = true
   assert.throws(history)
   guard.locked = false
+  await ipc['automation:route']({...route,id,remote:true,assistant:true},'secret')
+  command('帮我查一下采购邮件')
+  await wait()
+  assert(history().at(-1).text.includes('采购报价'))
+  command('查看第1封')
+  await wait()
+  assert(history().at(-1).text.includes('含税报价'))
+  command('你好')
+  await wait()
+  assert(history().at(-1).text.includes('请确认交期'))
   const original = global.fetch
   if (kind === 'wecom')
     global.fetch = async (url) => ({

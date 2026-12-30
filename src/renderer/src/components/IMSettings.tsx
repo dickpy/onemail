@@ -3,7 +3,7 @@ import wecom from '../assets/wecom.svg'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
-  ChevronDown,
+  Trash2, Pencil, ChevronDown,
   ChevronUp,
   Webhook,
   MessagesSquare,
@@ -377,7 +377,7 @@ export function IMSettings() {
                   </label>
                   {v.private && (
                     <label>
-                      {t('允许查信和确认发送', 'Remote search & send')}
+                      {t('远程助手 · 允许查信和确认发送', 'Remote search & send')}
                       <select
                         value={v.remote ? v.accountId : ''}
                         onChange={(e) => patch({ remote: !!e.target.value, accountId: e.target.value })}
@@ -395,6 +395,13 @@ export function IMSettings() {
                   )}
                 </>
               )}
+              {v.private && v.remote && <label>
+                {t('AI 私聊 · 将普通对话发给已配置模型','AI chat · share conversation with configured model')}
+                <select value={v.assistant?'1':'0'} onChange={e=>patch({assistant:e.target.value==='1'})}>
+                  <option value="0">{t('仅邮件指令','Mail commands only')}</option>
+                  <option value="1">{t('开启连续对话','Enable AI conversation')}</option>
+                </select>
+              </label>}
               <label>
                 {t('推送内容', 'Content')}
                 <select value={+v.summary} onChange={(e) => patch({ summary: !!+e.target.value })}>
@@ -505,12 +512,12 @@ export function IMSettings() {
                   <small className={'im-state im-' + (r.enabled ? r.state : 'off')}>● {statuses[r.enabled ? r.state || 'untested' : 'off']}</small>
                   {open ? <ChevronUp size={17} /> : <ChevronDown size={17} />}
                 </button>
-                {r.private && <button className="au-btn" aria-expanded={chat===r.id} onClick={()=>showChat(chat===r.id?'':r.id)}>{t('对话','Chat')}</button>}
-                <button className="au-btn" onClick={()=>edit(r)}>{t('编辑','Edit')}</button>
+                {r.private && <button className="au-btn" aria-expanded={chat===r.id} onClick={()=>showChat(chat===r.id?'':r.id)}><MessagesSquare size={15}/>{t('对话','Chat')}</button>}
+                <button className="au-btn" onClick={()=>edit(r)}><Pencil size={15}/>{t('编辑','Edit')}</button>
                 <button className="au-btn im-remove" disabled={loading} onClick={async()=>{
                   if(await confirmAction(t('删除通道及本机对话记录？','Delete channel and local chat history?'),true))
                     void run(()=>api.removeRoute(r.id),t('通道已删除','Channel deleted'))
-                }}>{t('删除','Delete')}</button>
+                }}><Trash2 size={15}/>{t('删除','Delete')}</button>
                 </div>
                 {chat===r.id && r.private && <Conversation key={[r.id,r.target,r.appId,r.accountId].join(':')} route={r}/>}
                 {open && (
@@ -562,15 +569,15 @@ export function IMSettings() {
             )
           })}
           <div id="im-platforms" tabIndex={-1}>
-            <h3>{t('添加通道', 'Add channel')}</h3>
+            <h3>{t('可添加的通道', 'Available channels')}</h3>
             <p>{t('选择平台扫码连接，或使用 Webhook 接收邮件提醒。', 'Scan a QR code to connect or receive alerts via webhook.')}</p>
-            {([['feishu', 'wecom', 'qq'], ['feishuHook', 'wecomHook', 'webhook']] as const).map((group, index) => (
+            {([['feishu', 'wecom', 'qq', 'feishuHook', 'wecomHook', 'webhook']] as const).map((group) => (
               <div className="im-catalog" key={group[0]}>
                 {group.map(k => (
                   <button key={k} className="au-flex im-head" onClick={() => start(k)}>
                     <span className="im-mark">{logo(k)}</span>
                     <span><b>{kinds[k]}</b>
-                      <small className="au-flex">{index === 0
+                      <small className="au-flex">{['qq','feishu','wecom'].includes(k)
                         ? <><QrCode size={13} />{t('扫码连接', 'Scan QR')}</>
                         : t('仅推送', 'Push only')}</small>
                     </span>

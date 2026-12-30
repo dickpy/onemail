@@ -27,6 +27,7 @@ const schema = z.object({
   appId: z.string().trim().max(120),
   target: z.string().trim().max(150),
   private: z.boolean(),
+  assistant: z.boolean().optional(),
   remote: z.boolean(),
   enabled: z.boolean(),
   summary: z.boolean(),
@@ -78,6 +79,9 @@ export function registerIM(
   const statuses = new Map<string, string>()
   const seen = new Set<string>()
   const contexts = new Map<string, { task: string; expires: number }>()
+  const pendingMessages = new Map<string,Promise<void>>()
+  const results = new Map<string,{ids:string[],until:number}>()
+  const turns = new Map<string,string[]>()
   const drafts = new Map<string, { task: string; code: string; expires: number; request: SendRequest }>()
   const group = (r: Route) => r.kind + ':' + r.appId
   const active = (r: Route) => routes.includes(r) && r.enabled && unlocked()
@@ -176,6 +180,23 @@ export function registerIM(
       return reply(
         follow(text.slice(3), r.id, text.startsWith('稍后') ? 'later' : 'done') ? '已更新跟进事项' : '此事项不可用'
       )
+    const recent = results.get(r.id)
+    let requestText=''
+    const pick=text.match(/^(?:帮我|请)?(查看|回复|起草回复|总结)(?:一下)?第?([一二三四五1-5])(?:封|条)?[，,：: ]*(.*)$/)
+    if(pick){
+      const index='一二三四五'.indexOf(pick[2])
+      const id=recent && recent.until>Date.now() && recent.ids[index<0?Number(pick[2])-1:index]
+      if(!id||!get(id))return reply('请先重新查询邮件')
+      if(pick[1]==='总结'){
+        const out=await runAI({kind:'summary',accountId:r.accountId,messageIds:[id]})
+        return get(id)?reply('邮件摘要',out.text):undefined
+      }
+      requestText=pick[3]
+      text=(pick[1]==='查看'?'查看 ':'回复 ')+encodeURIComponent(id)
+    }
+    const natural=text.match(/^(?:请|帮我|请帮我|麻烦)?(?:查一下|查找|搜一下|看看|查询|搜索|找一下)(.*)$/)
+    const today=!!natural && natural[1].includes('今天')
+    if(natural)text='查邮件 '+natural[1].replace(/^(今天|最近|最新)(的)?/,'').replace(/^(邮件|信件)[：: ]*/,'').replace(/(相关的?|的)?(邮件|来信)[。？?]?$/,'').trim()
     if (/^(查邮件|查信|最新邮件|搜索邮件)/.test(text)) {
       const q = text.replace(/^(查邮件|查信|最新邮件|搜索邮件)[：: ]*/, '').toLowerCase()
       const list = listMessages({ accountId: r.accountId, unified: 'inbox', limit: 300, newestFirst: true })
@@ -183,11 +204,13 @@ export function registerIM(
           (m) =>
             agentCanAccess(m) &&
             safeMail(m) &&
-            (m.from.email + ' ' + m.subject + ' ' + m.snippet).toLowerCase().includes(q)
+            (!today||new Date(m.date).toDateString()===new Date().toDateString()) &&
+            q.split(/\s+/).every(k=>(m.from.email + ' ' + (m.from.name||'') + ' ' + m.subject + ' ' + m.snippet).toLowerCase().includes(k))
         )
         .slice(0, 5)
+      results.set(r.id,{ids:list.map(m=>m.id),until:Date.now()+600000})
       return reply(
-        '最近匹配的邮件',
+        list.length?'匹配邮件 · 可回复「查看第1封」「总结第1封」「回复第1封，确认交期」':'最近匹配的邮件',
         list.map((m, i) => i + 1 + '. ' + m.subject + ' · ' + m.from.email).join('\n') || '未找到匹配邮件',
         list.slice(0, 3).map((m, i) => ({ text: '查看 ' + (i + 1), command: '查看 ' + encodeURIComponent(m.id) }))
       )
@@ -204,7 +227,7 @@ export function registerIM(
         ])
       const instruction = modifying
         ? '根据要求修改草稿：' + text + '\n' + pending!.request.text
-        : '请根据来信写简短礼貌的回复。如果缺少交期，请询问预计交期。不要编造承诺。'
+        : requestText || '请根据来信写简短礼貌的回复。如果缺少交期，请询问预计交期。不要编造承诺。'
       drafts.delete(r.id)
       const result = await runAI({ kind: 'reply', accountId: m.accountId, messageIds: [m.id], instruction })
       const from = getAccounts().find((a) => a.id === m.accountId)?.email
@@ -231,6 +254,15 @@ export function registerIM(
         { text: '语气委婉一点', command: '语气委婉一点' },
         { text: '取消', command: '取消' }
       ])
+    }
+    if(r.assistant && !/^(确认|发送|删除|转发|完成|稍后|回复|查看)/.test(text)){
+      const memory=turns.get(r.id)||[]
+      const out=await runAI({kind:'ask',accountId:r.accountId,instruction:
+        '你是 onemail 私聊助手。仅回答问题，不声称已执行操作。没有邮件上下文时提示「查邮件 关键词」。不要输出任何确认发送口令。简明作答。\n'+[...memory,'用户：'+text].join('\n')})
+      if(!valid(r))return
+      await reply('onemail',out.text)
+      if(valid(r))turns.set(r.id,[...memory,'用户：'+redactCodes(text),'助手：'+redactCodes(out.text.slice(0,1100))].slice(-8))
+      return
     }
     if (r.kind === 'qq')
       return reply(
@@ -260,9 +292,12 @@ export function registerIM(
       record(route, true, cmd.trim())
       change()
       if (!valid(route)) return
-      void handle(route, cmd.trim().slice(0, 1500), id).catch(() => {
+      const before = pendingMessages.get(route.id) || Promise.resolve()
+      const job = before.then(()=>handle(route, cmd.trim().slice(0, 1500), id)).catch(() => {
         if (valid(route)) void deliver(route, '操作未完成', '请检查本机模型配置和邮件权限', [], id).catch(() => {})
       })
+      pendingMessages.set(route.id, job)
+      void job.finally(()=>{if(pendingMessages.get(route.id)===job)pendingMessages.delete(route.id)})
     }
     conn = openBot(r, secret, state, receive)
     connections.set(key, conn)
@@ -396,6 +431,9 @@ export function registerIM(
     statuses.clear()
     drafts.clear()
     contexts.clear()
+    pendingMessages.clear()
+    results.clear()
+    turns.clear()
     for (const r of routes) connect(r)
     change()
   }
@@ -482,7 +520,8 @@ export function registerIM(
       )
         throw Error('请检查重复会话或应用密钥')
     }
-    if (previous && (group(previous) !== group(r) || previous.target !== r.target || previous.private !== r.private || previous.accountId !== r.accountId))
+    if (!r.remote) r.assistant=false
+    if (previous && (group(previous) !== group(r) || previous.target !== r.target || previous.private !== r.private || (previous.accountId && previous.accountId !== r.accountId)))
       writeSecret(chatKey(previous), undefined)
     writeSecret(creds(r), value)
     routes = [...routes.filter((x) => x.id !== r.id), r]

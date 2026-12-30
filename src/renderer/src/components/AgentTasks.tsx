@@ -118,9 +118,9 @@ export function AgentTasks({ data, accounts, scope, seed, initialRun, busy, cont
   const selectedTask = tasks.find(t=>t.id===run?.taskId)
   return <div className="at-page">
     <Automations data={data} accounts={accounts} scope={scope} seed={seed} onEditing={setEditing}
-      edit={edit} remove={remove} show={setSelected} schedule={(p,n,time)=>{
+      edit={edit} remove={remove} show={setSelected} schedule={(p,n,time,routeId,days)=>{
         start(0)
-        if(p)setForm(f=>f&&{...f,prompt:p,name:n||f.name,time:time||f.time})
+        if(p)setForm(f=>f&&{...f,prompt:p,name:n||f.name,time:time||f.time,routeId,days:days||f.days})
       }}/>
     {(form || run) && <div className="at-mask" onMouseDown={e=>{if(e.target===e.currentTarget)dismiss()}}>
       <section className="at-drawer" role="dialog" aria-modal="true" aria-label={tr('定时任务','Scheduled tasks')}>

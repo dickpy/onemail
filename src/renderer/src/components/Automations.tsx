@@ -29,7 +29,7 @@ import type { AgentTask, AgentTaskInput, AgentRun, TaskState } from '../../../sh
 import type { Account, FlowItem } from '../../../shared/types'
 import { pending, type Route, type Hit, type Watch } from '../../../shared/automation'
 import { useApp } from '../store'
-import post from '../assets/assistant-post.png'
+
 import feishu from '../assets/mail/feishu.png'
 import '../automation.css'
 
@@ -100,7 +100,7 @@ type Props = {
   seed?: string
   edit: (t: AgentTask) => void
   remove: (t: AgentTask) => Promise<void>
-  schedule: (prompt?: string, name?: string, time?: string) => void
+  schedule: (prompt?: string, name?: string, time?: string, routeId?: string, days?: number[]) => void
   show: (s: string) => void
   onEditing: (v: boolean) => void
 }
@@ -147,13 +147,14 @@ export function Automations({ data, accounts, scope, edit, remove, schedule, sho
     onEditing(!!editor)
     return () => onEditing(false)
   }, [!!editor])
-  const make = (name: string, w: Watch, p: string, time = '09:00') => {
+  const make = (name: string, w: Watch, p: string, time = '09:00', routeId?:string) => {
     setEditor({
       name,
       accountId: scope,
       prompt: p || name,
       time,
-      days: [1, 2, 3, 4, 5],
+      routeId,
+      days: w.weekdaysOnly || (w.kind==='missing'&&!/每天|daily/i.test(p)) ? [1,2,3,4,5] : [0,1,2,3,4,5,6],
       enabled: true,
       notify: true,
       watch: { ...w, due: w.kind === 'follow' ? Date.now() + 86400000 : undefined }
@@ -182,15 +183,22 @@ export function Automations({ data, accounts, scope, edit, remove, schedule, sho
     setBusy(true)
     try {
       const r = await api.parse(p)
+      const target=p.match(/(?:推送|发到|发送|转发|通知|提醒)(?:消息)?(?:到|至|给)?\s*(飞书|企微|企业微信|qq|feishu|wecom)/i)?.[1]?.toLowerCase()
+      const platform=target&&(/飞书|feishu/.test(target)?'feishu':target==='qq'?'qq':'wecom')
+      const options=routes.filter(x=>x.enabled&&(!r.scheduled||x.private)&&x.kind===platform)
+      const named=options.filter(x=>p.includes(x.name))
+      const candidates=named.length===1?named:options
+      const routeId=candidates.length===1?candidates[0].id:undefined
+      if(platform&&!routeId)app().toast('error',tr('请手动确认推送通道，当前只会在本机提醒','Choose a destination manually'))
       if (r.scheduled) {
         setEditor(undefined)
-        schedule(p, r.name, r.time)
+        schedule(p,r.name,r.time,routeId,r.watch.weekdaysOnly?[1,2,3,4,5]:[0,1,2,3,4,5,6])
         return
       }
       setMethod(
         r.ai ? tr('AI 已生成，请核对', 'AI draft · verify') : tr('本地解析，请核对条件', 'Local draft · verify filters')
       )
-      make(r.name, r.watch, p, r.time)
+      make(r.name, r.watch, p, r.time, routeId)
     } catch (e) {
       fail(e)
     } finally {
@@ -237,9 +245,9 @@ export function Automations({ data, accounts, scope, edit, remove, schedule, sho
         <small className="au-online" title={tr('退出或锁定应用后暂停', 'Paused when locked or closed')}>
           {tr('本机运行中', 'Running locally')}
         </small>
-        <button className="aw-review" disabled={busy} onClick={() => void parse(prompt)}>
+        <button className="aw-review" disabled={busy} onClick={() => create()}>
           <Plus size={16} />
-          {tr('新建自动化', 'New automation')}
+          {tr('手动新建', 'Create manually')}
         </button>
       </div>
       <div className="at-tabs">
@@ -260,7 +268,7 @@ export function Automations({ data, accounts, scope, edit, remove, schedule, sho
       {tab === 0 ? (
         <>
           <div className="au-prompt">
-            <img src={post} alt="" />
+            <strong>{tr('用一句话创建规则','Describe your automation')}</strong>
             <input
               placeholder={tr('用一句话生成规则，例如：主题含报价、有附件且排除广告时提醒我', 'What should onemail watch for?')}
               value={prompt}
@@ -283,7 +291,7 @@ export function Automations({ data, accounts, scope, edit, remove, schedule, sho
               disabled={busy}
               onClick={() => void parse(prompt)}
             >
-              {busy ? '…' : <ArrowUp size={19} />}
+              {busy ? tr('生成中…','Working…') : tr('生成规则','Generate rule')} <ArrowUp size={15}/>
             </button>
           </div>
           <div className="au-flex au-tabs">
@@ -485,7 +493,7 @@ function WatchEditor({
   const valid = !!(
     v.name.trim() &&
     v.prompt.trim() &&
-    (w.from || w.contains || w.subject || w.attachment === 'yes') &&
+    (w.from || w.contains || w.subject || w.filters?.length || (w.attachment && w.attachment!=='any')) && !w.filters?.some(f=>!f.value.trim()) &&
     v.time &&
     (w.kind !== 'follow' || (w.due && w.goals.length && w.goals.every((x) => x.trim()))) &&
     (!v.routeId || route?.enabled)
@@ -564,8 +572,27 @@ function WatchEditor({
                 onChange={(e) => change({ from: e.target.value })}
               />
             </label>
+            <div className="om-conditions">
+              {!!w.filters?.length && <select value={w.anyFilter?'or':'and'} onChange={e=>change({anyFilter:e.target.value==='or'})}>
+                <option value="and">{tr('匹配以下全部条件','Match all')}</option><option value="or">{tr('匹配以下任一条件','Match any')}</option>
+              </select>}
+              {w.filters?.map((f,j)=>{
+                const update=(p:Partial<typeof f>)=>change({filters:w.filters?.map((item,k)=>k===j?{...item,...p}:item)})
+                return <div key={j}>
+                  <select value={f.field} onChange={e=>update({field:e.target.value as typeof f.field})}>
+                    <option value="subject">{tr('主题','Subject')}</option><option value="sender">{tr('发件地址','From')}</option><option value="snippet">{tr('摘要','Snippet')}</option><option value="content">{tr('主题和摘要','Both')}</option>
+                  </select>
+                  <select value={f.op} onChange={e=>update({op:e.target.value as typeof f.op})}>
+                    <option value="contains">{tr('包含','Contains')}</option><option value="exclude">{tr('不包含','Excludes')}</option><option value="equals">{tr('等于','Equals')}</option><option value="starts">{tr('开头是','Starts with')}</option>
+                  </select>
+                  <input value={f.value} maxLength={160} placeholder={tr('关键词','Keyword')} onChange={e=>update({value:e.target.value})}/>
+                  <button title={tr('移除条件','Remove')} onClick={()=>change({filters:w.filters?.filter((_,k)=>k!==j)})}>×</button>
+                </div>
+              })}
+              <button className="au-link" disabled={(w.filters?.length||0)>=12} onClick={()=>change({filters:[...w.filters||[],{field:'subject',op:'contains',value:''}]})}>＋ {tr('添加条件','Add condition')}</button>
+            </div>
             <label className="au-field">
-              {tr('仅匹配主题（用 | 分隔任选词）', 'Subject · any (|)')}
+              {tr('主题', 'Subject · any (|)')}
               <input value={w.subject || ''} onChange={e=>change({subject:e.target.value})}/>
             </label>
             <label className="au-field">
@@ -594,8 +621,8 @@ function WatchEditor({
             </label>
             <small>
               {tr(
-                '同一栏多个条件用 | 分隔，至少填写发件人或关键词。',
-                'Separate alternatives with |. Set sender or keyword.'
+                '同栏多个词用 | 分隔。组合条件与其他筛选项同时生效。',
+                'Separate keywords with |. Other filters always apply.'
               )}
             </small>
           </div>
@@ -645,11 +672,15 @@ function WatchEditor({
                 </label>
               </>
             )}
+            {w.kind!=='missing' && <label className="au-field">{tr('生效时间','Active days')}
+              <select value={w.weekdaysOnly?'work':'all'} onChange={e=>change({weekdaysOnly:e.target.value==='work'})}>
+                <option value="all">{tr('每天','Daily')}</option><option value="work">{tr('周一至周五','Weekdays')}</option>
+              </select></label>}
             {w.kind === 'missing' && (
               <div className="au-flex">
                 <select
                   value={v.days.length}
-                  onChange={(e) => patch({ days: e.target.value === '5' ? [1, 2, 3, 4, 5] : [0, 1, 2, 3, 4, 5, 6] })}
+                  onChange={(e) => patch({watch:{...w,weekdaysOnly:false}, days: e.target.value === '5' ? [1, 2, 3, 4, 5] : [0, 1, 2, 3, 4, 5, 6] })}
                 >
                   <option value="5">{tr('工作日', 'Weekdays')}</option>
                   <option value="7">{tr('每天', 'Daily')}</option>
@@ -690,7 +721,7 @@ function WatchEditor({
           </div>
           <div className="au-step">
             <Send />
-            <b>{tr('发送至', 'Destination')}</b>
+            <b>{tr('执行动作 · 推送到', 'Destination')}</b>
             <RoutePicker routes={routes} id={v.routeId} pick={(routeId) => patch({ routeId, notify: !routeId })} />
             {route && (
               <small>
@@ -702,7 +733,7 @@ function WatchEditor({
         </section>
         <section className="au-paper">
           <div className="at-line">
-            <h2>{tr('试运行结果', 'Test results')}</h2>
+            <h2>{tr('命中预览', 'Match preview')}</h2>
             <select value={days} onChange={(e) => setDays(+e.target.value)}>
               {[7, 14, 30].map((d) => (
                 <option key={d} value={d}>
@@ -721,6 +752,11 @@ function WatchEditor({
                 {tr(' 次', ' alerts')}
               </p>
               <small className="au-ok">✓ {tr('仅预览，未实际发送', 'Preview only. Nothing sent.')}</small>
+              {result.hits.length>1 && <div className="om-hits">
+                {result.hits.slice(0,4).map((h,j)=><button key={j} aria-pressed={j===index} onClick={()=>page(j)}>
+                  <b>{h.subject}</b><small>{h.sender} · {new Date(h.date).toLocaleDateString()}</small>
+                </button>)}
+              </div>}
               {result.truncated && <p>{tr('仅检查最近 5000 封', 'Latest 5,000 only')}</p>}
               {hit && (
                 <>

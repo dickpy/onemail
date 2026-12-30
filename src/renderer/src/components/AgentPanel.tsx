@@ -50,6 +50,8 @@ import { BrandMark } from './Brand'
 import { ModelIcon } from './AIProviderIcon'
 import { AgentToday } from './AgentToday'
 import { AgentReferences, type Reference } from './AgentReferences'
+import { MessageCenter, useChannelInbox } from './MessageCenter'
+import { MessagesSquare as ChannelIcon } from 'lucide-react'
 import { AgentTasks, useTaskState } from './AgentTasks'
 import type { AgentRun } from '../../../shared/agentSchedule'
 import postcard from '../assets/assistant-post.png'
@@ -332,7 +334,7 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
   const [previewKbId, setPreviewKbId] = useState<string>()
   const plusTriggerRef = useRef<HTMLButtonElement>(null)
   const [menuAnchor, setMenuAnchor] = useState<{ left: number; width: number } | null>(null)
-  const [view, setView] = useState<'chat' | 'history' | 'tasks' | 'library'>('chat')
+  const [view, setView] = useState<'chat' | 'history' | 'tasks' | 'messages' | 'library'>('chat')
   const [libraryCount, setLibraryCount] = useState<number | null>(() => {
     const cached = Number(readStore(LIBRARY_COUNT_KEY))
     return Number.isFinite(cached) && cached >= 0 ? cached : null
@@ -345,6 +347,7 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
   const [taskSeed,setTaskSeed]=useState('')
   const [taskRun, setTaskRun] = useState<string>()
   const taskData = useTaskState(workspace && open)
+  const inbox = useChannelInbox(workspace && open ? taskData.routes : undefined)
   const [homeSummary, setHomeSummary] = useState('')
   const [clock, setClock] = useState(() => new Date())
   const zh = i18n.language.startsWith('zh')
@@ -1275,13 +1278,18 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
                 <BookOpen size={18}/><span>{zh?'文档与知识库':'Library'}</span>
                 {libraryCount !== null && libraryCount > 0 && <small>{libraryCount}</small>}
               </button>
+              <button className="aw-nav" title={zh?'消息':'Messages'} aria-pressed={view==='messages'}
+                onClick={()=>{setMenuOpen(null);setSearchVisible(false);setView('messages')}}>
+                <ChannelIcon size={17}/><span>{zh?'消息':'Messages'}</span>
+                {!!inbox.unread && <small>{inbox.unread}</small>}
+              </button>
               <button className="aw-nav aw-task-link" title={taskLabel} aria-pressed={view==='tasks'}
               onClick={()=>{setTaskSeed('');showTasks()}}>
               <Workflow size={17}/><span>{taskLabel}</span>
               {taskData.tasks.some(item=>item.enabled) && <small>{taskData.tasks.filter(item=>item.enabled).length}</small>}
             </button>
             {(!searchVisible || collapsed) && <button className="aw-nav aw-search" title={searchLabel}
-              onClick={()=>{fold(false);if(view==='library')setView('chat');setHistoryEngine('all');setSearchVisible(true)}}>
+              onClick={()=>{fold(false);if(view==='library'||view==='messages')setView('chat');setHistoryEngine('all');setSearchVisible(true)}}>
               <Search size={17}/><span>{searchLabel}</span>
             </button>}
           </> : <div className="agent-history-top">
@@ -1314,7 +1322,7 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
                 </button>
                 {(sessionText || !foldedGroups.includes(group.key)) && group.items.map((session) => (
                   <div key={session.id}>
-                  <div className={cn('agent-history-row', session.id === sessionId && view !== 'tasks' && view !== 'library' && 'cur')}>
+                  <div className={cn('agent-history-row', session.id === sessionId && view !== 'tasks' && view !== 'messages' && view !== 'library' && 'cur')}>
                     <button className="agent-session-open" disabled={busy && session.id !== sessionId} onClick={() => openSession(session)}>
                     {!workspace && <span className="agent-history-logo"><EngineLogo id={session.engine} size={20} /></span>}
                     <span className="agent-history-copy">
@@ -1836,6 +1844,7 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
         setLibraryCount(count)
         writeStore(LIBRARY_COUNT_KEY, String(count))
       }} /> :
+        view === 'messages' ? <MessageCenter inbox={inbox} /> :
         view === 'tasks' ? <AgentTasks seed={taskSeed} data={taskData} accounts={allAccounts} scope={accountFilter}
         initialRun={taskRun} busy={busy} continueChat={resume} close={()=>setView('chat')}/> :
         <div className="aw-main">

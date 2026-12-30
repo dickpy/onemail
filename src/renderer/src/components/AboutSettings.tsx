@@ -151,9 +151,9 @@ export function AboutSettings() {
 
   const remoteNotes = updateInfo?.notes?.trim()
   const latestLabel = remoteNotes && updateInfo?.latest || window.onemail.appVersion
-  const localNotes = window.onemail.appVersion === '0.1.6' && (i18n.language.startsWith('zh')
-    ? ['QQ、飞书、企业微信支持双向私聊，最近 200 条记录加密保存在本机。','通道列表直接编辑和删除。自动化支持主题、附件与多关键词组合。','调整 Windows 任务栏图标加载。']
-    : ['Private chat with local encrypted history.','Compact channels and flexible AI mail filters.','Updated Windows taskbar icon loading.'])
+  const localNotes = window.onemail.appVersion === '0.1.7' && (i18n.language.startsWith('zh')
+    ? ['AI 助手新增消息中心，统一查看私聊、搜索和回复。在通道编辑中可开启连续 AI 对话。','一句话生成自动化草稿，支持工作日、组合条件和通道匹配。','更新优先读取腾讯云清单，调整 Windows 任务栏图标。']
+    : ['Search and reply to private chats in Messages. Opt into AI chat per channel.','Draft rules with compound conditions and weekdays.','Direct update manifest and Windows icon improvements.'])
 
   const linkRow = (Icon: typeof Globe, title: string, description: string, onClick: () => void, key: string) => (
     <button type="button" key={key} className="about-link-row" onClick={onClick}>

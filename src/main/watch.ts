@@ -15,6 +15,9 @@ export const watchSchema = z.object({
   dedup: z.enum(['message', 'issue', 'subject']),
   due: z.number().positive().optional(),
   goals: z.array(z.string().trim().min(1).max(80)).max(12),
+  filters:z.array(z.object({field:z.enum(['subject','sender','snippet','content']),op:z.enum(['contains','exclude','equals','starts']),value:z.string().trim().min(1).max(160)})).max(12).optional(),
+  anyFilter:z.boolean().optional(),
+  weekdaysOnly:z.boolean().optional(),
   subject: z.string().trim().max(500).optional(),
   all: z.boolean().optional(),
   attachment: z.enum(['any','yes','no']).optional(),
@@ -36,8 +39,12 @@ export async function parseWatch(prompt: string) {
     watch,
     name: watch.dedup === 'issue' ? 'GitHub 问题提醒' : prompt.trim().slice(0, 28),
     ai: false,
-    scheduled: watch.kind === 'mail' && /简报|早报|定时总结|digest|briefing/i.test(prompt),
-    time: prompt.match(/\b\d\d:\d\d\b/)?.[0]
+    scheduled: watch.kind === 'mail' && /简报|早报|定时总结|(?:每天|工作日|每周).*汇总|digest|briefing/i.test(prompt),
+    time: (() => {
+      const m=prompt.match(/(下午|晚上|上午|早上)?\s*([01]?\d|2[0-3])(?:[:：点时]([0-5]\d)?)/)
+      if(!m)return
+      return String(+m[2]+(/下午|晚上/.test(m[1]||'')&&+m[2]<12?12:0)).padStart(2,'0')+':'+(m[3]||'00')
+    })()
   }
   const ai = getSettings().ai
   if (!ai.channels.length) return fallback
@@ -45,7 +52,7 @@ export async function parseWatch(prompt: string) {
     const result = await runAI({
       kind: 'ask',
       instruction:
-        'Convert this user request to one JSON object only. Use same language for name. No markdown. Format {"name":"short title","time":"08:30","scheduled":false,"watch":{"kind":"mail","from":"","subject":"","contains":"","all":false,"attachment":"any","exclude":"","dedup":"message","goals":[]}}. scheduled=true only for a recurring digest/report. kind mail for new messages, missing for no mail by time, change for changes in money, follow for a specific delivery due. from exact email or @domain only if specified, subject matches subject only, attachment yes with files/no without files/any unrestricted, all=true requires every | separated contains keyword, otherwise any. contains literal substring in subject/snippet, exclude literal substrings, | separates alternatives. For GitHub new issue use notifications@github.com and dedup issue, contains repo name if specified. Other dedup: message or subject. goals are short exact words for follow e.g. 报价,交期. Do not invent filters. User: ' +
+        'Convert this user request to one JSON object only. Use same language for name. No markdown. Format {"name":"short title","time":"08:30","scheduled":false,"watch":{"kind":"mail","from":"","subject":"","contains":"","all":false,"attachment":"any","exclude":"","dedup":"message","goals":[]}}. scheduled=true only for a recurring digest/report. kind mail for new messages, missing for no mail by time, change for changes in money, follow for a specific delivery due. from exact email or @domain only if specified, subject matches subject only, attachment yes with files/no without files/any unrestricted, all=true requires every | separated contains keyword, otherwise any. contains literal substring in subject/snippet, exclude literal substrings, | separates alternatives. For GitHub new issue use notifications@github.com and dedup issue, contains repo name if specified. Other dedup: message or subject. goals are short exact words for follow e.g. 报价,交期. For complex logic use filters:[{"field":"subject","op":"contains","value":"报价"}], field subject/sender/snippet/content, op contains/exclude/equals/starts, anyFilter true for OR, false for AND. Do not duplicate filters in other fields. Set weekdaysOnly true only on weekdays requests. Simple incoming quotes are mail, not follow. Do not invent filters. User: ' +
         prompt
     })
     const out = schema.parse(JSON.parse(result.text.match(/\{[\s\S]*\}/)?.[0] || ''))
@@ -54,7 +61,7 @@ export async function parseWatch(prompt: string) {
       out.watch.from = out.watch.from || watch.from
       if (!out.watch.contains || out.watch.contains.toLowerCase() === 'github') out.watch.contains = watch.contains
     }
-    return { ...out, ai: true, watch: { ...out.watch, due: undefined, analyze: false } }
+    return { ...out, time:out.time||fallback.time, ai: true, watch: { ...out.watch, weekdaysOnly:out.watch.weekdaysOnly||watch.weekdaysOnly, due: undefined, analyze: false } }
   } catch {
     return fallback
   }
