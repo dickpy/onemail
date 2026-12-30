@@ -99,65 +99,6 @@ if (mailbox) {
   }
 }
 
-const steps = by('.steps')
-if (steps) {
-  const display = makePreview(by('.story img.screen'))
-  const buttons = steps.querySelectorAll('button')
-  buttons.forEach(button => {
-    button.onclick = () => display(button.dataset.image,button.firstChild.textContent,() => {
-      buttons.forEach(item => item.setAttribute('aria-pressed',String(item === button)))
-    })
-  })
-}
-
-const themes = by('.themes')
-if (themes) {
-  const display = makePreview(by('.theme-stage img'))
-  const catalog = [
-    ['雾光','demo-mist','#bad9f1','#19191b'],['Pure','demo-pure','#e9edf3','#245ba1'],
-    ['Paper','demo-stationery','#e6daca','#924429'],['朱砂信笺','demo-paper','#f3efe7','#af392d'],
-    ['石墨青柠','demo-carbon','#e4ebe2','#42632c'],['松间','demo-forest','#dce9e0','#216759'],
-    ['鸢尾','demo-iris','#e6e4f6','#6147b3'],['琥珀','demo-sand','#efe4d0','#895720'],
-    ['Codex','demo-codex','#f2f4f7','#20242b'],['Claude','demo-claude','#efede6','#b65331'],
-    ['海岸画报','coast-light','#dddedc'],['镰仓日暮','enoden-light','#f4cfad'],
-    ['液态玻璃','liquid-light','#cce7f8'],['星轨来信','orbit-light','#d5cdea']
-  ]
-  const buttons = catalog.map(([name,key,wash,tone],index) => {
-    const button = document.createElement('button')
-    const sample = document.createElement('i')
-    sample.style.background = tone ? 'linear-gradient(110deg,'+tone+' 32%,'+wash+' 33% 62%,white 63%)' : 'url(assets/art-'+key.split('-')[0]+'.png) center / cover'
-    button.append(sample,name)
-    button.setAttribute('aria-pressed',String(key === 'demo-mist'))
-    button.onclick = () => display(key,name,() => {
-      buttons.forEach(item => item.setAttribute('aria-pressed',String(item === button)))
-      themes.style.setProperty('--wash',wash)
-      by('.theme-stage h2').textContent = name
-      by('#folio').textContent = String(index+1).padStart(2,'0')+' / '+catalog.length
-      const stage = by('.theme-stage')
-      stage.style.setProperty('--painting', tone ? 'var(--coast)' : sample.style.backgroundImage)
-      by('.theme-guide').textContent = tone
-        ? '在客户端「设置 → 外观 → 桌面主题」中选择' + name + '。'
-        : '在客户端「插件市场」安装' + name + '，再前往「设置 → 外观」启用。'
-      if (stage.getBoundingClientRect().top < by('header').getBoundingClientRect().bottom - 1) {
-        stage.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})
-      }
-    })
-    by(tone ? '.swatches:not(.plugins)' : '.swatches.plugins').append(button)
-    return button
-  })
-  if (!navigator.connection?.saveData) {
-    const warm = async () => {
-      for (const [,key] of catalog) {
-        const image = new Image()
-        image.fetchPriority = 'low'
-        image.src = asset(key)
-        await image.decode().catch(() => {})
-      }
-    }
-    window.addEventListener('load',warm,{once:true})
-  }
-}
-
 const scenarios = document.querySelectorAll('.examples button')
 for (const option of scenarios) {
   option.addEventListener('click', () => {
@@ -215,11 +156,186 @@ window.addEventListener('scroll', refreshJumps, {passive:true})
 window.addEventListener('resize', refreshJumps)
 new ResizeObserver(refreshJumps).observe(document.body)
 refreshJumps()
-if (themes) {
-  const choices = [...themes.querySelectorAll('.swatches:not(.plugins) button'), ...themes.querySelectorAll('.plugins button')]
+
+const themeDemo = by('.themes-demo')
+if (themeDemo) {
+  const catalog = [
+    ['雾光','demo-mist','#bad9f1','#19191b'],['Pure','demo-pure','#e9edf3','#245ba1'],
+    ['Paper','demo-stationery','#e6daca','#924429'],['朱砂信笺','demo-paper','#f3efe7','#af392d'],
+    ['石墨青柠','demo-carbon','#e4ebe2','#42632c'],['松间','demo-forest','#dce9e0','#216759'],
+    ['鸢尾','demo-iris','#e6e4f6','#6147b3'],['琥珀','demo-sand','#efe4d0','#895720'],
+    ['Codex','demo-codex','#f2f4f7','#20242b'],['Claude','demo-claude','#efede6','#b65331'],
+    ['海岸画报','coast-light'],['镰仓日暮','enoden-light'],
+    ['液态玻璃','liquid-light'],['星轨来信','orbit-light']
+  ]
+  const display = makePreview(by('.show-window img'))
+  const menu = by('.all-themes')
+  const featured = [0,1,2,11,10]
+  const order = featured.concat(catalog.map((_,i) => i).filter(i => !featured.includes(i)))
   let current = 0
-  choices.forEach((item, index) => item.addEventListener('click', () => {current = index}))
-  for (const step of themes.querySelectorAll('[data-step]')) {
-    step.onclick = () => choices[(current + Number(step.dataset.step) + choices.length) % choices.length].click()
+  function closeMenu() {
+    if (menu.open) {
+      menu.open = false
+      menu.querySelector('summary').focus({preventScroll:true})
+    }
+  }
+  function select(index) {
+    closeMenu()
+    current = index
+    const [name,key,,tone] = catalog[index]
+    display(key,name,() => {
+      by('.themes-demo h1').textContent = index === 2 ? '纸笺' : name
+      themeDemo.querySelectorAll('[data-index]').forEach(item => {
+        item.setAttribute('aria-pressed', String(Number(item.dataset.index) === index))
+      })
+      by('.instructions p').textContent = tone
+        ? '在客户端「设置 → 外观 → 桌面主题」中选择' + name + '。'
+        : '在客户端「插件市场」安装' + name + '，再前往「设置 → 外观」启用。'
+    })
+  }
+  function addOption(index, parent, art) {
+    const [name,key,wash,tone] = catalog[index]
+    const option = document.createElement('button')
+    option.dataset.index = index
+    option.onclick = () => select(index)
+    if (art) {
+      const chip = document.createElement('i')
+      chip.style.background = tone ? 'linear-gradient(110deg,'+tone+' 32%,'+wash+' 33% 65%,white 66%)'
+        : 'url(assets/art-'+key.split('-')[0]+'.png) center / cover'
+      option.append(chip)
+    }
+    option.append(index === 2 ? '纸笺' : name)
+    parent.append(option)
+  }
+  featured.forEach(i => addOption(i,by('.favorites'),false))
+  catalog.forEach((_,i) => addOption(i,by('.choices'),true))
+  select(0)
+  function step(delta) {
+    select(order[(order.indexOf(current)+delta+order.length)%order.length])
+  }
+  for (const button of themeDemo.querySelectorAll('[data-step]')) {
+    button.onclick = () => step(Number(button.dataset.step))
+  }
+  document.addEventListener('click', e => {if (!menu.contains(e.target)) menu.open = false})
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') closeMenu()
+    if (e.altKey || e.metaKey || e.ctrlKey || menu.open || film.open || themeDemo.getBoundingClientRect().bottom < innerHeight/3) return
+    if (e.key === 'ArrowLeft') step(-1)
+    if (e.key === 'ArrowRight') step(1)
+  })
+  const preview = by('.show-window img')
+  let start
+  preview.ontouchstart = e => {start = e.touches.length === 1 ? e.touches[0] : null}
+  preview.ontouchend = e => {
+    if (!start) return
+    const dx = e.changedTouches[0].clientX-start.clientX
+    const dy = e.changedTouches[0].clientY-start.clientY
+    if (Math.abs(dx)>50 && Math.abs(dx)>Math.abs(dy)*1.5) step(dx<0 ? 1 : -1)
+    start = null
+  }
+}
+
+const follow = by('#follow')
+if (follow) {
+  const tryTool = by('.try-tool')
+  const rail = by('.rail-tool')
+  const form = follow.querySelector('form')
+  const input = form.querySelector('input')
+  const show = open => {
+    follow.hidden = !open
+    rail.setAttribute('aria-expanded',String(open))
+    if (!open) form.hidden = true
+    if (open && follow.getBoundingClientRect().bottom > innerHeight-15) follow.scrollIntoView({block:'center'})
+  }
+  tryTool.onclick = () => {
+    if (!rail.classList.contains('added')) {
+      rail.classList.add('added')
+      rail.textContent = '✓'
+      rail.setAttribute('aria-label','打开或收起已添加的跟进工具')
+      tryTool.textContent = '＋ 新建跟进事项'
+    }
+    form.hidden = false
+    show(true)
+    input.focus({preventScroll:true})
+  }
+  form.onsubmit = e => {
+    e.preventDefault()
+    if (!input.value.trim()) return
+    const item = follow.querySelector('label').cloneNode(true)
+    item.querySelector('span').textContent = input.value.trim()
+    item.querySelector('input').checked = false
+    form.before(item)
+    form.hidden = true
+    input.value = ''
+    item.querySelector('input').focus()
+  }
+  rail.onclick = () => show(follow.hidden)
+  by('.dismiss').onclick = () => {show(false);rail.focus({preventScroll:true})}
+  by('.to-mail').onclick = () => {
+    show(false)
+    const image = by('.show-window img')
+    makePreview(image)('tab-0',labels['tab-0'],()=>image.scrollIntoView({block:'center'}))
+    rail.focus({preventScroll:true})
+  }
+  document.addEventListener('keydown',e=>{if(e.key==='Escape' && !follow.hidden) by('.dismiss').click()})
+}
+
+// No private GitHub token in the browser. Cache successful public totals for 15 minutes.
+function showTotal(selector, number) {
+  const badge = by(selector)
+  if (!badge || !Number.isSafeInteger(number) || number < 0) return
+  badge.querySelector('b').textContent = number.toLocaleString('zh-CN')
+  badge.hidden = false
+}
+async function githubTotal(selector, load) {
+  const key = 'onemail.github.v1.'+selector
+  try {
+    const cached = JSON.parse(localStorage.getItem(key))
+    if (cached && Number.isSafeInteger(cached.value)) {
+      showTotal(selector,cached.value)
+      if (Date.now()-cached.time < 900000) return
+    }
+  } catch {}
+  try {
+    const value = await load()
+    showTotal(selector,value)
+    localStorage.setItem(key,JSON.stringify({value,time:Date.now()}))
+  } catch {} // Keep the last good figure on network errors.
+}
+async function publicRepo(path) {
+  const res = await fetch('https://api.github.com/repos/dickpy/onemail'+path,{signal:AbortSignal.timeout(8000)})
+  if (!res.ok) throw Error('GitHub '+res.status)
+  return res.json()
+}
+if (by('.site-stats')) {
+  githubTotal('#stars',async () => (await publicRepo('')).stargazers_count)
+  githubTotal('#downloads',async () => {
+    let total = 0
+    for (let page = 1; ; page++) {
+      const releases = await publicRepo('/releases?per_page=100&page='+page)
+      for (const release of releases) {
+        for (const file of release.assets) {
+          if (/\.exe$/i.test(file.name)) total += file.download_count
+        }
+      }
+      if (releases.length < 100) return total
+    }
+  })
+}
+
+// Optional Pages counter. Keep the COS href working even without the API.
+if (location.protocol === 'https:' || location.hostname === 'localhost') {
+  async function siteClicks(method) {
+    try {
+      const res = await fetch('/api/downloads',{method,keepalive:true,credentials:'omit',cache:'no-store'})
+      if (res.ok && res.headers.get('content-type')?.includes('application/json')) {
+        showTotal('#website-count',(await res.json()).clicks)
+      }
+    } catch {}
+  }
+  if (by('#website-count')) siteClicks('GET')
+  for (const link of document.querySelectorAll('a[href$=".exe"]')) {
+    link.addEventListener('click',()=>siteClicks('POST'))
+    link.addEventListener('auxclick',e=>{if(e.button===1)siteClicks('POST')})
   }
 }

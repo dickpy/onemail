@@ -26,7 +26,7 @@ function listFiles(dir, prefix = '') {
     if (entry.isDirectory()) {
       if (rel === 'assets') {
         const referenced = new Set()
-        for (const html of fs.readdirSync(root).filter(n => n.endsWith('.html'))) {
+        for (const html of fs.readdirSync(root).filter(n => /\.(html|css|js)$/.test(n))) {
           const text = fs.readFileSync(path.join(root, html), 'utf8')
           for (const m of text.matchAll(/assets\/[A-Za-z0-9_./-]+\.(?:webp|png|svg|jpg|woff2|mp4)/g)) {
             if (m[0] !== 'assets/onemail.mp4') referenced.add(m[0])
@@ -35,6 +35,7 @@ function listFiles(dir, prefix = '') {
         for (const key of ['demo-mist','demo-pure','demo-stationery','demo-paper','demo-carbon','demo-forest','demo-iris','demo-sand','demo-codex','demo-claude','coast-light','enoden-light','liquid-light','orbit-light','today','hub','chat','agent','tab-0','tab-1','tab-2','found','market','tasks','detail','demo-box0','demo-box1','demo-box2','demo-box3','demo-box4']) {
           referenced.add(`assets/webp/${key}.webp`)
         }
+        for (const name of ['coast','enoden','liquid','orbit']) referenced.add('assets/art-'+name+'.png')
         referenced.add('assets/detail.png')
         for (const item of listFiles(full, rel)) {
           if (referenced.has(item.path)) out.push(item)

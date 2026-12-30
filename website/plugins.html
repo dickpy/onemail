@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>插件市场 ｜ onemail</title>
-<meta name="description" content="把多个邮箱放在一个工作台。用 AI 整理今日来信、核对邮件与附件，起草回复。">
+<meta name="description" content="用插件扩展 onemail，试试从邮件创建跟进任务，再从任务返回原信。">
 <link rel="canonical" href="https://onemail.chat/plugins">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="onemail">
@@ -13,11 +13,10 @@
 <meta property="og:url" content="https://onemail.chat/plugins">
 <meta property="og:image" content="https://onemail.chat/assets/og-cover.png">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="icon" type="image/png" href="favicon.png">
-<link rel="icon" href="assets/webp/logo.webp">
+<link rel="icon" type="image/png" href="/favicon.png?v=2">
 <script>if(/^https?:$/.test(location.protocol)&&/\/plugins\.html$/.test(location.pathname))location.replace('/plugins'+location.search+location.hash)</script>
-<link rel="stylesheet" href="site.css?v=folio18">
-<script defer src="site.js?v=folio18"></script>
+<link rel="stylesheet" href="site.css?v=coast19">
+<script defer src="site.js?v=coast19"></script>
 </head>
 <body>
 <header>
@@ -27,13 +26,27 @@
 <a class="repo" href="https://github.com/dickpy/onemail" target="_blank" rel="noopener noreferrer" aria-label="GitHub · dickpy/onemail"><svg width="19" height="19" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.39v-1.49c-2.23.48-2.7-.95-2.7-.95-.36-.92-.89-1.17-.89-1.17-.73-.5.05-.49.05-.49.8.06 1.23.83 1.23.83.71 1.22 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.65-.89-3.65-3.96 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.22 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.08-1.87 3.75-3.66 3.95.29.25.55.74.55 1.49v2.2c0 .22.14.47.55.39A8 8 0 0 0 8 0Z"/></svg><span>GitHub</span></a></div>
 </header>
 <main>
-<section class="wrap story store"><div><h1>插件市场</h1><p>在 onemail 客户端的「插件市场」里安装和更新插件。</p>
-<div class="steps">
-<button data-image="market" aria-pressed="true">浏览市场<span>按类别发现主题、AI 工具和办公插件，把常用功能放到侧边栏。</span></button>
-<button data-image="tasks" aria-pressed="false">待办清单<span>记录下一步要做什么，从待办回到相关邮件。</span></button>
-<a href="/themes">主题插件 ↗</a>
-</div></div>
-<img class="screen" src="assets/webp/market.webp" alt="onemail 插件市场" width="1480" height="920"></section>
+<section class="showcase tools-demo" aria-label="插件市场">
+<h1>让邮箱，<em>多一种</em>用法</h1>
+<p>从插件市场挑选工具，把常用功能放进邮箱。</p>
+<button class="try-tool" aria-controls="follow">＋ 试着加个工具</button>
+<div class="show-window">
+<img class="screen" src="assets/webp/inbox.webp" width="1480" height="920" alt="演示邮箱，打开发布会主视觉定稿确认邮件">
+<button class="rail-tool" aria-label="展开或收起跟进工具" aria-controls="follow" aria-expanded="true">+</button>
+<div id="follow">
+<strong>跟进这封邮件</strong><button class="dismiss" aria-label="收起工具">×</button>
+<label><input type="checkbox" checked><span>下午 4 点前确认设计稿</span></label>
+<form hidden><input type="text" maxlength="32" aria-label="新待办" required placeholder="写下下一步要做的事"><button>添加</button></form>
+<button class="to-mail">查看原邮件 ↗</button>
+</div>
+</div>
+</section>
+<section class="extension-info wrap">
+<h2>给邮箱添点本领</h2>
+<p>比如，为客户来信建一条待办。下次处理时，从待办就能回到原邮件。</p>
+<details><summary>怎样添加和管理工具？</summary><p>在客户端打开「插件市场」，选择工具并安装。在「已安装」中管理或卸载，在「更新」中获取新版本。</p></details>
+<details><summary>开发者可以扩展哪些功能？</summary><p>插件可在声明相应权限后搜索和读取邮件、保存自己的数据，或从工具中打开原信。你可以用这些接口做订单跟进、项目记录，也可以为邮箱设计主题。</p><a href="https://github.com/dickpy/onemail-plugins" target="_blank" rel="noopener">查看插件仓库 ↗</a></details>
+</section>
 </main>
 <dialog aria-label="onemail 产品短片"><div><b>onemail</b><button aria-label="关闭短片">×</button></div><video controls playsinline preload="none" src="https://onemail-files-1259342303.cos.ap-shanghai.myqcloud.com/assets/onemail.mp4"></video></dialog>
 </body></html>
