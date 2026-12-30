@@ -1,206 +1,195 @@
 <div align="center">
 
+**English** | [简体中文](README.zh-CN.md)
+
 <img src="website/assets/webp/logo.webp" width="74" alt="">
 
 # onemail
 
-**多邮箱收信，AI 协助回复，重要进展送到你的聊天窗口。**
+**Every mailbox in one place. AI-assisted replies. Important updates sent straight to your chat.**
 
 Windows x64 · IMAP / SMTP · Gmail API · Microsoft Graph
 
-[产品官网](https://onemail.chat/)　·　[下载 Windows 版](https://onemail-files-1259342303.cos.ap-shanghai.myqcloud.com/files/onemail-Setup-0.1.5-x64.exe)　·　[更新日志](https://onemail.chat/changelog)　·　[反馈问题](https://github.com/dickpy/onemail/issues)
+[Website](https://onemail.chat/)　·　[Download for Windows](https://onemail-files-1259342303.cos.ap-shanghai.myqcloud.com/files/onemail-Setup-0.1.8-x64.exe)　·　[Changelog](https://onemail.chat/changelog)　·　[Report an issue](https://github.com/dickpy/onemail/issues)
 
 </div>
 
-![onemail 工作台，左侧汇总多邮箱的今日待办，右侧阅读原信](website/assets/detail.png)
+![onemail workspace showing today's to-dos from multiple mailboxes on the left and the original email on the right](website/assets/detail.png)
 
-> **v0.1.5**　新增知识库自动导入、AI 回复排版与收件人选择，支持官网和 GitHub 双更新源。[查看更新日志](https://onemail.chat/changelog)
+> **v0.1.8**　Query multiple mailboxes and ask follow-up questions in private chat; new personal chats enable the remote assistant, multi-turn AI, and title-and-summary push by default; fixed replies stopping when a linked mailbox became invalid; improved inbox loading and top tabs. [View changelog](https://onemail.chat/changelog#v0-1-8)
 
-## 把重要来信送到飞书、企业微信和 QQ
+## Deliver important emails to Feishu, WeCom, and QQ
 
-一封邮件值得立刻打断你吗？让规则先筛一遍。你可以只接收新 Issue 的第一封通知，也可以等到约定时间，确认日报还没来再提醒。
+Does an email deserve to interrupt you right now? Let rules filter it first. You can receive only the first notification for a new GitHub issue, or wait until a scheduled time to confirm that the daily report has not arrived yet.
 
-| 你在等什么 | 在 onemail 里这样设置 | 聊天里会收到什么 |
+| What you are waiting for | How to set it up in onemail | What arrives in chat |
 | --- | --- | --- |
-| GitHub 仓库的新问题 | 筛选 GitHub 通知邮件，按仓库和 Issue 编号去重 | 同一问题的后续讨论不再反复提醒 |
-| 供应商调整报价 | 为每家供应商单独建规则，首封可识别金额作为基准 | 后续邮件片段中的首个金额发生变化时提醒核对 |
-| 每个工作日的日报 | 指定发件人、主题和检查时间 | 邮箱同步成功后，仍未找到当天日报才提醒 |
-| 客户承诺的交付 | 跟进“样件”和“签收单”两项 | 用匹配的邮件片段核对进度，由你确认完成 |
+| New issues in a GitHub repository | Filter GitHub notification emails and deduplicate by repository and issue number | Follow-up discussion on the same issue no longer triggers repeated alerts |
+| A supplier changing a quote | Create a separate rule for each supplier and use the first recognizable amount as the baseline | Alert for review when the first amount in later email snippets changes |
+| A daily report on each workday | Specify the sender, subject, and check time | Alert only if the report is still missing after the mailbox sync succeeds |
+| A deliverable a customer promised | Track two items such as "sample" and "signed receipt" | Use matching email snippets to verify progress, with completion confirmed by you |
 
-### 第一次连接
+### First-time setup
 
-1. 打开 **设置 → 智能与集成 → 消息通道**，选择飞书、企业微信或 QQ，扫码授权机器人。按提示完成私聊配对，保存并发送测试消息。
-2. 在 **AI 助手 → 自动化** 创建任务，或在对话中输入 `/watch 关注 dsh-imagegen 的新 Issue`。核对邮箱、匹配条件和接收会话。
-3. 先用最近 7 天的邮件预览命中结果。预览不会推送历史消息。确认后启用，保持 onemail 在电脑上运行并同步邮件。
+1. Open **Settings → AI & integrations → Message channels**, choose Feishu, WeCom, or QQ, and scan the QR code to authorize a bot. Follow the prompts to pair the private chat, save, and send a test message.
+2. Create a task in **AI Assistant → Automations**, or enter `/watch 关注 dsh-imagegen 的新 Issue` in a conversation. Review the mailbox, matching conditions, and destination conversation.
+3. Preview matches from the last 7 days first. Previews do not push historical messages. Once confirmed, enable the task and keep onemail running and syncing mail on this computer.
 
-新建本人私聊默认开启远程助手、AI 连续对话和「标题和摘要」。默认范围包括当前及以后启用且未隐藏的邮箱，可改为勾选指定邮箱。试试发送 `今天有哪些未读邮件？`，再追问 `第一封提到了什么？`。**草稿经你确认才会发出。** 群聊和 Webhook 只接收推送。
+New personal chats enable the remote assistant, multi-turn AI, and "title and summary" by default. The default scope covers all mailboxes that are enabled and not hidden now and in the future, and you can switch to specific mailboxes. Try asking `今天有哪些未读邮件？` (What unread emails do I have today?), then follow up with `第一封提到了什么？` (What did the first one say?). **Drafts are sent only after you confirm.** Group chats and webhooks receive pushes only.
 
-[查看各平台配置与权限](#消息通道) · [了解预览、去重和重试](#本地自动化)
+[Platform setup and permissions](#message-channels) · [Preview, deduplication, and retries](#local-automation)
 
-## 从原信到回复
+## From the original email to a reply
 
-- **今日**　集中查看多个邮箱的待回复、等待回信和承诺事项。点开待办就能回到原信。
-- **文档与知识库**　把报价单、合同和产品资料按分类和标签收好。写回复时选取需要的文档，点击引用即可回看原文件。
-- **AI 助手**　把长期项目对话置顶，按客户或项目分组。搜索分组名找回之前的讨论，对照原信修改草稿。
-- **附件与信息卡**　提取发票字段、查看会议邀请、复制验证码，或把发票清单导出为 Excel 和 CSV。
+- **Today**　Review replies needed, items to handle, items awaiting a response, and commitments across all mailboxes. Click a to-do to jump back to the original email.
+- **Documents & knowledge base**　File quotes, contracts, and product documents by category and tags. When writing a reply, select the documents you need and click a citation to reopen the source file.
+- **AI Assistant**　Pin long-running project conversations and group them by customer or project. Search group names to find earlier discussions, and revise drafts alongside the original email.
+- **Attachments & info cards**　Extract invoice fields, review meeting invitations, copy verification codes, or export invoice lists to Excel and CSV.
 
-## 使用指南
+## Guide
 
-[首次使用](#首次使用) · [快捷键](#快捷键) · [搜索语法](#搜索语法) · [工作流](#工作流) · [MCP](#mcp) · [更新与发布](#更新与发布)
+[Getting started](#getting-started) · [Keyboard shortcuts](#keyboard-shortcuts) · [Search syntax](#search-syntax) · [Workflows](#workflows) · [MCP](#mcp) · [Updates and releases](#updates-and-releases)
 
-## 核心信息卡
+## Info cards
 
-识别到可操作的信息后，onemail 在邮件正文右上角显示一张 216 像素宽的信息卡。可用宽度
-低于 624 像素时，卡片移到正文上方。低于 440 像素时，操作按钮排在卡片内容下方。
+When onemail detects actionable information, it shows a 216-pixel-wide info card in the top-right corner of the email body. When the available width is below 624 pixels, the card moves above the email body. Below 440 pixels, the action buttons are arranged below the card content.
 
-- 验证码保留前导零，多个号码可选择复制。邮件列表默认遮住数字，识别到过期时间后会停用复制按钮。
-- 发票卡展示识别出的金额和文件。可预览或下载原件，在附件中心标记报销状态并导出清单。
-- 会议邀请按本机时区显示时间，支持添加到本地日历。具备组织者、受邀身份和事件标识的标准邀请可起草正式参会回执，其他邀请可起草普通邮件回复。
-- 快递、客户请求、合同、订阅和外语邮件分别提供取件、截止时间、附件、合并查看和翻译操作。
+- Verification codes preserve leading zeros, and multiple codes can be selected and copied. The message list masks numbers by default, and the copy button is disabled once an expiration time is detected.
+- Invoice cards show the recognized amount and files. Preview or download the original file, mark reimbursement status in the Attachment Center, and export the list.
+- Meeting invitations show times in the local time zone and can be added to the local calendar. Standard invitations with an organizer, attendee identity, and event identifier can generate a formal RSVP; other invitations can generate a regular email reply.
+- Shipping notices, customer requests, contracts, subscriptions, and foreign-language emails offer actions such as tracking, deadlines, attachments, combined view, and translation.
 
-每封邮件最多展开一张卡。点卡片标题可切换有原文依据的候选类型，或选择「按普通邮件显示」。选择会随这封邮件保存。临时收起后可从标题栏恢复，在「设置 → 阅读」还可按账户和类型关闭卡片。
+Only one card can be expanded per email. Click the card title to switch between candidate types supported by the original text, or choose "Show as regular email." Your choice is saved with that email. If you dismiss a card temporarily, you can restore it from the title bar; in "Settings → Reading" you can also disable cards by account and type.
 
-## 工作流
+## Workflows
 
-- **今日**聚合待回复、待处理、等待回信和承诺事项，也可新建独立提醒，支持完成、延后和恢复。
-- **附件中心**可按账户、发件人、月份和文件类型筛选。正文检索支持已缓存的文字 PDF、DOCX 和文本文件，PDF 可跳至命中页。「仅看待核对」筛出字段缺失和疑似重复的票据。清单支持 Excel 和 CSV。
-- **发件箱**显示排队、发送中、失败及结果待核实的邮件。默认延迟 10 秒提交，撤销后恢复草稿。定时发送需要这台电脑运行 onemail。
-- **清理中心**支持预览订阅、推广、旧验证码、大邮件和重复通知。批量归档和删除有 7 秒撤销时间。
-- **项目**可按邮箱、关键词、成员和标签汇总邮件、待办、文件和会议，也可手动关联。报价对照从项目邮件正文提取明确的含税价、交期和付款条件，点击字段可查看原文。启用邮件内容分析后，可总结最近匹配的 20 封邮件。
-- **智能视图**可在全局搜索中命名并保存查询，保留当前邮箱范围。
-- **自然语言规则**可预览最近 30 天本地收件箱的匹配邮件、文件路径和跳过原因。保存发票时可指定多个供应商邮箱、选择目录并按开票月份归档。移入指定文件夹、删除和标记垃圾邮件需逐批确认。仅涉及已读、置顶、星标和标签的规则可在执行记录中撤销。
-- **快捷短语**可在写信正文输入 `/` 调用，键入 `/报价` 等名称后按回车插入。模板可引用收件人、公司、发件人和日期。
-- **桌面操作**支持从系统托盘写信或附上剪贴板图片。悬浮通知可打开原信、起草回复、延后、归档、标记已读，符合条件的验证邮件可直接复制验证码。
+- **Today** aggregates replies needed, items to handle, items awaiting a response, and commitments. You can also create standalone reminders and complete, postpone, or restore them.
+- **Attachment Center** filters by account, sender, month, and file type. Body search covers cached text PDFs, DOCX, and plain-text files, and PDF results can jump to the matching page. "Needs review only" surfaces invoices with missing fields or possible duplicates. Lists export to Excel and CSV.
+- **Outbox** shows queued, sending, failed, and delivery-unconfirmed messages. Sending is delayed by 10 seconds by default, and undoing restores the draft. Scheduled sending requires onemail to be running on this computer.
+- **Cleanup Center** previews subscriptions, promotions, old verification codes, large emails, and duplicate notifications. Bulk archive and delete offer a 7-second undo window.
+- **Projects** group emails, to-dos, files, and meetings by mailbox, keyword, member, and tags; you can also link items manually. Quote comparison extracts explicit tax-inclusive prices, lead times, and payment terms from project email bodies; click a field to view its source text. With email content analysis enabled, it can summarize the latest 20 matching emails.
+- **Smart views** let you name and save searches from global search while keeping the current mailbox scope.
+- **Natural-language rules** can preview matches, file paths, and skipped reasons across the local inbox for the last 30 days. Saving invoices lets you specify multiple supplier addresses, choose a folder, and file by invoice month. Moving to a specified folder, deleting, and marking as spam require batch-by-batch confirmation. Rules that only mark as read, pin, star, or label can be undone from the run history.
+- **Quick phrases** are available by typing `/` in the compose body; type a name such as `/报价` and press Enter to insert it. Templates can reference the recipient, company, sender, and date.
+- **Desktop actions** let you compose from the system tray or attach an image from the clipboard. Floating notifications can open the original email, start a reply, postpone, archive, or mark as read; eligible verification emails can be copied directly from the notification.
 
-## 本地自动化
+## Local automation
 
-「AI 助手 → 自动化」沿用原定时任务和历史。在「我的自动化」中输入需求，或在助手会话里用 `/watch 关注 dsh-imagegen 的新 Issue`。有可用分析模型时，需求会交给配置的模型转成结构化规则。若模型未配置或解析失败，界面会提示使用本地解析。请核对条件、账户范围、推送内容和接收会话，再确认启用。输入框中的说明本身不会在后台执行任意操作。
+"AI Assistant → Automations" reuses the existing scheduled tasks and history. Enter a request in "My Automations", or use `/watch 关注 dsh-imagegen 的新 Issue` in an assistant conversation. When an analysis model is available, the request is converted into a structured rule by the configured model. If no model is configured or parsing fails, the UI suggests using local parsing. Review the conditions, account scope, push content, and destination conversation before enabling the task. Text entered in the box never causes arbitrary actions to run in the background.
 
-- 新邮件监控使用本机收件箱的发件地址、主题和邮件片段。地址支持完整地址或 `@example.com`，同一栏用 `|` 分隔备选值。可按邮件 ID、主题或 GitHub 仓库与 Issue 编号去重。检测到验证码的邮件会跳过。
-- 历史试运行按 7、14 或 30 天预览，最多取本地最近 5000 封收件箱邮件。预览不发送消息，不会回放历史推送。实际监控从启用后新同步的来信开始，暂停期间已入库的来信不补推。历史片段与正式 AI 摘要可能不同。
-- 到点未收到提醒按本机时区检查当天来信，需所选邮箱在检查时间后同步成功。包含长期离线账户时，建议缩小邮箱范围。超过当天的未执行检查会跳过。
-- 金额变化取邮件片段中可识别的首个金额，首次作为基准。请按供应商、账单及币种分别建规则。跟进任务中以 `报价|交期` 指定需要核对的交付项，关键词命中仅作为证据，完成状态由用户确认。建议为不同供应商分别建任务。
-- 定时简报保留原模型与只读权限，可将结果发送到本人私聊。事件监控和定时任务均依赖本机应用运行并解锁。邮件同步频率决定提醒时效。运行记录保留最近 200 次，推送失败时可单独重试。对方已收到但未返回成功的情况下，手动重试可能重复投递。
+- New email monitoring uses the sender address, subject, and email snippet from the local inbox. Addresses can be full addresses or `@example.com`, and alternatives in the same field are separated by `|`. Deduplicate by message ID, subject, or GitHub repository plus issue number. Emails with verification codes are skipped.
+- Historical dry runs preview 7, 14, or 30 days and use at most the latest 5,000 local inbox messages. Previews do not send messages and never replay historical pushes. Live monitoring starts with mail synced after it is enabled; mail already stored while paused is not pushed retroactively. Historical snippets may differ from official AI summaries.
+- A "still missing at the scheduled time" check looks at today's mail in the local time zone and requires the selected mailbox to have synced successfully after the check time. If long-offline accounts are included, narrowing the mailbox scope is recommended. Checks missed past the day are skipped.
+- Amount changes use the first recognizable amount in the email snippet; the first occurrence becomes the baseline. Create separate rules by supplier, bill, and currency. In follow-up tasks, use `报价|交期` to specify the deliverables to verify; keyword matches are only evidence, and completion is confirmed by the user. Separate tasks per supplier are recommended.
+- Scheduled briefings retain the original model and read-only permissions and can send results to your own private chat. Event monitoring and scheduled tasks both depend on the local app running and unlocked. Mail sync frequency determines alert freshness. Run history keeps the latest 200 runs, and failed pushes can be retried individually. If the other side received a push but no success was returned, a manual retry may deliver it twice.
 
-### 消息通道
+### Message channels
 
-在「设置 → 智能与集成 → 消息通道」添加连接。每个接收会话单独建一条通道。账户、通道名称、运行摘要及跟进状态保存在本地，密钥和 Webhook 地址使用系统加密存储。群聊默认仅推标题。选择发送摘要可能包含邮件原文片段。外部机器人会收到已选内容，配置远程模型时也应先确认模型的数据处理范围。
+Add a connection in "Settings → AI & integrations → Message channels". Create one channel per destination conversation. Accounts, channel names, run summaries, and follow-up state are stored locally; secrets and webhook URLs are encrypted by the operating system. Group chats push titles only by default. Choosing summary pushes may include snippets of the original email. External bots receive the content you select, so review the model's data-handling policy before configuring a remote model.
 
-飞书、企业微信和 QQ 可选「扫码连接」。用对应手机客户端扫码，按平台提示创建或授权机器人。如果出现配对码，在刚连接的机器人私聊中发送完整指令。核对机器人和接收人后保存。扫码通道仅绑定私聊，保存前可调整邮箱范围、AI 私聊和推送内容。点击已配置通道的「对话」即可进入 AI 工具的「消息」并打开对应会话。取消会丢弃本地待保存的凭据，已在平台创建的机器人需在对应平台管理。切勿转发二维码或配对码。
+Feishu, WeCom, and QQ support "Scan to connect". Scan with the corresponding mobile app and follow the prompts to create or authorize a bot. If a pairing code appears, send the full instruction in the private chat with the bot you just connected. Review the bot and recipient, then save. QR-connected channels bind to private chats only; before saving, you can adjust the mailbox scope, AI private chat, and push content. Click "Chat" on a configured channel to open the corresponding conversation under "Messages" in the AI tool. Canceling discards credentials waiting to be saved locally; bots already created on the platform must be managed there. Never forward QR codes or pairing codes.
 
-已有机器人和群聊可使用「手动配置」。
+For existing bots and group chats, use "Manual setup".
 
-1. 飞书应用机器人填写 App ID、App Secret，选择本人私聊并配置本应用下的 Open ID，或填写群聊 Chat ID。启用机器人并授予发消息、接收与机器人单聊消息的权限。配置长连接事件 `im.message.receive_v1` 和卡片回调 `card.action.trigger`，发布并添加机器人。群聊需先邀机器人进群。
-2. 企业微信智能机器人使用 API 模式长连接，填写 Bot ID、Secret，以及本人 User ID 或群 Chat ID。
-3. QQ 使用 QQ 开放平台机器人 App ID、App Secret 和用户或群 OpenID。建议先给机器人发一条私聊，主动消息受平台权限和额度限制。私聊中复制箭头后的指令即可操作。
-4. 飞书群、企微群 Webhook 仅支持推送，使用未额外启用签名要求的 HTTPS 地址。通用 Webhook 以 JSON POST 发送 `{title, body}`，不跟随重定向。
-5. 保存后可主动发送一条测试消息。通道被任务引用时，变更接收目标应先解除绑定或新建通道。停用通道不会自动停用任务。
-6. 请核对本人私聊的接收人 ID。已有通道保留原授权。若移除或重新添加邮箱导致旧绑定失效，点击「使用全部启用的邮箱」，或通过「编辑」重选邮箱。仅长连接正常时也会显示「已连接」，它不代表已授权查信。
-7. 发送「查邮件 关键词」或「最新邮件」查询本机已同步的收件箱，最多返回 5 条，标明所属邮箱。可在 10 分钟内针对查询结果、打开的邮件或刚推送的邮件追问。开启 AI 私聊后，问题及相关邮件会交给所配置的模型处理。起草依赖允许邮件内容分析及可用模型。确认仅对当前草稿有效，10 分钟过期，重启或重配后失效。若提示发送结果待核实，请先检查已发送邮件。
+1. Feishu app bot: enter App ID and App Secret, choose a personal chat and configure the Open ID under this app, or enter a group Chat ID. Enable the bot and grant permissions to send messages and receive private messages to the bot. Configure the long-connection event `im.message.receive_v1` and card callback `card.action.trigger`, then publish and add the bot. For group chats, invite the bot to the group first.
+2. WeCom intelligent bot: use API-mode long connections and enter Bot ID, Secret, and your User ID or group Chat ID.
+3. QQ: use the QQ Open Platform bot App ID, App Secret, and your user or group OpenID. Sending a private message to the bot first is recommended; proactive messages are subject to platform permissions and quotas. Copy the instruction after the arrow in private chat to operate.
+4. Feishu group and WeCom group webhooks support pushing only; use an HTTPS URL that does not additionally require signing. Generic webhooks send JSON via POST with `{title, body}` and do not follow redirects.
+5. After saving, you can proactively send a test message. If a channel is referenced by a task, change the destination by removing the binding first or creating a new channel. Disabling a channel does not automatically disable its tasks.
+6. Verify the recipient ID of your personal chat. Existing channels keep their original authorization. If removing or re-adding a mailbox invalidates an old binding, click "Use all enabled mailboxes", or reselect mailboxes via "Edit". A channel can show "Connected" even when only the long connection is healthy; that does not mean it is authorized to read mail.
+7. Send `查邮件 关键词` (search mail by keyword) or `最新邮件` (latest mail) to query the locally synced inbox, returning up to 5 messages with their mailboxes clearly marked. Within 10 minutes, you can ask follow-ups about the query results, an opened email, or a newly pushed email. With AI private chat enabled, questions and related emails are sent to the configured model. Drafting depends on email-content analysis being allowed and a model being available. Confirmation applies only to the current draft and expires after 10 minutes, or after a restart or reconfiguration. If a send result is marked for verification, check Sent Mail first.
 
-### 自动化验证
+### Automation verification
 
-`npm run test:automation` 构建后运行机器人模拟回调和隔离 Electron 收件箱测试。测试数据均为合成数据，不使用个人账户或真实群聊。设置环境变量 `ONEMAIL_QR_SMOKE=1` 后，界面测试还会向三个平台申请临时二维码，验证显示和切换手动配置，不扫码、不授权。真实租户仍需验证平台权限、长连接、收发与卡片交互。
+`npm run test:automation` builds and then runs bot callback simulations and an isolated Electron inbox test. All test data is synthetic; no personal accounts or real group chats are used. Setting the environment variable `ONEMAIL_QR_SMOKE=1` also makes the UI test request temporary QR codes from all three platforms to verify display and switching to manual setup, without scanning or authorizing. Real tenants still need to verify platform permissions, long connections, sending and receiving, and card interactions.
 
-## 运行
+## Run locally
 
 ```powershell
 npm install
 npm run dev
 ```
 
-生产构建：
+Production build:
 
 ```powershell
 npm run build
 npm run dist
 ```
 
-输出在 `release/`：`onemail-Setup-*.exe` 安装器和 `onemail-Portable-*.exe`。
+Output goes to `release/`: the `onemail-Setup-*.exe` installer and `onemail-Portable-*.exe`.
 
-## 更新与发布
+## Updates and releases
 
-版本号以 `package.json` 为准。发布 Windows 安装器和更新元数据：
+The version in `package.json` is authoritative. To build the Windows installer and update metadata:
 
 ```powershell
 npm run release:win
 npm run release:checksums
 ```
 
-输出包括 `onemail-Setup-<version>-x64.exe`、`onemail-Portable-<version>-x64.exe`、
-NSIS 兼容的 `latest.yml` 和 `SHA256SUMS.txt`。在 GitHub 创建同版本标签的 Release，
-上传上述文件及其 `.blockmap`。客户端在 **设置 → 关于 → 检查更新** 中读取
-`dickpy/onemail` 的最新正式 Release，比较版本后下载官方安装器，校验 SHA-256 并静默安装。
+Outputs include `onemail-Setup-<version>-x64.exe`, `onemail-Portable-<version>-x64.exe`, NSIS-compatible `latest.yml`, and `SHA256SUMS.txt`. Create a GitHub Release with the matching version tag and upload the files above along with their `.blockmap` files. In **Settings → About → Check for updates**, the client reads the latest stable Release from `dickpy/onemail`, compares versions, downloads the official installer, verifies its SHA-256, and installs silently.
 
-开启「设置 → 通用 → 自动检查更新」的已安装版本会在启动后后台检查一次；
-便携版和开发构建也可以手动检查，但不会自动替换运行中的便携程序。
+Installed builds with "Settings → General → Automatically check for updates" enabled check once in the background after launch; portable and development builds can also check manually, but the running portable executable is not replaced automatically.
 
-完整界面与 AI 回归：
+Full UI and AI regression suites:
 
 ```powershell
 npm run test:inbox
 npm run test:features
 ```
 
-`test:inbox` 覆盖收件箱、回复、草稿、AI、快照、隐私和长列表回归。
-`test:features` 使用独立数据目录和本机模拟 SMTP 服务，覆盖卡片、连续切信、会议回执、规则、项目报价和附件搜索。用 Node 24 运行 `node scripts/card-regression.cjs` 可单独检查 320 个合成识别样例。
+`test:inbox` covers inbox, replies, drafts, AI, snapshots, privacy, and long-list regressions. `test:features` uses an isolated data directory and a local mock SMTP server to cover info cards, rapid message switching, meeting replies, rules, project quotes, and attachment search. Run `node scripts/card-regression.cjs` with Node 24 to separately check 320 synthetic recognition cases.
 
-## 多语言
+## Languages
 
-界面支持简体中文与英文，在 **设置 → 通用 → 语言** 中切换，立即生效并随设置持久化。
-托盘菜单、系统通知、OAuth 回调页和主进程错误提示也会跟随该语言。
+The interface supports Simplified Chinese and English. Switch in **Settings → General → Language**; the change takes effect immediately and persists with your settings. Tray menus, system notifications, OAuth callback pages, and main-process error messages also follow the selected language.
 
-翻译由 `i18next` + `react-i18next` 驱动，资源按域拆分在
-`src/renderer/src/i18n/locales/zh-CN/` 与 `src/renderer/src/i18n/locales/en-US/`
-（`common`、`mail`、`compose`、`settings`、`workspace`、`account`）；主进程文案在
-`src/main/i18n.ts`。新增文案时中英两份资源需要保持相同 key。
+Translations use `i18next` + `react-i18next`, with resources split by domain under `src/renderer/src/i18n/locales/zh-CN/` and `src/renderer/src/i18n/locales/en-US/` (`common`, `mail`, `compose`, `settings`, `workspace`, `account`); main-process strings live in `src/main/i18n.ts`. Keep the same keys in both Chinese and English resources when adding new strings.
 
-实机回归（需先启动带 `--remote-debugging-port=9333` 的构建）：
+Live regression (start a build with `--remote-debugging-port=9333` first):
 
 ```powershell
 node scripts/i18n-smoke.cjs
 ```
 
-## 首次使用
+## Getting started
 
-1. 添加账户，输入邮箱后会调用 Thunderbird 自动配置 / DNS 推断；
-2. Gmail、iCloud、Yahoo、Fastmail、163/126/Yeah、QQ/Foxmail 使用 App 专用密码或授权码；
-3. 网易邮箱（163、126、yeah.net、188）和 QQ 邮箱 / Foxmail 使用客户端授权码，需先在网页版开启 IMAP/SMTP 服务；
-4. Outlook 可以用 App 密码走 IMAP，也可以使用 Microsoft OAuth 走 Graph；
-5. 设置 → OAuth 中可填写自己的 Microsoft / Google Client ID；
-6. 设置 → AI 中填写 API 密钥后启用邮件要点、动态回复、草稿、翻译、每日简报和智能分类；
-   可以分别指定分类、摘要、分析、起草模型，并设置每日 Token 预算与最大并发。
+1. Add an account. After you enter your email address, Thunderbird autoconfiguration or DNS inference is used.
+2. Gmail, iCloud, Yahoo, Fastmail, 163/126/Yeah, and QQ/Foxmail use app-specific passwords or authorization codes.
+3. NetEase Mail (163, 126, yeah.net, 188) and QQ Mail / Foxmail use client authorization codes; enable IMAP/SMTP in their web settings first.
+4. Outlook can use an app password over IMAP, or Microsoft OAuth over Graph.
+5. Enter your own Microsoft or Google Client ID under Settings → OAuth.
+6. Enter an API key under Settings → AI to enable email highlights, dynamic replies, drafts, translation, daily briefings, and smart classification. You can configure separate models for classification, summaries, analysis, and drafting, plus a daily token budget and maximum concurrency.
 
-安装版会在 Windows 的“发送到”菜单创建 `onemail` 快捷方式；选中文件后可直接新建带附件的邮件。
+The installer creates an `onemail` shortcut in the Windows "Send to" menu; select files to start a new email with attachments.
 
-仓库里预置了一个禁用的“演示账户”，默认不参与统一收件箱和未读计数；
-在“设置 → 账户”里可以移除它。
+The repository includes a disabled "Demo Account" that is excluded from the unified inbox and unread counts by default. You can remove it in "Settings → Accounts".
 
-密码使用 Electron `safeStorage` 加密，落地在本机 `%APPDATA%\onemail-windows\data`。
+Passwords are encrypted with Electron `safeStorage` and stored locally under `%APPDATA%\onemail-windows\data`.
 
-## 快捷键
+## Keyboard shortcuts
 
-| 操作 | 默认 |
+| Action | Default |
 |---|---|
-| 新建邮件 | `Ctrl+N` |
-| 搜索 / 命令面板 | `Ctrl+K` |
-| 设置 | `Ctrl+,` |
-| 同步 | `F5` |
-| 回复 | `Ctrl+R` |
-| 回复全部 | `Ctrl+Shift+R` |
-| 转发 | `Ctrl+Shift+F` |
-| 归档 | `Ctrl+Shift+A` |
-| 删除 | `Delete` |
-| 星标 | `Ctrl+Shift+L` |
-| 置顶 | `Ctrl+Shift+P` |
-| 上一封 / 下一封 | `K` / `J` |
+| New email | `Ctrl+N` |
+| Search / command palette | `Ctrl+K` |
+| Settings | `Ctrl+,` |
+| Sync | `F5` |
+| Reply | `Ctrl+R` |
+| Reply all | `Ctrl+Shift+R` |
+| Forward | `Ctrl+Shift+F` |
+| Archive | `Ctrl+Shift+A` |
+| Delete | `Delete` |
+| Star | `Ctrl+Shift+L` |
+| Pin | `Ctrl+Shift+P` |
+| Previous / next message | `K` / `J` |
 
-可在设置 → 快捷键中修改。
+You can change these in Settings → Keyboard shortcuts.
 
-邮件列表支持批量选择、悬停快速操作、拖动到标签/文件夹/归档。归档和删除提供 7 秒撤销，
-多选审批会逐封列出邮件，用户可以排除其中任意项。附件支持预览、全部下载，以及从附件芯片直接拖出。
+The message list supports multi-select, hover quick actions, and dragging to labels, folders, or archive. Archive and delete offer a 7-second undo, and multi-select approvals list each email so you can exclude any of them. Attachments support preview, download all, and dragging directly out of the attachment chip.
 
-## 搜索语法
+## Search syntax
 
 ```
 from:alice
@@ -214,15 +203,11 @@ after:2026-01-01
 before:2026-12-31
 ```
 
-全局搜索也接受自然语言，例如「找出上个月收到的所有发票」「哪些客户超过三天没有回复我」。
-本地能解析的时间、发件人、合同、附件和等待状态优先离线处理；复杂描述会转换为结构化条件。
-结果会标明账户范围，打开服务器的云端搜索时不会扩大当前工作区。
+Global search also accepts natural language, for example "find all invoices received last month" or "which customers have not replied to me for more than three days". Times, senders, contracts, attachments, and waiting states that can be resolved locally are handled offline first; more complex descriptions are converted into structured conditions. Results show their account scope, and enabling server-side cloud search does not widen the current workspace.
 
 ## MCP
 
-设置 → MCP 打开“启用 MCP 服务器”后，onemail 启动时会自动拉起 MCP，并在页面里显示
-“运行中 / 未运行”和实际端点。也可以手动启动或停止；标准 Streamable HTTP 端点是
-`http://127.0.0.1:8765/mcp`。提供：
+In Settings → MCP, turn on "Enable MCP server" and onemail starts MCP automatically at launch, showing "Running / Not running" and the actual endpoint on the page. You can also start or stop it manually; the standard Streamable HTTP endpoint is `http://127.0.0.1:8765/mcp`. It provides:
 
 - `list_accounts`
 - `list_mail`
@@ -231,18 +216,16 @@ before:2026-12-31
 - `archive_mail` / `delete_mail` / `mark_read` / `star_mail` / `pin_mail`
 - `label_mail` / `snooze_mail` / `draft_mail` / `send_mail`
 
-写操作默认在 onemail 窗口中请求批准；批量操作会显示逐封清单和当前账户。一次 Agent 会话使用
-独立的临时 MCP 端点，只在该会话的账户范围内生效，结束后立即失效。
+Write operations request approval in the onemail window by default; bulk operations show a per-email list and the current account. Each agent session uses a dedicated temporary MCP endpoint that is scoped to that session's accounts and expires immediately when the session ends.
 
-点击“一键配置到 Codex”会启动 MCP，并把下面的配置写入
-`%USERPROFILE%\.codex\config.toml`（设置了 `CODEX_HOME` 时写入该目录），重启 Codex 后生效：
+Clicking "One-click setup for Codex" starts MCP and writes the following configuration to `%USERPROFILE%\.codex\config.toml` (or the directory set in `CODEX_HOME`); restart Codex to apply it:
 
 ```toml
 [mcp_servers.onemail]
 url = "http://127.0.0.1:8765/mcp"
 ```
 
-如果所用 Claude Code 版本只支持 stdio，可以通过桥接脚本连接：
+If your Claude Code version supports only stdio, connect through a bridge script:
 
 ```toml
 [mcp_servers.onemail]
@@ -250,45 +233,47 @@ command = "node"
 args = ["<repo>\\scripts\\onemail-mcp-bridge.mjs"]
 ```
 
-## AI Agent 与智能功能
+## AI agent and intelligent features
 
-点击窗口右上角的「邮件助手」打开面板。面板支持三种引擎：
+Click "Mail assistant" in the top-right corner of the window to open the panel. The panel supports three engines:
 
-- **内置**：使用设置 → AI 中的当前渠道，直接调用 onemail 工具，可搜索、读取、归档、置顶、起草和发送。
-- **Codex**：调用本机 `codex exec`，启用 MCP 后自动注入 `mcp_servers.onemail`，可读写邮件。
-- **Claude**：调用本机 `claude -p`，启用 MCP 后通过 `--mcp-config` 注入 onemail 工具；需要先安装并登录 Claude Code。
+- **Built-in**: uses the current provider from Settings → AI, calls onemail tools directly, and can search, read, archive, pin, draft, and send.
+- **Codex**: runs the local `codex exec`; when MCP is enabled, `mcp_servers.onemail` is injected automatically for reading and writing mail.
+- **Claude**: runs the local `claude -p`; when MCP is enabled, onemail tools are injected via `--mcp-config`. Claude Code must be installed and signed in first.
 
-外部引擎需要先在设置 → MCP 启用服务器。选择「只在本地运行」或为当前账户指定本地模型时，
-Codex 和 Claude 引擎会被禁用，邮箱工具也不会暴露给外部进程。写操作按 MCP 的批准设置执行。
+External engines require the server to be enabled under Settings → MCP first. When "On-device models only" is selected, or a local model is assigned to the current account, Codex and Claude engines are disabled and mailbox tools are not exposed to external processes. Write operations follow the MCP approval settings.
 
-其他智能功能：
+Other intelligent features:
 
-- **邮件要点**：提取诉求、截止时间和金额；仅保留能在原文连续找到的依据，点击依据高亮邮件原文。
-- **回复候选**：根据当前邮件生成适合的回复意图，也提供自定义意图。原位回复和完整撰写窗口共享同一份草稿。
-- **Composer AI**：改写、更短、更正式、翻译，支持选中文字局部修改；修改先显示前后差异，采用后可还原。
-- **每日简报**：过去 24 小时的可操作清单，覆盖数量与截断状态可见；支持打开原文、直接回复、加日程和延后提醒。
-- **智能分类**：设置 → AI 打开后，同步会批量分成主要 / 动态 / 推广 / 社交 / 订阅 / 收据 / 论坛；右键「归类为」可手动改判，改判会作为 few-shot 反馈给后续分类。
-- **历史会话**：Agent 面板头部的时钟按钮可切换最近 20 个会话。
-- **隐私与成本**：本地模式强制使用回环地址渠道；账户可单独指定本机模型；可选写作风格参考最近 5 封已发邮件；
-  Token 预算、并发、请求取消、短暂故障重试和 30 分钟结果缓存由主进程统一执行。
+- **Email highlights**: extract requests, deadlines, and amounts; only evidence found verbatim in the source is kept, and clicking evidence highlights it in the original email.
+- **Reply suggestions**: generate suitable reply intents for the current email, with custom intents also available. Inline replies and the full compose window share the same draft.
+- **Composer AI**: rewrite, shorten, make more formal, or translate, including edits to selected text only; changes show a before/after diff first and can be reverted after accepting.
+- **Daily briefing**: an actionable list for the past 24 hours, with coverage counts and truncation status visible; open the source, reply directly, add to calendar, or postpone reminders.
+- **Smart classification**: when enabled in Settings → AI, syncing batches messages into Primary / Updates / Promotions / Social / Subscriptions / Receipts / Forums; right-click "Classify as" to correct a result, and corrections are fed back to later classifications as few-shot examples.
+- **Conversation history**: the clock button in the Agent panel header switches among the 20 most recent sessions.
+- **Privacy and cost**: local mode forces loopback-only providers; each account can use its own local model; optional writing-style reference based on the 5 most recent sent emails; token budgets, concurrency, request cancellation, retries for transient failures, and 30-minute result caching are enforced by the main process.
 
-Agent、分类、简报和响应式界面的设计稿与验证脚本见 `docs/design/agent-ui-notes.md`。
+Design notes and verification scripts for the agent, classification, briefings, and responsive UI are in `docs/design/agent-ui-notes.md`.
 
-## 目录
+## Project structure
 
 ```
-src/main/        Electron 主进程、IMAP/Gmail/Graph、SQLite、AI 运行时、MCP
+src/main/        Electron main process, IMAP/Gmail/Graph, SQLite, AI runtime, MCP
 src/preload/     contextBridge API
-src/renderer/    React 界面
-docs/            逆向记录
+src/renderer/    React UI
+docs/            Reverse-engineering notes
 ```
 
-主要实现入口：
+Key implementation entry points:
 
-- `src/main/aiRuntime.ts`：本地模型限制、取消、并发、预算、重试和缓存。
-- `src/main/intelligence.ts`：邮件要点、24 小时简报和自然语言搜索转换。
-- `src/main/mailActions.ts`：多账户归档、删除、移动及标记的真实结果校验。
-- `src/renderer/src/components/MailView.tsx`：虚拟化列表、任务筛选、批量操作和拖放。
-- `src/renderer/src/components/InlineReply.tsx`：原位回复、动态意图、保存与发送预览。
+- `src/main/aiRuntime.ts`: local model restrictions, cancellation, concurrency, budgets, retries, and caching.
+- `src/main/intelligence.ts`: email highlights, 24-hour briefings, and natural-language search conversion.
+- `src/main/mailActions.ts`: real-result verification for multi-account archive, delete, move, and flag actions.
+- `src/renderer/src/components/MailView.tsx`: virtualized list, task filters, bulk actions, and drag-and-drop.
+- `src/renderer/src/components/InlineReply.tsx`: inline replies, dynamic intents, saving, and send preview.
 
-更多来自原版二进制的证据与映射见 [docs/reverse-engineering.md](docs/reverse-engineering.md)。
+## Community
+
+This project actively participates in and recognizes the [LINUX DO community](https://linux.do).
+
+[![认可linux.do](https://ld.xh.do/ld-badge.svg)](https://linux.do)
