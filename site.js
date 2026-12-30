@@ -31,7 +31,7 @@ function makePreview(image) {
     }
     if (serial !== request) return
     if (src !== image.getAttribute('src')) image.src = src
-    image.alt = label
+    image.alt = translate(label)
     ready()
   }
 }
@@ -72,7 +72,7 @@ if (mailbox) {
   const rail = [[0,26,35,29,'hub','助手首页'],[0,56,35,28,'tab-0','全部收件箱']]
   accounts.forEach((account,i) => {
     const key = 'demo-box' + i
-    labels[key] = account + ' 收件箱'
+    labels[key] = translate(account) + ' ' + translate('收件箱')
     regions[key] = [...sidebar,[204,0,64,25,'hub','AI 助手']]
     rail.push([0,84+24*i,37,24,key,account])
   })
@@ -82,7 +82,7 @@ if (mailbox) {
       links.replaceChildren()
       for (const [x,y,width,height,target,label] of [...rail,...regions[key]]) {
         const hit = document.createElement('button')
-        hit.setAttribute('aria-label',label)
+        hit.setAttribute('aria-label',translate(label))
         hit.style.cssText = 'left:'+x/7.4+'%;top:'+y/4.6+'%;width:'+width/7.4+'%;height:'+height/4.6+'%'
         hit.onclick = () => openScreen(target)
         links.append(hit)
@@ -113,11 +113,11 @@ for (const option of scenarios) {
 for (const button of document.querySelectorAll('.demo-confirm')) {
   button.addEventListener('click', () => {
     button.disabled = true
-    button.textContent = '✓ 已发送'
-    button.setAttribute('aria-label', '模拟发送完成')
+    button.textContent = translate('✓ 已发送')
+    button.setAttribute('aria-label', translate('模拟发送完成'))
     setTimeout(() => {
-      button.textContent = '确认发送'
-      button.setAttribute('aria-label', '演示确认发送，不会实际发信')
+      button.textContent = translate('确认发送')
+      button.setAttribute('aria-label', translate('演示确认发送，不会实际发信'))
       button.disabled = false
     }, 2800)
   })
@@ -139,8 +139,8 @@ const jumps = document.createElement('div')
 jumps.className = 'page-jumps'
 for (const [label, bottom] of [['回到顶部', false], ['直达底部', true]]) {
   const button = document.createElement('button')
-  button.title = label
-  button.setAttribute('aria-label', label)
+  button.title = translate(label)
+  button.setAttribute('aria-label', translate(label))
   button.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14M6 14l6-6 6 6M12 8v13"/></svg>'
   button.onclick = () => window.scrollTo({top: bottom ? document.documentElement.scrollHeight : 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'})
   jumps.append(button)
@@ -184,11 +184,14 @@ if (themeDemo) {
     current = index
     const [name,key,,tone] = catalog[index]
     display(key,name,() => {
-      by('.themes-demo h1').textContent = index === 2 ? '纸笺' : name
+      by('.themes-demo h1').textContent = translate(index === 2 ? '纸笺' : name)
       themeDemo.querySelectorAll('[data-index]').forEach(item => {
         item.setAttribute('aria-pressed', String(Number(item.dataset.index) === index))
       })
-      by('.instructions p').textContent = tone
+      by('.instructions p').textContent = english
+        ? (tone ? 'Choose ' + translate(name) + ' in Settings → Appearance → Desktop theme.'
+                : 'Install ' + translate(name) + ' from Plugins, then enable it in Settings → Appearance.')
+        : tone
         ? '在客户端「设置 → 外观 → 桌面主题」中选择' + name + '。'
         : '在客户端「插件市场」安装' + name + '，再前往「设置 → 外观」启用。'
     })
@@ -204,7 +207,7 @@ if (themeDemo) {
         : 'url(assets/art-'+key.split('-')[0]+'.png) center / cover'
       option.append(chip)
     }
-    option.append(index === 2 ? '纸笺' : name)
+    option.append(translate(index === 2 ? '纸笺' : name))
     parent.append(option)
   }
   featured.forEach(i => addOption(i,by('.favorites'),false))
@@ -251,8 +254,8 @@ if (follow) {
     if (!rail.classList.contains('added')) {
       rail.classList.add('added')
       rail.textContent = '✓'
-      rail.setAttribute('aria-label','打开或收起已添加的跟进工具')
-      tryTool.textContent = '＋ 新建跟进事项'
+      rail.setAttribute('aria-label',translate('打开或收起已添加的跟进工具'))
+      tryTool.textContent = translate('＋ 新建跟进事项')
     }
     form.hidden = false
     show(true)
