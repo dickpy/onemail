@@ -8,6 +8,8 @@
 
 **Every mailbox in one place. AI-assisted replies. Important updates sent straight to your chat.**
 
+[![LINUX DO: Community](https://img.shields.io/badge/LINUX%20DO-Community-1C7ED6?style=flat-square&labelColor=1f1f22)](https://linux.do)
+
 Windows x64 · IMAP / SMTP · Gmail API · Microsoft Graph
 
 [Website](https://onemail.chat/)　·　[Download for Windows](https://onemail-files-1259342303.cos.ap-shanghai.myqcloud.com/files/onemail-Setup-0.1.8-x64.exe)　·　[Changelog](https://onemail.chat/changelog)　·　[Report an issue](https://github.com/dickpy/onemail/issues)
@@ -271,9 +273,3 @@ Key implementation entry points:
 - `src/main/mailActions.ts`: real-result verification for multi-account archive, delete, move, and flag actions.
 - `src/renderer/src/components/MailView.tsx`: virtualized list, task filters, bulk actions, and drag-and-drop.
 - `src/renderer/src/components/InlineReply.tsx`: inline replies, dynamic intents, saving, and send preview.
-
-## Community
-
-This project actively participates in and recognizes the [LINUX DO community](https://linux.do).
-
-[![认可linux.do](https://ld.xh.do/ld-badge.svg)](https://linux.do)

@@ -8,6 +8,8 @@
 
 **多邮箱收信，AI 协助回复，重要进展送到你的聊天窗口。**
 
+[![LINUX DO: Community](https://img.shields.io/badge/LINUX%20DO-Community-1C7ED6?style=flat-square&labelColor=1f1f22)](https://linux.do)
+
 Windows x64 · IMAP / SMTP · Gmail API · Microsoft Graph
 
 [产品官网](https://onemail.chat/)　·　[下载 Windows 版](https://onemail-files-1259342303.cos.ap-shanghai.myqcloud.com/files/onemail-Setup-0.1.8-x64.exe)　·　[更新日志](https://onemail.chat/changelog)　·　[反馈问题](https://github.com/dickpy/onemail/issues)
@@ -292,9 +294,3 @@ docs/            逆向记录
 - `src/main/mailActions.ts`：多账户归档、删除、移动及标记的真实结果校验。
 - `src/renderer/src/components/MailView.tsx`：虚拟化列表、任务筛选、批量操作和拖放。
 - `src/renderer/src/components/InlineReply.tsx`：原位回复、动态意图、保存与发送预览。
-
-## 社区认可
-
-本项目积极参与并认可 [LINUX DO 社区](https://linux.do)。
-
-[![认可linux.do](https://ld.xh.do/ld-badge.svg)](https://linux.do)
