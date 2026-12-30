@@ -323,19 +323,3 @@ if (by('.site-stats')) {
   })
 }
 
-// Optional Pages counter. Keep the COS href working even without the API.
-if (location.protocol === 'https:' || location.hostname === 'localhost') {
-  async function siteClicks(method) {
-    try {
-      const res = await fetch('/api/downloads',{method,keepalive:true,credentials:'omit',cache:'no-store'})
-      if (res.ok && res.headers.get('content-type')?.includes('application/json')) {
-        showTotal('#website-count',(await res.json()).clicks)
-      }
-    } catch {}
-  }
-  if (by('#website-count')) siteClicks('GET')
-  for (const link of document.querySelectorAll('a[href$=".exe"]')) {
-    link.addEventListener('click',()=>siteClicks('POST'))
-    link.addEventListener('auxclick',e=>{if(e.button===1)siteClicks('POST')})
-  }
-}
