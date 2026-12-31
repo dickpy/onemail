@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "theme-sky",
+  "name": "云端邮局",
+  "nameEn": "Sky Post",
+  "variants": {
+    "light": {
+      "tokens": {
+        "--canvas": "#c9e8ff",
+        "--surface": "#ffffff",
+        "--tone": "#0965cc",
+        "--text": "#13253f",
+        "--muted": "#48617a",
+        "--hairline": "#2e639427",
+        "--post-fill": "#086adb",
+        "--post-ink": "#ffffff",
+        "--post-unread": "#e07916"
+      },
+      "backdrop": {
+        "gradient": "linear-gradient(160deg, #c9e8ff, #ffffff)"
+      },
+      "surfaces": {
+        "radius": 14
+      }
+    },
+    "dark": {
+      "tokens": {
+        "--canvas": "#14294a",
+        "--surface": "#182f4b",
+        "--tone": "#88caff",
+        "--text": "#f1f8ff",
+        "--muted": "#b1cbe0",
+        "--hairline": "#9acbff30",
+        "--post-fill": "#87cbff",
+        "--post-ink": "#112d48",
+        "--post-unread": "#ffbc61"
+      },
+      "backdrop": {
+        "gradient": "linear-gradient(160deg, #14294a, #182f4b)"
+      },
+      "surfaces": {
+        "radius": 14
+      }
+    }
+  }
+}

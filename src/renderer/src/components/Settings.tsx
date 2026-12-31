@@ -1,3 +1,4 @@
+import { postThemeSelection } from '../PostScene'
 import { IMSettings } from './IMSettings'
 import { DateField, LabelColor } from './FieldPicker'
 import { desktopStyles } from '../../../shared/types'
@@ -314,7 +315,7 @@ export function SettingsModal({ tab }: { tab: string }) {
                       ? `onemail-plugin://${plugin.id}/${plugin.preview.split('/').map(encodeURIComponent).join('/')}`
                       : ''
                     return <button key={plugin.id} type="button" className="theme-plugin-card" aria-pressed={active}
-                      onClick={() => applyNested('appearance', { themePluginId: plugin.id })}>
+                      onClick={() => applyNested('appearance', postThemeSelection(plugin.id))}>
                       <span className="theme-plugin-thumb">
                         {preview ? <img src={preview} alt="" draggable={false}/> : <i aria-hidden="true"/>}
                       </span>

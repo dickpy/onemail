@@ -1,3 +1,4 @@
+import { PostScene } from '../PostScene'
 import { Archive, ArrowLeft, ArrowRight, Check, Clock3, Contrast, Forward, Languages, Maximize2, MoreHorizontal, Type, Reply, ReplyAll, Search, ShieldAlert, Sparkles, Star, Tag, Trash2, X, ChevronDown, ZoomIn, ZoomOut } from 'lucide-react'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -731,6 +732,7 @@ export function Reader({
             alternatives={[]} choose={chooseCard}
             locate={locate} translate={()=>void translateMail()} translating={translationBusy} insight={null}/>}
         </div>
+        <PostScene id={settings?.appearance.themePluginId} slot="letter" />
       </div>
       <InlineReply key={message.id} message={message} onForward={() => replyDraft('forward')} />
       {selectionAsk ? <div className="selection-ask" style={{ left: selectionAsk.x, top: selectionAsk.y }}>

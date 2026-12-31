@@ -1,0 +1,18 @@
+{
+  "id": "theme-sky",
+  "name": "云端邮局",
+  "nameEn": "Sky Post",
+  "desc": "随风而来的纸飞机与云海上的邮差",
+  "descEn": "Airmail above the clouds",
+  "author": "onemail 官方",
+  "authorEn": "onemail",
+  "version": "1.0.0",
+  "category": "theme",
+  "kind": "theme",
+  "theme": "theme.json",
+  "preview": "assets/scene.png",
+  "icon": "palette",
+  "tone": "slate",
+  "verified": true,
+  "permissions": []
+}

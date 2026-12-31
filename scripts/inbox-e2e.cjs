@@ -827,16 +827,18 @@ async function main() {
       }
       await open()
       await page.locator('.theme-plugin-card').first().waitFor()
-      assert.equal(await page.locator('.theme-plugin-card').count(),4)
+      assert.equal(await page.locator('.theme-plugin-card').count(),7)
       await page.waitForFunction(()=>[...document.querySelectorAll('.theme-plugin-card img')].every(img=>img.naturalWidth>0))
       await screenshot('appearance')
       await hit('.adjustments summary')
       await page.locator('.adjustments select').nth(2).selectOption('cards')
       await page.locator('.app-shell[data-rows=cards]').waitFor()
       await close()
-      for (const id of ['coast','enoden','liquid','orbit','pure','stationery','paper','sand','carbon','forest','iris','codex','claude','mist']) {
+      const illustrated = ['sky','tabby','nightline']
+      await resize(1480,920)
+      for (const id of [...illustrated,'coast','enoden','liquid','orbit','pure','stationery','paper','sand','carbon','forest','iris','codex','claude','mist']) {
         await open()
-        const plugin = ['coast','enoden','liquid','orbit'].includes(id)
+        const plugin = [...illustrated,'coast','enoden','liquid','orbit'].includes(id)
         if (plugin) {
           await hit('.theme-plugin-card:has(img[src*="theme-'+id+'"])')
           await page.locator('html[data-theme-plugin="theme-'+id+'"]').waitFor()
@@ -850,8 +852,28 @@ async function main() {
           await page.locator('.rail-theme-button').nth(mode==='dark'?1:0).click()
           await page.locator('html[data-theme="'+mode+'"]').waitFor()
           await page.locator('.reader-subject').waitFor()
-          if (plugin) await page.waitForFunction(()=>document.querySelector('.theme-backdrop')?.style.backgroundImage.includes('onemail-plugin'))
+          if (illustrated.includes(id)) {
+            await page.waitForFunction(() => document.querySelector('.post-letter img')?.naturalWidth > 0)
+            assert(await page.locator('.post-letter').evaluate(scene => {
+              const body = scene.previousElementSibling.getBoundingClientRect()
+              return scene.getBoundingClientRect().top >= body.bottom - 1 &&
+                getComputedStyle(scene).pointerEvents === 'none'
+            }))
+          } else if (plugin) await page.waitForFunction(()=>document.querySelector('.theme-backdrop')?.style.backgroundImage.includes('onemail-plugin'))
           await screenshot(id+'-'+mode)
+        }
+        if (illustrated.includes(id)) {
+          await resize(950,660)
+          await page.locator('.reader-scroll').evaluate(scroll => {
+            const body = scroll.querySelector('.reader-body-with-core')
+            body.style.minHeight = '2000px'
+          })
+          assert.equal(await page.locator('.post-letter').evaluate(scene => scene.clientHeight),0)
+          await page.locator('.reader-body-with-core').evaluate(body => body.style.removeProperty('min-height'))
+          await resize(1480,920)
+          await page.emulateMedia({ reducedMotion:'reduce' })
+          assert.equal(await page.locator('.post-letter').evaluate(node => node.getAnimations({subtree:true}).length),0)
+          await page.emulateMedia({ reducedMotion:'no-preference' })
         }
         console.log('OK',id)
       }

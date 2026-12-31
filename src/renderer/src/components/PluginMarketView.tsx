@@ -1,3 +1,4 @@
+import { postThemeSelection } from '../PostScene'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -103,7 +104,7 @@ export function PluginMarketView() {
   const selectTheme = async (themePluginId: string) => {
     const current = useApp.getState().settings
     if (!current) return
-    const next = { ...current, appearance: { ...current.appearance, themePluginId } }
+    const next = { ...current, appearance: { ...current.appearance, ...postThemeSelection(themePluginId) } }
     await window.onemail.saveSettings(next)
     useApp.getState().setSettings(next)
   }

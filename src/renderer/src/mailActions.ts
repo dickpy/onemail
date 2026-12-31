@@ -94,6 +94,7 @@ export async function submitMessage(request: SendRequest, draftId: string) {
     state.toast('success',i18n.t('mail.toast.sent'))
     if (state.settings?.sounds.sent) playNotificationSound('sent',state.settings.sounds.volume)
   }
+  window.dispatchEvent(new Event("onemail:outgoing"))
   void state.loadMail()
 }
 

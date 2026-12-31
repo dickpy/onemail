@@ -1,0 +1,18 @@
+{
+  "id": "theme-nightline",
+  "name": "像素夜航",
+  "nameEn": "Midnight Express",
+  "desc": "月下的黑猫、流星与穿越城市的夜班车",
+  "descEn": "Moonlit rooftops and a passing night train",
+  "author": "onemail 官方",
+  "authorEn": "onemail",
+  "version": "1.0.0",
+  "category": "theme",
+  "kind": "theme",
+  "theme": "theme.json",
+  "preview": "assets/scene.png",
+  "icon": "palette",
+  "tone": "slate",
+  "verified": true,
+  "permissions": []
+}

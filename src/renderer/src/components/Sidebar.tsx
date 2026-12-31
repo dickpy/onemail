@@ -1,3 +1,4 @@
+import { PostScene } from '../PostScene'
 import { ConfirmDialog, promptValue } from './PromptDialog'
 import {
   Archive,
@@ -795,6 +796,7 @@ export function Sidebar() {
         </> : null}
       </> : null}
 
+      <PostScene id={settings?.appearance.themePluginId} slot="sidebar" />
     </div>
     <div className="nav-footer" aria-label={t('common.nav.groupFolders')}>
       {footer.map(([key, Icon]) => <button key={key} className={cn('nav-footer-button', view === 'mail' && active === key && 'active')}

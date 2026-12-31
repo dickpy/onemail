@@ -81,12 +81,12 @@ def publish():
     head = git('rev-parse','HEAD')
     require(gh('GET','/git/ref/heads/main')['object']['sha']==head,'main changed')
     require(gh('GET','')['permissions']['push'],'Missing GitHub write permission')
-    body = '- 修复 0.1.15 / 0.1.16 在应用内更新时，安装器随更新窗口进程退出而被系统连带终止、升级后仍是旧版本的问题。\n- 静默安装器改由 Windows 任务计划程序独立执行，安装完成后自动清理并直接重启新版；新版自身也不再依赖 Electron 更新窗口中转。\n- 官网升级提示精简为轻量链接，完整说明与下载统一放在更新日志。\n\n使用 0.1.11–0.1.14 的用户请手动下载并运行一次安装包覆盖升级；升级到 0.1.17 后，后续版本可在应用内正常更新。'
+    body = '- 新增三套动态主题「云端邮局」「橘猫值班中」「像素夜航」，可在设置的外观页或主题市场切换。\n- 纸飞机随发信起飞，橘猫在收到新邮件时探头，夜班列车穿过像素城市。开启「减少动态效果」即可关闭动画。\n- 插画随阅读区留白自动收起，长邮件和多附件优先显示内容。三套主题均移除了邮件列表左侧的彩色竖条，保留未读加粗和选中底色。\n\n使用 0.1.11–0.1.14 的用户请手动运行安装包覆盖升级。'
     release = next((r for r in gh('GET','/releases?per_page=100') if r['tag_name']==tag), None)
     if not release:
         release = gh('POST','/releases',json=dict(tag_name=tag,name='onemail '+tag,
             target_commitish=head,draft=True,body=body))
-    elif release.get('body','').strip() != body:
+    elif (release.get('body') or '').strip() != body:
         release = gh('PATCH','/releases/'+str(release['id']),json={'body':body})
     # A draft prepared before the website commit points at an ancestor of main.
     require(subprocess.run(['git','merge-base','--is-ancestor',release['target_commitish'],head],cwd=str(root)).returncode==0,'Check release target')
@@ -100,7 +100,7 @@ def publish():
         print('GitHub verified',name)
     publish_cos()
     if release['draft']:
-        gh('PATCH','/releases/'+str(release['id']),json={'draft':False,'make_latest':'true'})
+        gh('PATCH','/releases/'+str(release['id']),json={'tag_name':tag,'draft':False,'make_latest':'true'})
     require(gh('GET','/releases/latest')['tag_name']==tag,'Verify latest release')
     # Publish the complete website tree (HTML, language.js, site.js and referenced assets).
     subprocess.run(['node','website/deploy-pages.cjs'],check=True,cwd=str(root))

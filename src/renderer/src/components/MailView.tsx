@@ -1,3 +1,4 @@
+import { PostScene } from '../PostScene'
 import { adjustments } from '../Studio'
 import gemini from '../assets/ai/gemini.svg'
 import { Archive, Clock3, Copy, ListFilter, MailOpen, MoreHorizontal, Paperclip, PanelLeftClose, PanelLeftOpen, Pin, RefreshCw, Search, Star, Trash2, X, TriangleAlert, Inbox, ChevronDown } from 'lucide-react'
@@ -676,6 +677,7 @@ export function MailView() {
         onCompose={openComposer} toast={toast} onMore={(x,y) => openContext(selectedMessage.id,x,y)}
         onPrev={index > 0 ? () => void openRow(rows[index-1]).catch(report) : undefined}
         onNext={index >= 0 && index+1 < rows.length ? () => void openRow(rows[index+1]).catch(report) : undefined}/> : <div className="reader-placeholder">
+          <PostScene id={settings?.appearance.themePluginId} slot="empty" />
           <MailOpen size={34} strokeWidth={1.5}/><span>{loadingMessage ? t('mail.list.row.opening') : activeDraft ? t('mail.list.row.selectDraft') : t('mail.list.row.selectMessage')}</span>
         </div>}
     </div>

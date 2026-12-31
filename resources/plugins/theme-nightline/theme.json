@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "theme-nightline",
+  "name": "像素夜航",
+  "nameEn": "Midnight Express",
+  "variants": {
+    "light": {
+      "tokens": {
+        "--canvas": "#dae0fb",
+        "--surface": "#f7f8ff",
+        "--tone": "#146860",
+        "--text": "#18203a",
+        "--muted": "#505b7b",
+        "--hairline": "#39428028",
+        "--post-fill": "#237669",
+        "--post-ink": "#ffffff",
+        "--post-unread": "#ad5904"
+      },
+      "backdrop": {
+        "gradient": "linear-gradient(160deg, #dae0fb, #f7f8ff)"
+      },
+      "surfaces": {
+        "radius": 14
+      }
+    },
+    "dark": {
+      "tokens": {
+        "--canvas": "#0a0f26",
+        "--surface": "#111630",
+        "--tone": "#71ded0",
+        "--text": "#f1f4ff",
+        "--muted": "#b1bddc",
+        "--hairline": "#8ca4e12b",
+        "--post-fill": "#70d7c4",
+        "--post-ink": "#08272a",
+        "--post-unread": "#ffc669"
+      },
+      "backdrop": {
+        "gradient": "linear-gradient(160deg, #0a0f26, #111630)"
+      },
+      "surfaces": {
+        "radius": 14
+      }
+    }
+  }
+}

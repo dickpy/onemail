@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "theme-tabby",
+  "name": "橘猫值班中",
+  "nameEn": "Tabby on Duty",
+  "variants": {
+    "light": {
+      "tokens": {
+        "--canvas": "#ffedcb",
+        "--surface": "#fffbf4",
+        "--tone": "#944311",
+        "--text": "#402414",
+        "--muted": "#795842",
+        "--hairline": "#97481028",
+        "--post-fill": "#ffd06a",
+        "--post-ink": "#462006",
+        "--post-unread": "#d9421e"
+      },
+      "backdrop": {
+        "gradient": "linear-gradient(160deg, #ffedcb, #fffbf4)"
+      },
+      "surfaces": {
+        "radius": 14
+      }
+    },
+    "dark": {
+      "tokens": {
+        "--canvas": "#332119",
+        "--surface": "#30251d",
+        "--tone": "#ffc065",
+        "--text": "#fff1dd",
+        "--muted": "#d6bfa5",
+        "--hairline": "#f2cd9433",
+        "--post-fill": "#ffc065",
+        "--post-ink": "#43230f",
+        "--post-unread": "#ff8258"
+      },
+      "backdrop": {
+        "gradient": "linear-gradient(160deg, #332119, #30251d)"
+      },
+      "surfaces": {
+        "radius": 14
+      }
+    }
+  }
+}

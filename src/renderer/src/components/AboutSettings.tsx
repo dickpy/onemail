@@ -168,9 +168,9 @@ export function AboutSettings() {
 
   const remoteNotes = updateInfo?.notes?.trim()
   const latestLabel = remoteNotes && updateInfo?.latest || window.onemail.appVersion
-  const localNotes = window.onemail.appVersion === '0.1.17' && (i18n.language.startsWith('zh')
-    ? ["修复 0.1.15 / 0.1.16 应用内更新在安装阶段被中断、重启后仍是旧版本的问题。", "更新安装改由系统任务计划程序独立执行，不再受旧更新窗口进程退出影响。", "精简官网升级提示，旧版本说明统一收纳到更新日志。"]
-    : ["Fixed an issue where in-app updates from 0.1.15 / 0.1.16 aborted during installation and restarted into the old version.", "Updates now install via a standalone Task Scheduler process so closing the legacy update window cannot interrupt them.", "Simplified the website upgrade notice and moved full instructions to the changelog."])
+  const localNotes = window.onemail.appVersion === '0.1.18' && (i18n.language.startsWith('zh')
+    ? ["新增三套动态主题「云端邮局」「橘猫值班中」「像素夜航」，可在设置的外观页或主题市场切换。", "纸飞机随发信起飞，橘猫在收到新邮件时探头，夜班列车穿过像素城市。开启「减少动态效果」即可关闭动画。", "插画随阅读区留白自动收起，长邮件和多附件优先显示内容。三套主题均移除了邮件列表左侧的彩色竖条，保留未读加粗和选中底色。"]
+    : ["Three animated themes are available in Appearance and the theme gallery \u2014 Sky Post, Tabby on Duty and Midnight Express.", "Send a paper plane, see the cat peek out at new mail or watch a train cross the skyline. Enable Reduce Motion to turn off animations.", "Artwork makes room for long messages and attachments. All three themes use bold unread text and a tinted selection without colored side bars."])
 
   const linkRow = (Icon: typeof Globe, title: string, description: string, onClick: () => void, key: string) => (
     <button type="button" key={key} className="about-link-row" onClick={onClick}>

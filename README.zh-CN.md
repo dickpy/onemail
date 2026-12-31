@@ -12,13 +12,13 @@
 
 Windows x64 · IMAP / SMTP · Gmail API · Microsoft Graph
 
-[产品官网](https://onemail.chat/)　·　[下载 Windows 版](https://onemail-files-1259342303.cos.ap-shanghai.myqcloud.com/files/onemail-Setup-0.1.17-x64.exe)　·　[更新日志](https://onemail.chat/changelog)　·　[反馈问题](https://github.com/dickpy/onemail/issues)
+[产品官网](https://onemail.chat/)　·　[下载 Windows 版](https://onemail-files-1259342303.cos.ap-shanghai.myqcloud.com/files/onemail-Setup-0.1.18-x64.exe)　·　[更新日志](https://onemail.chat/changelog)　·　[反馈问题](https://github.com/dickpy/onemail/issues)
 
 </div>
 
 ![onemail 工作台，左侧汇总多邮箱的今日待办，右侧阅读原信](website/assets/detail.png)
 
-> **v0.1.17**　修复 0.1.15 / 0.1.16 在应用内更新时安装阶段被中断的问题，更新安装改由系统独立执行并自动重启新版。[查看更新日志](https://onemail.chat/changelog#v0-1-17)
+> **v0.1.18**　新增三套动态主题「云端邮局」「橘猫值班中」「像素夜航」，可在设置的外观页或主题市场切换。[查看更新日志](https://onemail.chat/changelog#v0-1-18)
 
 ## 把重要来信送到飞书、企业微信和 QQ
 

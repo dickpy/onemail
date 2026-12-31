@@ -1,0 +1,18 @@
+{
+  "id": "theme-tabby",
+  "name": "橘猫值班中",
+  "nameEn": "Tabby on Duty",
+  "desc": "奶油杏色信纸，趴在信封上打盹的橘猫",
+  "descEn": "Warm stationery and a sleepy postcat",
+  "author": "onemail 官方",
+  "authorEn": "onemail",
+  "version": "1.0.0",
+  "category": "theme",
+  "kind": "theme",
+  "theme": "theme.json",
+  "preview": "assets/scene.png",
+  "icon": "palette",
+  "tone": "slate",
+  "verified": true,
+  "permissions": []
+}

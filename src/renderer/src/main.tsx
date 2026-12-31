@@ -15,5 +15,6 @@ import './assistant-workspace.css'
 import './agent-tasks.css'
 import './navigation.css'
 import './mail-tools.css'
+import './post-scenes.css'
 
 ReactDOM.createRoot(document.getElementById('root')!).render(<App />)
