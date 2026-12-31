@@ -1,3 +1,5 @@
+import { requestBody } from './modelProfile'
+import type { ModelProfile } from '../shared/types'
 import { isMagpieUrl, isLocalModelChannel, isNativeLogin } from '../shared/aiProviders'
 import type { AIChannel, AIModelList, AIModelRequest, AIRequest, AIResult, Address, MessageDetail } from '../shared/types'
 import { getMessage, listMessages } from './db'
@@ -181,7 +183,7 @@ function providerError(value: unknown): string {
   return ''
 }
 
-async function callOpenAICompatible(prompt: string, model: string, baseUrl: string, key: string, temperature: number): Promise<ProviderReply> {
+async function callOpenAICompatible(prompt: string, model: string, baseUrl: string, key: string, temperature: number, profile?: ModelProfile): Promise<ProviderReply> {
   if (!key && !localUrl(baseUrl)) throw new Error(mainT('err.aiNoKey'))
   const response = await aiFetch(`${baseUrl}/chat/completions`, {
     method: 'POST',
@@ -189,7 +191,7 @@ async function callOpenAICompatible(prompt: string, model: string, baseUrl: stri
       'content-type': 'application/json',
       ...(key ? { authorization: `Bearer ${key}` } : {})
     },
-    body: JSON.stringify({
+    body: requestBody({
       model,
       temperature,
       max_tokens: 4096,
@@ -197,7 +199,7 @@ async function callOpenAICompatible(prompt: string, model: string, baseUrl: stri
         { role: 'system', content: SYSTEM_PROMPT },
         { role: 'user', content: prompt }
       ]
-    })
+    }, profile)
   })
   if (!response.ok) {
     const text = await response.text()
@@ -215,7 +217,7 @@ async function callOpenAICompatible(prompt: string, model: string, baseUrl: stri
   }
 }
 
-async function callAnthropic(prompt: string, model: string, baseUrl: string, key: string, temperature: number): Promise<ProviderReply> {
+async function callAnthropic(prompt: string, model: string, baseUrl: string, key: string, temperature: number, profile?: ModelProfile): Promise<ProviderReply> {
   if (!key) throw new Error(mainT('err.anthropicNoKey'))
   const response = await aiFetch(`${baseUrl}/messages`, {
     method: 'POST',
@@ -224,13 +226,13 @@ async function callAnthropic(prompt: string, model: string, baseUrl: string, key
       'x-api-key': key,
       'anthropic-version': '2023-06-01'
     },
-    body: JSON.stringify({
+    body: requestBody({
       model,
       max_tokens: 4096,
       temperature,
       system: SYSTEM_PROMPT,
       messages: [{ role: 'user', content: prompt }]
-    })
+    }, profile)
   })
   if (!response.ok) {
     const text = await response.text()
@@ -282,6 +284,7 @@ function finishGeneration(prepared: PreparedGeneration, reply: ProviderReply): A
     at: prepared.startedAt,
     kind: prepared.request.kind,
     model: prepared.model,
+    profile: prepared.channel.profiles?.[prepared.model],
     provider: prepared.channel.name,
     promptTokens,
     completionTokens,
@@ -348,7 +351,8 @@ async function streamOpenAICompatible(
   key: string,
   temperature: number,
   signal: AbortSignal,
-  onDelta: (delta: string) => void
+  onDelta: (delta: string) => void,
+  profile?: ModelProfile
 ): Promise<ProviderReply> {
   if (!key && !localUrl(baseUrl)) throw new Error(mainT('err.aiNoKey'))
   const response = await aiFetch(`${baseUrl}/chat/completions`, {
@@ -358,7 +362,7 @@ async function streamOpenAICompatible(
       accept: 'text/event-stream',
       ...(key ? { authorization: `Bearer ${key}` } : {})
     },
-    body: JSON.stringify({
+    body: requestBody({
       model,
       temperature,
       max_tokens: 4096,
@@ -367,7 +371,7 @@ async function streamOpenAICompatible(
         { role: 'system', content: SYSTEM_PROMPT },
         { role: 'user', content: prompt }
       ]
-    }),
+    }, profile),
     signal
   })
   if (!response.ok) {
@@ -425,7 +429,8 @@ async function streamAnthropic(
   key: string,
   temperature: number,
   signal: AbortSignal,
-  onDelta: (delta: string) => void
+  onDelta: (delta: string) => void,
+  profile?: ModelProfile
 ): Promise<ProviderReply> {
   if (!key) throw new Error(mainT('err.anthropicNoKey'))
   const response = await aiFetch(`${baseUrl}/messages`, {
@@ -436,14 +441,14 @@ async function streamAnthropic(
       'x-api-key': key,
       'anthropic-version': '2023-06-01'
     },
-    body: JSON.stringify({
+    body: requestBody({
       model,
       max_tokens: 4096,
       temperature,
       system: SYSTEM_PROMPT,
       messages: [{ role: 'user', content: prompt }],
       stream: true
-    }),
+    }, profile),
     signal
   })
   if (!response.ok) {
@@ -499,8 +504,8 @@ async function streamAnthropic(
 async function generate(request: AIRequest): Promise<AIResult> {
   const prepared = prepareGeneration(request)
   const reply = isAnthropic(prepared.baseUrl, prepared.model)
-    ? await callAnthropic(prepared.prompt, prepared.model, prepared.baseUrl, prepared.key, prepared.settings.temperature)
-    : await callOpenAICompatible(prepared.prompt, prepared.model, prepared.baseUrl, prepared.key, prepared.settings.temperature)
+    ? await callAnthropic(prepared.prompt, prepared.model, prepared.baseUrl, prepared.key, prepared.settings.temperature, prepared.channel.profiles?.[prepared.model])
+    : await callOpenAICompatible(prepared.prompt, prepared.model, prepared.baseUrl, prepared.key, prepared.settings.temperature, prepared.channel.profiles?.[prepared.model])
   return finishGeneration(prepared, reply)
 }
 
@@ -508,12 +513,12 @@ async function generateStreaming(request: AIRequest, signal: AbortSignal, onDelt
   const prepared = prepareGeneration(request)
   const anthropic = isAnthropic(prepared.baseUrl, prepared.model)
   const reply = anthropic
-    ? await streamAnthropic(prepared.prompt, prepared.model, prepared.baseUrl, prepared.key, prepared.settings.temperature, signal, onDelta)
-    : await streamOpenAICompatible(prepared.prompt, prepared.model, prepared.baseUrl, prepared.key, prepared.settings.temperature, signal, onDelta)
+    ? await streamAnthropic(prepared.prompt, prepared.model, prepared.baseUrl, prepared.key, prepared.settings.temperature, signal, onDelta, prepared.channel.profiles?.[prepared.model])
+    : await streamOpenAICompatible(prepared.prompt, prepared.model, prepared.baseUrl, prepared.key, prepared.settings.temperature, signal, onDelta, prepared.channel.profiles?.[prepared.model])
   if (!reply.text.trim() && !signal.aborted) {
     const fallback = anthropic
-      ? await callAnthropic(prepared.prompt, prepared.model, prepared.baseUrl, prepared.key, prepared.settings.temperature)
-      : await callOpenAICompatible(prepared.prompt, prepared.model, prepared.baseUrl, prepared.key, prepared.settings.temperature)
+      ? await callAnthropic(prepared.prompt, prepared.model, prepared.baseUrl, prepared.key, prepared.settings.temperature, prepared.channel.profiles?.[prepared.model])
+      : await callOpenAICompatible(prepared.prompt, prepared.model, prepared.baseUrl, prepared.key, prepared.settings.temperature, prepared.channel.profiles?.[prepared.model])
     if (fallback.text.trim()) {
       onDelta(fallback.text)
       return finishGeneration(prepared, fallback)

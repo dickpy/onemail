@@ -15,16 +15,20 @@ interface OptionsProps {
 
 export function ModelOptions({ ai, change }: OptionsProps) {
   const { t } = useTranslation()
+  const [cost, setCost] = useState<number>()
   const [tokens, setTokens] = useState(0)
   useEffect(() => {
     void window.onemail.aiUsage(5000).then(data => {
       const today = new Date().setHours(0, 0, 0, 0)
+      const priced = data.events.filter(e => e.at >= today && e.costUSD != null)
+      if (priced.length) setCost(priced.reduce((sum, e) => sum + e.costUSD!, 0))
       setTokens(data.events.filter(event => event.at >= today).reduce((sum, event) => sum + event.totalTokens, 0))
     }).catch(report)
   }, [])
   return <>
     <ModelSettings ai={ai} change={change} />
     <SettingsCard icon={Gauge} title={t('settings.ai.options.usageSummary', { tokens: tokens.toLocaleString() })}>
+      {cost != null && <p className="sc-note">{t('settings.ai.pricedUsage')} ≈ ${cost.toFixed(6)}</p>}
       <div className="sc-grid-2">
         <SettingsField setting="ai.options.dailyBudget">
           <input aria-label={t('settings.ai.options.dailyBudget')} className="input" type="number" min={0} step={1000} value={ai.dailyTokenBudget}

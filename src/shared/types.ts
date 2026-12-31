@@ -484,7 +484,17 @@ export type CategorySource = 'rule' | 'llm' | 'user'
 
 export type ModelAssignments = Pick<AISettings, 'model' | 'summaryModel' | 'draftModel' | 'classificationModel' | 'analysisModel'>
 
+export interface ModelProfile {
+  context?: number
+  output?: number
+  inputPrice?: number
+  outputPrice?: number
+  effort?: 'low' | 'medium' | 'high'
+  nativeEffort?: boolean
+}
+
 export interface AIChannel {
+  profiles?: Record<string, ModelProfile>
   loginProvider?: import('./aiProviders').LoginProvider
   id: string
   name: string
@@ -834,6 +844,7 @@ export interface AIResult {
 }
 
 export interface AIUsageEvent {
+  costUSD?: number
   id: string
   at: number
   kind: AIRequest['kind']

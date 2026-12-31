@@ -12,6 +12,33 @@ import { ConfirmDialog } from './PromptDialog'
 import { AI_PRESETS, inferPresetId } from './aiPresets'
 import { AIProviderIcon, ModelIcon } from './AIProviderIcon'
 
+const keyPages: Record<string, string> = {
+  deepseek: 'platform.deepseek.com/api_keys', qwen: 'bailian.console.aliyun.com/?tab=model#/api-key',
+  openai: 'platform.openai.com/api-keys', anthropic: 'console.anthropic.com/settings/keys',
+  gemini: 'aistudio.google.com/apikey', zai: 'z.ai/manage-apikey/apikey-list',
+  kimi: 'platform.moonshot.cn/console/api-keys', minimax: 'platform.minimaxi.com/user-center/basic-information/interface-key',
+  siliconflow: 'cloud.siliconflow.cn/account/ak', openrouter: 'openrouter.ai/settings/keys',
+  doubao: 'console.volcengine.com/ark/region:ark+cn-beijing/apikey', hunyuan: 'console.cloud.tencent.com/hunyuan/api-key',
+  wenxin: 'console.bce.baidu.com/qianfan/ais/console/apiKey', spark: 'console.xfyun.cn/',
+  stepfun: 'platform.stepfun.com/interface-key', baichuan: 'platform.baichuan-ai.com/console/apikey',
+  yi: 'platform.lingyiwanwu.com/apikeys', bigmodel: 'bigmodel.cn/usercenter/proj-mgmt/apikeys',
+  groq: 'console.groq.com/keys', mistral: 'console.mistral.ai/api-keys',
+  grok: 'console.x.ai/', together: 'api.together.ai/settings/api-keys',
+  perplexity: 'www.perplexity.ai/account/api/keys', nvidia: 'build.nvidia.com/',
+  'opencode-zen': 'opencode.ai/zen'
+}
+
+function KeyLink({ id }: { id?: string }) {
+  const { t } = useTranslation()
+  const page = id && keyPages[id]
+  return <button type="button" className="key-page" onClick={event => {
+    const url = String(new FormData(event.currentTarget.form!).get('baseUrl') ?? '').trim()
+    if (page) void window.onemail.openExternal('https://' + page)
+    else if (/^https?:\/\//i.test(url) && URL.canParse(url)) void window.onemail.openExternal(new URL(url).origin)
+    else (event.currentTarget.form?.elements.namedItem('baseUrl') as HTMLInputElement)?.reportValidity()
+  }}>{t('settings.ai.getKey')} ↗</button>
+}
+
 const roles = {
   model: 'ai.defaultModel',
   summaryModel: 'ai.summaryModel',
@@ -278,7 +305,7 @@ export function AddChannel({ add, close, hasMagpie }: { hasMagpie?: boolean; add
               placeholder={custom ? t('settings.ai.autoName') : preset.name}/></label>
           </div>
           {!custom && !service && <div className="provider-endpoint"><span>{t('settings.ai.baseUrl')}</span><code>{preset.baseUrl}</code></div>}
-          {!login && <p className="model-create-note">{t('settings.ai.keyStoredLocally')}</p>}
+          {!login && (preset.needsKey || custom) && <KeyLink id={preset.id}/>}
           {error && <div role="alert" className="field-error">{error}</div>}
         </section>
       </div>
@@ -308,6 +335,11 @@ export function AddChannel({ add, close, hasMagpie }: { hasMagpie?: boolean; add
 
 function ChannelEditDialog({ channel, save, close }: { channel: AIChannel; save(patch: Partial<AIChannel>): void; close(): void }) {
   const { t } = useTranslation()
+  const [profiles, setProfiles] = useState(channel.profiles ?? {})
+  const [model, setModel] = useState(channel.models[0] ?? '')
+  const profile = profiles[model] ?? {}
+  const update = (patch: typeof profile) => setProfiles({ ...profiles, [model]: { ...profile, ...patch } })
+  const preset = inferPresetId(channel)
   const [showKey, setShowKey] = useState(false)
   const [error, setError] = useState('')
   return <div className="mini-modal-backdrop" onMouseDown={event => {
@@ -323,7 +355,16 @@ function ChannelEditDialog({ channel, save, close }: { channel: AIChannel; save(
         setError(t('settings.ai.presetUrlRequired'))
         return
       }
-      save({ ...(name ? { name } : {}), baseUrl, ...(apiKey ? { apiKey } : {}) })
+      const invalid = Object.keys(profiles).find(id => {
+        const p = profiles[id]
+        return p.context && p.output && p.output >= p.context
+      })
+      if (invalid) {
+        setModel(invalid)
+        setError(t('settings.ai.invalidLimit'))
+        return
+      }
+      save({ profiles, ...(name ? { name } : {}), baseUrl, ...(apiKey ? { apiKey } : {}) })
     }}>
       <div className="model-create-head">
         <h3>{t('settings.ai.editChannel')}</h3>
@@ -342,6 +383,28 @@ function ChannelEditDialog({ channel, save, close }: { channel: AIChannel; save(
           </span>
         </label>}
       </div>
+      {!channel.loginProvider && preset !== 'ollama' && preset !== 'magpie' && <KeyLink id={preset}/>}
+      {model && <section className="profile-editor">
+        <strong>{t('settings.ai.profiles')}</strong>
+        <select className="select" aria-label={t('settings.ai.profiles')} value={model} onChange={e => setModel(e.target.value)}>
+          {channel.models.map(id => <option key={id}>{id}</option>)}
+        </select>
+        <small>{t('settings.ai.profileNote')}</small>
+        <div className="profile-grid">
+          {(['context','output','inputPrice','outputPrice'] as const).map((field,i) =>
+            <label key={field}>{t('settings.ai.' + ['contextSize','outputSize','priceIn','priceOut'][i])}
+              <input className="input" type="number" placeholder="—" min={i < 2 ? 1 : 0} step={i < 2 ? 1 : 'any'}
+                value={profile[field] ?? ''} onChange={e => update({ [field]: e.target.value === '' ? undefined : e.target.valueAsNumber })}/>
+            </label>)}
+        </div>
+        <label>{t('settings.ai.defaultThinking')}
+          <select className="select" value={profile.effort ?? ''} onChange={e => update({ effort: (e.target.value || undefined) as typeof profile.effort })}>
+            {['','low','medium','high'].map((v,i) => <option key={v} value={v}>{t('settings.ai.' + ['automatic','thinkLow','thinkMedium','thinkHigh'][i])}</option>)}
+          </select>
+        </label>
+        {preset !== 'anthropic' && <label><input type="checkbox" checked={!!profile.nativeEffort} onChange={e => update({nativeEffort:e.target.checked})}/> {t('settings.ai.sendEffort')}</label>}
+        <button type="button" className="key-page" onClick={() => setProfiles({...profiles,[model]:{}})}>{t('settings.ai.resetModel')}</button>
+      </section>}
       {error && <div role="alert" className="field-error">{error}</div>}
       <div className="model-toolbar model-create-actions">
         <button type="button" className="btn" data-cancel onClick={close}>{t('common.prompt.cancel')}</button>
@@ -757,7 +820,7 @@ export function ModelSettings({ ai, change }: { ai: AISettings; change(patch: Pa
                 <button className="icon-button channel-more" aria-label={t('settings.ai.channelActions')} aria-expanded={menuFor === channel.id}
                   onClick={() => setMenuFor(menuFor === channel.id ? undefined : channel.id)}><MoreHorizontal size={16}/></button>
                 {menuFor === channel.id && <div className="channel-menu" onPointerDown={event => event.stopPropagation()}>
-                  <button onClick={() => { setMenuFor(undefined); setTarget(channel.id); setDialog('edit') }}><Pencil size={14}/>{t('settings.ai.editChannel')}</button>
+                  <button onClick={() => { setMenuFor(undefined); setTarget(channel.id); setDialog('edit') }}><Pencil size={14}/>{t('settings.ai.editChannel')} · {t('settings.ai.profiles')}</button>
                   <button className="danger" onClick={() => { setMenuFor(undefined); setTarget(channel.id); setDialog('delete') }}><Trash2 size={14}/>{t('settings.ai.deleteChannel')}</button>
                 </div>}
               </div>

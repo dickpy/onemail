@@ -83,6 +83,9 @@ const ENGINE_KEY = 'onemail-agent-engine'
 const MODEL_KEY = 'onemail-agent-model'
 const MODEL_CHANNEL_KEY = 'onemail-agent-model-channel'
 const EFFORT_KEY = 'onemail-agent-effort'
+function effortKey(engine: string, channel: string, model: string) {
+  return channel ? `${EFFORT_KEY}.${engine}.${channel}.${model}` : `${EFFORT_KEY}.${engine}`
+}
 const LIBRARY_COUNT_KEY = 'onemail.library.count'
 const PANEL_SIZE_KEY = 'onemail.assistant-panel-size'
 const MIN_PANEL_WIDTH = 360
@@ -569,15 +572,9 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
       setModel(nextModel)
       setModelChannel(match?.channelId ?? '')
       const efforts = effortList(result.models, result, nextModel, match?.channelId)
-      const storedEffort = readStore(`${EFFORT_KEY}.${engine}`) as AgentEffort
-      const preferred = match?.defaultEffort
-      const nextEffort = efforts.includes(storedEffort)
-        ? storedEffort
-        : preferred && efforts.includes(preferred)
-          ? preferred
-          : efforts.includes('medium')
-            ? 'medium'
-            : (efforts[efforts.length - 1] ?? 'medium')
+      const storedEffort = readStore(match?.channelId ? effortKey(engine, match.channelId, nextModel) : `${EFFORT_KEY}.${engine}`) as AgentEffort
+      const preferred = match?.channelId ? match.defaultEffort : undefined
+      const nextEffort = preferred ?? (efforts.includes(storedEffort) ? storedEffort : efforts.includes('medium') ? 'medium' : efforts.at(-1) ?? 'medium')
       setEffort(nextEffort)
     }).catch(() => {
       if (cancelled) return
@@ -984,22 +981,17 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
     writeStore(`${MODEL_CHANNEL_KEY}.${engine}`, item.channelId ?? '')
     const found = catalog?.models.find((entry) => entry.id === item.id && (entry.channelId ?? '') === (item.channelId ?? ''))
     const efforts = effortList(catalog?.models, catalog, item.id, item.channelId)
-    const preferred = found?.defaultEffort
-    const next = efforts.includes(effort)
-      ? effort
-      : preferred && efforts.includes(preferred)
-        ? preferred
-        : efforts.includes('medium')
-          ? 'medium'
-          : efforts[efforts.length - 1] ?? 'medium'
+    const saved = item.channelId ? readStore(effortKey(engine, item.channelId, item.id)) as AgentEffort : effort
+    const preferred = item.channelId ? found?.defaultEffort : undefined
+    const next = preferred ?? (efforts.includes(saved) ? saved : efforts.includes('medium') ? 'medium' : efforts.at(-1) ?? 'medium')
     setEffort(next)
-    writeStore(`${EFFORT_KEY}.${engine}`, next)
+    if (!item.channelId) writeStore(`${EFFORT_KEY}.${engine}`, next)
     setMenuOpen(null)
   }
 
   const chooseEffort = (value: AgentEffort, close = true) => {
     setEffort(value)
-    writeStore(`${EFFORT_KEY}.${engine}`, value)
+    writeStore(effortKey(engine, modelChannel, model), value)
     if (close) setMenuOpen(null)
   }
 
@@ -1130,6 +1122,9 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
   const effortHint = (value: AgentEffort) =>
     EFFORT_META[value] ? t(EFFORT_META[value].descKey) : ''
   const currentEffortLabel = effortLabel(effort)
+  const meter = (value: AgentEffort) => <span aria-hidden className="effort-meter">
+    {effortOptions.map((level,i) => <i key={level} style={{height: 4 + 9*(i+1)/effortOptions.length, opacity:i <= effortOptions.indexOf(value) ? 1 : .22}}/>)}
+  </span>
   const effortShort = (value: AgentEffort) =>
     value === 'low' || value === 'medium' || value === 'high' ? t(`workspace.agent.effortShort.${value}`) : effortLabel(value)
   const permissionLabel = (mode: AgentPermissionMode) => t(`workspace.agent.permission.${mode}.label`)
@@ -1729,7 +1724,7 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
             </button>
             {effortOptions.length > 1 && <button type="button" className="agent-choice mp-effort-trigger" ref={effortTriggerRef}
               aria-haspopup="dialog" aria-expanded={menuOpen==='effort'} title={currentEffortLabel+' · '+effortHint(effort)}
-              onClick={()=>toggleMenu('effort')}>{effortShort(effort)}<ChevronDown size={11}/></button>}
+              onClick={()=>toggleMenu('effort')}>{meter(effort)}{effortShort(effort)}<ChevronDown size={11}/></button>}
             {busy
               ? <button type="button" className="agent-send stop" title={t('workspace.agent.stop')} onClick={stop}><Square size={12} /></button>
               : <button type="button" disabled={!input.trim() || catalogLoading || (workspace && !accounts.length)} className={cn('agent-send', (!input.trim() || catalogLoading || (workspace && !accounts.length)) && 'idle')} title={t('workspace.agent.send')} onClick={() => void send(input)}><ArrowUp size={17} strokeWidth={2.4} /></button>}
@@ -1792,9 +1787,9 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
               <span className="mp-name">{modelControlTitle}</span><ChevronDown size={13}/>
             </button>
             <div className="mp-heading">{t('workspace.agent.effortHead')}</div>
-            <div className="mp-segments">{effortOptions.map(value=><button key={value} aria-pressed={value===effort}
-              title={effortHint(value)} onClick={()=>chooseEffort(value)}>{effortShort(value)}</button>)}</div>
-            <small>{effortHint(effort)}</small>
+            <div className="mp-levels">{effortOptions.map(value => <button type="button" key={value} aria-pressed={value===effort}
+              onClick={()=>chooseEffort(value)}>{meter(value)}<span>{effortLabel(value)}<small>{effortHint(value)}</small></span>
+              {value===effort && <span aria-hidden>✓</span>}</button>)}</div>
           </div>
         </ModelPopup>}
         {workspace && menuOpen === 'mail' && <AgentReferences range={range} attached={attached}

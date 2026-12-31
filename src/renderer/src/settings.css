@@ -1495,3 +1495,11 @@ html[data-theme="dark"] .ai-provider-icon:is([data-preset="openai"], [data-prese
 @container about (max-width: 599px) {
   .about-overview .about-identity-card .sc-card-body { display: flex; align-items: stretch; }
 }
+
+.channel-edit.mini-modal {width:min(520px,94%);max-height:88vh;overflow:auto;grid-template-columns:minmax(0,1fr)}
+.key-page {justify-self:start;background:none;border:0;color:var(--accent);padding:2px 0;font-size:12px;cursor:pointer}
+.key-page:hover {text-decoration:underline}
+.profile-editor {display:grid;grid-template-columns:minmax(0,1fr);gap:10px;border-top:1px solid var(--border);padding-top:15px;font-size:13px}
+.profile-editor small,.profile-editor label {color:var(--muted);font-size:12px}
+.profile-editor :is(.select,.input) {display:block;width:100%;margin-top:4px;font-variant-numeric:tabular-nums}
+.profile-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px}

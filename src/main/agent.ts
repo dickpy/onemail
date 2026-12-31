@@ -1,3 +1,5 @@
+import { requestBody } from './modelProfile'
+import type { ModelProfile } from '../shared/types'
 import { inferPresetId, isLocalModelChannel } from '../shared/aiProviders'
 import { spawn } from 'node:child_process'
 import crypto from 'node:crypto'
@@ -329,6 +331,8 @@ function openAITools() {
 }
 
 async function streamOpenAI(options: {
+  profile?: ModelProfile
+  effort?: AgentEffort
   baseUrl: string
   key: string
   model: string
@@ -348,13 +352,13 @@ async function streamOpenAI(options: {
       'content-type': 'application/json',
       ...(key ? { authorization: `Bearer ${key}` } : {})
     },
-    body: JSON.stringify({
+    body: requestBody({
       model,
       temperature,
       stream: true,
       messages,
       ...(allowTools ? { tools: openAITools(), tool_choice: 'auto' } : {})
-    }),
+    }, options.profile, options.effort),
     signal
   })
   if (!response.ok) {
@@ -577,6 +581,7 @@ async function runOpenAIAgent(
   const picked = options.model?.trim()
   const model = picked || modelFor('analysis',channel)
   if (!model) throw new Error(mainT('err.noModel'))
+  options = { ...options, effort: options.effort ?? channel.profiles?.[model]?.effort }
   const temperature = effortTemperature(settings.temperature, options.effort)
   const toolBudget = effortRank(options.effort) <= 1 ? LOW_EFFORT_MAX_ROUNDS : MAX_ROUNDS
 
@@ -598,7 +603,7 @@ async function runOpenAIAgent(
   let estimated = false
 
   if (anthropic) {
-    const result = await runAnthropicLoop({ sessionId, model, baseUrl, key, temperature, maxRounds: toolBudget, messages, signal })
+    const result = await runAnthropicLoop({ profile: channel.profiles?.[model], sessionId, model, baseUrl, key, temperature, maxRounds: toolBudget, messages, signal })
     finalText = result.text
     promptTokens = result.prompt ?? estimateTokens(JSON.stringify(messages))
     completionTokens = result.completion ?? estimateTokens(finalText)
@@ -607,6 +612,7 @@ async function runOpenAIAgent(
     for (let round = 0; round <= toolBudget; round += 1) {
       const finalRound = round === toolBudget
       const result = await streamOpenAI({
+        profile: channel.profiles?.[model], effort: options.effort,
         baseUrl,
         key,
         model,
@@ -663,6 +669,7 @@ async function runOpenAIAgent(
     at: startedAt,
     kind: 'ask',
     model,
+    profile: channel.profiles?.[model],
     provider: channel.name,
     promptTokens,
     completionTokens,
@@ -697,6 +704,8 @@ type AnthropicContentBlock = {
 }
 
 async function streamAnthropicRound(options: {
+  profile?: ModelProfile
+  effort?: AgentEffort
   sessionId: string
   model: string
   baseUrl: string
@@ -716,7 +725,7 @@ async function streamAnthropicRound(options: {
       'x-api-key': key,
       'anthropic-version': '2023-06-01'
     },
-    body: JSON.stringify({
+    body: requestBody({
       model,
       max_tokens: 2400,
       temperature,
@@ -730,7 +739,7 @@ async function streamAnthropicRound(options: {
         }))
       } : {}),
       stream: true
-    }),
+    }, options.profile, options.effort),
     signal
   })
   if (!response.ok) {
@@ -835,6 +844,8 @@ async function streamAnthropicRound(options: {
 }
 
 async function runAnthropicLoop(options: {
+  profile?: ModelProfile
+  effort?: AgentEffort
   sessionId: string
   model: string
   baseUrl: string
@@ -860,7 +871,7 @@ async function runAnthropicLoop(options: {
   let text = ''
   for (let round = 0; round <= maxRounds; round += 1) {
     const finalRound = round === maxRounds
-    const streamed = await streamAnthropicRound({ sessionId, model, baseUrl, key, temperature, system, conversation, signal, allowTools: !finalRound })
+    const streamed = await streamAnthropicRound({ profile: options.profile, sessionId, model, baseUrl, key, temperature, system, conversation, signal, allowTools: !finalRound })
     promptTokens += streamed.prompt
     completionTokens += streamed.completion
     const blocks = streamed.content.map(({ partialJson: _partialJson, ...block }) => block)
@@ -895,6 +906,8 @@ async function runAnthropicLoop(options: {
 }
 
 async function completeOpenAI(options: {
+  profile?: ModelProfile
+  effort?: AgentEffort
   baseUrl: string
   key: string
   model: string
@@ -912,7 +925,7 @@ async function completeOpenAI(options: {
       'content-type': 'application/json',
       ...(key ? { authorization: `Bearer ${key}` } : {})
     },
-    body: JSON.stringify({
+    body: requestBody({
       model,
       temperature,
       max_tokens: 1600,
@@ -920,7 +933,7 @@ async function completeOpenAI(options: {
         { role: 'system', content: system },
         { role: 'user', content: prompt }
       ]
-    })
+    }, options.profile, options.effort)
   })
   if (!response.ok) {
     const text = await response.text()
@@ -938,6 +951,8 @@ async function completeOpenAI(options: {
 }
 
 async function completeAnthropic(options: {
+  profile?: ModelProfile
+  effort?: AgentEffort
   baseUrl: string
   key: string
   model: string
@@ -954,13 +969,13 @@ async function completeAnthropic(options: {
       'x-api-key': key,
       'anthropic-version': '2023-06-01'
     },
-    body: JSON.stringify({
+    body: requestBody({
       model,
       max_tokens: 1600,
       temperature,
       system,
       messages: [{ role: 'user', content: prompt }]
-    })
+    }, options.profile, options.effort)
   })
   if (!response.ok) {
     const text = await response.text()
@@ -1045,8 +1060,8 @@ async function generateCandidates(messageId: string): Promise<ReplyCandidate[]> 
   ].join('\n')
 
   const completed = isAnthropic(baseUrl, model)
-    ? await completeAnthropic({ baseUrl, key, model, system: REPLY_SYSTEM, prompt, temperature: 0.5 })
-    : await completeOpenAI({ baseUrl, key, model, system: REPLY_SYSTEM, prompt, temperature: 0.5 })
+    ? await completeAnthropic({ profile: channel.profiles?.[model], baseUrl, key, model, system: REPLY_SYSTEM, prompt, temperature: 0.5 })
+    : await completeOpenAI({ profile: channel.profiles?.[model], baseUrl, key, model, system: REPLY_SYSTEM, prompt, temperature: 0.5 })
   const candidates = parseReplyCandidates(completed.text)
   if (!candidates.length) throw new Error(mainT('err.noCandidates'))
 
@@ -1056,6 +1071,7 @@ async function generateCandidates(messageId: string): Promise<ReplyCandidate[]> 
     at: startedAt,
     kind: 'reply',
     model,
+    profile: channel.profiles?.[model],
     provider: channel.name,
     promptTokens,
     completionTokens,
@@ -1148,8 +1164,8 @@ async function classifyAccount(accountId: string, limit: number, force: boolean)
       ].join('\n')
       const startedAt = Date.now()
       const completed = isAnthropic(baseUrl, model)
-        ? await completeAnthropic({ baseUrl, key, model, system: CLASSIFY_SYSTEM, prompt, temperature: 0 })
-        : await completeOpenAI({ baseUrl, key, model, system: CLASSIFY_SYSTEM, prompt, temperature: 0 })
+        ? await completeAnthropic({ profile: channel.profiles?.[model], baseUrl, key, model, system: CLASSIFY_SYSTEM, prompt, temperature: 0 })
+        : await completeOpenAI({ profile: channel.profiles?.[model], baseUrl, key, model, system: CLASSIFY_SYSTEM, prompt, temperature: 0 })
       const results = parseClassifications(completed.text)
       const grouped = new Map<MailCategory, string[]>()
       for (const item of results) {
@@ -1169,6 +1185,7 @@ async function classifyAccount(accountId: string, limit: number, force: boolean)
         at: startedAt,
         kind: 'summary',
         model,
+        profile: channel.profiles?.[model],
         provider: channel.name,
         promptTokens,
         completionTokens,
@@ -1383,6 +1400,7 @@ export function listAgentModels(engine: AgentEngine): AgentModelCatalog {
       channelId: channel.id,
       channel: channel.name,
       provider: inferPresetId(channel),
+      defaultEffort: channel.profiles?.[id]?.effort,
       efforts: ['low', 'medium', 'high'] as AgentEffort[]
     })))
     const defaultRef = settings.modelRefs?.default

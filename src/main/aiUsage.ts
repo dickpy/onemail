@@ -1,3 +1,4 @@
+import type { ModelProfile } from '../shared/types'
 import crypto from 'node:crypto'
 import type { AIRequest, AIUsageEvent, AIUsageSnapshot } from '../shared/types'
 import { readJson, writeJson } from './store'
@@ -5,6 +6,7 @@ import { readJson, writeJson } from './store'
 const MAX_EVENTS = 5000
 
 export function recordAIUsage(input: {
+  profile?: ModelProfile
   at: number
   kind: AIRequest['kind']
   model: string
@@ -16,7 +18,11 @@ export function recordAIUsage(input: {
   durationMs: number
 }): void {
   const events = readJson<AIUsageEvent[]>('ai-usage', [])
-  events.push({ id: crypto.randomUUID(), ...input })
+  const { profile, ...event } = input
+  const costUSD = profile?.inputPrice != null && profile.outputPrice != null
+    ? (profile.inputPrice * input.promptTokens + profile.outputPrice * input.completionTokens) / 1e6
+    : undefined
+  events.push({ id: crypto.randomUUID(), ...event, costUSD })
   writeJson('ai-usage', events.slice(-MAX_EVENTS))
 }
 
