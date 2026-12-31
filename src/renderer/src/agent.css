@@ -1792,6 +1792,19 @@ html[data-motion="reduced"] .agent-panel.agent-floating { animation: none; }
 }
 .agent-option > span:not(.brand-mark, .ai-provider-icon) { flex: 1; min-width: 0; display: grid; gap: 1px; }
 .agent-option b { font-weight: 550; }
+.agent-option b:has(.agent-engine-missing) { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.agent-engine-missing {
+  flex: none;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--muted);
+  font-size: 9.5px;
+  font-style: normal;
+  font-weight: 600;
+  line-height: 1.55;
+}
+.agent-option:disabled { opacity: .62; cursor: not-allowed; }
 .agent-option small { font-size: 10.5px; color: var(--muted); }
 .agent-option[aria-selected=true], .agent-option[aria-pressed=true] { color: var(--link); background: var(--selection); }
 .agent-channel-link { margin-top: 5px; color: var(--link); font-size: 12px; }

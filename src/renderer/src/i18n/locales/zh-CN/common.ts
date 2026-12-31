@@ -20,6 +20,12 @@ export default {
   nav: {
     pinFolder: '置顶文件夹',
     unpinFolder: '取消置顶',
+    folderCreateHint: '整理邮件到自定义文件夹',
+    labelCreateHint: '用颜色标记重要邮件',
+    nameLabel: '名称',
+    accountLabel: '邮箱账户',
+    colorLabel: '颜色',
+    labelPreview: '标签预览',
     folderActions: '文件夹操作',
     openFolder: '打开',
     markAllRead: '全部标为已读',

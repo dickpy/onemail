@@ -137,6 +137,12 @@ export default {
       aiSettings: 'AI 与模型设置'
     },
     localOnlyEngine: '当前账户仅允许本机模型',
+    notInstalled: '未安装',
+    cliMissingShort: '未检测到本机 CLI，安装并登录后可用',
+    cliNotInstalled: '未检测到本机 {{name}} CLI',
+    codexInstall: '本机未检测到 Codex CLI。请先安装并登录 Codex。',
+    claudeInstall: '本机未检测到 Claude Code CLI。请先安装并登录 Claude Code。',
+    engineUnavailable: '未检测到 {{name}} CLI，已切换到内置 onemail 引擎',
     modelsTitle: '{{name}} 模型',
     modelsLoading: '正在读取模型…',
     modelsEmpty: '去设置里读取模型',

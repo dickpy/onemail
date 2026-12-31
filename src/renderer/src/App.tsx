@@ -49,6 +49,8 @@ export default function App() {
   const railAccount = useApp(state => state.accountFilter)
   const assistantScope = useApp(state => state.assistantScope)
   const enabledIds = useApp(state => JSON.stringify(state.accounts.filter(a => a.enabled && !a.hidden).map(a => a.id)))
+  const unreadBadge = useApp(state => state.accounts.filter(account => account.enabled && !account.hidden)
+    .reduce((sum, account) => sum + (state.unreadByAccount[account.id] || 0), 0))
   const closeMessage = useApp((state) => state.closeMessage)
   const [locked, setLocked] = useState(false)
   const [systemDark, setSystemDark] = useState(window.matchMedia('(prefers-color-scheme: dark)').matches)
@@ -70,6 +72,10 @@ export default function App() {
   useEffect(() => {
     void init()
   }, [init])
+
+  useEffect(() => {
+    void window.onemail.setUnreadCount(unreadBadge).catch(() => undefined)
+  }, [unreadBadge])
 
   useEffect(() => {
     void window.onemail.securityStatus().then((status) => setLocked(status.locked))

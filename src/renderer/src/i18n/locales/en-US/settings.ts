@@ -179,6 +179,8 @@ export default {
     markReadOnOpen: 'Mark as read when opened',
     markReadDelay: 'Mark-as-read delay (ms)',
     conversationView: 'Group by conversation',
+    loadRemoteImages: 'Show images in message bodies',
+    loadRemoteImagesDescription: 'Show images in emails by default. Turn off to block remote images until you choose Show images in a message.',
     textSize: 'Body text size',
     translationTarget: 'Translation target language'
   },

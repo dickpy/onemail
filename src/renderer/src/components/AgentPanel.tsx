@@ -321,6 +321,23 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
     const stored = readStore(ENGINE_KEY)
     return stored === 'codex' || stored === 'claude' || stored === 'builtin' ? stored : 'builtin'
   })
+  const [engineAvailability, setEngineAvailability] = useState<Record<AgentEngine, boolean> | null>(null)
+  const refreshEngines = () => {
+    void window.onemail.agentEngines().then((list) => {
+      const map = Object.fromEntries(list.map(item => [item.engine, item.available])) as Record<AgentEngine, boolean>
+      setEngineAvailability(map)
+    }).catch(() => undefined)
+  }
+  useEffect(() => { refreshEngines() }, [])
+  useEffect(() => {
+    if (!engineAvailability || engine === 'builtin' || engineAvailability[engine] !== false) return
+    const name = engine === 'codex' ? 'Codex' : 'Claude'
+    setEngine('builtin')
+    setModel('')
+    setModelChannel('')
+    writeStore(ENGINE_KEY, 'builtin')
+    toast('info', t('workspace.agent.engineUnavailable', { name }))
+  }, [engineAvailability, engine])
   const [catalog, setCatalog] = useState<AgentModelCatalog | null>(null)
   const [model, setModel] = useState('')
   const [effort, setEffort] = useState<AgentEffort>('medium')
@@ -852,6 +869,10 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
   const send = async (text: string) => {
     const prompt = text.trim()
     if (!prompt || busy || catalogLoading || (workspace && !accounts.length)) return
+    if (engine !== 'builtin' && engineAvailability?.[engine] === false) {
+      toast('info', t('workspace.agent.cliNotInstalled', { name: engine === 'codex' ? 'Codex' : 'Claude' }))
+      return
+    }
     if(workspace && /^(?:\/watch\s|\/自动化\s|创建自动化[：: ]|新建监控[：: ]|(?:帮我|请)?(?:持续监控|盯着|盯住|监控).+(?:提醒|推送|通知))/.test(prompt)){
       setTaskSeed(prompt.replace(/^(?:\/watch|\/自动化|创建自动化|新建监控)[：: ]\s*/,''))
       setInput('')
@@ -943,6 +964,10 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
   const chooseEngine = (value: AgentEngine) => {
     if (value !== 'builtin' && localOnly) {
       toast('info', t('workspace.agent.localOnlyEngine'))
+      return
+    }
+    if (value !== 'builtin' && engineAvailability?.[value] === false) {
+      toast('info', t('workspace.agent.cliNotInstalled', { name: value === 'codex' ? 'Codex' : 'Claude' }))
       return
     }
     if (value === engine) return
@@ -1680,7 +1705,7 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
               <span>{permissionLabel(permissionMode)}</span><ChevronDown size={10}/>
             </button>
             <button ref={engineTriggerRef} type="button" className="agent-choice agent-engine-trigger" aria-expanded={menuOpen === 'engine'}
-              title={t('workspace.agent.engineLabel')} onClick={() => openAnchoredMenu('engine', engineTriggerRef.current, 300)}>
+              title={t('workspace.agent.engineLabel')} onClick={() => { refreshEngines(); openAnchoredMenu('engine', engineTriggerRef.current, 300) }}>
               <EngineLogo id={engine} size={15}/><span>{agent.name}</span><ChevronDown size={11}/>
             </button>
             {activeUsage ? (
@@ -1720,14 +1745,23 @@ export function AgentPanel({ workspaceScope }: { workspaceScope?: string }) {
           </button>
         </div>}
         {menuOpen === 'engine' && <div className="agent-pop agent-choices engine" style={anchoredMenuStyle} role="dialog" aria-label={t('workspace.agent.engineLabel')}>
-          {AGENTS.map(item => <button key={item.id} className="agent-option" aria-pressed={item.id === engine}
-            disabled={item.id !== 'builtin' && !!localOnly}
-            title={item.id !== 'builtin' && localOnly ? t('workspace.agent.localOnlyEngine') : t(item.descKey)}
-            onClick={() => { chooseEngine(item.id); setMenuOpen(null) }}>
-            <EngineLogo id={item.id} size={17}/>
-            <span><b>{item.name}</b><small>{t(item.descKey)}</small></span>
-            {item.id === engine && <Check size={15}/>}
-          </button>)}
+          {AGENTS.map(item => {
+            const missing = item.id !== 'builtin' && engineAvailability?.[item.id] === false
+            const blocked = (item.id !== 'builtin' && !!localOnly) || missing
+            const title = item.id !== 'builtin' && localOnly
+              ? t('workspace.agent.localOnlyEngine')
+              : missing ? t(item.id === 'codex' ? 'workspace.agent.codexInstall' : 'workspace.agent.claudeInstall') : t(item.descKey)
+            return <button key={item.id} className="agent-option" aria-pressed={item.id === engine}
+              disabled={blocked} title={title}
+              onClick={() => { chooseEngine(item.id); setMenuOpen(null) }}>
+              <EngineLogo id={item.id} size={17}/>
+              <span>
+                <b>{item.name}{missing ? <i className="agent-engine-missing">{t('workspace.agent.notInstalled')}</i> : null}</b>
+                <small>{missing ? t('workspace.agent.cliMissingShort') : t(item.descKey)}</small>
+              </span>
+              {item.id === engine && <Check size={15}/>}
+            </button>
+          })}
         </div>}
         {menuOpen === 'permission' && <div className="agent-pop agent-choices permission" style={anchoredMenuStyle} role="dialog" aria-label={t('workspace.agent.permissionTitle')}>
           <div className="permission-menu-heading">{t('workspace.agent.permissionTitle')}</div>

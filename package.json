@@ -1,6 +1,6 @@
 {
   "name": "onemail-windows",
-  "version": "0.1.13",
+  "version": "0.1.14",
   "description": "onemail - a native multi-account mail client for Windows",
   "main": "./out/main/index.js",
   "author": "onemail",
@@ -121,6 +121,10 @@
           {
             "from": "resources/update-wait.ps1",
             "to": "update-wait.ps1"
+          },
+          {
+            "from": "resources/badge",
+            "to": "badge"
           }
     ],
     "win": {

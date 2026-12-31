@@ -20,6 +20,12 @@ export default {
   nav: {
     pinFolder: 'Pin folder',
     unpinFolder: 'Unpin folder',
+    folderCreateHint: 'Group mail into a custom folder',
+    labelCreateHint: 'Mark important mail with color',
+    nameLabel: 'Name',
+    accountLabel: 'Mailbox',
+    colorLabel: 'Color',
+    labelPreview: 'Label preview',
     folderActions: 'Folder actions',
     openFolder: 'Open',
     markAllRead: 'Mark all as read',

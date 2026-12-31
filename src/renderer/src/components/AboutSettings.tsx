@@ -162,9 +162,9 @@ export function AboutSettings() {
 
   const remoteNotes = updateInfo?.notes?.trim()
   const latestLabel = remoteNotes && updateInfo?.latest || window.onemail.appVersion
-  const localNotes = window.onemail.appVersion === '0.1.13' && (i18n.language.startsWith('zh')
-    ? ["重新整理邮件右键菜单：常用操作前置并分组，归类为、延后、移动到文件夹、复制到文件夹与标签统一为右侧二级子菜单。","未读邮件显示「标为已读」，已读邮件显示「标记为未读」；归类子菜单勾选当前分类，标签子菜单勾选已应用标签。","延后菜单支持 1 小时后、今天晚些时候、明天上午、周末与下周等快捷时间，并可直接选择自定义日期时间。"]
-    : ["Reorganized the mail context menu: frequent actions come first in clear groups, and Categorize, Snooze, Move to folder, Copy to folder and Labels share flyout submenus on the right.","Unread messages now show Mark as read while read messages show Mark as unread; the category submenu checks the current category and the labels submenu checks applied labels.","Snooze offers quick picks like In 1 hour, Later today, Tomorrow morning, Weekend and Next week, plus a custom date and time picker."])
+  const localNotes = window.onemail.appVersion === '0.1.14' && (i18n.language.startsWith('zh')
+    ? ["未读计数显示在任务栏图标与托盘图标右上角，全部读完后自动消失。","邮件正文图片默认显示；可在「设置 → 阅读 → 显示邮件正文图片」关闭。","Codex / Claude Code 未安装本机 CLI 时标记「未安装」并禁用；新建文件夹与标签弹窗重新设计。"]
+    : ["The unread count now sits on the top-right corner of the taskbar and tray icons and disappears when everything is read.","Images in message bodies load by default and can be turned off in Settings → Reading → Show images in message bodies.","Codex and Claude Code engines are marked Not installed and disabled when their local CLI is missing; the sidebar folder and label creation popups were redesigned."])
 
   const linkRow = (Icon: typeof Globe, title: string, description: string, onClick: () => void, key: string) => (
     <button type="button" key={key} className="about-link-row" onClick={onClick}>

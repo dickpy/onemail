@@ -720,6 +720,9 @@ export function SettingsModal({ tab }: { tab: string }) {
                   onChange={event => applyNested('reading', { markReadDelay: Math.max(0, Number(event.target.value)) })} />
               </SettingsField>
               <SwitchRow setting="reading.conversationView" value={local.reading.conversationView} onChange={value => applyNested('reading', { conversationView: value })} />
+              <SwitchRow setting="reading.loadRemoteImages" description={t('settings.reading.loadRemoteImagesDescription')}
+                value={local.reading.loadRemoteImages !== 'never'}
+                onChange={value => applyNested('reading', { loadRemoteImages: value ? 'always' : 'never' })} />
               <SettingsField setting="reading.textSize">
                 <div className="sc-inline-control">
                   <input type="range" aria-label={t('settings.reading.textSize')} min={12} max={22} value={local.reading.textSize} onChange={event => applyNested('reading', { textSize: Number(event.target.value) })} />

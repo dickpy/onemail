@@ -9,6 +9,7 @@ import type {
   AgentContext,
   AgentEffort,
   AgentEngine,
+  AgentEngineAvailability,
   AgentEvent,
   AgentModelCatalog,
   AgentModelOption,
@@ -1183,11 +1184,21 @@ async function classifyAccount(accountId: string, limit: number, force: boolean)
 }
 
 function findCodexBinary(): string | null {
+  const names = ['codex.exe', 'codex.cmd', 'codex.bat', 'codex']
+  for (const dir of (process.env.PATH ?? '').split(path.delimiter).filter(Boolean)) {
+    for (const name of names) {
+      const full = path.join(dir, name)
+      try {
+        if (fs.statSync(full).isFile()) return full
+      } catch {
+        // ignore
+      }
+    }
+  }
   const roots = [
     path.join(process.env.LOCALAPPDATA ?? '', 'OpenAI', 'Codex', 'bin'),
     path.join(process.env.APPDATA ?? '', 'npm')
   ].filter(Boolean)
-  const names = ['codex.exe', 'codex']
   for (const root of roots) {
     const queue = [root]
     let depth = 0
@@ -1232,6 +1243,16 @@ function findClaudeBinary(): string | null {
     }
   }
   return null
+}
+
+export function listAgentEngines(): AgentEngineAvailability[] {
+  const codex = findCodexBinary()
+  const claude = findClaudeBinary()
+  return [
+    { engine: 'builtin', available: true },
+    { engine: 'codex', available: Boolean(codex), binary: codex ?? undefined },
+    { engine: 'claude', available: Boolean(claude), binary: claude ?? undefined }
+  ]
 }
 
 function readTopLevelTomlString(text: string, key: string): string {
@@ -1429,7 +1450,8 @@ async function runCodexAgent(
     const child = spawn(binary, args, {
       cwd: os.tmpdir(),
       env: process.env,
-      windowsHide: true
+      windowsHide: true,
+      shell: /\.(cmd|bat)$/i.test(binary)
     })
     child.stdin.end()
     let buffer = ''

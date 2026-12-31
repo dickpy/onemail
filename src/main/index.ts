@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Menu, Tray, globalShortcut, nativeImage, shell, clipboard } from 'electron'
+import { app, BrowserWindow, Menu, Tray, globalShortcut, ipcMain, nativeImage, shell, clipboard } from 'electron'
 import path from 'node:path'
 import fs from 'node:fs'
 import crypto from 'node:crypto'
@@ -69,10 +69,50 @@ function iconIcoPath(): string {
   return path.join(resourcesDir(), 'icon.ico')
 }
 
+let unreadCountState = 0
+const badgeImageCache = new Map<string, ReturnType<typeof nativeImage.createFromPath>>()
+
+function unreadBadgeKey(count: number): string {
+  return count > 9 ? '9plus' : String(count)
+}
+
+function badgeImage(kind: 'taskbar' | 'tray', count: number) {
+  const key = `${kind}-${unreadBadgeKey(count)}`
+  let image = badgeImageCache.get(key)
+  if (!image) {
+    image = nativeImage.createFromPath(path.join(resourcesDir(), 'badge', `${key}.png`))
+    if (!image.isEmpty()) badgeImageCache.set(key, image)
+  }
+  return image
+}
+
 function applyWindowIcon(): void {
-  if (process.platform !== 'win32' || !mainWindow) return
-  const icon = nativeImage.createFromPath(iconIcoPath())
-  if (!icon.isEmpty()) mainWindow.setIcon(icon)
+  if (process.platform !== 'win32' || !mainWindow || mainWindow.isDestroyed()) return
+  const icon = unreadCountState > 0 ? badgeImage('taskbar', unreadCountState) : nativeImage.createFromPath(iconIcoPath())
+  if (icon && !icon.isEmpty()) mainWindow.setIcon(icon)
+}
+
+function applyTrayIcon(): void {
+  if (!tray) return
+  const image = unreadCountState > 0 ? badgeImage('tray', unreadCountState) : nativeImage.createFromPath(iconPath()).resize({ width: 32, height: 32 })
+  if (image && !image.isEmpty()) tray.setImage(image)
+  const tooltip = unreadCountState > 0
+    ? `onemail · ${unreadCountState === 1 ? mainT('taskbar.unreadOne') : mainT('taskbar.unreadMany', { count: String(unreadCountState) })}`
+    : 'onemail'
+  tray.setToolTip(tooltip)
+}
+
+function updateTaskbarUnread(count: number): void {
+  const unread = Math.max(0, Math.floor(Number(count) || 0))
+  if (unread === unreadCountState) return
+  unreadCountState = unread
+  // Draw the count into the top-right corner of the app icon itself; Windows'
+  // taskbar overlay is fixed to the bottom-right corner.
+  if (process.platform === 'win32') {
+    try { mainWindow?.setOverlayIcon(null, '') } catch {}
+  }
+  applyWindowIcon()
+  applyTrayIcon()
 }
 
 function createWindow(): void {
@@ -94,7 +134,6 @@ function createWindow(): void {
       spellcheck: true
     }
   })
-
   mainWindow.once('ready-to-show', () => {
     if (process.platform === 'win32' && mainWindow) {
       applyWindowIcon()
@@ -220,7 +259,7 @@ function updateTrayMenu() {
 function createTray(): void {
   try {
     tray = new Tray(nativeImage.createFromPath(iconPath()).resize({ width: 32, height: 32 }))
-    tray.setToolTip('onemail')
+    applyTrayIcon()
     updateTrayMenu()
     onEvent(event=>{if (event.type==='settings') updateTrayMenu()})
     tray.on('click', () => mainWindow?.show())
@@ -253,6 +292,10 @@ app.whenReady().then(async () => {
   createWindow()
   createTray()
   initializeIpc(() => mainWindow)
+  ipcMain.handle('app:set-unread-count', (_event, count: number) => {
+    updateTaskbarUnread(count)
+    return true
+  })
   if (settings.mcp.enabled) {
     try {
       const { startMcpServer } = await import('./mcp')

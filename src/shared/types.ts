@@ -864,6 +864,12 @@ export interface AIModelList {
 
 export type AgentEngine = 'builtin' | 'codex' | 'claude'
 
+export interface AgentEngineAvailability {
+  engine: AgentEngine
+  available: boolean
+  binary?: string
+}
+
 export type AgentEffort = 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra' | 'persistent'
 
 export interface AgentContext {
@@ -1327,6 +1333,7 @@ export interface OnemailAPI {
   taskDelete(id: string): Promise<void>
   taskRun(id: string): Promise<void>
   agentModels(engine: AgentEngine): Promise<AgentModelCatalog>
+  agentEngines(): Promise<AgentEngineAvailability[]>
   agentHistory(sessionId: string, limit?: number, range?: MailRange): Promise<AgentMessage[]>
   updateAgentSession(id: string, change: { title?: string; pinned?: boolean; remove?: boolean }, range: MailRange): Promise<void>
   agentSessions(limit?: number, range?: MailRange): Promise<AgentSession[]>
@@ -1340,6 +1347,7 @@ export interface OnemailAPI {
   stopMCP(): Promise<void>
   configureMcpForCodex(): Promise<{ path: string; url: string }>
   openExternal(url: string): Promise<void>
+  setUnreadCount(count: number): Promise<boolean>
   showMessageWindow(messageId: string): Promise<void>
   openConversationWindow(messageId: string): Promise<void>
   showComposeWindow(draft?: Partial<Draft>): Promise<void>

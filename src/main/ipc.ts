@@ -107,7 +107,7 @@ import { getSettings, loadRules, readJson, readSecret, saveSettings, writeJson, 
 import { syncAccount, syncAll, getSyncStatuses, startSyncLoop } from './sync'
 import { emit, onEvent } from './events'
 import { listAIModels, runAI, testAI } from './ai'
-import { cancelAgent, classifyMail, listAgentModels, startAgent, suggestReplies } from './agent'
+import { cancelAgent, classifyMail, listAgentEngines, listAgentModels, startAgent, suggestReplies } from './agent'
 import { getDailyBrief, insights, interpretSearch } from './intelligence'
 import { cancelAI, resetAI } from './aiRuntime'
 import { registerAttachments, resolveInlineImages } from './attachments'
@@ -1182,6 +1182,7 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
   })
   ipcMain.handle('agent:start', (_event, request: AgentStartRequest) => startAgent(request))
   ipcMain.handle('agent:models', (_event, engine: AgentStartRequest['engine']) => listAgentModels(engine ?? 'builtin'))
+  ipcMain.handle('agent:engines', () => listAgentEngines())
   ipcMain.handle('agent:cancel', (_event, sessionId: string) => cancelAgent(sessionId))
   ipcMain.handle('agent:history', (_event, sessionId: string, limit?: number, range?:MailRange) => listAgentMessages(sessionId, limit,range ?? {}, true))
   ipcMain.handle('agent:update-session', (_event, ...args: Parameters<typeof updateAgentSession>) => updateAgentSession(...args))

@@ -137,6 +137,12 @@ export default {
       aiSettings: 'AI & model settings'
     },
     localOnlyEngine: 'This account only allows on-device models',
+    notInstalled: 'Not installed',
+    cliMissingShort: 'CLI not found — install and sign in to use it',
+    cliNotInstalled: '{{name}} CLI was not found on this computer',
+    codexInstall: 'Codex CLI was not found. Install and sign in to Codex first.',
+    claudeInstall: 'Claude Code CLI was not found. Install and sign in to Claude Code first.',
+    engineUnavailable: '{{name}} CLI was not found; switched to the built-in onemail engine',
     modelsTitle: '{{name}} models',
     modelsLoading: 'Loading models…',
     modelsEmpty: 'Load models in settings',

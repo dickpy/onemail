@@ -2,6 +2,7 @@ import { ConfirmDialog, promptValue } from './PromptDialog'
 import {
   Archive,
   Bookmark,
+  Check,
   ChevronDown,
   ChevronRight,
   ChevronUp,
@@ -26,6 +27,7 @@ import {
   SquarePen,
   Star,
   Sun,
+  Tag,
   Trash2,
   Users,
   X
@@ -349,24 +351,42 @@ export function Sidebar() {
 
   const creatorForm = (kind: 'folder' | 'label') => {
     if (creator !== kind) return null
-    return <form className="nav-create-card nav-create-pop" onSubmit={event => { event.preventDefault(); void submitCreator() }}>
-      <div className="nav-create-title">
-        <span>{t(kind === 'folder' ? 'common.nav.newFolder' : 'common.nav.newLabel')}</span>
-        <button type="button" className="icon-button" onClick={() => setCreator(null)} aria-label={t('common.common.cancel')}><X size={12}/></button>
+    return <form className={cn('nav-create-card', 'nav-create-pop', `is-${kind}`)} onSubmit={event => { event.preventDefault(); void submitCreator() }}>
+      <div className="nav-create-head">
+        <span className="nav-create-glyph">{kind === 'folder' ? <Folder size={17}/> : <Tag size={17}/>}</span>
+        <div className="nav-create-heading">
+          <b>{t(kind === 'folder' ? 'common.nav.newFolder' : 'common.nav.newLabel')}</b>
+          <small>{t(kind === 'folder' ? 'common.nav.folderCreateHint' : 'common.nav.labelCreateHint')}</small>
+        </div>
+        <button type="button" className="nav-create-close" onClick={() => setCreator(null)} aria-label={t('common.common.cancel')}><X size={14}/></button>
       </div>
-      <input autoFocus className="input" value={creatorName} onChange={event => setCreatorName(event.target.value)}
-        placeholder={t(kind === 'folder' ? 'settings.folders.newName' : 'settings.labels.newName')} />
-      {visible.length > 1 && <select className="select" value={creatorAccount} onChange={event => setCreatorAccount(event.target.value)}>
-        {visible.map(account => <option key={account.id} value={account.id}>{account.displayName || account.email}</option>)}
-      </select>}
-      {kind === 'label' && <div className="nav-color-row" role="group" aria-label={t('settings.labels.color')}>
-        {labelColors.map(color => <button key={color} type="button" aria-label={color} aria-pressed={creatorColor === color}
-          className={cn(creatorColor === color && 'active')} style={{ background: color }} onClick={() => setCreatorColor(color)} />)}
+      <label className="nav-create-field">
+        <span>{t('common.nav.nameLabel')}</span>
+        <input autoFocus className="input" value={creatorName} onChange={event => setCreatorName(event.target.value)}
+          placeholder={t(kind === 'folder' ? 'settings.folders.newName' : 'settings.labels.newName')} />
+      </label>
+      {visible.length > 1 && <label className="nav-create-field">
+        <span>{t('common.nav.accountLabel')}</span>
+        <select className="select" value={creatorAccount} onChange={event => setCreatorAccount(event.target.value)}>
+          {visible.map(account => <option key={account.id} value={account.id}>{account.displayName || account.email}</option>)}
+        </select>
+      </label>}
+      {kind === 'label' && <div className="nav-create-field">
+        <span>{t('common.nav.colorLabel')}</span>
+        <div className="nav-color-row" role="group" aria-label={t('settings.labels.color')}>
+          {labelColors.map(color => <button key={color} type="button" aria-label={color} aria-pressed={creatorColor === color}
+            className={cn('nav-color-dot', creatorColor === color && 'active')} style={{ background: color }} onClick={() => setCreatorColor(color)}>
+            {creatorColor === color ? <Check size={13}/> : null}
+          </button>)}
+        </div>
+        <div className="nav-color-preview">
+          <span className="nav-color-pill" style={{ background: creatorColor }}>{creatorName.trim() || t('common.nav.labelPreview')}</span>
+        </div>
       </div>}
       <div className="nav-create-actions">
         <button type="button" className="btn" onClick={() => setCreator(null)}>{t('common.common.cancel')}</button>
         <button type="submit" className="btn primary" disabled={!creatorName.trim() || !creatorAccount || creatorBusy}>
-          {creatorBusy ? <span className="spinner" /> : null}
+          {creatorBusy ? <span className="spinner" /> : kind === 'folder' ? <FolderPlus size={14}/> : <Tag size={14}/>}
           {t(kind === 'folder' ? 'settings.folders.create' : 'settings.labels.add')}
         </button>
       </div>
@@ -703,7 +723,7 @@ export function Sidebar() {
           <PopoverTrigger asChild>
             <button type="button" className="nav-section-action" title={t('common.nav.newFolder')} aria-label={t('common.nav.newFolder')}><Plus size={13}/></button>
           </PopoverTrigger>
-          <PopoverContent side="top" align="start" sideOffset={8} collisionPadding={12} className="w-[300px] p-0">
+          <PopoverContent side="top" align="start" sideOffset={8} collisionPadding={12} className="nav-create-popover w-[316px] p-0">
             {creator === 'folder' && creatorForm('folder')}
           </PopoverContent>
         </Popover>
@@ -729,7 +749,7 @@ export function Sidebar() {
           <PopoverTrigger asChild>
             <button type="button" className="nav-section-action" title={t('common.nav.newLabel')} aria-label={t('common.nav.newLabel')}><Plus size={13}/></button>
           </PopoverTrigger>
-          <PopoverContent side="top" align="start" sideOffset={8} collisionPadding={12} className="w-[300px] p-0">
+          <PopoverContent side="top" align="start" sideOffset={8} collisionPadding={12} className="nav-create-popover w-[316px] p-0">
             {creator === 'label' && creatorForm('label')}
           </PopoverContent>
         </Popover>

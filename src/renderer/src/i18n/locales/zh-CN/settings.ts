@@ -179,6 +179,8 @@ export default {
     markReadOnOpen: '打开邮件后标为已读',
     markReadDelay: '标为已读的延迟（毫秒）',
     conversationView: '按对话整理',
+    loadRemoteImages: '显示邮件正文图片',
+    loadRemoteImagesDescription: '默认显示邮件里的图片；关闭后将拦截远程图片，可在邮件中手动点击「显示图片」。',
     textSize: '正文字号',
     translationTarget: '翻译目标语言'
   },

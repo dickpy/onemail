@@ -87,7 +87,7 @@ export const defaultSettings: Settings = {
   reading: {
     markReadOnOpen: true,
     markReadDelay: 800,
-    loadRemoteImages: 'ask',
+    loadRemoteImages: 'always',
     blockTrackers: true,
     conversationView: true,
     swipeAction: 'archive',
@@ -254,6 +254,7 @@ export function getSettings(): Settings {
       avatarsDefaultOff?: boolean
       agentReadOnlyDefault?: boolean
       allowMailContentDefaultOn?: boolean
+      remoteImagesDefaultOn?: boolean
     }>('migrations', {})
     let migrated = (loaded.ai?.channels?.length ?? 0) > (settingsCache.ai.channels?.length ?? 0)
     if (!migrations.oauthBrandReset) {
@@ -277,6 +278,12 @@ export function getSettings(): Settings {
     if (!migrations.allowMailContentDefaultOn) {
       settingsCache.ai.allowMailContent = true
       migrations.allowMailContentDefaultOn = true
+      migrated = true
+    }
+    if (!migrations.remoteImagesDefaultOn) {
+      // Remote images were blocked behind a click by default; show them right away.
+      if (settingsCache.reading.loadRemoteImages === 'ask') settingsCache.reading.loadRemoteImages = 'always'
+      migrations.remoteImagesDefaultOn = true
       migrated = true
     }
     if (migrated) {
