@@ -5,7 +5,7 @@ if (siteHeader) {
   new ResizeObserver(syncHeader).observe(siteHeader)
 }
 const by = selector => document.querySelector(selector)
-const asset = key => key === 'detail' ? 'assets/detail.png' : 'assets/webp/' + key + '.webp'
+const asset = key => key === 'detail' || key.startsWith('post-') ? 'assets/' + key + '.png' : 'assets/webp/' + key + '.webp'
 const film = by('dialog')
 const video = film.querySelector('video')
 function playFilm() {
@@ -166,11 +166,13 @@ if (themeDemo) {
     ['鸢尾','demo-iris','#e6e4f6','#6147b3'],['琥珀','demo-sand','#efe4d0','#895720'],
     ['Codex','demo-codex','#f2f4f7','#20242b'],['Claude','demo-claude','#efede6','#b65331'],
     ['海岸画报','coast-light'],['镰仓日暮','enoden-light'],
-    ['液态玻璃','liquid-light'],['星轨来信','orbit-light']
+    ['液态玻璃','liquid-light'],['星轨来信','orbit-light'],
+    ['云端邮局','post-sky','#c9e8ff','#086adb'],['橘猫值班中','post-tabby','#ffedcb','#ffd06a'],
+    ['像素夜航','post-nightline','#111630','#70d7c4']
   ]
   const display = makePreview(by('.show-window img'))
   const menu = by('.all-themes')
-  const featured = [0,1,2,11,10]
+  const featured = [0,14,15,16,11]
   const order = featured.concat(catalog.map((_,i) => i).filter(i => !featured.includes(i)))
   let current = 0
   function closeMenu() {
@@ -188,6 +190,12 @@ if (themeDemo) {
       themeDemo.querySelectorAll('[data-index]').forEach(item => {
         item.setAttribute('aria-pressed', String(Number(item.dataset.index) === index))
       })
+      if (key.startsWith('post-')) {
+        by('.instructions p').textContent = english
+          ? 'In onemail 0.1.18 or later, choose ' + translate(name) + ' under Settings → Appearance.'
+          : '使用 onemail 0.1.18 或更高版本，在「设置 → 外观」中选择' + name + '。'
+        return
+      }
       by('.instructions p').textContent = english
         ? (tone ? 'Choose ' + translate(name) + ' in Settings → Appearance → Desktop theme.'
                 : 'Install ' + translate(name) + ' from Plugins, then enable it in Settings → Appearance.')
