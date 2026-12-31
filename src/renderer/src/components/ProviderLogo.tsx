@@ -9,6 +9,7 @@ import feishuLogo from '../assets/mail/feishu.png'
 import aliyunLogo from '../assets/mail/aliyun.png'
 import exmailLogo from '../assets/mail/exmail.png'
 import neteaseEnterpriseLogo from '../assets/mail/netease-qiye.png'
+import cloudMailLogo from '../assets/mail/cloud-mail.png'
 import mail189Logo from '../assets/mail/mail189.png'
 
 export type ProviderKey =
@@ -30,9 +31,11 @@ export type ProviderKey =
   | 'feishu'
   | 'aliyun'
   | 'mail189'
+  | 'cloudmail'
   | 'generic'
 
 export function providerKeyFor(email: string, provider?: string): ProviderKey {
+  if (provider === 'cloudmail') return 'cloudmail'
   const domain = email.split('@')[1]?.toLowerCase() ?? ''
   if (domain === 'gmail.com' || domain === 'googlemail.com') return 'gmail'
   if (['outlook.com', 'hotmail.com', 'live.com', 'msn.com', 'outlook.cn'].includes(domain)) return 'outlook'
@@ -90,6 +93,7 @@ export function providerName(key: ProviderKey): string {
     feishu: i18n.t('common.provider.feishu'),
     aliyun: i18n.t('common.provider.aliyun'),
     mail189: i18n.t('common.provider.mail189'),
+    cloudmail: 'Cloud Mail',
     generic: 'IMAP'
   }[key]
 }
@@ -225,6 +229,7 @@ export function ProviderLogo({
   else if (key === 'exchange') mark = <ExchangeMark />
   else if (key === 'icloud') mark = <ICloudMark />
   else if (key === 'yahoo') mark = <YahooMark />
+  else if (key === 'cloudmail') mark = <ImageMark src={cloudMailLogo} />
   else if (key === 'fastmail') mark = <LetterMark bg="#1F5EFF" text="F" />
   else if (key === 'zoho') mark = <LetterMark bg="#E42527" text="Z" />
   else if (key === 'aol') mark = <LetterMark bg="#000000" text="AOL" small />

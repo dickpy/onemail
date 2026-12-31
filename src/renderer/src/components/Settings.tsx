@@ -501,7 +501,7 @@ export function SettingsModal({ tab }: { tab: string }) {
                   <ProviderLogo email={account.email} provider={account.provider} size={34} />
                   <div className="account-copy">
                     <b>{account.displayName || account.email}</b>
-                    <span>{account.email} · {account.sync === 'graph' ? 'Microsoft Graph' : account.sync === 'gmail' ? 'Gmail API' : account.sync === 'ews' ? 'Exchange EWS' : 'IMAP / SMTP'}</span>
+                    <span>{account.email} · {account.sync === 'graph' ? 'Microsoft Graph' : account.sync === 'gmail' ? 'Gmail API' : account.sync === 'ews' ? 'Exchange EWS' : account.sync === 'cloudmail' ? 'Cloud Mail' : account.oauth?.mailProvider ? 'IMAP / SMTP · OAuth' : 'IMAP / SMTP'}</span>
                     {account.lastError ? <small className="account-error">{account.lastError}</small> : null}
                   </div>
                   <div className="account-actions">
@@ -909,6 +909,15 @@ export function SettingsModal({ tab }: { tab: string }) {
               <input className="input" value={local.oauth.googleClientId} onChange={(event) => applyNested('oauth', { googleClientId: event.target.value })} />
             </SettingsField>
             <div className="sc-grid-2">
+              {(['fastmail','yahoo','aol','zoho'] as const).map(key => (
+                <SettingsField key={key} setting={'oauth.' + key}>
+                  <input className="input" value={local.oauth.mailClients?.[key] ?? ''}
+                    onChange={event => applyNested('oauth', { mailClients: { ...local.oauth.mailClients, [key]: event.target.value.trim() } })} />
+                </SettingsField>
+              ))}
+            </div>
+            <p className="sc-note">{t('settings.oauth.mailHint', { port: local.oauth.redirectPort })}</p>
+            <div className="sc-grid-2">
               <SettingsField setting="oauth.redirectPort">
                 <input className="input" type="number" value={local.oauth.redirectPort} onChange={(event) => applyNested('oauth', { redirectPort: Number(event.target.value) })} />
               </SettingsField>
@@ -917,7 +926,7 @@ export function SettingsModal({ tab }: { tab: string }) {
               </SettingsField>
             </div>
             <p className="sc-note">
-              <Trans i18nKey="settings.oauth.redirectHint" values={{ url: `http://127.0.0.1:${local.oauth.redirectPort}/oauth/google` }} components={{ code: <span className="mono" /> }} />
+              <Trans i18nKey="settings.oauth.redirectHint" values={{ url: `http://127.0.0.1:${local.oauth.redirectPort}/` }} components={{ code: <span className="mono" /> }} />
             </p>
           </SettingsCard> : null}
 

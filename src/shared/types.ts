@@ -1,5 +1,6 @@
 export type ProviderId =
   | 'gmail'
+  | 'cloudmail'
   | 'icloud'
   | 'outlook'
   | 'exchange'
@@ -19,7 +20,7 @@ export type ProviderId =
   | 'imap'
 
 export type AuthKind = 'password' | 'oauth'
-export type SyncKind = 'imap' | 'gmail' | 'graph' | 'ews'
+export type SyncKind = 'imap' | 'gmail' | 'graph' | 'ews' | 'cloudmail'
 export type EwsAuth = 'integrated' | 'basic' | 'ntlm'
 export type FolderKind = 'inbox' | 'sent' | 'drafts' | 'trash' | 'spam' | 'archive' | 'all' | 'flagged' | 'custom'
 
@@ -39,7 +40,9 @@ export interface EwsSettings {
   insecureTls?: boolean
 }
 
+export type ImapOAuthProvider = 'fastmail' | 'yahoo' | 'aol' | 'zoho'
 export interface OAuthTokens {
+  mailProvider?: ImapOAuthProvider
   accessToken: string
   refreshToken?: string
   expiresAt?: number
@@ -52,16 +55,19 @@ export interface OAuthDeviceCode {
   provider: 'microsoft'
   userCode: string
   verificationUri: string
+  qr?: string
   expiresAt: number
   interval: number
 }
 
 export interface Account {
+  mailProxy?: string
   id: string
   email: string
   displayName: string
   fullName: string
   provider: ProviderId
+  cloudUrl?: string
   color: string
   avatar?: string
   auth: AuthKind
@@ -669,6 +675,7 @@ export interface Settings {
   oauth: {
     microsoftClientId: string
     googleClientId: string
+    mailClients?: Partial<Record<ImapOAuthProvider,string>>
     redirectPort: number
     tenant: string
   }
@@ -719,6 +726,8 @@ export interface StorageUsage {
 }
 
 export interface AccountInput {
+  mailProxy?: string
+  cloudUrl?: string
   email: string
   displayName?: string
   fullName?: string
@@ -1182,11 +1191,16 @@ export interface OnemailAPI {
   updateAccount(account: Account, password?: string): Promise<Account>
   removeAccount(accountId: string): Promise<void>
   reconnectAccount(accountId: string): Promise<void>
+  onMailCheck(fn: (step:string) => void): () => void
+  checkGmailNetwork(proxy?: string): Promise<{ ok: boolean; message: string }>
   testAccount(input: AccountInput): Promise<{ ok: boolean; message: string }>
-  oauthStart(provider: 'microsoft' | 'google', email?: string): Promise<OAuthTokens>
+  cancelBrowserOAuth(): Promise<void>
+  imapOAuthProviders(): Promise<ImapOAuthProvider[]>
+  imapOAuthStart(provider: ImapOAuthProvider, email: string, proxy?: string): Promise<OAuthTokens & { email: string }>
+  oauthStart(provider: 'microsoft' | 'google', email?: string, proxy?: string): Promise<OAuthTokens & { email?: string }>
   oauthComplete(provider: 'microsoft' | 'google', code: string, state: string): Promise<OAuthTokens>
-  oauthDeviceStart(provider: 'microsoft'): Promise<OAuthDeviceCode>
-  oauthDevicePoll(sessionId: string): Promise<OAuthTokens>
+  oauthDeviceStart(provider: 'microsoft', proxy?: string): Promise<OAuthDeviceCode>
+  oauthDevicePoll(sessionId: string): Promise<OAuthTokens & {email?: string}>
   oauthDeviceCancel(sessionId: string): Promise<void>
   listMessages(query: ListQuery): Promise<MessageSummary[]>
   listThread(messageId: string): Promise<MessageSummary[]>

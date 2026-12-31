@@ -1,7 +1,11 @@
+import { socketProxy } from './mailRoute'
+import * as socks from 'socks'
 import crypto from 'node:crypto'
 import nodemailer from 'nodemailer'
 import MailComposer from 'nodemailer/lib/mail-composer'
 import type { Account, Draft, DraftAttachment, SendRequest } from '../shared/types'
+import { imapOAuthSecret } from './imapOAuth'
+import { connectMailServer } from './gmailLogin'
 import { accountSecret } from './accounts'
 import { getSettings } from './store'
 import { appendMessage } from './imap'
@@ -35,23 +39,25 @@ export async function sendMail(
   calendar?: string
 ): Promise<{ ok: boolean; messageId: string }> {
   const settings = getSettings()
-  const secret = accountSecret(account)
+  const secret = account.oauth?.mailProvider ? await imapOAuthSecret(account) : accountSecret(account)
   const auth = typeof secret === 'string'
     ? secret
       ? { user: account.smtp.username ?? account.email, pass: secret }
       : undefined
     : { type: 'OAuth2' as const, user: account.email, accessToken: secret.accessToken }
   const transport = nodemailer.createTransport({
+    ...{proxy: await socketProxy(account.mailProxy, account.smtp.host, account.smtp.port)},
     host: account.smtp.host,
     port: account.smtp.port,
     secure: account.smtp.secure,
-    requireTLS: account.smtp.starttls,
+    requireTLS: account.smtp.starttls || (!account.smtp.secure && account.smtp.port === 587),
     auth,
     connectionTimeout: 30_000,
     greetingTimeout: 20_000,
     socketTimeout: 120_000
   })
 
+  transport.set('proxy_socks_module', socks)
   const messageKey = crypto.randomUUID()
   let html = request.html || textToHtml(request.text)
   if (request.trackOpens && settings.privacy.trackingBaseUrl) html = addTracking(html, messageKey)
@@ -120,22 +126,29 @@ export async function buildDraftRaw(account: Account, draft: Draft): Promise<Buf
   })
 }
 
-export async function testSmtp(account: Account): Promise<void> {
-  const secret = accountSecret(account)
+export async function testSmtp(account: Account, secret = accountSecret(account)): Promise<void> {
+  if (account.oauth?.mailProvider) secret = await imapOAuthSecret(account)
   const auth = typeof secret === 'string'
     ? secret
       ? { user: account.smtp.username ?? account.email, pass: secret }
       : undefined
     : { type: 'OAuth2' as const, user: account.email, accessToken: secret.accessToken }
-  const transport = nodemailer.createTransport({
-    host: account.smtp.host,
-    port: account.smtp.port,
-    secure: account.smtp.secure,
-    requireTLS: account.smtp.starttls,
-    auth,
-    connectionTimeout: 20_000,
-    greetingTimeout: 15_000
+  await connectMailServer(account, async connectionTimeout => {
+    const transport = nodemailer.createTransport({
+      ...{proxy: await socketProxy(account.mailProxy, account.smtp.host, account.smtp.port)},
+      host: account.smtp.host,
+      port: account.smtp.port,
+      secure: account.smtp.secure,
+      requireTLS: account.smtp.starttls || (!account.smtp.secure && account.smtp.port === 587),
+      auth,
+      connectionTimeout,
+      greetingTimeout: 15_000
+    })
+    try {
+      transport.set('proxy_socks_module', socks)
+      await transport.verify()
+    } finally {
+      transport.close()
+    }
   })
-  await transport.verify()
-  transport.close()
 }

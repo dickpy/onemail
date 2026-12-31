@@ -9,6 +9,7 @@ import { emit } from './events'
 import { getFolders } from './folders'
 import { activeAccountIds, dueReminders, markAnswered, persistNow, saveDraftRow } from './db'
 import { mainT } from './i18n'
+import { sendCloud } from './cloudMail'
 import { graphSend, graphSendMime } from './graph'
 import { ewsSend, ewsSendMime } from './ews'
 import { recordDelivery, remindFollowUps } from './flow'
@@ -81,6 +82,7 @@ async function sendToProvider(
   sender: string,
   calendar?: string
 ) {
+  if (account.sync === 'cloudmail') return sendCloud(account, request, sender)
   const name = account.fullName || account.displayName
   const sent = getFolders(account.id).find((folder) => folder.kind === 'sent')
   let messageId: string | undefined

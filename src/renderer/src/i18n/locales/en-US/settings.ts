@@ -558,13 +558,18 @@ export default {
   },
   oauth: {
     title: 'OAuth',
-    subtitle: 'Gmail and Microsoft Graph sign in with OAuth. Microsoft uses device-code sign-in, so no local redirect URI is needed; IMAP accounts can still use app-specific passwords.',
+    subtitle: 'Configure sign-in apps by provider. Other available sign-in methods remain accessible.',
     microsoftClientId: 'Microsoft Client ID',
     googleClientId: 'Google Client ID',
+    fastmail: 'Fastmail Client ID',
+    yahoo: 'Yahoo Client ID',
+    aol: 'AOL Client ID',
+    zoho: 'Zoho Client ID (experimental)',
+    mailHint: 'Fastmail uses an app password without a registered client. Other providers require mail access approval. Register http://127.0.0.1:{{port}}/oauth/ followed by fastmail, yahoo, aol or zoho.',
     redirectPort: 'Redirect port',
     microsoftTenant: 'Microsoft tenant',
     microsoftClientHint: 'The default uses Microsoft\'s public sign-in client. Enter your own Microsoft Entra app Client ID to show onemail branding on the consent screen.',
-    redirectHint: 'Google redirect URI: <code>{{url}}</code>. Microsoft device-code sign-in does not need a redirect URI.'
+    redirectHint: 'Use <code>{{url}}</code> for Google and <code>{{url}}oauth/microsoft</code> for Microsoft browser sign-in. Device codes do not require a redirect URI.'
   },
   about: {
     title: 'About',

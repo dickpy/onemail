@@ -1,3 +1,4 @@
+import { isMagpieImport, syncMagpie } from '../../../shared/magpie'
 import { isNativeLogin, loginProviders, nativeLoginSites, providerModels, type LoginProvider } from '../../../shared/aiProviders'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -58,7 +59,7 @@ export async function fetchMagpieModels() {
   return { baseUrl, models: result.models }
 }
 
-export function AddChannel({ add, close }: { add(channel: AIChannel): void; close(): void }) {
+export function AddChannel({ add, close, hasMagpie }: { hasMagpie?: boolean; add(channel: AIChannel): void; close(): void }) {
   const { t } = useTranslation()
   const installedPlugins = useApp(state => state.plugins)
   const setView = useApp(state => state.setView)
@@ -141,6 +142,7 @@ export function AddChannel({ add, close }: { add(channel: AIChannel): void; clos
   }
   const term = query.trim().toLowerCase()
   const visiblePresets = AI_PRESETS.filter(item =>
+    !(hasMagpie && item.id === 'magpie') &&
     (!item.loginOnly || installedProviders.has(item.id)) &&
     (!term || `${item.short} ${item.name} ${item.id}`.toLowerCase().includes(term))
   )
@@ -564,45 +566,18 @@ export function ModelSettings({ ai, change }: { ai: AISettings; change(patch: Pa
   const deletingChannel = dialog === 'delete' ? ai.channels.find(channel => channel.id === target) : undefined
   const bindAccount = dialog === 'bind' ? accounts.find(account => account.id === target) : undefined
 
+  const hasMagpie = ai.channels.some(isMagpieImport)
   async function importMagpie() {
+    if (busy) return
+    const version = ++request.current
     setBusy('magpie-import')
     try {
       const { baseUrl, models } = await fetchMagpieModels()
+      if (version !== request.current) return
       if (!models.length) throw new Error(t('settings.ai.emptyModels'))
       const { ai: current, change: save } = latest.current
-      const existing = current.channels.find(channel => inferPresetId(channel) === 'magpie')
-      const imported: AIChannel = existing
-        ? {
-            ...existing,
-            name: existing.name || 'Magpie',
-            baseUrl,
-            preset: 'magpie',
-            models: [...new Set([...models, ...(existing.manualModels ?? [])])]
-          }
-        : {
-            id: crypto.randomUUID(),
-            name: 'Magpie',
-            baseUrl,
-            apiKey: '',
-            models,
-            preset: 'magpie'
-          }
-      const channels = existing
-        ? current.channels.map(channel => channel.id === existing.id ? imported : channel)
-        : [...current.channels, imported]
-      const modelRefs = { ...(current.modelRefs ?? {}) }
-      if (existing) {
-        for (const key of Object.keys(modelRefs) as RefRole[]) {
-          const ref = modelRefs[key]
-          if (ref?.channelId === existing.id && !imported.models.includes(ref.model)) {
-            modelRefs[key] = { channelId: existing.id, model: imported.models[0] }
-          }
-        }
-      }
-      if (!modelRefs.default) modelRefs.default = { channelId: imported.id, model: imported.models[0] }
-      const activeChannelId = current.activeChannelId || imported.id
-      const nextAi: AISettings = { ...current, channels, modelRefs, activeChannelId }
-      save({ channels, modelRefs, activeChannelId, ...syncLegacy(nextAi) })
+      const next = syncMagpie(current, { id: crypto.randomUUID(), name:'Magpie', baseUrl, models, apiKey:'', preset:'magpie' })
+      save({ channels:next.channels, modelRefs:next.modelRefs, activeChannelId:next.activeChannelId, ...syncLegacy(next) })
       toast('success', t('settings.toast.modelsLoaded', { count: models.length }))
     } catch (reason) {
       const message = reason instanceof Error ? reason.message : String(reason)
@@ -704,6 +679,12 @@ export function ModelSettings({ ai, change }: { ai: AISettings; change(patch: Pa
   }
 
   function addNewChannel(channel: AIChannel) {
+    if (isMagpieImport(channel)) {
+      const next = syncMagpie(latest.current.ai, channel)
+      latest.current.change({channels:next.channels, modelRefs:next.modelRefs, activeChannelId:next.activeChannelId, ...syncLegacy(next)})
+      setDialog(undefined)
+      return
+    }
     const channels = [...ai.channels, channel]
     const refs: ModelRoles = { ...(ai.modelRefs ?? {}) }
     const first = !refs.default && !!channel.models[0]
@@ -750,13 +731,13 @@ export function ModelSettings({ ai, change }: { ai: AISettings; change(patch: Pa
           <p>{t('settings.ai.channelsSummaryNew', { count: ai.channels.length, models: totalModels })}</p>
         </div>
         <div className="sc-card-actions">
-          <button className="btn" disabled={!!busy} onClick={() => void importMagpie()}>
+          {!hasMagpie && <button className="btn" disabled={!!busy} onClick={() => void importMagpie()}>
             {busy === 'magpie-import' ? <span className="spinner"/> : <Download size={14}/>}{t('settings.ai.importMagpie')}
-          </button>
+          </button>}
           <button className="btn" disabled={!!busy} onClick={() => void testConnection()}>
             {busy === 'test' && <span className="spinner"/>}{t('settings.ai.testConnection')}
           </button>
-          <button className="btn primary" onClick={() => setDialog('add')}><Plus size={14}/>{t('settings.ai.addChannel')}</button>
+          <button className="btn primary" disabled={!!busy} onClick={() => setDialog('add')}><Plus size={14}/>{t('settings.ai.addChannel')}</button>
         </div>
       </header>
       <div className="channel-grid">
@@ -784,8 +765,8 @@ export function ModelSettings({ ai, change }: { ai: AISettings; change(patch: Pa
             {!ready && <div className="channel-empty">{t('settings.ai.channelEmptyHint')}</div>}
             <div className="channel-card-foot">
               <span className="channel-model-count">{ready ? t('settings.ai.modelsLoaded', { count: channel.models.length }) : t('settings.ai.modelsNotLoaded')}</span>
-              <button className="link-btn" disabled={!!busy} onClick={() => void refreshModels(channel)}>
-                <RefreshCw size={13} className={busy === channel.id ? 'spin' : ''}/>{t(isSynced(channel) ? 'settings.ai.syncModels' : 'settings.ai.loadModels')}
+              <button className="link-btn" disabled={!!busy} onClick={() => void (isMagpieImport(channel) ? importMagpie() : refreshModels(channel))}>
+                <RefreshCw size={13} className={busy === channel.id || (isMagpieImport(channel) && busy === 'magpie-import') ? 'spin' : ''}/>{t(isSynced(channel) ? 'settings.ai.syncModels' : 'settings.ai.loadModels')}
               </button>
             </div>
             {ready && <div className="channel-model-pop" role="tooltip">
@@ -863,7 +844,7 @@ export function ModelSettings({ ai, change }: { ai: AISettings; change(patch: Pa
       select={(ref, custom) => applyRole(roleToRef[picker.role], ref, custom)}
       close={() => setPicker(current => current === picker ? undefined : current)} />}
 
-    {dialog === 'add' && <AddChannel close={() => setDialog(undefined)} add={addNewChannel}/>}
+    {dialog === 'add' && <AddChannel hasMagpie={hasMagpie} close={() => setDialog(undefined)} add={addNewChannel}/>}
 
     {dialog === 'edit' && editingChannel && <ChannelEditDialog channel={editingChannel} save={saveChannelEdit} close={() => {
       setDialog(undefined)

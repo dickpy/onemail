@@ -1,3 +1,4 @@
+import { routeValue, withRoute } from './mailRoute'
 import { localAIEndpoint, signInAI } from './localModels'
 import { registerAgentTasks } from './agentTasks'
 import { registerKbHandlers } from './kbStore'
@@ -36,7 +37,10 @@ import type {
   Settings,
   StorageUsage
 } from '../shared/types'
-import { buildAccount, getAccount, getAccounts, getPassword, persistAccount, removeAccount, updateAccount } from './accounts'
+import { buildAccount, getAccount, getAccounts, persistAccount, removeAccount, updateAccount } from './accounts'
+import { cloudDetail, cloudOrigin, loginCloud, syncCloudFolder, testCloudLogin } from './cloudMail'
+import { imapOAuthProviders, startImapOAuth, commitImapOAuth } from './imapOAuth'
+import { checkGmailNetwork, gmailFailure, mailPassword } from './gmailLogin'
 import { detectAccount } from './autoconfig'
 import {
   addKeywords,
@@ -49,6 +53,7 @@ import {
   parseMessageKey,
   removeKeywords,
   setFlags as imapSetFlags,
+  disconnect,
   testImap
 } from './imap'
 import { testSmtp } from './smtp'
@@ -217,7 +222,9 @@ async function getDetail(id: string): Promise<MessageDetail> {
   const account = getAccount(base.accountId)
   if (!account) throw new Error(mainT('account.removed'))
   let detail: MessageDetail
-  if (account.sync === 'graph' && base.remoteId) {
+  if (account.sync === 'cloudmail') {
+    detail = cached && typeof cached.html === 'string' ? cached : await cloudDetail(account, base)
+  } else if (account.sync === 'graph' && base.remoteId) {
     detail = await fetchGraphMessage(account, base.folderPath, base.remoteId)
   } else if (account.sync === 'ews' && base.remoteId) {
     detail = await fetchEwsMessage(account, base.folderPath, base.remoteId)
@@ -264,6 +271,32 @@ function groupMessageIds(ids: string[]): Map<string, { account: Account; folderP
   return groups
 }
 
+async function verifyMailServers(account: Account, password?: string, sender?: Electron.WebContents): Promise<void> {
+  let received = false
+  try {
+    sender?.send('account:check-step', 'IMAP')
+    await testImap(account, password)
+    received = true
+    sender?.send('account:check-step', 'IMAP ✓   SMTP')
+    try {
+      await testSmtp(account, password)
+    } catch (error) {
+      const e = error as {code?:string; command?:string}
+      if (account.provider !== 'gmail' || account.smtp.host !== 'smtp.gmail.com' ||
+          !account.smtp.secure || account.smtp.port !== 465 || e.command !== 'CONN' ||
+          !['ETIMEDOUT','ECONNREFUSED','ECONNRESET'].includes(e.code || '')) throw error
+      sender?.send('account:check-step', 'IMAP ✓   SMTP 587 · STARTTLS')
+      account.smtp = {...account.smtp, port:587, secure:false, starttls:true}
+      await testSmtp(account, password)
+    }
+  } catch (error) {
+    const server = received ? account.smtp : account.imap
+    const hint = account.provider === 'gmail' && gmailFailure(error, server.host + ':' + server.port)
+    const detail = hint || (error instanceof Error ? error.message : String(error))
+    throw new Error((received ? 'IMAP ✓   SMTP' : 'IMAP') + ' · ' + detail)
+  }
+}
+
 function registerHandlers(getWindow: () => BrowserWindow | null): void {
   const send = (channel: string, ...args: unknown[]) => {
     getWindow()?.webContents.send(channel, ...args)
@@ -308,22 +341,29 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
   ipcMain.handle('app:snapshot', () => snapshot())
   ipcMain.handle('app:platform', () => process.platform)
   ipcMain.handle('app:version', () => app.getVersion())
+  ipcMain.handle('account:gmail-network', (_event, proxy) => checkGmailNetwork(proxy))
   ipcMain.handle('account:detect', (_event, email: string) => detectAccount(email))
   ipcMain.handle('account:add', async (_event, input: AccountInput) => {
     const { account } = await buildAccount(input)
+    if (account.sync === 'gmail') await testGmailConnection(account)
     const integratedEws = account.sync === 'ews' && account.ews?.auth === 'integrated'
-    const secret = integratedEws ? '' : input.password ?? ''
-    if (secret) writeSecret(`account-${account.id}`, secret)
+    const secret = account.sync === 'cloudmail' ? await loginCloud(account, input.password ?? '')
+      : integratedEws || account.oauth ? '' : mailPassword(account, input.password ?? '')
+    if (account.sync === 'graph') await testGraphConnection(account)
+    if (account.sync === 'imap' && account.oauth?.mailProvider) {
+      await verifyMailServers(account, undefined, _event.sender)
+      commitImapOAuth(account)
+    }
+    if (account.sync === 'ews' && secret) writeSecret('account-' + account.id, secret)
     if (integratedEws || (account.sync === 'ews' && secret) || (account.sync === 'imap' && secret)) {
       try {
         if (account.sync === 'ews') {
           await testEwsConnection(account)
         } else {
-          await testImap(account)
-          await testSmtp(account)
+          await verifyMailServers(account, secret, _event.sender)
         }
       } catch (error) {
-        if (secret) writeSecret(`account-${account.id}`, undefined)
+        if (account.sync === 'ews' && secret) writeSecret(`account-${account.id}`, undefined)
         throw new Error(mainT('account.verifyFailed', { error: error instanceof Error ? error.message : String(error) }))
       }
     }
@@ -335,6 +375,10 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
   })
   ipcMain.handle('account:test', async (_event, input: AccountInput) => {
     const { account } = await buildAccount(input)
+    if (account.sync === 'cloudmail') {
+      await testCloudLogin(account, input.password ?? '')
+      return {ok:true, message:mainT('cloud.ok')}
+    }
     if (account.sync === 'graph' || account.sync === 'gmail') {
       if (!input.oauth) {
         return { ok: false, message: mainT('oauth.loginFirst') }
@@ -359,28 +403,67 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
         if (temporarySecret && !getAccount(account.id)) writeSecret(`account-${account.id}`, undefined)
       }
     }
-    const temporarySecret = input.password
-    if (temporarySecret) writeSecret(`account-${account.id}`, temporarySecret)
-    let received=false
     try {
-      await testImap(account)
-      received=true
-      await testSmtp(account)
+      // Reuse an existing account ID only for its own pinned OAuth grant.
+      if (account.oauth?.mailProvider) {
+        const saved = getAccounts().find(item => item.oauth?.accessToken === account.oauth?.accessToken &&
+          item.provider === account.provider && item.email.toLowerCase() === account.email.toLowerCase())
+        if (saved) account.id = saved.id
+      }
+      const secret = account.oauth ? undefined : mailPassword(account, input.password ?? '')
+      await verifyMailServers(account, secret, _event.sender)
       return { ok: true, message: mainT('imap.ok') }
     } catch (error) {
-      return { ok: false, message: `${received ? 'IMAP ✓   SMTP' : 'IMAP'} · ${error instanceof Error ? error.message : String(error)}` }
-    } finally {
-      if (temporarySecret && !getAccount(account.id)) writeSecret(`account-${account.id}`, undefined)
+      return { ok: false, message: error instanceof Error ? error.message : String(error) }
     }
   })
   ipcMain.handle('account:update', async (_event, account: Account, password?: string) => {
+    const previous = getAccount(account.id)
+    if (!previous || previous.provider !== account.provider) throw new Error(mainT('account.missing'))
+    routeValue(account.mailProxy)
+    if (account.sync === 'cloudmail' || previous.sync === 'cloudmail') {
+      if (previous.sync !== account.sync || account.email !== previous.email ||
+          cloudOrigin(account.cloudUrl || '') !== previous.cloudUrl) throw new Error(mainT('cloud.url'))
+      if (password) password = await loginCloud(account, password)
+      persistAccount(account, password || undefined)
+      if (password) void syncAccount(account)
+      return account
+    }
+    const changedLogin = (account.provider === 'gmail' || account.oauth?.mailProvider ||
+      previous.oauth?.mailProvider || account.sync === 'graph' || previous.sync === 'graph') &&
+      (password || previous.sync !== account.sync || previous.oauth?.accessToken !== account.oauth?.accessToken)
+    if (changedLogin) {
+      if (account.sync === 'imap' && account.oauth?.mailProvider) {
+        await verifyMailServers(account, undefined, _event.sender)
+        commitImapOAuth(account)
+        password = undefined
+      } else if (account.sync === 'graph') {
+        await testGraphConnection(account)
+        password = undefined
+      } else if (account.sync === 'imap') {
+        if (!password) throw new Error(mainT('oauth.loginFirst'))
+        password = mailPassword(account, password ?? '')
+        await verifyMailServers(account, password, _event.sender)
+      } else if (account.sync === 'gmail') {
+        await testGmailConnection(account)
+        password = undefined
+      }
+      await disconnect(account.id)
+      account.lastError = undefined
+    }
+    if (!changedLogin && previous.mailProxy !== account.mailProxy) await disconnect(account.id)
     updateAccount(account)
+    if (changedLogin && previous.oauth?.mailProvider && !account.oauth?.mailProvider) writeSecret('imap-oauth-' + account.id, undefined)
+    if (changedLogin && account.oauth) writeSecret('account-' + account.id, undefined)
     if (password) writeSecret(`account-${account.id}`, password)
+    if (changedLogin) void syncAccount(account)
     return account
   })
   ipcMain.handle('account:remove', async (_event, accountId: string) => {
     clearAttachmentIndex()
+    await disconnect(accountId)
     removeAccount(accountId)
+    writeSecret('imap-oauth-' + accountId, undefined)
     removeFolders(accountId)
     emit({ type: 'accounts', payload: getAccounts() })
     emit({ type: 'folders', payload: getFolders() })
@@ -410,8 +493,26 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
     emit({ type: 'accounts', payload: getAccounts() })
     return account
   })
-  ipcMain.handle('oauth:start', async (_event, provider: 'microsoft' | 'google') => startOAuth(provider))
-  ipcMain.handle('oauth:device-start', async () => startMicrosoftDeviceCode())
+  ipcMain.handle('oauth:imap-providers', () => imapOAuthProviders())
+  const browserLogins = new Map<number, AbortController>()
+  const browserLogin = async <T>(sender: Electron.WebContents, login: (signal: AbortSignal) => Promise<T>) => {
+    const id = sender.id
+    browserLogins.get(id)?.abort()
+    const controller = new AbortController()
+    const cancel = () => controller.abort()
+    browserLogins.set(id, controller)
+    sender.once('destroyed', cancel)
+    try {
+      return await login(controller.signal)
+    } finally {
+      sender.off('destroyed', cancel)
+      if (browserLogins.get(id) === controller) browserLogins.delete(id)
+    }
+  }
+  ipcMain.handle('oauth:browser-cancel', event => browserLogins.get(event.sender.id)?.abort())
+  ipcMain.handle('oauth:imap-start', (event, provider, email, proxy) => browserLogin(event.sender, signal => withRoute(proxy, () => startImapOAuth(provider, email, signal))))
+  ipcMain.handle('oauth:start', (event, provider: 'microsoft' | 'google', proxy) => browserLogin(event.sender, signal => withRoute(proxy, () => startOAuth(provider, signal))))
+  ipcMain.handle('oauth:device-start', async (_event, proxy) => withRoute(proxy, () => startMicrosoftDeviceCode()))
   ipcMain.handle('oauth:device-poll', async (_event, sessionId: string) => pollMicrosoftDeviceCode(sessionId))
   ipcMain.handle('oauth:device-cancel', (_event, sessionId: string) => cancelMicrosoftDeviceCode(sessionId))
   ipcMain.handle('oauth:complete', async () => {
@@ -433,6 +534,10 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
   ipcMain.handle('mail:search-remote', async (_event, accountId: string, text: string) => {
     const account = getAccount(accountId)
     if (!account) return []
+    if (account.sync === 'cloudmail') {
+      const matches = await Promise.all(['INBOX', 'SENT'].map(path => syncCloudFolder(account, path, text)))
+      return matches.flatMap(result => result.items)
+    }
     if (account.sync === 'gmail' && account.oauth) {
       const { searchGmail } = await import('./gmail')
       return await searchGmail(account, text)
@@ -463,6 +568,7 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
   ipcMain.handle('mail:sync-folder', async (_event, accountId: string, folderPath: string) => {
     const account = getAccount(accountId)
     if (!account) return []
+    if (account.sync === 'cloudmail') return (await syncCloudFolder(account, folderPath)).items
     if (account.sync === 'gmail') return await syncGmailFolder(account, folderPath)
     if (account.sync === 'graph') {
       const { syncGraphFolder } = await import('./graph')
@@ -627,6 +733,7 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
     const account = getAccount(detail.accountId)
     if (!account) throw new Error(mainT('account.missing'))
     let raw: Buffer
+    if (account.sync === 'cloudmail') throw new Error(mainT('cloud.unsupported'))
     if (account.sync === 'gmail' && detail.remoteId) {
       const { gmailRawMessage } = await import('./gmail')
       raw = await gmailRawMessage(account, detail.remoteId)
@@ -660,6 +767,7 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
       const account = getAccount(detail.accountId)
       if (!account) throw new Error(mainT('account.missing'))
       let raw: Buffer
+      if (account.sync === 'cloudmail') throw new Error(mainT('cloud.unsupported'))
       if (account.sync === 'gmail' && detail.remoteId) {
         const { gmailRawMessage } = await import('./gmail')
         raw = await gmailRawMessage(account, detail.remoteId)
@@ -802,6 +910,7 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
   ipcMain.handle('folder:list', (_event, accountId: string) => getFolders(accountId))
   ipcMain.handle('folder:create', async (_event, accountId: string, folderPath: string) => {
     const account = getAccount(accountId)
+    if (account?.sync === 'cloudmail') throw new Error(mainT('cloud.unsupported'))
     if (!account) throw new Error(mainT('account.missing'))
     if (account.sync === 'imap') {
       const { connect } = await import('./imap')
@@ -825,6 +934,7 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
   })
   ipcMain.handle('folder:rename', async (_event, accountId: string, folderPath: string, newName: string) => {
     const account = getAccount(accountId)
+    if (account?.sync === 'cloudmail') throw new Error(mainT('cloud.unsupported'))
     if (account?.sync === 'imap') {
       const { connect } = await import('./imap')
       const client = await connect(account)
@@ -842,6 +952,7 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
   })
   ipcMain.handle('folder:delete', async (_event, accountId: string, folderPath: string) => {
     const account = getAccount(accountId)
+    if (account?.sync === 'cloudmail') throw new Error(mainT('cloud.unsupported'))
     if (account?.sync === 'imap') {
       const { connect } = await import('./imap')
       const client = await connect(account)

@@ -5,6 +5,7 @@ import type { Attachment, AttachmentPreview, MessageDetail } from '../shared/typ
 import { contentIdReferences, normalizeContentId, replaceContentIdImages } from '../shared/inlineImages'
 import { getAccount } from './accounts'
 import { getMessage } from './db'
+import { cloudAttachment } from './cloudMail'
 import { gmailDownloadAttachment } from './gmail'
 import { graphDownloadAttachment } from './graph'
 import { ewsDownloadAttachment } from './ews'
@@ -47,6 +48,7 @@ export async function prepare(id: string, part: string) {
   let data: Buffer | undefined
   if (attachment?.path && fs.existsSync(attachment.path)) data = await fs.promises.readFile(attachment.path)
   else if (account.sync==='imap' && part.startsWith('part:')) data=await downloadPart(account,mail,part)
+  else if (account.sync === 'cloudmail') data = await cloudAttachment(account, part)
   else if (account.sync === 'gmail' && mail.remoteId) data = await gmailDownloadAttachment(account,mail.remoteId,part)
   else if (account.sync === 'graph' && mail.remoteId) data = await graphDownloadAttachment(account,mail.remoteId,part)
   else if (account.sync === 'ews' && part) data = await ewsDownloadAttachment(account, part)

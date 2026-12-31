@@ -671,7 +671,9 @@ html[data-theme="dark"] .account-onboarding { --setup-accent: #ff696e; }
 .acct-setup-sheet .acct-primary { margin-top: 14px; height: 44px; width: 100%; font-size: 14px; }
 .acct-divider { display: flex; align-items: center; gap: 14px; margin: 24px 0 12px; font-size: 12px; color: var(--muted); }
 .acct-divider::before, .acct-divider::after { content: ''; flex: 1; height: 1px; background: var(--border); }
-.acct-shortcuts { display: grid; grid-template-columns: repeat(4, 1fr); }
+.acct-shortcuts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.acct-setup-sheet { max-height: calc(100vh - 48px); overflow-y: auto; }
+.acct-shortcuts button:hover { background:var(--content-soft); }
 .acct-shortcuts button { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 10px 0; font-size: 12px; border-radius: 12px; }
 .acct-manual-card, .acct-back { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 13px; }
 .acct-manual-card { margin-top: 14px; padding: 5px; }
@@ -774,6 +776,9 @@ html[data-theme="dark"] .account-onboarding { --setup-accent: #ff696e; }
 .acct-tabs button { padding: 10px 0 12px; margin-bottom: -1px; font-size: 13px; color: var(--muted); border-bottom: 2px solid transparent; }
 .acct-tabs button:hover { color: var(--text); }
 .acct-tabs button[aria-pressed="true"] { font-weight: 600; color: var(--setup-accent); border-color: currentColor; }
+.acct-route { margin: 16px 0 8px; color: var(--muted); font-size: 12px; }
+.acct-route summary { cursor:pointer; padding: 6px 0; }
+.acct-route .acct-seg, .acct-route input { margin: 8px 0; }
 .acct-form { flex: 1; min-height: 0; overflow: auto; margin: 0 -8px; padding: 22px 8px 6px; }
 .acct-field { gap: 7px; margin-bottom: 17px; min-width: 0; }
 .acct-field label { color: var(--text); font-size: 12px; font-weight: 550; }

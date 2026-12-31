@@ -1,4 +1,6 @@
 import type { Account, Contact, Folder, MessageSummary, SyncStatus } from '../shared/types'
+import { syncCloud } from './cloudMail'
+import { gmailFailure } from './gmailLogin'
 import { getAccounts } from './accounts'
 import { listGraphFolders, syncGraphDelta, syncGraphFolder } from './graph'
 import { gmailHistory, listGmailFolders, syncGmailFolder, syncGmailIncremental } from './gmail'
@@ -40,7 +42,10 @@ export async function syncAccount(account: Account): Promise<void> {
   status(account.id, 'connecting')
   try {
     let folders: Folder[] = []
-    if (account.sync === 'graph' && (account.oauth || account.sharedMailboxOwnerId)) {
+    if (account.sync === 'cloudmail') {
+      folders = await syncCloud(account, payload => emit({ type: 'new-mail', payload }))
+      saveFolders(account.id, folders)
+    } else if (account.sync === 'graph' && (account.oauth || account.sharedMailboxOwnerId)) {
       folders = await listGraphFolders(account)
       saveFolders(account.id, folders)
       const inbox = folders.find((folder) => folder.kind === 'inbox') ?? folders[0]
@@ -143,7 +148,7 @@ export async function syncAccount(account: Account): Promise<void> {
           } else if (account.sync === 'ews' && spam) {
             await ewsMove(account, blockedMessages.map((message) => message.remoteId ?? '').filter(Boolean), spam.path)
           }
-          dbDelete(blockedMessages.map((message) => message.id))
+          if (account.sync !== 'cloudmail') dbDelete(blockedMessages.map((message) => message.id))
         }
       }
     }
@@ -156,7 +161,9 @@ export async function syncAccount(account: Account): Promise<void> {
     }
   } catch (error) {
     const detail = error as { message?: string; responseText?: string; code?: string; serverResponseCode?: string }
-    const message = [
+    const hint = account.provider === 'gmail' && account.sync === 'imap' &&
+      gmailFailure(error, account.imap.host + ':' + account.imap.port)
+    const message = hint || [
       detail?.message || (error instanceof Error ? error.message : String(error)),
       detail?.responseText,
       detail?.serverResponseCode,

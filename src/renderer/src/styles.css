@@ -3557,6 +3557,8 @@ html[data-theme="dark"] .brand-wordmark-dark { display: block; }
 .field-error { color: var(--red); font-size: 11.5px; margin: 8px 0 0; }
 
 .oauth-device-modal {
+  max-height: calc(100vh - 48px);
+  overflow: auto;
   width: min(460px, calc(100% - 40px));
   text-align: center;
 }

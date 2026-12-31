@@ -1,3 +1,4 @@
+import { mailFetch } from './mailRoute'
 import { syncInvitation } from './invitations'
 import crypto from 'node:crypto'
 import type { Account, Address, Attachment, Folder, MessageDetail, MessageSummary } from '../shared/types'
@@ -13,7 +14,7 @@ const BASE = 'https://gmail.googleapis.com/gmail/v1/users/me/'
 
 async function api(account: Account, path: string, init?: RequestInit): Promise<Record<string, unknown>> {
   const token = await validAccessToken(account)
-  const response = await fetch(`${BASE}${path}`, {
+  const response = await mailFetch(account.mailProxy, `${BASE}${path}`, {
     ...init,
     headers: {
       authorization: `Bearer ${token}`,
@@ -211,7 +212,10 @@ export async function listGmailFolders(account: Account): Promise<Folder[]> {
 }
 
 export async function testGmailConnection(account: Account): Promise<void> {
-  await api(account, 'profile')
+  const profile = await api(account, 'profile?fields=emailAddress')
+  if (String(profile.emailAddress).toLowerCase() !== account.email.trim().toLowerCase()) {
+    throw new Error(mainT('gmail.wrongAccount'))
+  }
 }
 
 export async function syncGmailFolder(account: Account, labelId: string, limit = 100): Promise<MessageSummary[]> {

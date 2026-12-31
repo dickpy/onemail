@@ -336,7 +336,7 @@ async function handleWrite(name: string, args: Record<string, unknown>): Promise
       references: [],
       attachments: []
     }
-    if (account.sync === 'ews') {
+    if (account.sync === 'ews' || account.sync === 'cloudmail') {
       const { deliverMail } = await import('./scheduled')
       await deliverMail(request)
     } else {

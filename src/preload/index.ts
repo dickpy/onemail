@@ -50,10 +50,19 @@ const api: OnemailAPI = {
   updateAccount: (account: Account, password?: string) => ipcRenderer.invoke('account:update', account, password),
   removeAccount: (accountId: string) => ipcRenderer.invoke('account:remove', accountId),
   reconnectAccount: (accountId: string) => ipcRenderer.invoke('account:reconnect', accountId),
+  onMailCheck: fn => {
+    const listener = (_event: Electron.IpcRendererEvent, step:string) => fn(step)
+    ipcRenderer.on('account:check-step', listener)
+    return () => ipcRenderer.removeListener('account:check-step', listener)
+  },
+  checkGmailNetwork: proxy => ipcRenderer.invoke('account:gmail-network', proxy),
   testAccount: (input: AccountInput) => ipcRenderer.invoke('account:test', input),
-  oauthStart: (provider) => ipcRenderer.invoke('oauth:start', provider),
+  cancelBrowserOAuth: () => ipcRenderer.invoke('oauth:browser-cancel'),
+  imapOAuthProviders: () => ipcRenderer.invoke('oauth:imap-providers'),
+  imapOAuthStart: (provider, email, proxy) => ipcRenderer.invoke('oauth:imap-start', provider, email, proxy),
+  oauthStart: (provider, _email, proxy) => ipcRenderer.invoke('oauth:start', provider, proxy),
   oauthComplete: (provider, code, state) => ipcRenderer.invoke('oauth:complete', provider, code, state),
-  oauthDeviceStart: (provider) => ipcRenderer.invoke('oauth:device-start', provider),
+  oauthDeviceStart: (_provider, proxy) => ipcRenderer.invoke('oauth:device-start', proxy),
   oauthDevicePoll: (sessionId) => ipcRenderer.invoke('oauth:device-poll', sessionId),
   oauthDeviceCancel: (sessionId) => ipcRenderer.invoke('oauth:device-cancel', sessionId),
   listMessages: (query: ListQuery) => ipcRenderer.invoke('mail:list', query),

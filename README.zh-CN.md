@@ -12,13 +12,13 @@
 
 Windows x64 · IMAP / SMTP · Gmail API · Microsoft Graph
 
-[产品官网](https://onemail.chat/)　·　[下载 Windows 版](https://onemail-files-1259342303.cos.ap-shanghai.myqcloud.com/files/onemail-Setup-0.1.9-x64.exe)　·　[更新日志](https://onemail.chat/changelog)　·　[反馈问题](https://github.com/dickpy/onemail/issues)
+[产品官网](https://onemail.chat/)　·　[下载 Windows 版](https://onemail-files-1259342303.cos.ap-shanghai.myqcloud.com/files/onemail-Setup-0.1.10-x64.exe)　·　[更新日志](https://onemail.chat/changelog)　·　[反馈问题](https://github.com/dickpy/onemail/issues)
 
 </div>
 
 ![onemail 工作台，左侧汇总多邮箱的今日待办，右侧阅读原信](website/assets/detail.png)
 
-> **v0.1.9**　修复应用内更新：「重启安装」现在会直接启动已校验的安装包，并在升级完成后重新打开 onemail。从 0.1.7 或 0.1.8 升级请手动安装一次 v0.1.9，之后的版本可在应用内正常更新。[查看更新日志](https://onemail.chat/changelog#v0-1-9)
+> **v0.1.10**　修复添加多个邮箱后重复创建 Magpie 渠道的问题。已有重复配置会自动合并，保留邮箱绑定和手动添加的模型。 新增 Cloud Mail 收发与附件支持，修复微软登录页被拦截的问题，优化 Fastmail 登录。 [查看更新日志](https://onemail.chat/changelog#v0-1-10)
 
 ## 把重要来信送到飞书、企业微信和 QQ
 
@@ -167,11 +167,11 @@ node scripts/i18n-smoke.cjs
 
 ## 首次使用
 
-1. 添加账户，输入邮箱后会调用 Thunderbird 自动配置 / DNS 推断；
-2. Gmail、iCloud、Yahoo、Fastmail、163/126/Yeah、QQ/Foxmail 使用 App 专用密码或授权码；
-3. 网易邮箱（163、126、yeah.net、188）和 QQ 邮箱 / Foxmail 使用客户端授权码，需先在网页版开启 IMAP/SMTP 服务；
-4. Outlook 可以用 App 密码走 IMAP，也可以使用 Microsoft OAuth 走 Graph；
-5. 设置 → OAuth 中可填写自己的 Microsoft / Google Client ID；
+1. 在「添加邮箱」选择服务商，或先输入地址自动识别。授权登录会在系统浏览器打开服务商页面。
+2. Gmail 配置 Google 桌面应用后可直接授权，也支持应用专用密码。Outlook 和 Microsoft 365 支持浏览器或设备码登录。扫码后仍需在微软页面输入设备码并确认。
+3. Fastmail 未配置已注册客户端时默认使用应用专用密码。Yahoo 和 AOL 需要获批的邮件权限。Zoho 美国区授权为实验性功能。未配置时请使用服务商提供的应用密码或授权码。QQ、网易需先开启 IMAP/SMTP。
+4. 自建 [Cloud Mail](https://github.com/maillab/cloud-mail) 请填写 HTTPS 站点地址、主邮箱和站点密码。当前同步收件箱和已发送，每个文件夹每轮最多拉取最近 200 封。会话过期需重新登录。强制人机验证的站点暂不支持。
+5. 在「设置 → 隐私 → OAuth」配置公开 Client ID。打包时也可设置 ONEMAIL_GOOGLE_CLIENT_ID、ONEMAIL_MICROSOFT_CLIENT_ID、ONEMAIL_FASTMAIL_CLIENT_ID、ONEMAIL_YAHOO_CLIENT_ID、ONEMAIL_AOL_CLIENT_ID 或 ONEMAIL_ZOHO_CLIENT_ID。请勿将客户端密钥打包进桌面应用。
 6. 设置 → AI 中填写 API 密钥后启用邮件要点、动态回复、草稿、翻译、每日简报和智能分类；
    可以分别指定分类、摘要、分析、起草模型，并设置每日 Token 预算与最大并发。
 

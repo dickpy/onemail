@@ -1,4 +1,6 @@
+import { mailFetch, currentRoute, withRoute } from './mailRoute'
 import crypto from 'node:crypto'
+import QRCode from 'qrcode'
 import http from 'node:http'
 import { shell } from 'electron'
 import type { Account, OAuthDeviceCode, OAuthTokens } from '../shared/types'
@@ -19,7 +21,7 @@ function base64url(input: Buffer): string {
   return input.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 }
 
-function pkce(): { verifier: string; challenge: string } {
+export function pkce(): { verifier: string; challenge: string } {
   const verifier = base64url(crypto.randomBytes(48))
   const challenge = base64url(crypto.createHash('sha256').update(verifier).digest())
   return { verifier, challenge }
@@ -30,8 +32,7 @@ export const MICROSOFT_SCOPES = [
   'openid',
   'email',
   'profile',
-  'https://outlook.office.com/IMAP.AccessAsUser.All',
-  'https://outlook.office.com/SMTP.Send',
+  'https://graph.microsoft.com/User.Read',
   'https://graph.microsoft.com/Mail.ReadWrite',
   'https://graph.microsoft.com/Mail.Send',
   'https://graph.microsoft.com/Mail.ReadWrite.Shared',
@@ -53,12 +54,13 @@ export const GOOGLE_SCOPES = [
   'openid',
   'email',
   'profile',
-  'https://mail.google.com/'
-  ,'https://www.googleapis.com/auth/gmail.settings.basic'
+  'https://mail.google.com/',
+  'https://www.googleapis.com/auth/gmail.settings.basic'
 ].join(' ')
 
 const microsoftDeviceSessions = new Map<string, {
   clientId: string
+  proxy?: string
   deviceCode: string
   scope: string
   tokenEndpoint: string
@@ -81,6 +83,10 @@ function tokensFromJson(json: Record<string, unknown>, previousRefreshToken?: st
 }
 
 function callbackHtml(title: string, body: string): string {
+  const escapeText = (text: string) => text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+  title = escapeText(title)
+  body = escapeText(body)
+  body = body.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
   return `<!doctype html><meta charset="utf-8"><title>${title}</title>
   <style>body{font:16px/1.5 system-ui,Segoe UI,sans-serif;background:#111;color:#eee;display:grid;place-items:center;height:100vh;margin:0}
   div{max-width:520px;padding:32px;border:1px solid #333;border-radius:16px;background:#1b1b1b;text-align:center}
@@ -88,29 +94,35 @@ function callbackHtml(title: string, body: string): string {
   <div><h1>${title}</h1><p>${body}</p></div>`
 }
 
-export async function startOAuth(provider: 'microsoft' | 'google'): Promise<OAuthTokens> {
+export async function startOAuth(provider: 'microsoft' | 'google', signal?: AbortSignal): Promise<OAuthTokens & { email?: string }> {
+  signal?.throwIfAborted()
   const settings = getSettings()
   const clientId = provider === 'microsoft' ? settings.oauth.microsoftClientId : settings.oauth.googleClientId
   if (!clientId) throw new Error(provider === 'microsoft' ? mainT('oauth.missingMicrosoftId') : mainT('oauth.missingGoogleId'))
   const port = settings.oauth.redirectPort
-  const redirectUri = `http://127.0.0.1:${port}/oauth/${provider}`
+  const callbackPath = provider === 'google' ? '/' : '/oauth/microsoft'
+  const redirectUri = `http://127.0.0.1:${port}${callbackPath}`
   const { verifier, challenge } = pkce()
   const state = base64url(crypto.randomBytes(18))
   const tokenEndpoint = provider === 'microsoft'
     ? `https://login.microsoftonline.com/${settings.oauth.tenant}/oauth2/v2.0/token`
     : 'https://oauth2.googleapis.com/token'
 
-  return await new Promise<OAuthTokens>((resolve, reject) => {
+  return await new Promise<OAuthTokens & { email?: string }>((resolve, reject) => {
     const server = http.createServer(async (request, response) => {
       try {
         const url = new URL(request.url ?? '/', `http://127.0.0.1:${port}`)
-        if (url.pathname !== `/oauth/${provider}`) {
+        if (request.method !== 'GET' || url.pathname !== callbackPath) {
           response.writeHead(404).end()
           return
         }
         const error = url.searchParams.get('error')
         const code = url.searchParams.get('code')
         const returnedState = url.searchParams.get('state')
+        if (returnedState !== state) {
+          response.writeHead(400).end()
+          return
+        }
         if (error) {
           response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
           response.end(callbackHtml(mainT('oauth.canceled'), String(error)))
@@ -118,14 +130,27 @@ export async function startOAuth(provider: 'microsoft' | 'google'): Promise<OAut
           server.close()
           return
         }
-        if (!code || returnedState !== state) {
+        if (!code) {
           response.writeHead(400, { 'content-type': 'text/html; charset=utf-8' })
           response.end(callbackHtml(mainT('oauth.failed'), mainT('oauth.invalidCallback')))
           reject(new Error(mainT('oauth.invalidCallbackError')))
           server.close()
           return
         }
-        const tokens = await exchangeCode(provider, tokenEndpoint, clientId, code, verifier, redirectUri)
+        const tokens: OAuthTokens & { email?: string } = await exchangeCode(provider, tokenEndpoint, clientId, code, verifier, redirectUri)
+        if (provider === 'google') {
+          const profile = await mailFetch(currentRoute(), 'https://gmail.googleapis.com/gmail/v1/users/me/profile?fields=emailAddress', {
+            headers: { authorization: 'Bearer ' + tokens.accessToken },
+            signal: AbortSignal.timeout(15000)
+          })
+          if (!profile.ok) throw new Error(mainT('err.googleRequest', { status: profile.status, detail: profile.statusText }))
+          const { emailAddress } = await profile.json() as { emailAddress?: string }
+          if (!emailAddress) throw new Error(mainT('oauth.loginFailed'))
+          tokens.email = emailAddress
+        } else {
+          tokens.email = await microsoftAddress(tokens)
+        }
+        signal?.throwIfAborted()
         response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
         response.end(callbackHtml(mainT('oauth.success'), mainT('oauth.successBody')))
         pending.delete(state)
@@ -137,6 +162,15 @@ export async function startOAuth(provider: 'microsoft' | 'google'): Promise<OAut
         reject(exchangeError instanceof Error ? exchangeError : new Error(String(exchangeError)))
         server.close()
       }
+    })
+    const cancel = () => {
+      reject(new Error(mainT('oauth.canceled')))
+      server.close()
+    }
+    signal?.addEventListener('abort', cancel, {once:true})
+    server.once('close', () => {
+      signal?.removeEventListener('abort', cancel)
+      pending.delete(state)
     })
     server.on('error', (error) => {
       reject(error)
@@ -166,14 +200,20 @@ export async function startOAuth(provider: 'microsoft' | 'google'): Promise<OAut
             access_type: 'offline',
             prompt: 'consent select_account'
           })}`
-      await shell.openExternal(authUrl)
+      try {
+        await shell.openExternal(authUrl)
+      } catch (error) {
+        server.close()
+        reject(error)
+        return
+      }
       setTimeout(() => {
         if (pending.has(state)) {
           pending.delete(state)
           reject(new Error(mainT('oauth.timeout')))
           server.close()
         }
-      }, 300_000)
+      }, 300_000).unref()
     })
   })
 }
@@ -183,7 +223,8 @@ export async function startMicrosoftDeviceCode(): Promise<OAuthDeviceCode> {
   const clientId = settings.oauth.microsoftClientId
   if (!clientId) throw new Error(mainT('oauth.missingMicrosoftId'))
   const endpoint = `https://login.microsoftonline.com/${settings.oauth.tenant}/oauth2/v2.0/devicecode`
-  const response = await fetch(endpoint, {
+  const response = await mailFetch(currentRoute(), endpoint, {
+    signal: AbortSignal.timeout(20000), redirect: 'error',
     method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
@@ -196,6 +237,7 @@ export async function startMicrosoftDeviceCode(): Promise<OAuthDeviceCode> {
   const sessionId = crypto.randomUUID()
   const expiresAt = Date.now() + Number(json.expires_in ?? 900) * 1000
   microsoftDeviceSessions.set(sessionId, {
+    proxy: currentRoute(),
     clientId,
     deviceCode: String(json.device_code),
     scope: MICROSOFT_DEVICE_SCOPES,
@@ -204,25 +246,46 @@ export async function startMicrosoftDeviceCode(): Promise<OAuthDeviceCode> {
     expiresAt
   })
   const verificationUri = String(json.verification_uri)
-  await shell.openExternal(verificationUri)
+  const url = new URL(verificationUri)
+  if (url.protocol !== 'https:' || url.username || url.password || url.port || !['login.microsoft.com','microsoft.com','www.microsoft.com','login.microsoftonline.com','microsoftonline.com'].includes(url.hostname)) {
+    microsoftDeviceSessions.delete(sessionId)
+    throw new Error(mainT('oauth.microsoftStartFailed'))
+  }
+  const qr = await QRCode.toDataURL(verificationUri, {width:152,margin:3}).catch(() => undefined)
+  setTimeout(() => microsoftDeviceSessions.delete(sessionId), Math.max(0, expiresAt - Date.now())).unref()
+  // Scanning the QR still works if there is no system browser.
+  await shell.openExternal(verificationUri).catch(() => undefined)
   return {
     sessionId,
     provider: 'microsoft',
     userCode: String(json.user_code),
     verificationUri,
+    qr,
     expiresAt,
     interval: Number(json.interval ?? 5)
   }
 }
 
-export async function pollMicrosoftDeviceCode(sessionId: string): Promise<OAuthTokens> {
+async function microsoftAddress(tokens: OAuthTokens) {
+  const response = await mailFetch(currentRoute(), 'https://graph.microsoft.com/v1.0/me?$select=mail,userPrincipalName', {
+    headers: { authorization: 'Bearer ' + tokens.accessToken }, signal: AbortSignal.timeout(15000)
+  })
+  if (!response.ok) throw new Error(mainT('oauth.loginFailed'))
+  const data = await response.json() as {mail?: string; userPrincipalName?: string}
+  const email = data.mail || data.userPrincipalName
+  if (!email?.includes('@')) throw new Error(mainT('oauth.loginFailed'))
+  return email
+}
+
+export async function pollMicrosoftDeviceCode(sessionId: string): Promise<OAuthTokens & {email: string}> {
   const session = microsoftDeviceSessions.get(sessionId)
   if (!session) throw new Error(mainT('oauth.sessionExpired'))
   while (Date.now() < session.expiresAt) {
     if (!microsoftDeviceSessions.has(sessionId)) throw new Error(mainT('oauth.canceled'))
     await delay(session.interval * 1000)
     if (!microsoftDeviceSessions.has(sessionId)) throw new Error(mainT('oauth.canceled'))
-    const response = await fetch(session.tokenEndpoint, {
+    const response = await mailFetch(session.proxy, session.tokenEndpoint, {
+      signal: AbortSignal.timeout(20000), redirect: 'error',
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
@@ -236,7 +299,8 @@ export async function pollMicrosoftDeviceCode(sessionId: string): Promise<OAuthT
     if (response.ok) {
       if (!microsoftDeviceSessions.has(sessionId)) throw new Error(mainT('oauth.canceled'))
       microsoftDeviceSessions.delete(sessionId)
-      return tokensFromJson(json)
+      const tokens = tokensFromJson(json)
+      return { ...tokens, email: await withRoute(session.proxy, () => microsoftAddress(tokens)) }
     }
     const error = String(json.error ?? '')
     if (error === 'authorization_pending') continue
@@ -270,7 +334,8 @@ async function exchangeCode(
     redirect_uri: redirectUri,
     code_verifier: verifier
   })
-  const response = await fetch(endpoint, {
+  const response = await mailFetch(currentRoute(), endpoint, {
+    signal: AbortSignal.timeout(20000), redirect: 'error',
     method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body
@@ -288,7 +353,8 @@ export async function refreshOAuth(account: Account): Promise<OAuthTokens> {
   const endpoint = provider === 'microsoft'
     ? `https://login.microsoftonline.com/${settings.oauth.tenant}/oauth2/v2.0/token`
     : 'https://oauth2.googleapis.com/token'
-  const response = await fetch(endpoint, {
+  const response = await mailFetch(account.mailProxy, endpoint, {
+    signal: AbortSignal.timeout(20000), redirect: 'error',
     method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({

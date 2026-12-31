@@ -12,13 +12,13 @@
 
 Windows x64 · IMAP / SMTP · Gmail API · Microsoft Graph
 
-[Website](https://onemail.chat/)　·　[Download for Windows](https://onemail-files-1259342303.cos.ap-shanghai.myqcloud.com/files/onemail-Setup-0.1.9-x64.exe)　·　[Changelog](https://onemail.chat/changelog)　·　[Report an issue](https://github.com/dickpy/onemail/issues)
+[Website](https://onemail.chat/)　·　[Download for Windows](https://onemail-files-1259342303.cos.ap-shanghai.myqcloud.com/files/onemail-Setup-0.1.10-x64.exe)　·　[Changelog](https://onemail.chat/changelog)　·　[Report an issue](https://github.com/dickpy/onemail/issues)
 
 </div>
 
 ![onemail workspace showing today's to-dos from multiple mailboxes on the left and the original email on the right](website/assets/detail.png)
 
-> **v0.1.9**　Fixed in-app updates: "Restart & install" now launches the verified installer directly and reopens onemail after upgrading. Users on 0.1.7 or 0.1.8 should install v0.1.9 manually once; later updates work in-app. [View changelog](https://onemail.chat/changelog#v0-1-9)
+> **v0.1.10**　Adding mailboxes no longer duplicates Magpie channels. Existing duplicates are merged with mailbox bindings and manual models preserved. Added Cloud Mail with attachments, fixed Microsoft device sign-in and improved Fastmail setup. [View changelog](https://onemail.chat/changelog#v0-1-10)
 
 ## Deliver important emails to Feishu, WeCom, and QQ
 
@@ -157,11 +157,11 @@ node scripts/i18n-smoke.cjs
 
 ## Getting started
 
-1. Add an account. After you enter your email address, Thunderbird autoconfiguration or DNS inference is used.
-2. Gmail, iCloud, Yahoo, Fastmail, 163/126/Yeah, and QQ/Foxmail use app-specific passwords or authorization codes.
-3. NetEase Mail (163, 126, yeah.net, 188) and QQ Mail / Foxmail use client authorization codes; enable IMAP/SMTP in their web settings first.
-4. Outlook can use an app password over IMAP, or Microsoft OAuth over Graph.
-5. Enter your own Microsoft or Google Client ID under Settings → OAuth.
+1. Choose a provider in Add account or enter the email address for automatic detection. Authorization uses your system browser.
+2. Gmail supports Google desktop OAuth when configured, plus app passwords. Outlook and Microsoft 365 support browser and device sign-in. After scanning the QR code, enter the code and confirm on the Microsoft page.
+3. Fastmail uses an app password unless a registered client is available. Yahoo and AOL require approved mail access. Zoho US OAuth is experimental. App passwords or authorization codes remain available. Enable IMAP/SMTP first for QQ and NetEase.
+4. For self-hosted [Cloud Mail](https://github.com/maillab/cloud-mail), enter the HTTPS site URL, primary mailbox and site password. Inbox and Sent sync up to 200 recent messages each per pass. Sign in again when the session expires. Sites requiring interactive bot checks are currently unsupported.
+5. Configure public client IDs under Settings → Privacy → OAuth or supply ONEMAIL_GOOGLE_CLIENT_ID, ONEMAIL_MICROSOFT_CLIENT_ID, ONEMAIL_FASTMAIL_CLIENT_ID, ONEMAIL_YAHOO_CLIENT_ID, ONEMAIL_AOL_CLIENT_ID or ONEMAIL_ZOHO_CLIENT_ID at build time. Keep client secrets out of desktop builds.
 6. Enter an API key under Settings → AI to enable email highlights, dynamic replies, drafts, translation, daily briefings, and smart classification. You can configure separate models for classification, summaries, analysis, and drafting, plus a daily token budget and maximum concurrency.
 
 The installer creates an `onemail` shortcut in the Windows "Send to" menu; select files to start a new email with attachments.

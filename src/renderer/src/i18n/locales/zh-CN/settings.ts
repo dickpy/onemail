@@ -558,13 +558,18 @@ export default {
   },
   oauth: {
     title: 'OAuth',
-    subtitle: 'Gmail 和 Microsoft Graph 使用 OAuth 登录。Microsoft 使用设备码登录，不需要本地回调地址；IMAP 账户也可以继续用 App 专用密码。',
+    subtitle: '按服务商配置授权应用。未配置时仍可使用其他可用的登录方式。',
     microsoftClientId: 'Microsoft Client ID',
     googleClientId: 'Google Client ID',
+    fastmail: 'Fastmail Client ID',
+    yahoo: 'Yahoo Client ID',
+    aol: 'AOL Client ID',
+    zoho: 'Zoho Client ID （实验性）',
+    mailHint: 'Fastmail 需要已注册的客户端，未配置时使用应用专用密码。其他服务需使用已获邮件权限的应用。回调地址为 http://127.0.0.1:{{port}}/oauth/服务商，服务商填写 fastmail、yahoo、aol 或 zoho。',
     redirectPort: '回调端口',
     microsoftTenant: 'Microsoft 租户',
     microsoftClientHint: '默认使用 Microsoft 的公共登录客户端；如需在同意页显示 onemail 名称，请填入你自己的 Microsoft Entra 应用 Client ID。',
-    redirectHint: 'Google 回调地址：<code>{{url}}</code>。Microsoft 设备码登录不需要回调地址。'
+    redirectHint: 'Google 回调地址为 <code>{{url}}</code>，Microsoft 浏览器回调地址为 <code>{{url}}oauth/microsoft</code>。设备码登录无需回调地址。'
   },
   about: {
     title: '关于',

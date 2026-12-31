@@ -151,9 +151,9 @@ export function AboutSettings() {
 
   const remoteNotes = updateInfo?.notes?.trim()
   const latestLabel = remoteNotes && updateInfo?.latest || window.onemail.appVersion
-  const localNotes = window.onemail.appVersion === '0.1.9' && (i18n.language.startsWith('zh')
-    ? ['修复应用内更新：点击「重启安装」后会直接运行已校验的安装包，并在升级完成后重新打开 onemail。','退出应用时仍可按设置静默安装更新，不再依赖可能被系统提前结束的 PowerShell 进程。','从 0.1.7 / 0.1.8 升级请手动安装一次 0.1.9；之后的版本可在应用内正常更新。']
-    : ['Fixed in-app updates: “Restart & install” now runs the verified installer directly and reopens onemail after upgrading.','Installing on exit still works without relying on a PowerShell process that some systems terminate early.','Install v0.1.9 manually once from 0.1.7 / 0.1.8; later updates work in-app.'])
+  const localNotes = window.onemail.appVersion === '0.1.10' && (i18n.language.startsWith('zh')
+    ? ["修复添加多个邮箱后重复创建 Magpie 渠道的问题。已有重复配置会自动合并，保留邮箱绑定和手动添加的模型。","新增 Cloud Mail 收发与附件支持，修复微软登录页被拦截的问题，优化 Fastmail 登录。","支持按邮箱设置网络代理，添加成功后直接进入收件箱。"]
+    : ["Adding mailboxes no longer duplicates Magpie channels. Existing duplicates are merged with mailbox bindings and manual models preserved.","Added Cloud Mail with attachments, fixed Microsoft device sign-in and improved Fastmail setup.","Choose a proxy per mailbox and go straight to the inbox after setup."])
 
   const linkRow = (Icon: typeof Globe, title: string, description: string, onClick: () => void, key: string) => (
     <button type="button" key={key} className="about-link-row" onClick={onClick}>

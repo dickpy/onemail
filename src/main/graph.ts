@@ -1,3 +1,4 @@
+import { mailFetch } from './mailRoute'
 import { syncInvitation } from './invitations'
 import type { Account, Address, Attachment, AutoReplySettings, Folder, MessageDetail, MessageSummary } from '../shared/types'
 import { validAccessToken } from './oauth'
@@ -14,7 +15,7 @@ async function api(account: Account, path: string, init?: RequestInit): Promise<
   const owner = account.sharedMailboxOwnerId ? getAccount(account.sharedMailboxOwnerId) : undefined
   const token = await validAccessToken(owner || account)
   if (account.sharedMailboxOwnerId) path = path.replace(/^\/me(?=\/|\?|$)/, `/users/${encodeURIComponent(account.email)}`)
-  const response = await fetch(`${BASE}${path}`, {
+  const response = await mailFetch(account.mailProxy, `${BASE}${path}`, {
     ...init,
     headers: {
       authorization: `Bearer ${token}`,
@@ -310,7 +311,7 @@ export async function graphDownloadAttachment(account: Account, messageId: strin
 
 export async function graphRawMessage(account: Account, messageId: string): Promise<Buffer> {
   const token = await validAccessToken(account)
-  const response = await fetch(`${BASE}/me/messages/${encodeURIComponent(messageId)}/$value`, {
+  const response = await mailFetch(account.mailProxy, `${BASE}/me/messages/${encodeURIComponent(messageId)}/$value`, {
     headers: { authorization: `Bearer ${token}` }
   })
   if (!response.ok) throw new Error(mainT('err.microsoftStatus', { status: response.status }))

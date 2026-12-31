@@ -5,6 +5,13 @@ import tailwindcss from '@tailwindcss/vite'
 
 export default defineConfig({
   main: {
+    // Only public application IDs belong in a desktop build.
+    define: {
+      __ONEMAIL_PUBLIC_CLIENTS__: JSON.stringify(Object.fromEntries(
+        ['google','microsoft','fastmail','yahoo','aol','zoho'].map(provider =>
+          [provider, process.env['ONEMAIL_' + provider.toUpperCase() + '_CLIENT_ID']?.trim() || ''])
+      ))
+    },
     plugins: [externalizeDepsPlugin({ exclude: ['@tencent-connect/qqbot-nodejs', '@tencent-connect/qqbot-connector'] })],
     build: {
       rollupOptions: {

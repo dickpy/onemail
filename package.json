@@ -1,6 +1,6 @@
 {
   "name": "onemail-windows",
-  "version": "0.1.9",
+  "version": "0.1.10",
   "description": "onemail - a native multi-account mail client for Windows",
   "main": "./out/main/index.js",
   "author": "onemail",
@@ -11,6 +11,7 @@
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "build": "electron-vite build",
+    "test:mail-providers": "node scripts/mail-providers-test.cjs",
     "test:inbox": "npm run build && node scripts/inbox-e2e.cjs",
     "test:automation": "npm run build && node scripts/automation-im-test.cjs && node scripts/automation-e2e.cjs",
     "test:features": "npm run build && node scripts/features-e2e.cjs",
@@ -54,6 +55,7 @@
     "nodemailer": "^10.6.6",
     "pdfjs-dist": "^6.5.438",
     "qrcode": "^1.5.4",
+    "socks": "^2.8.11",
     "qrcode-terminal": "^0.12.0",
     "react-i18next": "^18.0.3",
     "sanitize-html": "^2.18.2",

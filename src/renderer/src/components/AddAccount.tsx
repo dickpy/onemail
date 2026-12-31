@@ -4,24 +4,26 @@ import {
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { Account, AIChannel, DetectedConfig, EwsAuth, OAuthDeviceCode, ProviderId } from '../../../shared/types'
+import { legacyMicrosoftId, oauthHosts, providerHelp } from '../../../shared/imapProviders'
+import type { ImapOAuthProvider, OAuthTokens, DetectedConfig, EwsAuth, OAuthDeviceCode, ProviderId } from '../../../shared/types'
+import { compactGooglePassword } from '../../../shared/gmailLogin'
 import { useApp } from '../store'
 import { cn } from '../utils'
 import { BrandMark } from './Brand'
 import { ProviderLogo } from './ProviderLogo'
-import { AddChannel } from './ModelSettings'
 
-const commonProviders: ProviderId[] = ['gmail', 'outlook', 'qq', 'netease', 'feishu', 'aliyun', 'exmail', 'exchange', 'icloud']
-const moreProviders: ProviderId[] = ['netease-enterprise', 'mail189', 'yahoo', 'fastmail', 'zoho', 'aol', 'spacemail', 'proton']
+const commonProviders: ProviderId[] = ['gmail', 'outlook', 'qq', 'netease', 'cloudmail', 'feishu', 'aliyun', 'exmail', 'exchange', 'icloud', 'fastmail']
+const moreProviders: ProviderId[] = ['netease-enterprise', 'mail189', 'yahoo', 'zoho', 'aol', 'spacemail', 'proton']
 const providerNames: Partial<Record<ProviderId, string>> = {
-  gmail: 'Gmail', icloud: 'iCloud', yahoo: 'Yahoo', fastmail: 'Fastmail',
+  cloudmail: 'Cloud Mail', gmail: 'Gmail', icloud: 'iCloud', yahoo: 'Yahoo', fastmail: 'Fastmail',
   zoho: 'Zoho', aol: 'AOL', spacemail: 'SpaceMail', proton: 'Proton Mail'
 }
 const validAddress = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
 type Panel = 'account' | 'server' | 'profile'
 
-function defaultSync(id: ProviderId) {
-  if (id === 'gmail') return 'gmail'
+function defaultSync(id: ProviderId, googleConfigured: boolean) {
+  if (id === 'cloudmail') return 'cloudmail'
+  if (id === 'gmail' && googleConfigured) return 'gmail'
   if (id === 'outlook') return 'graph'
   if (id === 'exchange') return 'ews'
   return 'imap'
@@ -50,13 +52,21 @@ function providerForDomain(domain: string): ProviderId | undefined {
 
 export function AddAccount() {
   const { t, i18n } = useTranslation()
+  const microsoftBrowser = useApp(state => !!state.settings?.oauth.microsoftClientId && state.settings.oauth.microsoftClientId !== legacyMicrosoftId)
+  const googleConfigured = useApp(state => Boolean(state.settings?.oauth.googleClientId?.trim()))
   const accounts = useApp((state) => state.accounts)
   const form = useApp((state) => state.accountForm)
   const closeAccountForm = useApp((state) => state.closeAccountForm)
   const toast = useApp((state) => state.toast)
-  const setSettings = useApp((state) => state.setSettings)
   const editing = form?.mode === 'edit' ? accounts.find((account) => account.id === form.accountId) : undefined
+  const zh = i18n.language.startsWith('zh')
+  const [route, setRoute] = useState(editing?.mailProxy?.includes('://') ? 'custom' : editing?.mailProxy || 'system')
+  const [custom, setCustom] = useState(editing?.mailProxy?.includes('://') ? editing.mailProxy : 'http://127.0.0.1:7890')
+  const mailProxy = route === 'custom' ? custom.trim() || 'invalid' : route
   const [provider, setProvider] = useState<ProviderId>(editing?.provider ?? 'imap')
+  const [cloudUrl, setCloudUrl] = useState(editing?.cloudUrl ?? '')
+  const [available, setAvailable] = useState<ImapOAuthProvider[]>([])
+  const [preferOAuth, setPreferOAuth] = useState(!editing || !!editing.oauth?.mailProvider)
   const [email, setEmail] = useState(editing?.email ?? '')
   const [displayName, setDisplayName] = useState(editing?.displayName ?? '')
   const [fullName, setFullName] = useState(editing?.fullName ?? '')
@@ -80,12 +90,12 @@ export function AddAccount() {
   const [ewsInsecure, setEwsInsecure] = useState(editing?.ews?.insecureTls ?? false)
   const [busy, setBusy] = useState(false)
   const [step, setStep] = useState<'provider' | 'details'>(editing ? 'details' : 'provider')
-  const [pendingAccount, setPendingAccount] = useState<Account | null>(null)
-  const [addingChannel, setAddingChannel] = useState(false)
-  const [oauthTokens, setOauthTokens] = useState<{ accessToken: string; refreshToken?: string; expiresAt?: number } | null>(editing?.oauth ?? null)
+  const [oauthTokens, setOauthTokens] = useState<OAuthTokens | null>(editing?.oauth ?? null)
   const [deviceCode, setDeviceCode] = useState<OAuthDeviceCode | null>(null)
   const oauthSessionRef = useRef<string | null>(null)
   const oauthCancelledRef = useRef(false)
+  const oauthAttempt = useRef(0)
+  const [browserPending, setBrowserPending] = useState(false)
   const [aliases, setAliases] = useState((editing?.aliases ?? []).join('\n'))
   const [signature, setSignature] = useState(editing?.signature ?? '')
   const [syncMode, setSyncMode] = useState(editing?.sync ?? 'imap')
@@ -95,16 +105,42 @@ export function AddAccount() {
   const isMicrosoftAccount = provider === 'outlook'
   const isExchangeAccount = provider === 'exchange'
   const isCodeAccount = provider === 'netease' || provider === 'qq'
-  const oauthCapable = isGmailAccount || isMicrosoftAccount
+  const googlePassword = isGmailAccount && syncMode === 'imap'
+  const googleSignIn = isGmailAccount && syncMode === 'gmail'
+  const isCloud = provider === 'cloudmail'
+  const imapProvider = available.find(key => key === provider) || editing?.oauth?.mailProvider
+  const useImapOAuth = !!imapProvider && preferOAuth && syncMode === 'imap'
+  const signingIn = googleSignIn || syncMode === 'graph' || useImapOAuth
+  const automaticEmail = googleSignIn || syncMode === 'graph' || (useImapOAuth && provider === 'fastmail')
+  const providerLogin = t('account.oauth.providerLogin', {provider: providerNames[provider]})
+  const oauthCapable = !!imapProvider || isMicrosoftAccount || (isGmailAccount && (googleConfigured || editing?.sync === 'gmail'))
+  const checkNetworkOnly = googlePassword && !password && (!imapHost || (imapHost === 'imap.gmail.com' && imapPort === 993 && smtpHost === 'smtp.gmail.com' && smtpPort === 465))
+  const [checkStep, setCheckStep] = useState('')
+  useEffect(() => window.onemail.onMailCheck?.(setCheckStep), [])
+  useEffect(() => { if (!busy) setCheckStep('') }, [busy])
+  const [checkingNetwork, setCheckingNetwork] = useState(false)
+  function explain(error: unknown) {
+    const message = (error instanceof Error ? error.message : String(error)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+    if (/MAIL_PROXY_INVALID|ERR_PROXY|ERR_TUNNEL/.test(message)) return zh ? '代理连接失败，请检查网络设置中的地址和端口。' : 'Check your proxy address and port.'
+    if (/EADDRINUSE/.test(message)) return zh ? '登录回调端口已被占用，请关闭其他授权窗口并重试。' : 'Close other sign-in windows and retry.'
+    if (/fetch failed|net::|timeout|timed out|ETIMEDOUT|ECONN|ENOTFOUND/i.test(message)) return zh ? '无法连接邮箱服务，请检查网络与代理后重试。' : 'Check your network and proxy, then retry.'
+    if (/登录失败|Login failed|Sign-in failed/i.test(message) && signingIn) return zh ? '授权未完成，请重新授权或选择其他登录方式。' : 'Authorization was not completed. Retry or switch methods.'
+    return message.slice(0,260)
+  }
   const [testResult, setTestResult] = useState<{ ok: boolean; message: string }>()
   const providerName = (id: ProviderId) => id === 'imap'
     ? t('account.setup.manual')
     : providerNames[id] ?? t('account.providers.' + id)
 
+  useEffect(() => {
+    void window.onemail.imapOAuthProviders?.().then(setAvailable).catch(() => undefined)
+  }, [])
+
   useEffect(() => () => {
     oauthCancelledRef.current = true
     const sessionId = oauthSessionRef.current
     if (sessionId) void window.onemail.oauthDeviceCancel(sessionId)
+    else if (oauthAttempt.current) void window.onemail.cancelBrowserOAuth?.()
   }, [])
 
   const stopDetection = () => {
@@ -142,23 +178,50 @@ export function AddAccount() {
         setEwsUrl(detected.ews?.url ?? '')
         setEwsAuth(detected.ews?.auth ?? 'integrated')
       }
-      if (!selected) setSyncMode(defaultSync(id))
+      if (!selected) setSyncMode(defaultSync(id, googleConfigured))
       if (id === 'imap' && detected.note) setPanel('server')
     } catch (error) {
       if (version !== detection.current) return
       setPanel('server')
-      setTestResult({ ok: false, message: error instanceof Error ? error.message : String(error) })
+      setTestResult({ ok: false, message:explain(error) })
     } finally {
       if (version === detection.current) setDetecting(false)
     }
   }
 
-  const oauth = async (kind: 'microsoft' | 'google') => {
+  const acceptGrant = (result: OAuthTokens & {email?: string}) => {
+    const { email: address, ...tokens } = result
+    if (!address || (editing && address.toLowerCase() !== editing.email.toLowerCase())) {
+      setTestResult({ok:false, message:t('account.oauth.identityMismatch')})
+      return
+    }
+    setEmail(address)
+    setAddressError(false)
+    setTestResult(undefined)
+    setPassword('')
+    setOauthTokens(tokens)
+    toast('success', t('account.oauth.connected'))
+  }
+
+  const oauth = async (kind: 'microsoft' | 'google' | ImapOAuthProvider, deviceFlow = false) => {
+    if (busy) return
+    if (!automaticEmail && !validAddress.test(email.trim())) return setAddressError(true)
+    stopDetection()
+    setTestResult(undefined)
     setBusy(true)
     oauthCancelledRef.current = false
+    const attempt = ++oauthAttempt.current
+    setBrowserPending(kind !== 'microsoft' || !deviceFlow)
     try {
-      if (kind === 'microsoft') {
-        const device = await window.onemail.oauthDeviceStart('microsoft')
+      if (kind !== 'google' && kind !== 'microsoft') {
+        const result = await window.onemail.imapOAuthStart(kind, email.trim(), mailProxy)
+        if (attempt === oauthAttempt.current && !oauthCancelledRef.current) acceptGrant(result)
+      } else if (kind === 'microsoft' && deviceFlow) {
+        const device = await window.onemail.oauthDeviceStart('microsoft', mailProxy)
+        if (attempt !== oauthAttempt.current || oauthCancelledRef.current) {
+          await window.onemail.oauthDeviceCancel(device.sessionId)
+          return
+        }
         oauthSessionRef.current = device.sessionId
         setDeviceCode(device)
         try {
@@ -168,40 +231,54 @@ export function AddAccount() {
           toast('info', t('account.oauth.codePrompt', { code: device.userCode }))
         }
         const tokens = await window.onemail.oauthDevicePoll(device.sessionId)
-        if (oauthCancelledRef.current) return
+        if (attempt !== oauthAttempt.current || oauthCancelledRef.current) return
         oauthSessionRef.current = null
         setDeviceCode(null)
-        setOauthTokens(tokens)
-        setSyncMode('graph')
-        toast('success', t('account.oauth.microsoftSuccess'))
+        setImapHost('outlook.office365.com')
+        setSmtpHost('smtp-mail.outlook.com')
+        setSmtpPort(587)
+        setSmtpSecure(false)
+        acceptGrant(tokens)
       } else {
-        if (!useApp.getState().settings?.oauth.googleClientId?.trim()) {
+        if (kind === 'google' && !googleConfigured) {
           setSyncMode('imap')
           toast('info', t('account.oauth.googleUseAppPassword'))
           return
         }
-        const tokens = await window.onemail.oauthStart('google')
-        setOauthTokens(tokens)
-        setSyncMode('gmail')
-        toast('success', t('account.oauth.googleSuccess'))
+        const result = await window.onemail.oauthStart(kind, undefined, mailProxy)
+        if (attempt === oauthAttempt.current && !oauthCancelledRef.current) {
+          if (kind === 'microsoft') {
+            setImapHost('outlook.office365.com')
+            setSmtpHost('smtp-mail.outlook.com')
+            setSmtpPort(587)
+            setSmtpSecure(false)
+          }
+          acceptGrant(result)
+        }
       }
     } catch (error) {
-      if (oauthCancelledRef.current) return
+      if (attempt !== oauthAttempt.current || oauthCancelledRef.current) return
       oauthSessionRef.current = null
       setDeviceCode(null)
-      toast('error', error instanceof Error ? error.message : String(error))
+      setTestResult({ok:false, message:explain(error)})
     } finally {
-      setBusy(false)
+      if (attempt === oauthAttempt.current) {
+        setBusy(false)
+        setBrowserPending(false)
+      }
     }
   }
 
   const cancelOAuth = async () => {
     oauthCancelledRef.current = true
+    oauthAttempt.current++
+    setBrowserPending(false)
     const sessionId = oauthSessionRef.current
     oauthSessionRef.current = null
     setDeviceCode(null)
     setBusy(false)
     if (sessionId) await window.onemail.oauthDeviceCancel(sessionId)
+    else await window.onemail.cancelBrowserOAuth()
     toast('info', t('account.oauth.cancelled'))
   }
 
@@ -226,12 +303,17 @@ export function AddAccount() {
       setAddressError(true)
       return false
     }
+    if (!isCloud && syncMode !== 'ews' && route === 'custom' && !/^(?:http|socks5):\/\/(?:[\w.-]+|\[[a-fA-F0-9:]+\]):\d{1,5}$/.test(mailProxy)) return invalid('account',explain('MAIL_PROXY_INVALID'))
     if (syncMode === 'ews' && !ewsUrl.trim()) return invalid('server', t('account.errors.ewsUrlRequired'))
-    if (syncMode === 'gmail' || syncMode === 'graph') {
-      if (!oauthTokens) return invalid('account', t('account.errors.oauthNeeded'))
+    if (isCloud && !cloudUrl.trim()) return invalid('account', t('account.oauth.cloudRequired'))
+    if (signingIn) {
+      if (!oauthTokens) return invalid('account', t('account.oauth.authRequired'))
       return true
     }
-    if (!usesIntegratedEws && !password && (testing || editing?.sync !== syncMode)) {
+    if (googlePassword && (password || testing || editing?.sync !== 'imap') && password.length !== 16) {
+      return invalid('account', t('account.oauth.googlePasswordLength'))
+    }
+    if (!usesIntegratedEws && !password && (testing || editing?.sync !== syncMode || !!editing?.oauth?.mailProvider)) {
       return invalid('account', t(isCodeAccount ? 'work.required' : 'account.errors.needCredential'))
     }
     if (syncMode === 'imap' && (provider === 'imap' || manual || imapHost || smtpHost)) {
@@ -244,24 +326,41 @@ export function AddAccount() {
   }
 
   const test = async () => {
-    if (busy || detecting || !validate(true)) return
+    if (busy || detecting) return
+    if (checkNetworkOnly) {
+      setBusy(true)
+      setCheckingNetwork(true)
+      setTestResult(undefined)
+      try {
+        setTestResult(await window.onemail.checkGmailNetwork(mailProxy))
+      } catch (error) {
+        setTestResult({ ok: false, message:explain(error) })
+      } finally {
+        setCheckingNetwork(false)
+        setBusy(false)
+      }
+      return
+    }
+    if (!validate(true)) return
     setBusy(true)
     try {
       const result = await window.onemail.testAccount({
         email: email.trim(),
+        mailProxy,
         displayName,
         fullName,
-        password,
+        password: signingIn ? undefined : password,
+        cloudUrl: isCloud ? cloudUrl.trim() : undefined,
         provider,
-        oauth: syncMode === 'graph' || syncMode === 'gmail' ? oauthTokens ?? undefined : undefined,
+        oauth: signingIn ? oauthTokens ?? undefined : undefined,
         sync: syncMode,
         ews: syncMode === 'ews' ? ewsPayload() : editing?.ews,
         imap: { host: imapHost, port: imapPort, secure: imapSecure, username: email },
         smtp: { host: smtpHost, port: smtpPort, secure: smtpSecure, username: email }
       })
-      setTestResult(result)
+      setTestResult(result.ok ? result : {...result,message:explain(result.message)})
     } catch(error) {
-      setTestResult({ok:false,message:String(error)})
+      setTestResult({ok:false,message:explain(error)})
     } finally {
       setBusy(false)
     }
@@ -270,31 +369,36 @@ export function AddAccount() {
   const save = async () => {
     const cleanEmail = email.trim()
     if (busy || detecting || !validate(false)) return
+    setTestResult(undefined)
     setBusy(true)
     try {
-      const effectiveOAuth = syncMode === 'graph' || syncMode === 'gmail' ? oauthTokens ?? undefined : undefined
+      const effectiveOAuth = signingIn ? oauthTokens ?? undefined : undefined
       if (editing) {
         await window.onemail.updateAccount({
           ...editing,
           email: cleanEmail,
+          mailProxy,
           displayName: displayName || editing.displayName,
           fullName,
           provider,
           imap: { host: imapHost.trim(), port: imapPort, secure: imapSecure, username: cleanEmail },
           smtp: { host: smtpHost.trim(), port: smtpPort, secure: smtpSecure, username: cleanEmail },
           ews: syncMode === 'ews' ? ewsPayload() : editing.ews,
-          oauth: effectiveOAuth ?? editing.oauth,
+          auth: effectiveOAuth ? 'oauth' : 'password',
+          oauth: effectiveOAuth,
           aliases: aliases.split(/\n|,/).map((item) => item.trim()).filter(Boolean),
           signature,
           sync: syncMode
-        }, usesIntegratedEws ? undefined : password || undefined)
+        }, usesIntegratedEws || signingIn ? undefined : password || undefined)
         toast('success', t('account.toast.updated'))
       } else {
         const created = await window.onemail.addAccount({
           email: cleanEmail,
+          mailProxy,
           displayName: displayName || email,
           fullName,
-          password: usesIntegratedEws ? undefined : password || undefined,
+          cloudUrl: isCloud ? cloudUrl.trim() : undefined,
+          password: usesIntegratedEws || signingIn ? undefined : password || undefined,
           provider,
           oauth: effectiveOAuth,
           imap: { host: imapHost.trim(), port: imapPort, secure: imapSecure, username: cleanEmail },
@@ -306,14 +410,16 @@ export function AddAccount() {
         })
         toast('success', t('account.toast.added'))
         await useApp.getState().refreshSnapshot()
-        setPendingAccount(created)
-        setAddingChannel(true)
+        closeAccountForm()
+        useApp.getState().visitAccount(created.id)
+        useApp.getState().setView('mail')
+        useApp.getState().setScope({kind:'unified', unified:'inbox'})
         return
       }
       await useApp.getState().refreshSnapshot()
       closeAccountForm()
     } catch (error) {
-      toast('error', error instanceof Error ? error.message : String(error))
+      setTestResult({ok:false,message:explain(error)})
     } finally {
       setBusy(false)
     }
@@ -327,54 +433,8 @@ export function AddAccount() {
     else closeAccountForm()
   }
 
-  const addChannelFromSetup = (channel: AIChannel) => {
-    const current = useApp.getState().settings
-    if (!current) return closeAccountForm()
-    const nextChannels = [...current.ai.channels, channel]
-    const first = !current.ai.channels.length || !current.ai.model
-    const modelRefs = first && channel.models[0]
-      ? { ...(current.ai.modelRefs ?? {}), default: { channelId: channel.id, model: channel.models[0] } }
-      : current.ai.modelRefs
-    const accountChannels = pendingAccount
-      ? { ...(current.ai.accountChannels ?? {}), [pendingAccount.id]: channel.id }
-      : current.ai.accountChannels
-    const next = {
-      ...current,
-      ai: {
-        ...current.ai,
-        channels: nextChannels,
-        accountChannels,
-        ...(first ? { activeChannelId: channel.id, model: channel.models[0] || current.ai.model, ...(modelRefs ? { modelRefs } : {}) } : {})
-      }
-    }
-    setSettings(next)
-    void window.onemail.saveSettings(next).catch(() => undefined)
-    setAddingChannel(false)
-    closeAccountForm()
-    if (channel.loginProvider || channel.preset === 'magpie' || channel.preset === 'ollama') return
-    void (async () => {
-      try {
-        const result = await window.onemail.listAIModels({ channelId: channel.id, baseUrl: channel.baseUrl, apiKey: channel.apiKey })
-        if (!result.models.length) return
-        const latest = useApp.getState().settings
-        if (!latest) return
-        const updatedChannels = latest.ai.channels.map(item => item.id === channel.id
-          ? { ...item, models: [...new Set([...result.models, ...(item.manualModels ?? [])])] }
-          : item)
-        const updated = { ...latest, ai: { ...latest.ai, channels: updatedChannels } }
-        setSettings(updated)
-        await window.onemail.saveSettings(updated).catch(() => undefined)
-      } catch {
-        // keep preset models when the model list cannot be fetched
-      }
-    })()
-  }
   const openWebmail = () => void window.onemail.openExternal(
-    isGmailAccount
-      ? 'https://myaccount.google.com/apppasswords'
-      : provider === 'qq'
-      ? 'https://mail.qq.com/'
-      : domain.endsWith('126.com')
+    provider !== 'netease' ? providerHelp[provider]! : domain.endsWith('126.com')
         ? 'https://mail.126.com/'
         : domain.endsWith('yeah.net')
           ? 'https://www.yeah.net/'
@@ -388,25 +448,48 @@ export function AddAccount() {
     setStep('details')
     setTestResult(undefined)
     setExpanded(moreProviders.includes(id))
+    if (provider !== id) setRoute('system')
     setProvider(id)
-    setSyncMode(defaultSync(id))
+    if (!fromAddress && provider !== id && (step === 'details' || (provider !== 'imap' && providerForDomain(domain) !== id))) setEmail('')
+    setCloudUrl('')
+    setPreferOAuth(true)
+    setSyncMode(defaultSync(id, googleConfigured))
     setManual(id === 'imap' && !fromAddress)
     setConfig(null)
     setOauthTokens(null)
     setPassword('')
     setShowPassword(false)
-    setImapHost('')
+    setImapHost(id === 'gmail' ? 'imap.gmail.com' : '')
     setImapPort(993)
     setImapSecure(true)
-    setSmtpHost('')
+    setSmtpHost(id === 'gmail' ? 'smtp.gmail.com' : '')
     setSmtpPort(465)
     setSmtpSecure(true)
     setEwsUrl('')
     setEwsUsername('')
     setEwsAuth('integrated')
     setEwsInsecure(false)
+    if (id === 'cloudmail') return
+    if (id === 'outlook') {
+      setImapHost('outlook.office365.com')
+      setSmtpHost('smtp-mail.outlook.com')
+      setSmtpPort(587)
+      setSmtpSecure(false)
+      return
+    }
+    if (Object.hasOwn(oauthHosts, id)) {
+      const [incoming, outgoing] = oauthHosts[id as ImapOAuthProvider]
+      setImapHost(incoming)
+      setSmtpHost(outgoing)
+      if (!fromAddress && providerForDomain(domain) && providerForDomain(domain) !== id) setEmail('')
+      return
+    }
+    if (id === 'gmail') {
+      if (!fromAddress && providerForDomain(domain) && providerForDomain(domain) !== 'gmail') setEmail('')
+      return
+    }
     if (fromAddress) void detect()
-    else if (id !== 'imap' && providerForDomain(domain) === id) void detect(id)
+    else if (step === 'provider' && id !== 'imap' && providerForDomain(domain) === id) void detect(id)
     else if (id !== 'imap' && providerForDomain(domain)) setEmail('')
   }
 
@@ -415,9 +498,10 @@ export function AddAccount() {
     setAddressError(false)
     setTestResult(undefined)
     setConfig(null)
+    if (isCloud) setPassword('')
     if (!editing) {
       setOauthTokens(null)
-      if (!manual) {
+      if (!manual && !isGmailAccount && !Object.hasOwn(oauthHosts, provider)) {
         setImapHost('')
         setSmtpHost('')
         setEwsUrl('')
@@ -439,7 +523,7 @@ export function AddAccount() {
   const close = accounts.length > 0 && (
     <button className={cn('acct-close', step === 'provider' && 'acct-back')} type="button" disabled={busy} onClick={closeAccountForm} aria-label={t('account.setup.close')}><X size={18} /></button>
   )
-  const panels: Panel[] = ['account', 'server', 'profile']
+  const panels: Panel[] = isCloud || signingIn ? ['account', 'profile'] : ['account', 'server', 'profile']
   const tabs = panels.map(item => (
     <button type="button" key={item} data-panel={item} aria-pressed={panel === item} onClick={() => setPanel(item)}>
       {t('account.setup.' + item)}
@@ -449,8 +533,14 @@ export function AddAccount() {
   const title = provider === 'imap' ? name : t('account.setup.connect', { provider: /^[A-Z]/.test(name) && i18n.language.startsWith('zh') ? ' ' + name : name })
   const addressHint = addressError && <span role="alert" className="acct-error">{t('account.errors.invalidEmail')}</span>
   const switchMode = (mode: typeof syncMode) => {
+    if (mode === syncMode) return
     stopDetection()
+    if (isGmailAccount || isMicrosoftAccount || isExchangeAccount) {
+      setPassword('')
+      setShowPassword(false)
+    }
     setSyncMode(mode)
+    setOauthTokens(null)
     setTestResult(undefined)
   }
 
@@ -459,10 +549,7 @@ export function AddAccount() {
       if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
       event.preventDefault()
       event.stopPropagation()
-      if (addingChannel) {
-        setAddingChannel(false)
-        closeAccountForm()
-      } else if (deviceCode) void cancelOAuth()
+      if (deviceCode || browserPending) void cancelOAuth()
       else if (!busy && (accounts.length || step === 'details')) back()
     }}>
       {step === 'provider' ? (
@@ -482,7 +569,15 @@ export function AddAccount() {
           {addressHint}
           <button type="submit" className="acct-primary">{t('account.setup.continue')}<ArrowRight size={16} /></button>
           <div className="acct-divider">{t('account.setup.choose')}</div>
-          <div className="acct-shortcuts">{commonProviders.slice(0, 4).map(option)}</div>
+          <div className="acct-shortcuts">
+            {option('gmail')}{option('outlook')}
+            <button className="acct-provider-option" type="button" data-provider="microsoft365" onClick={() => {
+              chooseProvider('exchange')
+              stopDetection()
+              setSyncMode('graph')
+            }}>{icon('exchange', 32)}Microsoft 365</button>
+            {option('qq')}{option('netease')}{option('feishu')}{option('icloud')}{option('cloudmail')}
+          </div>
           <button type="button" className="acct-manual-card" onClick={() => chooseProvider('imap')}>
             {t('account.setup.more')}<ChevronRight size={15} />
           </button>
@@ -516,25 +611,32 @@ export function AddAccount() {
               }
             }}>
               {panel === 'account' && <>
-                <div className="field acct-field">
+                {provider === 'fastmail' && !signingIn && <p className="acct-hint">{zh ? '打开 Fastmail 安全设置，为 onemail 创建可收发邮件的应用专用密码。' : 'Create an app password for mail in Fastmail security settings.'}</p>}
+                {isCloud && <div className="field acct-field">
+                  <label htmlFor="acct-cloud-url">{t('account.oauth.cloudSite')}</label>
+                  <input id="acct-cloud-url" className="input" type="url" readOnly={!!editing} value={cloudUrl} autoFocus={!editing}
+                    placeholder="https://mail.example.com" onChange={event => { setCloudUrl(event.target.value); setPassword('') }} />
+                </div>}
+                {(!automaticEmail || oauthTokens || editing) && <div className="field acct-field">
                   <label htmlFor="acct-email">{t('account.email')}</label>
                   <div className="acct-inputwrap">
-                    <input id="acct-email" type="email" className="input" autoFocus value={email} aria-invalid={addressError}
+                    <input id="acct-email" readOnly={automaticEmail || (!!editing && (isCloud || useImapOAuth)) || (useImapOAuth && !!oauthTokens)} type="email" className="input" autoFocus={!automaticEmail && !isCloud} value={email} aria-invalid={addressError}
                       onChange={event => changeEmail(event.target.value)} placeholder={t('account.emailPlaceholder')}
                       onBlur={event => {
-                        if (event.relatedTarget?.closest('.acct-sidebar, .acct-inline, .acct-back, .acct-close') || manual || config || detecting) return
+                        if (isGmailAccount || isCloud || signingIn || Object.hasOwn(oauthHosts, provider) || event.relatedTarget?.closest('.acct-sidebar, .acct-inline, .acct-back, .acct-close') || manual || config || detecting) return
                         if (validAddress.test(email.trim())) void detect(provider)
                       }} />
-                    <button type="button" className="acct-inline" onClick={() => void detect(provider)} disabled={detecting || !email.includes('@')}>
+                    {!isGmailAccount && !isCloud && !signingIn && !Object.hasOwn(oauthHosts, provider) && <button type="button" className="acct-inline" onClick={() => void detect(provider)} disabled={detecting || !email.includes('@')}>
                       {t('account.autoDetect')}
-                    </button>
+                    </button>}
                   </div>
                   {addressHint}
-                </div>
+                </div>}
                 {isExchangeAccount ? (
                   <div className="field acct-field">
                     <label>{t('account.sync')}</label>
                     <div className="acct-seg" role="group" aria-label={t('account.sync')}>
+                      <button type="button" aria-pressed={syncMode === 'graph'} onClick={() => switchMode('graph')}>Microsoft 365</button>
                       <button type="button" aria-pressed={syncMode === 'ews'} onClick={() => switchMode('ews')}>
                         {t('account.servers.exchangeEws')}
                       </button>
@@ -547,21 +649,25 @@ export function AddAccount() {
 
                 {oauthCapable ? (
                   <div className="field acct-field">
-                    <label>{t('account.sync')}</label>
-                    <div className="acct-seg" role="group" aria-label={t('account.sync')}>
-                      <button type="button" aria-pressed={syncMode === 'imap'} onClick={() => switchMode('imap')}>
-                        IMAP · SMTP
+                    <label>{t('account.oauth.signInMethod')}</label>
+                    <div className="acct-seg" role="group" aria-label={t('account.oauth.signInMethod')}>
+                      <button type="button" aria-pressed={signingIn} onClick={() => {
+                        if (signingIn) return
+                        if (imapProvider) {
+                          const [incoming,outgoing] = oauthHosts[imapProvider]
+                          setImapHost(incoming); setSmtpHost(outgoing); setImapPort(993); setSmtpPort(465)
+                          setImapSecure(true); setSmtpSecure(true); setPreferOAuth(true)
+                          setPassword(''); setShowPassword(false); setTestResult(undefined)
+                        } else switchMode(isGmailAccount ? 'gmail' : 'graph')
+                      }}>
+                        {imapProvider ? providerLogin : t(isGmailAccount ? 'account.oauth.google' : 'account.oauth.microsoft')}
                       </button>
-                      {isMicrosoftAccount || syncMode === 'graph' ? (
-                        <button type="button" aria-pressed={syncMode === 'graph'} onClick={() => switchMode('graph')}>
-                          Microsoft Graph
-                        </button>
-                      ) : null}
-                      {isGmailAccount || syncMode === 'gmail' ? (
-                        <button type="button" aria-pressed={syncMode === 'gmail'} onClick={() => switchMode('gmail')}>
-                          Gmail API
-                        </button>
-                      ) : null}
+                      <button type="button" aria-pressed={!signingIn} onClick={() => {
+                        if (imapProvider) { setPreferOAuth(false); setOauthTokens(null); setTestResult(undefined) }
+                        else switchMode('imap')
+                      }}>
+                        {isMicrosoftAccount ? 'IMAP · SMTP' : t('account.oauth.appPassword')}
+                      </button>
                     </div>
                   </div>
                 ) : null}
@@ -569,39 +675,55 @@ export function AddAccount() {
                   <button type="button" className="acct-integrated" onClick={() => setPanel('server')}>
                     <ShieldCheck size={18} /><span>{t('account.setup.integrated')}</span><ChevronRight size={16} />
                   </button>
-                ) : syncMode === 'imap' || syncMode === 'ews' ? (
+                ) : !signingIn ? (
                   <div className="field acct-field">
                     <div className="acct-label">
-                      <label htmlFor="acct-secret">{t(isCodeAccount ? 'account.setup.code' : 'account.setup.password')}</label>
-                      {(isCodeAccount || (isGmailAccount && syncMode === 'imap')) && <button type="button" onClick={openWebmail}>
-                        {t(isGmailAccount ? 'account.oauth.getGoogleAppPassword' : 'account.getAuthorizationCode')}<ArrowUpRight size={13} />
+                      <label htmlFor="acct-secret">{t(googlePassword || Object.hasOwn(oauthHosts, provider) || provider === 'icloud' ? 'account.oauth.appPassword' : isCodeAccount ? 'account.setup.code' : 'account.setup.password')}</label>
+                      {providerHelp[provider] && <button type="button" onClick={openWebmail}>
+                        {t(isGmailAccount ? 'account.oauth.getGoogleAppPassword' : isCodeAccount ? 'account.getAuthorizationCode' : 'account.oauth.openHelp')}<ArrowUpRight size={13} />
                       </button>}
                     </div>
                     <div className="acct-inputwrap">
                       <input id="acct-secret" className="input" type={showPassword ? 'text' : 'password'} value={password}
-                        onChange={event => setPassword(event.target.value)}
-                        placeholder={editing ? t('account.passwordPlaceholderEdit') : t(isCodeAccount ? 'work.required' : isExchangeAccount ? 'account.setup.password' : 'account.passwordPlaceholderNew')}
+                        onChange={event => setPassword(googlePassword ? compactGooglePassword(event.target.value) : event.target.value)}
+                        placeholder={editing ? t('account.passwordPlaceholderEdit') : t(isCloud ? 'account.oauth.cloudPassword' : googlePassword ? 'account.oauth.googlePasswordPlaceholder' : isCodeAccount ? 'work.required' : isExchangeAccount ? 'account.setup.password' : 'account.passwordPlaceholderNew')}
                         onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) void save() }} />
                       <button type="button" className="acct-reveal" onClick={() => setShowPassword(!showPassword)} aria-label={t(showPassword ? 'account.setup.hide' : 'account.setup.reveal')}>
                         {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                       </button>
                     </div>
-                    {isCodeAccount && <p className="acct-hint">{t('work.accountHelp')}</p>}
+                    {isCloud && <p className="acct-hint">{t('account.oauth.cloudHint')}</p>}
+                    {provider === 'feishu' && <p className="acct-hint">{t('account.oauth.feishuHint')}</p>}
+                    {isCodeAccount && <details className="acct-route"><summary>{zh ? '如何获取授权码？' : 'How to get an authorization code'}</summary>
+                      <p className="acct-hint">{zh ? (provider === 'qq' ? '打开 QQ 邮箱网页版，在设置中找到账号与安全，开启 IMAP/SMTP，按提示完成验证后复制授权码。' : '打开网易邮箱网页版，在设置中选择 POP3/SMTP/IMAP，开启 IMAP/SMTP 并完成验证，将生成的授权码粘贴到上方。') : t('work.accountHelp')}</p>
+                    </details>}
                     {isGmailAccount && syncMode === 'imap' && <p className="acct-hint">{t('account.oauth.googleAppPasswordHint')}</p>}
                   </div>
                 ) : (
-                  <button type="button" className="acct-oauth" onClick={() => void oauth(isGmailAccount ? 'google' : 'microsoft')} disabled={busy}>
+                  <><button type="button" className="acct-oauth" onClick={() => void oauth(imapProvider || (isGmailAccount ? 'google' : 'microsoft'), !microsoftBrowser)} disabled={busy}>
                     <span className="acct-oauth-logo">
                       <ProviderLogo email="" provider={provider} size={28} />
                     </span>
                     <span className="acct-oauth-copy">
-                      <b>{isGmailAccount ? t('account.oauth.google') : t('account.oauth.microsoft')}</b>
-                      <small>{oauthTokens ? t('account.oauth.ready') : t('account.oauthDescribe')}</small>
+                      <b>{imapProvider ? providerLogin : isGmailAccount ? t('account.oauth.google') : t('account.oauth.microsoft')}</b>
+                      <small>{oauthTokens ? t('account.oauth.granted') : t('account.oauthDescribe')}</small>
                     </span>
                     {oauthTokens ? <CheckCircle2 size={18} className="acct-oauth-check" /> : <ArrowUpRight size={16} className="acct-oauth-arrow" />}
                   </button>
+                  {syncMode === 'graph' && microsoftBrowser && <div className="acct-label">
+                    <button type="button" onClick={() => void oauth('microsoft',true)}>{t('account.oauth.deviceAlternative')}</button>
+                  </div>}</>
                 )}
               </>}
+              {panel === 'account' && !isCloud && syncMode !== 'ews' && <details className="acct-route">
+                <summary>{zh ? '网络与代理' : 'Network and proxy'} · {route === 'system' ? (zh ? '跟随系统' : 'System') : route === 'direct' ? (zh ? '直连' : 'Direct') : 'HTTP / SOCKS5'}</summary>
+                <div className="acct-seg">
+                  {['system','direct','custom'].map((item,i) => <button type="button" key={item} aria-pressed={route===item}
+                    onClick={() => {setRoute(item);setTestResult(undefined)}}>{(zh ? ['跟随系统','直连','自定义'] : ['System','Direct','Custom'])[i]}</button>)}
+                </div>
+                {route === 'custom' && <input className="input" aria-label="HTTP / SOCKS5" value={custom} placeholder="socks5://127.0.0.1:1080" onChange={event=>setCustom(event.target.value)} />}
+                <p className="acct-hint">{zh ? '仅对此邮箱生效。浏览器授权页面使用浏览器自身网络。' : 'Applies to this account. The authorization page uses your browser network.'}</p>
+              </details>}
               {panel === 'profile' && (
                 <div className="acct-details-body">
                   <div className="acct-grid2">
@@ -714,20 +836,27 @@ export function AddAccount() {
                 </div>
               )}
             </div>
+            {busy && !checkingNetwork && !browserPending && !deviceCode && <div role="status" className="acct-progress"><span className="spinner" />{checkStep || (zh ? '正在验证邮箱连接…' : 'Verifying mailbox…')}</div>}
             {detecting && <div className="acct-progress" role="status"><span className="spinner" />{t('account.setup.detect')}</div>}
+            {checkingNetwork && <div className="acct-progress" role="status"><span className="spinner" />{t('account.oauth.checkingNetwork')}</div>}
             {testResult ? (
               <div role="status" className={cn('acct-result', testResult.ok ? 'ok' : 'fail')}>
                 {testResult.ok ? <CheckCircle2 size={15} /> : <Info size={15} />}
                 <span>{testResult.message}</span>
+                {!testResult.ok && signingIn && !oauthTokens && !busy && <button className="acct-back" style={{marginLeft:'auto',whiteSpace:'nowrap'}} type="button" onClick={() => void oauth(imapProvider || (isGmailAccount ? 'google' : 'microsoft'), !microsoftBrowser)}>{zh ? '重新授权' : 'Retry'}</button>}
               </div>
             ) : null}
-            <footer className="acct-foot">
-              <button type="button" className="acct-ghost" onClick={() => void test()} disabled={busy || detecting}>{t('account.test')}</button>
-              <button type="button" className="acct-primary" onClick={() => void save()} disabled={busy || detecting}>
+            {browserPending && <div className="acct-progress" role="status">
+              <span className="spinner" />{t('account.oauth.waiting')}
+              <button type="button" className="acct-back" onClick={() => void cancelOAuth()}>{t('account.device.cancel')}</button>
+            </div>}
+            {(!signingIn || oauthTokens) && <footer className="acct-foot">
+              <button type="button" className="acct-ghost" onClick={() => void test()} disabled={busy || detecting || (signingIn && !oauthTokens)}>{t(checkNetworkOnly ? 'account.oauth.checkNetwork' : 'account.test')}</button>
+              <button type="button" className="acct-primary" onClick={() => void save()} disabled={busy || detecting || (signingIn && !oauthTokens)}>
                 {busy && <span className="spinner" />}
-                {editing ? t('account.saveEdit') : t(syncMode === 'gmail' || syncMode === 'graph' ? 'account.setup.add' : 'account.setup.verify')}
+                {editing ? t('account.saveEdit') : t(signingIn ? 'account.setup.add' : 'account.setup.verify')}
               </button>
-            </footer>
+            </footer>}
           </section>
         </main>
       )}
@@ -738,6 +867,10 @@ export function AddAccount() {
             <p className="settings-sub">
               {t('account.device.description')}
             </p>
+            {deviceCode.qr && <div style={{textAlign:'center'}}>
+              <img width="136" height="136" src={deviceCode.qr} alt={t('account.oauth.scanMicrosoft')} />
+              <p className="acct-hint">{t('account.oauth.scanMicrosoft')}</p>
+            </div>}
             <div className="oauth-device-code">{deviceCode.userCode}</div>
             <div className="oauth-device-actions">
               <button className="btn" onClick={async () => {
@@ -761,13 +894,6 @@ export function AddAccount() {
           </div>
         </div>
       ) : null}
-      {addingChannel && <AddChannel
-        close={() => {
-          setAddingChannel(false)
-          closeAccountForm()
-        }}
-        add={addChannelFromSetup}
-      />}
     </div>
   )
 }

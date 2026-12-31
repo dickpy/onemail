@@ -4,7 +4,13 @@ import path from 'node:path'
 import { desktopStyles, type Account, type Label, type Rule, type Settings } from '../shared/types'
 import { mainT } from './i18n'
 
-export const DEFAULT_MICROSOFT_CLIENT_ID = 'd3590ed6-52b3-4102-aeff-aad2292ab01c'
+import { mergeMagpie, isMagpieImport } from '../shared/magpie'
+import { legacyMicrosoftId } from '../shared/imapProviders'
+
+declare const __ONEMAIL_PUBLIC_CLIENTS__: Record<string, string>
+const bundled = typeof __ONEMAIL_PUBLIC_CLIENTS__ === 'undefined' ? {} : __ONEMAIL_PUBLIC_CLIENTS__
+const publicId = (provider: string) => process.env['ONEMAIL_' + provider.toUpperCase() + '_CLIENT_ID']?.trim() || bundled[provider] || ''
+export const DEFAULT_MICROSOFT_CLIENT_ID = publicId('microsoft') || legacyMicrosoftId
 
 const dataDir = () => {
   const dir = path.join(app.getPath('userData'), 'data')
@@ -192,7 +198,8 @@ export const defaultSettings: Settings = {
   },
   oauth: {
     microsoftClientId: DEFAULT_MICROSOFT_CLIENT_ID,
-    googleClientId: '',
+    googleClientId: publicId('google'),
+    mailClients: Object.fromEntries(['fastmail','yahoo','aol','zoho'].map(p => [p, publicId(p)])),
     redirectPort: 53682,
     tenant: 'common'
   },
@@ -218,6 +225,16 @@ function providerLabel(provider?: string): string {
 
 function normalizeSettings(input: Partial<Settings>): Settings {
   const settings = mergeSettings(defaultSettings, input)
+  if (Array.isArray(settings.ai.channels) && settings.ai.channels.filter(isMagpieImport).length > 1) {
+    try {
+      const raw = readSecret('ai-channel-keys')
+      if (!raw && fs.existsSync(path.join(dataDir(), 'ai-channel-keys.secret'))) return settings
+      const keys = JSON.parse(raw || '{}')
+      settings.ai = mergeMagpie(settings.ai, keys)
+    } catch {
+      // Leave channels untouched if their credentials cannot be checked.
+    }
+  }
   if (['theme-glass','theme-sakura'].includes(settings.appearance.themePluginId ?? '')) settings.appearance.themePluginId = ''
   const style = settings.appearance.desktopStyle
   if (style && !desktopStyles.includes(style)) settings.appearance.desktopStyle = 'mist'
@@ -228,6 +245,7 @@ export function getSettings(): Settings {
   if (!settingsCache) {
     const loaded = readJson<Partial<Settings>>('settings', {})
     settingsCache = normalizeSettings(loaded)
+    if (!settingsCache.oauth.googleClientId?.trim()) settingsCache.oauth.googleClientId = publicId('google')
     if (settingsCache.appearance.listWidth === 390) settingsCache.appearance.listWidth = 320
     if (settingsCache.appearance.sidebarWidth === 268) settingsCache.appearance.sidebarWidth = 252
     if (settingsCache.appearance.accent.toLowerCase() === '#4b6bfb') settingsCache.appearance.accent = '#0f81fe'
@@ -237,10 +255,10 @@ export function getSettings(): Settings {
       agentReadOnlyDefault?: boolean
       allowMailContentDefaultOn?: boolean
     }>('migrations', {})
-    let migrated = false
+    let migrated = (loaded.ai?.channels?.length ?? 0) > (settingsCache.ai.channels?.length ?? 0)
     if (!migrations.oauthBrandReset) {
       settingsCache.oauth.microsoftClientId = DEFAULT_MICROSOFT_CLIENT_ID
-      settingsCache.oauth.googleClientId = ''
+      settingsCache.oauth.googleClientId = publicId('google')
       settingsCache.oauth.tenant = settingsCache.oauth.tenant || 'common'
       migrations.oauthBrandReset = true
       migrated = true
@@ -347,7 +365,7 @@ export function loadAccounts(): Account[] {
     account.smtp.host = account.smtp.host?.trim() ?? ''
     account.imap.username = account.imap.username?.trim() || email
     account.smtp.username = account.smtp.username?.trim() || email
-    const key = `${email.toLowerCase()}|${account.imap.host.toLowerCase()}`
+    const key = `${email.toLowerCase()}|${account.cloudUrl || account.imap.host.toLowerCase()}`
     if (seen.has(key)) continue
     seen.add(key)
     cleaned.push(account)

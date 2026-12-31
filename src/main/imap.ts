@@ -1,3 +1,4 @@
+import { socketProxy } from './mailRoute'
 import { syncInvitation } from './invitations'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -15,6 +16,8 @@ import type {
   MessageDetail,
   MessageSummary
 } from '../shared/types'
+import { imapOAuthSecret } from './imapOAuth'
+import { connectMailServer } from './gmailLogin'
 import { accountSecret, getAccount } from './accounts'
 import { getMessageSummary, getMeta, setMessageFlags, setMeta, upsertMessage, knownUids, resetMailbox } from './db'
 import { currentText } from '../shared/mailTasks'
@@ -71,12 +74,17 @@ function firstMessageAddress(address: MessageAddressObject[] | undefined): Addre
   return messageAddressList(address)[0] ?? { name: '', email: '' }
 }
 
-async function createClient(account: Account): Promise<ImapFlow> {
-  const secret = accountSecret(account)
+async function createClient(account: Account, secret = accountSecret(account)): Promise<ImapFlow> {
+  const credential = account.oauth?.mailProvider ? await imapOAuthSecret(account) : secret
+  return connectMailServer(account, timeout => openClient(account, credential, timeout))
+}
+
+async function openClient(account: Account, secret: ReturnType<typeof accountSecret>, connectionTimeout: number): Promise<ImapFlow> {
   const auth = typeof secret === 'string'
     ? { user: account.imap.username ?? account.email, pass: secret }
     : { user: secret.user, accessToken: secret.accessToken }
   const client = new ImapFlow({
+    proxy: await socketProxy(account.mailProxy, account.imap.host, account.imap.port),
     host: account.imap.host,
     port: account.imap.port,
     secure: account.imap.secure,
@@ -87,7 +95,7 @@ async function createClient(account: Account): Promise<ImapFlow> {
       minVersion: 'TLSv1.2',
       servername: account.imap.host
     },
-    connectionTimeout: 20_000,
+    connectionTimeout,
     greetingTimeout: 20_000,
     socketTimeout: 120_000,
     disableAutoIdle: true
@@ -95,7 +103,12 @@ async function createClient(account: Account): Promise<ImapFlow> {
   client.on('error', (error) => {
     console.error(`[imap ${account.email}]`, error)
   })
-  await client.connect()
+  try {
+    await client.connect()
+  } catch (error) {
+    client.close()
+    throw error
+  }
   return client
 }
 
@@ -702,10 +715,13 @@ export async function startIdle(account: Account, onArrival: () => void): Promis
   })()
 }
 
-export async function testImap(account: Account): Promise<void> {
-  const client = await connect(account)
-  await client.list()
-  await disconnect(account.id)
+export async function testImap(account: Account, password?: string): Promise<void> {
+  const client = await createClient(account, password)
+  try {
+    await client.list()
+  } finally {
+    await client.logout().catch(() => client.close())
+  }
 }
 
 export function clearImapClients(): void {

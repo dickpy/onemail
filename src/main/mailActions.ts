@@ -1,3 +1,4 @@
+import { cloudFlags, trashCloud } from './cloudMail'
 import { getAccount } from './accounts'
 import { getFolders } from './folders'
 import { messageRoutes, deleteMessages, getMessage, setMessageFlags, upsertMessage } from './db'
@@ -29,7 +30,8 @@ export async function moveMail(ids: string[], operation: Move, targetPath?: stri
     if (!account?.enabled || account.hidden) throw new Error(mainT('err.accountUnavailable'))
     const folders = getFolders(account.id)
     const kind = operation === 'delete' ? 'trash' : operation
-    const target = operation === 'move' ? folders.find(item => item.path === targetPath)
+    if (account.sync === 'cloudmail' && operation !== 'delete') throw new Error(mainT('cloud.unsupported'))
+    const target = account.sync === 'cloudmail' ? {path: 'TRASH'} : operation === 'move' ? folders.find(item => item.path === targetPath)
       : folders.find(item => item.kind === kind) ?? (operation === 'archive' ? folders.find(item => item.kind === 'all') : undefined)
     if (!target) throw new Error(mainT('err.missingTarget', { email: account.email }))
     if (first.folderPath === target.path) throw new Error(mainT('err.alreadyInFolder'))
@@ -46,6 +48,8 @@ export async function moveMail(ids: string[], operation: Move, targetPath?: stri
           const movedMail = { ...item, id:messageKey(account.id,target.path,item.uid), folderPath:target.path }
           upsertMessage(movedMail,movedMail)
         }
+      } else if (account.sync === 'cloudmail') {
+        await trashCloud(account, remoteIds)
       } else if (account.sync === 'graph') {
         for (const item of batch) {
           await graphMove(account,[item.remoteId!],target.path)
@@ -94,7 +98,8 @@ export async function updateFlags(ids: string[], flags: { seen?: boolean; flagge
     const path = batch[0].folderPath
     if (account.imap.host !== 'demo.invalid') {
       const remoteIds = batch.map(item => item.remoteId!)
-      if (account.sync === 'graph') await graphSetFlags(account,remoteIds,flags)
+      if (account.sync === 'cloudmail') await cloudFlags(account, remoteIds, flags)
+      else if (account.sync === 'graph') await graphSetFlags(account,remoteIds,flags)
       else if (account.sync === 'ews') await ewsSetFlags(account,remoteIds,flags)
       else if (account.sync === 'gmail') await gmailSetFlags(account,path,remoteIds,flags)
       else await setFlags(account,path,batch.map(item => item.uid),flags)

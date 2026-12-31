@@ -33,7 +33,7 @@ function ewsMessage(draft: Draft, account: Account): Record<string, unknown> {
 }
 
 export async function publishDraft(account: Account, draft: Draft): Promise<Draft> {
-  if (!account.enabled) return draft
+  if (!account.enabled || account.sync === 'cloudmail') return draft
   if (account.sync === 'gmail' && account.oauth) {
     const raw = await buildDraftRaw(account, draft)
     const remoteDraftId = draft.remoteDraftId
