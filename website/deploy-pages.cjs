@@ -36,6 +36,7 @@ function listFiles(dir, prefix = '') {
           referenced.add(`assets/webp/${key}.webp`)
         }
         for (const name of ['coast','enoden','liquid','orbit']) referenced.add('assets/art-'+name+'.png')
+        for (const name of ['sky','tabby','nightline']) referenced.add('assets/post-'+name+'.png')
         for (const name of ['great-vibes','cormorant-garamond']) referenced.add('assets/'+name+'-LICENSE.txt')
         referenced.add('assets/detail.png')
         for (const item of listFiles(full, rel)) {
