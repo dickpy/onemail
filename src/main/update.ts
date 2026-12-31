@@ -358,16 +358,10 @@ function updateDir(): string {
   return dir
 }
 
-function updateWaitScript(): string {
-  return app.isPackaged
-    ? path.join(process.resourcesPath, 'update-wait.ps1')
-    : path.join(__dirname, '../../resources/update-wait.ps1')
-}
-
 function updateIconPath(): string {
   return app.isPackaged
     ? path.join(process.resourcesPath, 'icon.ico')
-    : path.join(__dirname, '../../resources/icon.ico')
+    : path.join(__dirname, '../../../resources/icon.ico')
 }
 
 function publishStatus(status: UpdateStatusEvent): void {
@@ -469,7 +463,7 @@ export async function downloadAndInstall(
     }
     if (previous && previous !== file) await fs.promises.rm(previous, { force: true }).catch(() => undefined)
     void fs.promises.readdir(dir).then(names => Promise.all(names
-      .filter(name => name.startsWith('onemail-update-') && path.join(dir, name) !== file)
+      .filter(name => /^onemail-update-\d+\.exe$/i.test(name) && path.join(dir, name) !== file)
       .map(name => fs.promises.rm(path.join(dir, name), { force: true }).catch(() => undefined)))).catch(() => undefined)
     publishStatus({ state: 'downloaded', percent: 100, info: downloadedInfo })
     logUpdate('downloaded', { file, size: downloaded, version: downloadedInfo.latest })
@@ -510,7 +504,7 @@ function launchDownloadedInstaller(quitAfterLaunch: boolean): void {
   if (quitAfterLaunch) setTimeout(() => {
     logUpdate('quit-for-install')
     app.quit()
-  }, 400)
+  }, 1200)
 }
 
 function spawnInstaller(file: string, restartAfterInstall: boolean): void {
@@ -520,33 +514,42 @@ function spawnInstaller(file: string, restartAfterInstall: boolean): void {
     logUpdate('spawn-error', { message: error.message })
     publishStatus({ state: 'error', message: error.message })
   }
-  const waitScript = updateWaitScript()
-  const powershell = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
-  if (process.platform === 'win32' && process.env.ONEMAIL_UPDATE_NO_SPLASH !== '1' && fs.existsSync(waitScript) && fs.existsSync(powershell)) {
-    // Keep a topmost "installing update" window on screen while the silent NSIS
-    // installer runs after the app has quit, then let the installer reopen the app.
-    // Note: the helper reads -InstallerArgs raw. Passing the value as one quoted
-    // argument keeps PowerShell from splitting "--updated" into a named parameter.
-    const helper = spawn(powershell, [
-      '-NoProfile', '-NonInteractive', '-STA', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden',
-      '-File', waitScript,
-      '-Installer', file,
-      '-InstallerArgs', `"${args.join(' ')}"`,
-      '-Message', mainT(restartAfterInstall ? 'update.installing' : 'update.installingOnExit'),
-      '-FailedMessage', mainT('update.installFailed'),
-      '-IconPath', updateIconPath(),
-      '-Title', mainT('update.installingTitle'),
-      '-LogPath', path.join(app.getPath('userData'), 'data', 'update-helper.log')
-    ], { detached: true, stdio: 'ignore', windowsHide: true })
-    logUpdate('helper-spawned', { pid: helper.pid, args })
-    helper.once('error', () => {
-      // Fall back to launching the installer directly if the wait helper cannot start.
-      const child = spawn(file, args, { detached: true, stdio: 'ignore', windowsHide: true })
-      child.once('error', onError)
-      child.unref()
-    })
-    helper.unref()
-    return
+  if (process.platform === 'win32' && process.env.ONEMAIL_UPDATE_NO_SPLASH !== '1') {
+    // Run a standalone copy of our own GUI app as the "installing update" window.
+    // It is a native GUI process, so it survives app.quit() and never depends on
+    // PowerShell scripts or command-line quoting of the NSIS arguments.
+    try {
+      const env: NodeJS.ProcessEnv = {
+        ...process.env,
+        ONEMAIL_UPDATE_HELPER: '1',
+        ONEMAIL_USER_DATA: path.join(app.getPath('userData'), 'data', 'updates', 'helper-profile'),
+        ONEMAIL_HELPER_INSTALLER: file,
+        ONEMAIL_HELPER_ARGS: JSON.stringify(args),
+        ONEMAIL_HELPER_USERDATA: app.getPath('userData'),
+        ONEMAIL_HELPER_ICON: updateIconPath(),
+        ONEMAIL_HELPER_RESTART: restartAfterInstall ? '1' : '0',
+        ONEMAIL_HELPER_LANG: getSettings().general.language || 'zh-CN'
+      }
+      // An empty ELECTRON_RUN_AS_NODE is still truthy on Windows; delete the key.
+      delete env.ELECTRON_RUN_AS_NODE
+      const helper = spawn(process.execPath, [app.getAppPath()], {
+        detached: true,
+        stdio: 'ignore',
+        windowsHide: true,
+        env
+      })
+      helper.once('error', error => {
+        logUpdate('helper-error', { message: error.message })
+        const fallback = spawn(file, args, { detached: true, stdio: 'ignore', windowsHide: true })
+        fallback.once('error', onError)
+        fallback.unref()
+      })
+      helper.unref()
+      logUpdate('helper-spawned', { via: 'electron', pid: helper.pid, args })
+      return
+    } catch (error) {
+      logUpdate('helper-launch-fallback', { message: errorDetail(error) })
+    }
   }
   const child = spawn(file, args, { detached: true, stdio: 'ignore', windowsHide: true })
   logUpdate('installer-spawned', { pid: child.pid, args, direct: true })
@@ -573,6 +576,8 @@ function registerQuitHook(): void {
 
 export function scheduleUpdateCheck(delay = 8000): void {
   if (process.env.ONEMAIL_USER_DATA && !process.env.ONEMAIL_AUTO_UPDATE_TEST) return
+  // Clean the temporary browser profile used by previous update splash helpers.
+  try { void fs.promises.rm(path.join(updateDir(), 'helper-profile'), { recursive: true, force: true }).catch(() => undefined) } catch {}
   registerQuitHook()
   const run = async () => {
     const settings = getSettings().general

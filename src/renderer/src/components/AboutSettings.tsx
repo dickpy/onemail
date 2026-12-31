@@ -33,6 +33,7 @@ export function AboutSettings() {
   const [progress, setProgress] = useState<{ percent: number; downloaded: number; total: number } | null>(null)
   const [manualBusy, setManualBusy] = useState<'check' | 'download' | null>(null)
   const [downloadFailed, setDownloadFailed] = useState(false)
+  const [installFailed, setInstallFailed] = useState(false)
   const [showNotes, setShowNotes] = useState(false)
   const [feedback, setFeedback] = useState<{ kind: 'bug' | 'idea' } | null>(null)
   const notesRef = useRef<HTMLDivElement>(null)
@@ -44,6 +45,7 @@ export function AboutSettings() {
       setStatus(value)
       if (value.info?.latest) setUpdateInfo(value.info)
       if (value.state === 'downloaded') setProgress({ percent: 100, downloaded: value.info?.size ?? 0, total: value.info?.size ?? 0 })
+      if (value.state === 'error') setInstallFailed(true)
     }).catch(() => undefined)
     return window.onemail.onEvent(event => {
       if (event.type === 'update-progress') setProgress(event.payload)
@@ -59,6 +61,9 @@ export function AboutSettings() {
         if (event.payload.state === 'error') {
           setProgress(null)
           setDownloadFailed(true)
+        }
+        if (event.payload.state === 'installing') {
+          setInstallFailed(false)
         }
         if (event.payload.state === 'downloaded' || event.payload.state === 'downloading') {
           setDownloadFailed(false)
@@ -135,6 +140,7 @@ export function AboutSettings() {
   }
 
   const restartAndInstall = async () => {
+    setInstallFailed(false)
     setStatus({ state: 'installing', info: updateInfo ?? undefined })
     try {
       const result = await window.onemail.installUpdate()
@@ -162,9 +168,9 @@ export function AboutSettings() {
 
   const remoteNotes = updateInfo?.notes?.trim()
   const latestLabel = remoteNotes && updateInfo?.latest || window.onemail.appVersion
-  const localNotes = window.onemail.appVersion === '0.1.14' && (i18n.language.startsWith('zh')
-    ? ["未读计数显示在任务栏图标与托盘图标右上角，全部读完后自动消失。","邮件正文图片默认显示；可在「设置 → 阅读 → 显示邮件正文图片」关闭。","Codex / Claude Code 未安装本机 CLI 时标记「未安装」并禁用；新建文件夹与标签弹窗重新设计。"]
-    : ["The unread count now sits on the top-right corner of the taskbar and tray icons and disappears when everything is read.","Images in message bodies load by default and can be turned off in Settings → Reading → Show images in message bodies.","Codex and Claude Code engines are marked Not installed and disabled when their local CLI is missing; the sidebar folder and label creation popups were redesigned."])
+  const localNotes = window.onemail.appVersion === '0.1.15' && (i18n.language.startsWith('zh')
+    ? ["修复「重启安装」后应用退出但安装器没有启动的问题（旧版依赖的 PowerShell 启动脚本提前退出）。","改用内置原生「正在安装」窗口：独立运行，安装期间全程置顶显示，安装完成自动重新打开新版，失败时提供「重试安装」。","新增更新日志（data/update.log 与 data/update-helper.log），记录安装器启动与退出码。","从 0.1.11–0.1.14 升级的用户请先手动下载并运行一次本版本安装包覆盖升级。"]
+    : ["Fixed “Restart & install” quitting onemail without starting the installer (the old PowerShell helper exited early).","Updates now use a built-in native Installing window that runs independently and stays on screen until installation finishes, then the new version reopens automatically, with retry on failure.","Added update logs (data/update.log and data/update-helper.log) for installer launch and exit codes.","Upgrading from 0.1.11–0.1.14? Run this installer manually once to upgrade cleanly."])
 
   const linkRow = (Icon: typeof Globe, title: string, description: string, onClick: () => void, key: string) => (
     <button type="button" key={key} className="about-link-row" onClick={onClick}>
@@ -214,6 +220,7 @@ export function AboutSettings() {
             <span>{t('settings.about.softwareUpdate')}</span>
             <h3>{statusText}</h3>
             {installing ? <p className="about-update-hint" role="status" aria-live="polite">{t('settings.about.statusInstallingHint')}</p>
+              : installFailed ? <p className="about-update-hint" role="status">{t('settings.about.statusInstallFailedHint')}</p>
               : downloaded || updateInfo?.downloaded ? <p className="about-update-hint">{t('settings.about.statusDownloadedHint')}</p> : null}
           </div>
           <div className="about-update-actions">
@@ -240,6 +247,14 @@ export function AboutSettings() {
           <div className="update-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.percent}>
             <div><i style={{ width: `${progress.percent}%` }} /></div>
             <span>{progress.percent}%{progress.total ? ` · ${formatBytes(progress.downloaded)} / ${formatBytes(progress.total)}` : ''}</span>
+          </div>
+        ) : null}
+        {installFailed && !installing ? (
+          <div className="update-install-failed" role="alert">
+            <span>{t('settings.about.statusInstallFailed')}</span>
+            <button type="button" className="btn primary" onClick={() => void restartAndInstall()}>
+              <RefreshCw size={14} />{t('settings.about.retryInstall')}
+            </button>
           </div>
         ) : null}
         <div className="about-control-grid">

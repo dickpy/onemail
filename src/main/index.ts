@@ -13,10 +13,12 @@ import { registerNotchIpc, setNotchMainWindow } from './notch'
 import { mainT, setMainLanguage } from './i18n'
 import { emit, onEvent } from './events'
 import { handlePluginProtocol, registerPluginScheme } from './plugins'
+import { runUpdateHelper } from './updateHelper'
 
 let mainWindow: BrowserWindow | null = null
 let tray: Tray | null = null
 let quitting = false
+const isUpdateHelper = process.env.ONEMAIL_UPDATE_HELPER === '1'
 
 app.setName('onemail-windows')
 app.setPath(
@@ -46,7 +48,7 @@ process.on('unhandledRejection', (reason) => {
   logCrash('unhandled', reason)
 })
 
-const gotLock = app.requestSingleInstanceLock()
+const gotLock = isUpdateHelper || app.requestSingleInstanceLock()
 if (!gotLock) {
   app.quit()
 }
@@ -54,7 +56,7 @@ if (!gotLock) {
 // Keep the taskbar identity tied to the executable so Windows uses the app icon
 // (a separate AppUserModelID made the taskbar fall back to Electron's default icon).
 app.setAppUserModelId(process.execPath)
-registerPluginScheme()
+if (!isUpdateHelper) registerPluginScheme()
 
 function resourcesDir(): string {
   // Packaged builds keep icons next to app.asar so the Windows shell/taskbar can read them.
@@ -277,7 +279,10 @@ app.on('second-instance', (_event, argv) => {
   }
 })
 
+if (isUpdateHelper) runUpdateHelper()
+
 app.whenReady().then(async () => {
+  if (isUpdateHelper) return
   Menu.setApplicationMenu(null)
   handlePluginProtocol()
   await initDatabase()
@@ -333,10 +338,12 @@ app.whenReady().then(async () => {
 })
 
 app.on('window-all-closed', () => {
+  if (isUpdateHelper) return
   if (process.platform !== 'darwin') app.quit()
 })
 
 app.on('before-quit', () => {
+  if (isUpdateHelper) return
   persistNow()
   quitting = true
   globalShortcut.unregisterAll()

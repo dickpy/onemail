@@ -12,13 +12,13 @@
 
 Windows x64 · IMAP / SMTP · Gmail API · Microsoft Graph
 
-[Website](https://onemail.chat/)　·　[Download for Windows](https://onemail-files-1259342303.cos.ap-shanghai.myqcloud.com/files/onemail-Setup-0.1.14-x64.exe)　·　[Changelog](https://onemail.chat/changelog)　·　[Report an issue](https://github.com/dickpy/onemail/issues)
+[Website](https://onemail.chat/)　·　[Download for Windows](https://onemail-files-1259342303.cos.ap-shanghai.myqcloud.com/files/onemail-Setup-0.1.15-x64.exe)　·　[Changelog](https://onemail.chat/changelog)　·　[Report an issue](https://github.com/dickpy/onemail/issues)
 
 </div>
 
 ![onemail workspace showing today's to-dos from multiple mailboxes on the left and the original email on the right](website/assets/detail.png)
 
-> **v0.1.14**　The unread count now sits on the top-right corner of the taskbar and tray icons. Images in message bodies load by default and can be turned off in Settings → Reading. Codex and Claude Code engines are marked Not installed and disabled when their local CLI is missing. The sidebar folder and label creation popups were redesigned. [View changelog](https://onemail.chat/changelog#v0-1-14)
+> **v0.1.15**　Fixed “Restart & install” closing onemail without running the installer (the old external PowerShell helper exited before launching it). Updates now use a built-in native “Installing” window that stays until the installer finishes, with retry on failure and persistent update logs. [Upgrading from 0.1.11–0.1.14? Download and run this installer once manually.](https://onemail.chat/changelog#v0-1-15)
 
 ## Deliver important emails to Feishu, WeCom, and QQ
 

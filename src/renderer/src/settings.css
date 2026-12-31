@@ -491,6 +491,9 @@ html[data-theme="dark"] .settings-screen { box-shadow: 0 0 0 1px var(--border-st
 .update-progress > div { height: 5px; overflow: hidden; border-radius: 99px; background: var(--content-soft); }
 .update-progress i { display: block; height: 100%; border-radius: inherit; background: var(--tone); transition: width .18s ease; }
 .update-progress span { color: var(--muted); font-size: 11px; text-align: right; font-variant-numeric: tabular-nums; }
+.update-install-failed { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, #ef4444 8%, var(--card-bg)); border: 1px solid color-mix(in srgb, #ef4444 24%, var(--border)); color: #b42318; font-size: 12.5px; }
+.update-install-failed > span { flex: 1 1 180px; }
+.update-install-failed .btn { height: 30px; padding: 0 10px; font-size: 12px; flex: none; }
 
 .about-overview { display: grid; grid-template-columns: minmax(220px, .84fr) minmax(0, 1.16fr); gap: 14px; align-items: stretch; }
 .about-identity-card { position: relative; overflow: hidden; }
