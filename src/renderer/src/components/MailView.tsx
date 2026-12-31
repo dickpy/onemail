@@ -639,6 +639,8 @@ export function MailView() {
       folders={multiAccount ? [] : state.folders.filter(item => item.accountId === contextMessage.accountId && item.path !== contextMessage.folderPath)}
       labels={multiAccount ? [] : state.labels.filter(item => item.accountId === contextMessage.accountId)}
       appliedLabels={contextMessage.labels}
+      category={contextMessage.category}
+      unread={contextMessage.unread}
       starred={contextMessage.starred} pinned={!!contextMessage.pinned}
       onAction={action => void handleContextAction(action).catch(report)} onClose={() => setContext(null)}/>}
     {senderContext && <SenderContextMenu target={senderContext} onClose={() => setSenderContext(null)}/>}

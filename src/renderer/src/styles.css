@@ -2599,6 +2599,51 @@ button {
   padding: 5px;
 }
 
+.context-submenu-snooze {
+  width: 272px;
+  max-height: min(420px, calc(100vh - 16px));
+}
+
+.context-item-meta {
+  margin-left: auto;
+  color: var(--faint);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+
+.context-snooze-custom {
+  display: grid;
+  gap: 6px;
+  padding: 5px 6px 4px;
+}
+
+.context-snooze-custom > label {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.context-snooze-custom .date-field {
+  display: flex;
+  width: 100%;
+}
+
+.context-snooze-custom .input {
+  width: 100%;
+  height: 32px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0 8px;
+  background: var(--content-soft);
+  color: var(--text);
+}
+
+.context-snooze-custom .btn {
+  width: 100%;
+  justify-content: center;
+}
+
 .label-popover {
   position: absolute;
   top: calc(100% + 6px);

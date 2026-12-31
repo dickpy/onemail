@@ -12,13 +12,13 @@
 
 Windows x64 · IMAP / SMTP · Gmail API · Microsoft Graph
 
-[Website](https://onemail.chat/)　·　[Download for Windows](https://onemail-files-1259342303.cos.ap-shanghai.myqcloud.com/files/onemail-Setup-0.1.12-x64.exe)　·　[Changelog](https://onemail.chat/changelog)　·　[Report an issue](https://github.com/dickpy/onemail/issues)
+[Website](https://onemail.chat/)　·　[Download for Windows](https://onemail-files-1259342303.cos.ap-shanghai.myqcloud.com/files/onemail-Setup-0.1.13-x64.exe)　·　[Changelog](https://onemail.chat/changelog)　·　[Report an issue](https://github.com/dickpy/onemail/issues)
 
 </div>
 
 ![onemail workspace showing today's to-dos from multiple mailboxes on the left and the original email on the right](website/assets/detail.png)
 
-> **v0.1.12**　Fixed installed builds still showing Electron’s default taskbar icon. Sidebar folders now have a right-click menu: open, mark all as read (including subfolders), sync now, new subfolder, rename, delete, pin and hide. Inbox, Archive, Spam and Trash views also offer mark all as read. [View changelog](https://onemail.chat/changelog#v0-1-12)
+> **v0.1.13**　Reorganized the mail context menu: common actions come first and are grouped, while Categorize, Snooze, Move to folder, Copy to folder and Labels open as flyout submenus on the right. Snooze includes quick picks and a custom date/time picker. [View changelog](https://onemail.chat/changelog#v0-1-13)
 
 ## Deliver important emails to Feishu, WeCom, and QQ
 

@@ -162,9 +162,9 @@ export function AboutSettings() {
 
   const remoteNotes = updateInfo?.notes?.trim()
   const latestLabel = remoteNotes && updateInfo?.latest || window.onemail.appVersion
-  const localNotes = window.onemail.appVersion === '0.1.12' && (i18n.language.startsWith('zh')
-    ? ["修复安装版任务栏图标仍显示 Electron 默认图标的问题。","邮箱侧栏文件夹新增右键菜单：打开、全部标为已读、立即同步、新建子文件夹、重命名、删除、置顶与隐藏。","收件箱、归档、垃圾邮件和已删除视图也支持右键全部标为已读。"]
-    : ["Fixed installed builds still showing Electron’s default taskbar icon.","Sidebar folders now have a right-click menu with open, mark all as read, sync now, new subfolder, rename, delete, pin and hide.","Inbox, Archive, Spam and Trash views also support mark all as read from the context menu."])
+  const localNotes = window.onemail.appVersion === '0.1.13' && (i18n.language.startsWith('zh')
+    ? ["重新整理邮件右键菜单：常用操作前置并分组，归类为、延后、移动到文件夹、复制到文件夹与标签统一为右侧二级子菜单。","未读邮件显示「标为已读」，已读邮件显示「标记为未读」；归类子菜单勾选当前分类，标签子菜单勾选已应用标签。","延后菜单支持 1 小时后、今天晚些时候、明天上午、周末与下周等快捷时间，并可直接选择自定义日期时间。"]
+    : ["Reorganized the mail context menu: frequent actions come first in clear groups, and Categorize, Snooze, Move to folder, Copy to folder and Labels share flyout submenus on the right.","Unread messages now show Mark as read while read messages show Mark as unread; the category submenu checks the current category and the labels submenu checks applied labels.","Snooze offers quick picks like In 1 hour, Later today, Tomorrow morning, Weekend and Next week, plus a custom date and time picker."])
 
   const linkRow = (Icon: typeof Globe, title: string, description: string, onClick: () => void, key: string) => (
     <button type="button" key={key} className="about-link-row" onClick={onClick}>
