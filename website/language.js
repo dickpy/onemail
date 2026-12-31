@@ -1,5 +1,10 @@
 const translations = {
+  "使用 0.1.11–0.1.14 旧版？": "Using onemail 0.1.11–0.1.14?",
+  "需先手动覆盖安装一次 →": "Run the installer once manually to upgrade →",
+  "从旧版本升级": "Upgrading from an older version",
+  "使用 onemail 0.1.11–0.1.14 版本？这几个版本的「重启安装」无法启动安装程序，请先下载并手动运行一次最新安装包覆盖升级；升级后后续版本可在应用内正常更新。0.1.15 / 0.1.16 用户若遇到更新后仍是旧版本，也可直接运行最新安装包覆盖升级。": "On onemail 0.1.11–0.1.14? Restart & install in those versions cannot start the installer. Download and run the latest installer once to upgrade manually; in-app updates work normally afterwards. On 0.1.15 / 0.1.16 and seeing the old version after updating? Running the latest installer directly also upgrades you.",
   "使用 onemail 0.1.11–0.1.14 版本？旧版的「重启安装」无法启动安装程序，请先下载并手动运行一次 v0.1.16 安装包覆盖升级，之后即可恢复应用内自动更新。": "Using onemail 0.1.11–0.1.14? “Restart & install” in those versions cannot launch the installer. Download and run the v0.1.16 installer manually once; in-app updates will work normally after that.",
+  "下载 v0.1.17　↓": "Download v0.1.17 ↓",
   "下载 v0.1.16 安装包": "Download v0.1.16 installer",
   "下载 v0.1.16　↓": "Download v0.1.16 ↓",
   "下载 Windows v0.1.16": "Download for Windows v0.1.16",

@@ -358,12 +358,6 @@ function updateDir(): string {
   return dir
 }
 
-function updateIconPath(): string {
-  return app.isPackaged
-    ? path.join(process.resourcesPath, 'icon.ico')
-    : path.join(__dirname, '../../../resources/icon.ico')
-}
-
 function publishStatus(status: UpdateStatusEvent): void {
   lastStatus = status
   emit({ type: 'update-status', payload: status })
@@ -514,47 +508,26 @@ function spawnInstaller(file: string, restartAfterInstall: boolean): void {
     logUpdate('spawn-error', { message: error.message })
     publishStatus({ state: 'error', message: error.message })
   }
-  if (process.platform === 'win32' && process.env.ONEMAIL_UPDATE_NO_SPLASH !== '1') {
-    // Run a standalone copy of our own GUI app as the "installing update" window.
-    // It is a native GUI process, so it survives app.quit() and never depends on
-    // PowerShell scripts or command-line quoting of the NSIS arguments.
-    try {
-      const env: NodeJS.ProcessEnv = {
-        ...process.env,
-        ONEMAIL_UPDATE_HELPER: '1',
-        ONEMAIL_USER_DATA: path.join(app.getPath('userData'), 'data', 'updates', 'helper-profile'),
-        ONEMAIL_HELPER_INSTALLER: file,
-        ONEMAIL_HELPER_ARGS: JSON.stringify(args),
-        ONEMAIL_HELPER_USERDATA: app.getPath('userData'),
-        ONEMAIL_HELPER_ICON: updateIconPath(),
-        ONEMAIL_HELPER_RESTART: restartAfterInstall ? '1' : '0',
-        ONEMAIL_HELPER_LANG: getSettings().general.language || 'zh-CN'
-      }
-      // An empty ELECTRON_RUN_AS_NODE is still truthy on Windows; delete the key.
-      delete env.ELECTRON_RUN_AS_NODE
-      const helper = spawn(process.execPath, [app.getAppPath()], {
-        detached: true,
-        stdio: 'ignore',
-        windowsHide: true,
-        env
-      })
-      helper.once('error', error => {
-        logUpdate('helper-error', { message: error.message })
-        const fallback = spawn(file, args, { detached: true, stdio: 'ignore', windowsHide: true })
-        fallback.once('error', onError)
-        fallback.unref()
-      })
-      helper.unref()
-      logUpdate('helper-spawned', { via: 'electron', pid: helper.pid, args })
-      return
-    } catch (error) {
-      logUpdate('helper-launch-fallback', { message: errorDetail(error) })
-    }
+  // Launch NSIS directly (same handoff as electron-updater). Never keep an Electron
+  // helper running from $INSTDIR\onemail.exe during the install: NSIS's CHECK_APP_RUNNING
+  // and atomicRMDir treat that helper as a running app in the target directory, which
+  // silently aborted the 0.1.15/0.1.16 upgrades. NSIS itself relaunches via --force-run.
+  try {
+    const child = spawn(file, args, {
+      cwd: path.dirname(file),
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: true
+    })
+    logUpdate('installer-spawned', { pid: child.pid, args, direct: true })
+    child.once('error', onError)
+    child.unref()
+  } catch (error) {
+    logUpdate('installer-launch-fallback', { message: errorDetail(error) })
+    const fallback = spawn(file, args, { detached: true, stdio: 'ignore', windowsHide: true })
+    fallback.once('error', onError)
+    fallback.unref()
   }
-  const child = spawn(file, args, { detached: true, stdio: 'ignore', windowsHide: true })
-  logUpdate('installer-spawned', { pid: child.pid, args, direct: true })
-  child.once('error', onError)
-  child.unref()
 }
 
 export function installDownloadedAndRestart(): { ok: boolean; message: string } {

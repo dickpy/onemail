@@ -168,9 +168,9 @@ export function AboutSettings() {
 
   const remoteNotes = updateInfo?.notes?.trim()
   const latestLabel = remoteNotes && updateInfo?.latest || window.onemail.appVersion
-  const localNotes = window.onemail.appVersion === '0.1.16' && (i18n.language.startsWith('zh')
-    ? ["模型渠道内置，支持按模型设置上下文窗口、最大输出、价格和思考强度。", "修复消息通道配置保存问题，优化 QQ、飞书推送和自动化规则编辑。", "新建标签可自由选色，未读邮件更醒目。", "本地草稿可在右侧继续编辑，支持右键操作、单条和批量删除。"]
-    : ["Built-in providers with per-model context, output, pricing and reasoning settings.", "Fixed channel saving and improved QQ and Feishu notifications and the automation editor.", "Choose custom label colors and spot unread messages more easily.", "Edit local drafts in the reading pane. Use the context menu or delete one or more drafts."])
+  const localNotes = window.onemail.appVersion === '0.1.17' && (i18n.language.startsWith('zh')
+    ? ["修复 0.1.15 / 0.1.16 应用内更新在安装阶段被中断、重启后仍是旧版本的问题。", "更新安装改由系统任务计划程序独立执行，不再受旧更新窗口进程退出影响。", "精简官网升级提示，旧版本说明统一收纳到更新日志。"]
+    : ["Fixed an issue where in-app updates from 0.1.15 / 0.1.16 aborted during installation and restarted into the old version.", "Updates now install via a standalone Task Scheduler process so closing the legacy update window cannot interrupt them.", "Simplified the website upgrade notice and moved full instructions to the changelog."])
 
   const linkRow = (Icon: typeof Globe, title: string, description: string, onClick: () => void, key: string) => (
     <button type="button" key={key} className="about-link-row" onClick={onClick}>

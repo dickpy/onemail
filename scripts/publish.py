@@ -81,7 +81,7 @@ def publish():
     head = git('rev-parse','HEAD')
     require(gh('GET','/git/ref/heads/main')['object']['sha']==head,'main changed')
     require(gh('GET','')['permissions']['push'],'Missing GitHub write permission')
-    body = '- 模型渠道内置，支持按模型设置上下文窗口、最大输出、价格和思考强度。\n- 修复消息通道配置保存问题，优化 QQ、飞书推送和自动化规则编辑。\n- 新建标签可自由选色，未读邮件更醒目。\n- 本地草稿可在右侧继续编辑，支持右键操作、单条和批量删除。\n\n使用 0.1.11–0.1.14 的用户请手动运行安装包覆盖升级。'
+    body = '- 修复 0.1.15 / 0.1.16 在应用内更新时，安装器随更新窗口进程退出而被系统连带终止、升级后仍是旧版本的问题。\n- 静默安装器改由 Windows 任务计划程序独立执行，安装完成后自动清理并直接重启新版；新版自身也不再依赖 Electron 更新窗口中转。\n- 官网升级提示精简为轻量链接，完整说明与下载统一放在更新日志。\n\n使用 0.1.11–0.1.14 的用户请手动下载并运行一次安装包覆盖升级；升级到 0.1.17 后，后续版本可在应用内正常更新。'
     release = next((r for r in gh('GET','/releases?per_page=100') if r['tag_name']==tag), None)
     if not release:
         release = gh('POST','/releases',json=dict(tag_name=tag,name='onemail '+tag,
