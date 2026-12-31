@@ -291,7 +291,7 @@ function showTotal(selector, number) {
   badge.hidden = false
 }
 async function githubTotal(selector, load) {
-  const key = 'onemail.github.v1.'+selector
+  const key = 'onemail-cache:'+selector
   try {
     const cached = JSON.parse(localStorage.getItem(key))
     if (cached && Number.isSafeInteger(cached.value)) {
@@ -312,7 +312,25 @@ async function publicRepo(path) {
 }
 if (by('.site-stats')) {
   githubTotal('#stars',async () => (await publicRepo('')).stargazers_count)
-  githubTotal('#downloads',async () => {
+  void (async () => {
+  // 下载量 = GitHub Releases 资产下载次数 + 官网安装包/便携版下载点击次数。
+  // 官网是纯静态页面，点击计数使用无需登录的公共计数器；请求失败时保留缓存数字。
+  const SITE_COUNTER = 'https://abacus.jasoncameron.dev'
+  const SITE_COUNTER_KEY = 'dickpy-onemail-site/downloads'
+  const DOWNLOAD_CACHE = 'onemail-cache:#downloads'
+  let github = 0, site = 0, hasGithub = false, hasSite = false
+  const paint = () => {
+    if (hasGithub || hasSite) showTotal('#downloads', (hasGithub ? github : 0) + (hasSite ? site : 0))
+  }
+  const save = () => { try { localStorage.setItem(DOWNLOAD_CACHE, JSON.stringify({github, site, time: Date.now()})) } catch {} }
+  try {
+    const cached = JSON.parse(localStorage.getItem(DOWNLOAD_CACHE))
+    if (cached && Number.isSafeInteger(cached.github) && Number.isSafeInteger(cached.site)) {
+      github = cached.github; site = cached.site; hasGithub = hasSite = true
+      paint()
+    }
+  } catch {}
+  try {
     let total = 0
     for (let page = 1; ; page++) {
       const releases = await publicRepo('/releases?per_page=100&page='+page)
@@ -321,8 +339,40 @@ if (by('.site-stats')) {
           if (/\.exe$/i.test(file.name)) total += file.download_count
         }
       }
-      if (releases.length < 100) return total
+      if (releases.length < 100) break
     }
-  })
+    github = total
+    hasGithub = true
+    paint()
+  } catch {} // Keep the cached GitHub figure.
+  try {
+    const res = await fetch(SITE_COUNTER+'/get/'+SITE_COUNTER_KEY,{signal:AbortSignal.timeout(8000),cache:'no-store',credentials:'omit'})
+    if (res.status === 404) site = 0
+    else if (res.ok) {
+      const value = (await res.json()).value
+      if (!Number.isSafeInteger(value) || value < 0) throw Error('Bad site counter')
+      site = value
+    } else throw Error('Site counter '+res.status)
+    hasSite = true
+    paint()
+  } catch {} // Keep the cached site figure.
+  if (hasGithub && hasSite) save()
+  // Count clicks on the official installer and portable download links.
+  async function countSiteDownload() {
+    try {
+      const res = await fetch(SITE_COUNTER+'/hit/'+SITE_COUNTER_KEY,{keepalive:true,cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(8000)})
+      if (!res.ok) return
+      const value = (await res.json()).value
+      if (!Number.isSafeInteger(value) || value < 0) return
+      site = value
+      hasSite = true
+      paint()
+      save()
+    } catch {}
+  }
+  for (const link of document.querySelectorAll('a[href$=".exe"]')) {
+    link.addEventListener('click',countSiteDownload)
+    link.addEventListener('auxclick',e=>{if (e.button===1) countSiteDownload()})
+  }
+  })()
 }
-
