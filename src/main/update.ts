@@ -25,6 +25,16 @@ let downloadedInfo: UpdateInfo | null = null
 let installingOnQuit = false
 let quitHookRegistered = false
 
+function logUpdate(event: string, detail: Record<string, unknown> = {}): void {
+  try {
+    const dir = path.join(app.getPath('userData'), 'data')
+    fs.mkdirSync(dir, { recursive: true })
+    fs.appendFileSync(path.join(dir, 'update.log'), `${new Date().toISOString()} ${event} ${JSON.stringify(detail)}\n`, 'utf8')
+  } catch {
+    // Logging must never break the updater.
+  }
+}
+
 interface ReleaseAsset {
   name: string
   size: number
@@ -462,6 +472,7 @@ export async function downloadAndInstall(
       .filter(name => name.startsWith('onemail-update-') && path.join(dir, name) !== file)
       .map(name => fs.promises.rm(path.join(dir, name), { force: true }).catch(() => undefined)))).catch(() => undefined)
     publishStatus({ state: 'downloaded', percent: 100, info: downloadedInfo })
+    logUpdate('downloaded', { file, size: downloaded, version: downloadedInfo.latest })
     if (install && process.env.ONEMAIL_UPDATE_NO_INSTALL !== '1') {
       launchDownloadedInstaller(true)
     }
@@ -469,6 +480,7 @@ export async function downloadAndInstall(
   } catch (error) {
     if (file) await fs.promises.rm(file, { force: true }).catch(() => undefined)
     const message = errorDetail(error)
+    logUpdate('download-failed', { message })
     publishStatus({ state: 'error', message })
     return { ok: false, message }
   } finally {
@@ -485,6 +497,7 @@ function launchDownloadedInstaller(quitAfterLaunch: boolean): void {
   if (quitAfterLaunch && downloadedInfo) {
     publishStatus({ state: 'installing', percent: 100, info: downloadedInfo })
   }
+  logUpdate('launch', { file: downloadedFile, quitAfterLaunch, restartAfterInstall: quitAfterLaunch })
   if (process.env.PORTABLE_EXECUTABLE_FILE) {
     const portableInstaller = spawn(downloadedFile, [], { detached: true, stdio: 'ignore', windowsHide: false })
     portableInstaller.once('error', (error) => publishStatus({ state: 'error', message: error.message }))
@@ -494,13 +507,17 @@ function launchDownloadedInstaller(quitAfterLaunch: boolean): void {
   }
   installingOnQuit = true
   spawnInstaller(downloadedFile, quitAfterLaunch)
-  if (quitAfterLaunch) setTimeout(() => app.quit(), 400)
+  if (quitAfterLaunch) setTimeout(() => {
+    logUpdate('quit-for-install')
+    app.quit()
+  }, 400)
 }
 
 function spawnInstaller(file: string, restartAfterInstall: boolean): void {
   const args = ['/S', '--updated', ...(restartAfterInstall ? ['--force-run'] : [])]
   const onError = (error: Error) => {
     installingOnQuit = false
+    logUpdate('spawn-error', { message: error.message })
     publishStatus({ state: 'error', message: error.message })
   }
   const waitScript = updateWaitScript()
@@ -508,16 +525,20 @@ function spawnInstaller(file: string, restartAfterInstall: boolean): void {
   if (process.platform === 'win32' && process.env.ONEMAIL_UPDATE_NO_SPLASH !== '1' && fs.existsSync(waitScript) && fs.existsSync(powershell)) {
     // Keep a topmost "installing update" window on screen while the silent NSIS
     // installer runs after the app has quit, then let the installer reopen the app.
+    // Note: the helper reads -InstallerArgs raw. Passing the value as one quoted
+    // argument keeps PowerShell from splitting "--updated" into a named parameter.
     const helper = spawn(powershell, [
       '-NoProfile', '-NonInteractive', '-STA', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden',
       '-File', waitScript,
       '-Installer', file,
-      '-InstallerArgs', args.join(' '),
+      '-InstallerArgs', `"${args.join(' ')}"`,
       '-Message', mainT(restartAfterInstall ? 'update.installing' : 'update.installingOnExit'),
       '-FailedMessage', mainT('update.installFailed'),
       '-IconPath', updateIconPath(),
-      '-Title', mainT('update.installingTitle')
+      '-Title', mainT('update.installingTitle'),
+      '-LogPath', path.join(app.getPath('userData'), 'data', 'update-helper.log')
     ], { detached: true, stdio: 'ignore', windowsHide: true })
+    logUpdate('helper-spawned', { pid: helper.pid, args })
     helper.once('error', () => {
       // Fall back to launching the installer directly if the wait helper cannot start.
       const child = spawn(file, args, { detached: true, stdio: 'ignore', windowsHide: true })
@@ -528,6 +549,7 @@ function spawnInstaller(file: string, restartAfterInstall: boolean): void {
     return
   }
   const child = spawn(file, args, { detached: true, stdio: 'ignore', windowsHide: true })
+  logUpdate('installer-spawned', { pid: child.pid, args, direct: true })
   child.once('error', onError)
   child.unref()
 }
