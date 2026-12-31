@@ -12,13 +12,13 @@
 
 Windows x64 · IMAP / SMTP · Gmail API · Microsoft Graph
 
-[Website](https://onemail.chat/)　·　[Download for Windows](https://onemail-files-1259342303.cos.ap-shanghai.myqcloud.com/files/onemail-Setup-0.1.15-x64.exe)　·　[Changelog](https://onemail.chat/changelog)　·　[Report an issue](https://github.com/dickpy/onemail/issues)
+[Website](https://onemail.chat/)　·　[Download for Windows](https://onemail-files-1259342303.cos.ap-shanghai.myqcloud.com/files/onemail-Setup-0.1.16-x64.exe)　·　[Changelog](https://onemail.chat/changelog)　·　[Report an issue](https://github.com/dickpy/onemail/issues)
 
 </div>
 
 ![onemail workspace showing today's to-dos from multiple mailboxes on the left and the original email on the right](website/assets/detail.png)
 
-> **v0.1.15**　Fixed “Restart & install” closing onemail without running the installer (the old external PowerShell helper exited before launching it). Updates now use a built-in native “Installing” window that stays until the installer finishes, with retry on failure and persistent update logs. [Upgrading from 0.1.11–0.1.14? Download and run this installer once manually.](https://onemail.chat/changelog#v0-1-15)
+> **v0.1.16**　Built-in model providers, updated channel and automation settings, custom label colors, clearer unread mail and inline draft editing. [Release notes](https://onemail.chat/changelog#v0-1-16)
 
 ## Deliver important emails to Feishu, WeCom, and QQ
 

@@ -7,7 +7,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock3,
-  Monitor,
+  Monitor, Webhook, ArrowRight, GitBranch, Bell,
   Mail,
   Send,
   Search,
@@ -30,6 +30,8 @@ import type { Account, FlowItem } from '../../../shared/types'
 import { pending, type Route, type Hit, type Watch } from '../../../shared/automation'
 import { useApp } from '../store'
 
+import qq from '../assets/qq.svg'
+import wecom from '../assets/wecom.svg'
 import feishu from '../assets/mail/feishu.png'
 import '../automation.css'
 
@@ -53,13 +55,9 @@ function Destination({ route }: { route?: Route }) {
   const tr = useTr()
   return (
     <span className="au-flex">
-      {route?.kind.startsWith('feishu') ? (
-        <img src={feishu} width="18" />
-      ) : route ? (
-        <Send size={15} />
-      ) : (
-        <Monitor size={15} />
-      )}
+      {!route ? <Monitor size={17}/> : route.kind === 'webhook' ? <Webhook size={17}/> :
+        <img alt="" src={route.kind === 'qq' ? qq : route.kind.startsWith('wecom') ? wecom : feishu}
+          style={{ width:19, height:19, objectFit:'contain', flexShrink:0 }}/>}
       <span>{route?.name || tr('本机', 'On device')}</span>
     </span>
   )
@@ -78,15 +76,19 @@ export function RoutePicker({
   const tr = useTr()
   const items = routes.filter((r) => !privateOnly || r.private)
   return (
-    <div className="au-flex au-route">
-      <select aria-label={tr('发送至', 'Destination')} value={id || ''} onChange={(e) => pick(e.target.value)}>
-        <option value="">{tr('仅本机', 'On device only')}</option>
-        {items.map((r) => (
-          <option key={r.id} disabled={!r.enabled} value={r.id}>
-            {r.name} · {r.summary ? tr('标题和摘要', 'Title & summary') : tr('仅标题', 'Title only')}
-          </option>
+    <div className="rule-destinations">
+      <div role="group" aria-label={tr('推送到','Destination')}>
+        {[undefined, ...items].map(route => (
+          <button key={route?.id || 'local'} type="button" disabled={route && !route.enabled}
+            aria-pressed={(route?.id || '') === (id || '')} onClick={() => pick(route?.id || '')}>
+            <Destination route={route}/>
+            <small>{!route ? tr('仅本机提醒','Local only') : !route.enabled ? tr('已停用','Disabled') :
+              route.summary ? tr('标题和摘要','Title & summary') : tr('仅标题','Title only')}</small>
+            <Check size={15} aria-hidden/>
+          </button>
         ))}
-      </select>
+      </div>
+      {id && !items.some(r => r.id === id) && <small role="alert">{tr('原通道不可用，请重新选择','Destination unavailable. Select another.')}</small>}
       <button className="au-link" type="button" onClick={() => app().openSettings('im')}>
         {tr('管理通道', 'Channels')} ↗
       </button>
@@ -268,9 +270,14 @@ export function Automations({ data, accounts, scope, edit, remove, schedule, sho
       {tab === 0 ? (
         <>
           <div className="au-prompt">
+            <div className="rule-sketch" aria-hidden="true">
+              <span><Mail size={21}/></span><i/><span><Filter size={19}/></span><i/>
+              <div>{[feishu,qq,wecom].map(src=><span key={src}><img src={src} alt=""/></span>)}</div>
+            </div>
             <strong>{tr('用一句话创建规则','Describe your automation')}</strong>
             <input
-              placeholder={tr('用一句话生成规则，例如：主题含报价、有附件且排除广告时提醒我', 'What should onemail watch for?')}
+              aria-label={tr('自动化需求','Describe your automation')}
+              placeholder={tr('例如，收到报价邮件时，把摘要推送到飞书', 'What should onemail watch for?')}
               value={prompt}
               maxLength={2000}
               onChange={(e) => setPrompt(e.target.value)}
@@ -279,9 +286,9 @@ export function Automations({ data, accounts, scope, edit, remove, schedule, sho
               }}
             />
             <div className="au-flex">
-              <button onClick={() => create()}>{tr('监控新邮件', 'Watch mail')}</button>
-              <button onClick={() => create(true)}>{tr('等不到回复时提醒', 'Follow up')}</button>
-              <button className="au-schedule" onClick={() => schedule()}>
+              <button onClick={() => create()}><Inbox size={14}/>{tr('监控新邮件', 'Watch mail')}</button>
+              <button onClick={() => create(true)}><Timer size={14}/>{tr('等不到回复时提醒', 'Follow up')}</button>
+              <button className="au-schedule" onClick={() => schedule()}><Sunrise size={14}/>
                 {tr('定时发简报', 'Schedule digest')}
               </button>
             </div>
@@ -523,6 +530,17 @@ function WatchEditor({
     }
   }, [v, days, round, valid])
   const hit = result?.hits[index]
+  const triggers = [
+    {kind:'mail', label:tr('收到新邮件','New mail'), Icon:Inbox},
+    {kind:'missing', label:tr('到点未收到','Missing mail'), Icon:Timer},
+    {kind:'change', label:tr('金额变化','Amount change'), Icon:TrendingUp},
+    {kind:'follow', label:tr('跟进交付','Track delivery'), Icon:CheckCircle2}
+  ] as const
+  const currentTrigger = triggers.find(item => item.kind === w.kind)
+  const mailbox = v.accountId ? accounts.find(a=>a.id===v.accountId)?.email || tr('邮箱不可用','Unavailable') : tr('全部邮箱','All mailboxes')
+  const filters = [w.from, w.subject, w.contains, w.exclude && tr('排除 ','Exclude ') + w.exclude,
+    w.attachment === 'yes' && tr('有附件','Has attachment'), w.attachment === 'no' && tr('无附件','No attachments'),
+    ...(w.filters ?? []).map(f => f.value)].filter(Boolean).join(' · ')
   return (
     <div className="at-inner au au-editor">
       <button className="au-flex" onClick={back}>
@@ -530,11 +548,11 @@ function WatchEditor({
         {tr('自动化', 'Automation')}　/　<b>{v.id ? tr('编辑自动化', 'Edit') : tr('新建自动化', 'New automation')}</b>
       </button>
       <div className="au-flex au-title">
-        <input value={v.name} maxLength={80} onChange={(e) => patch({ name: e.target.value })} />
+        <input aria-label={tr('规则名称','Rule name')} placeholder={tr('填写规则名称','Rule name')} value={v.name} maxLength={80} onChange={(e) => patch({ name: e.target.value })} />
         <Pencil size={16} />
       </div>
       <div className="au-flex au-sentence">
-        <Send size={19} />
+        <GitBranch size={16} />
         <input
           readOnly={!!v.id}
           value={v.prompt}
@@ -549,113 +567,18 @@ function WatchEditor({
       </div>
       <div className="au-grid">
         <section>
-          <div className="at-line">
-            <h2>{tr('自动化规则', 'Automation rules')}</h2>
-            <small>{method}</small>
-          </div>
+          {method && <small>{method}</small>}
           <div className="au-step">
-            <Mail />
-            <b>{tr('监控范围', 'Scope')}</b>
-            <select value={v.accountId} onChange={(e) => patch({ accountId: e.target.value })}>
-              <option value="">{tr('全部邮箱', 'All accounts')}</option>
-              {accounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.email}
-                </option>
-              ))}
-            </select>
-            <label className="au-field">
-              {tr('发件人', 'From')}
-              <input
-                value={w.from}
-                placeholder={tr('发件地址或 @域名', 'Sender or @domain')}
-                onChange={(e) => change({ from: e.target.value })}
-              />
-            </label>
-            <div className="om-conditions">
-              {!!w.filters?.length && <select value={w.anyFilter?'or':'and'} onChange={e=>change({anyFilter:e.target.value==='or'})}>
-                <option value="and">{tr('匹配以下全部条件','Match all')}</option><option value="or">{tr('匹配以下任一条件','Match any')}</option>
-              </select>}
-              {w.filters?.map((f,j)=>{
-                const update=(p:Partial<typeof f>)=>change({filters:w.filters?.map((item,k)=>k===j?{...item,...p}:item)})
-                return <div key={j}>
-                  <select value={f.field} onChange={e=>update({field:e.target.value as typeof f.field})}>
-                    <option value="subject">{tr('主题','Subject')}</option><option value="sender">{tr('发件地址','From')}</option><option value="snippet">{tr('摘要','Snippet')}</option><option value="content">{tr('主题和摘要','Both')}</option>
-                  </select>
-                  <select value={f.op} onChange={e=>update({op:e.target.value as typeof f.op})}>
-                    <option value="contains">{tr('包含','Contains')}</option><option value="exclude">{tr('不包含','Excludes')}</option><option value="equals">{tr('等于','Equals')}</option><option value="starts">{tr('开头是','Starts with')}</option>
-                  </select>
-                  <input value={f.value} maxLength={160} placeholder={tr('关键词','Keyword')} onChange={e=>update({value:e.target.value})}/>
-                  <button title={tr('移除条件','Remove')} onClick={()=>change({filters:w.filters?.filter((_,k)=>k!==j)})}>×</button>
-                </div>
-              })}
-              <button className="au-link" disabled={(w.filters?.length||0)>=12} onClick={()=>change({filters:[...w.filters||[],{field:'subject',op:'contains',value:''}]})}>＋ {tr('添加条件','Add condition')}</button>
+            <b><span><Clock3 size={16}/></span>{tr('何时触发', 'When to run')}</b>
+            <div className="trigger-choices" role="group" aria-label={tr('触发方式','Trigger')}>
+              {triggers.map(({kind,label,Icon}) => <button type="button" key={kind} aria-pressed={w.kind===kind}
+                onClick={()=>{ if(w.kind!==kind) change({kind, due:w.due || Date.now()+86400000, goals:[], dedup:'message'}) }}>
+                <Icon size={16}/>{label}
+              </button>)}
             </div>
-            <label className="au-field">
-              {tr('主题', 'Subject · any (|)')}
-              <input value={w.subject || ''} onChange={e=>change({subject:e.target.value})}/>
-            </label>
-            <label className="au-field">
-              {tr('附件', 'Attachments')}
-              <select value={w.attachment || 'any'} onChange={e=>change({attachment:e.target.value as Watch['attachment']})}>
-                <option value="any">{tr('不限','Any')}</option><option value="yes">{tr('有附件','With attachments')}</option><option value="no">{tr('无附件','Without attachments')}</option>
-              </select>
-            </label>
-            <label className="au-field">
-              <select value={w.all?'all':'any'} onChange={e=>change({all:e.target.value==='all'})}>
-                <option value="any">{tr('包含任一词','Any keyword')}</option><option value="all">{tr('包含全部词','All keywords')}</option>
-              </select>
-              <input
-                value={w.contains}
-                placeholder={tr('主题或摘要包含…', 'Subject or snippet contains…')}
-                onChange={(e) => change({ contains: e.target.value })}
-              />
-            </label>
-            <label className="au-field">
-              {tr('排除', 'Exclude')}
-              <input
-                value={w.exclude}
-                placeholder={tr('排除关键词（可选）', 'Exclude (optional)')}
-                onChange={(e) => change({ exclude: e.target.value })}
-              />
-            </label>
-            <small>
-              {tr(
-                '同栏多个词用 | 分隔。组合条件与其他筛选项同时生效。',
-                'Separate keywords with |. Other filters always apply.'
-              )}
-            </small>
-          </div>
-          <div className="au-step">
-            <Filter />
-            <b>{tr('触发条件', 'Trigger')}</b>
-            <select
-              value={w.kind}
-              onChange={(e) =>
-                change({
-                  kind: e.target.value as Watch['kind'],
-                  due: w.due || Date.now() + 86400000,
-                  goals: [],
-                  dedup: 'message'
-                })
-              }
-            >
-              {['mail', 'missing', 'change', 'follow'].map((k, i) => (
-                <option key={k} value={k}>
-                  {
-                    [
-                      tr('收到新邮件', 'New mail'),
-                      tr('到点未收到', 'Missing mail'),
-                      tr('金额变化', 'Amount change'),
-                      tr('持续跟进交付', 'Track deliverables')
-                    ][i]
-                  }
-                </option>
-              ))}
-            </select>
             {w.kind === 'mail' && (
               <>
-                <select value={w.dedup} onChange={(e) => change({ dedup: e.target.value as Watch['dedup'] })}>
+                <select aria-label={tr('重复邮件处理','Deduplication')} value={w.dedup} onChange={(e) => change({ dedup: e.target.value as Watch['dedup'] })}>
                   <option value="message">{tr('按邮件 ID 去重', 'By message ID')}</option>
                   <option value="subject">{tr('按主题合并', 'By subject')}</option>
                   <option value="issue">
@@ -720,18 +643,94 @@ function WatchEditor({
             )}
           </div>
           <div className="au-step">
-            <Send />
-            <b>{tr('执行动作 · 推送到', 'Destination')}</b>
+            <b><span><Filter size={16}/></span>{tr('筛选哪些邮件', 'Which emails match?')}</b>
+            <select aria-label={tr('邮箱范围','Mailboxes')} value={v.accountId} onChange={(e) => patch({ accountId: e.target.value })}>
+              <option value="">{tr('全部邮箱', 'All accounts')}</option>
+              {accounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.email}
+                </option>
+              ))}
+            </select>
+            <label className="au-field">
+              {tr('发件人', 'From')}
+              <input
+                value={w.from}
+                placeholder={tr('发件地址或 @域名', 'Sender or @domain')}
+                onChange={(e) => change({ from: e.target.value })}
+              />
+            </label>
+            <label className="au-field">
+              <select value={w.all?'all':'any'} onChange={e=>change({all:e.target.value==='all'})}>
+                <option value="any">{tr('包含任一词','Any keyword')}</option><option value="all">{tr('包含全部词','All keywords')}</option>
+              </select>
+              <input
+                value={w.contains}
+                placeholder={tr('主题或摘要包含…', 'Subject or snippet contains…')}
+                onChange={(e) => change({ contains: e.target.value })}
+              />
+            </label>
+            <details className="rule-more" open={!!(w.subject || w.exclude || w.filters?.length || (w.attachment && w.attachment !== 'any'))}>
+              <summary>{tr('更多筛选条件', 'More filters · subject, attachments, exclusions')}</summary>
+            <label className="au-field">
+              {tr('主题', 'Subject · any (|)')}
+              <input value={w.subject || ''} onChange={e=>change({subject:e.target.value})}/>
+            </label>
+            <label className="au-field">
+              {tr('附件', 'Attachments')}
+              <select value={w.attachment || 'any'} onChange={e=>change({attachment:e.target.value as Watch['attachment']})}>
+                <option value="any">{tr('不限','Any')}</option><option value="yes">{tr('有附件','With attachments')}</option><option value="no">{tr('无附件','Without attachments')}</option>
+              </select>
+            </label>
+            <label className="au-field">
+              {tr('排除', 'Exclude')}
+              <input
+                value={w.exclude}
+                placeholder={tr('排除关键词（可选）', 'Exclude (optional)')}
+                onChange={(e) => change({ exclude: e.target.value })}
+              />
+            </label>
+            <small>
+              {tr(
+                '同栏多个词用 | 分隔。组合条件与其他筛选项同时生效。',
+                'Separate keywords with |. Other filters always apply.'
+              )}
+            </small>
+            <div className="om-conditions">
+              {!!w.filters?.length && <select value={w.anyFilter?'or':'and'} onChange={e=>change({anyFilter:e.target.value==='or'})}>
+                <option value="and">{tr('匹配以下全部条件','Match all')}</option><option value="or">{tr('匹配以下任一条件','Match any')}</option>
+              </select>}
+              {w.filters?.map((f,j)=>{
+                const update=(p:Partial<typeof f>)=>change({filters:w.filters?.map((item,k)=>k===j?{...item,...p}:item)})
+                return <div key={j}>
+                  <select value={f.field} onChange={e=>update({field:e.target.value as typeof f.field})}>
+                    <option value="subject">{tr('主题','Subject')}</option><option value="sender">{tr('发件地址','From')}</option><option value="snippet">{tr('摘要','Snippet')}</option><option value="content">{tr('主题和摘要','Both')}</option>
+                  </select>
+                  <select value={f.op} onChange={e=>update({op:e.target.value as typeof f.op})}>
+                    <option value="contains">{tr('包含','Contains')}</option><option value="exclude">{tr('不包含','Excludes')}</option><option value="equals">{tr('等于','Equals')}</option><option value="starts">{tr('开头是','Starts with')}</option>
+                  </select>
+                  <input value={f.value} maxLength={160} placeholder={tr('关键词','Keyword')} onChange={e=>update({value:e.target.value})}/>
+                  <button title={tr('移除条件','Remove')} onClick={()=>change({filters:w.filters?.filter((_,k)=>k!==j)})}>×</button>
+                </div>
+              })}
+              <button className="au-link" disabled={(w.filters?.length||0)>=12} onClick={()=>change({filters:[...w.filters||[],{field:'subject',op:'contains',value:''}]})}>＋ {tr('添加条件','Add condition')}</button>
+            </div>
+            </details>
+          </div>
+          <div className="au-step">
+            <b><span><Send size={16}/></span>{tr('推送到哪里', 'Where to notify')}</b>
             <RoutePicker routes={routes} id={v.routeId} pick={(routeId) => patch({ routeId, notify: !routeId })} />
-            {route && (
-              <small>
-                {route.name} · {route.target || route.kind} ·{' '}
-                {route.summary ? tr('标题和摘要', 'Title and summary') : tr('仅标题', 'Title only')}
-              </small>
-            )}
           </div>
         </section>
         <section className="au-paper">
+          <div className="rule-overview">
+            <strong>{tr('规则概览','Rule overview')}</strong>
+            <div className="rule-path">
+              <span><Mail size={17}/>{mailbox}</span><ArrowRight size={15}/>
+              {v.routeId && !route ? tr('通道不可用','Unavailable') : <Destination route={route}/>}
+            </div>
+            <div className="rule-criteria"><span>{currentTrigger?.label}</span>{filters && <span>{filters}</span>}</div>
+          </div>
           <div className="at-line">
             <h2>{tr('命中预览', 'Match preview')}</h2>
             <select value={days} onChange={(e) => setDays(+e.target.value)}>
@@ -744,14 +743,11 @@ function WatchEditor({
           </div>
           {result ? (
             <>
-              <p>
-                {tr('匹配 ', 'Matched ')}
-                <strong>{result.count}</strong>
-                {tr(' 封邮件，预计提示 ', ' emails · ')}
-                <strong>{result.hits.length}</strong>
-                {tr(' 次', ' alerts')}
-              </p>
-              <small className="au-ok">✓ {tr('仅预览，未实际发送', 'Preview only. Nothing sent.')}</small>
+              <div className="rule-metrics">
+                <div><strong>{result.count}</strong><span>{tr('匹配邮件','Matches')}</span></div>
+                <div><strong>{result.hits.length}</strong><span>{tr('预计提醒','Alerts')}</span></div>
+              </div>
+              <small className="au-ok"><CheckCircle2 size={14}/>{tr('仅试运行，不会发送通知', 'Preview only. Nothing sent.')}</small>
               {result.hits.length>1 && <div className="om-hits">
                 {result.hits.slice(0,4).map((h,j)=><button key={j} aria-pressed={j===index} onClick={()=>page(j)}>
                   <b>{h.subject}</b><small>{h.sender} · {new Date(h.date).toLocaleDateString()}</small>
@@ -761,7 +757,7 @@ function WatchEditor({
               {hit && (
                 <>
                   <div className="at-line au-pager">
-                    <b>{tr('消息预览', 'Preview')}</b>
+                    <b><Bell size={14}/>{tr('消息预览', 'Preview')}</b>
                     <span className="aw-space" />
                     <button disabled={!index} onClick={() => page(index - 1)}>
                       <ChevronLeft size={16} />
@@ -771,8 +767,8 @@ function WatchEditor({
                       <ChevronRight size={16} />
                     </button>
                   </div>
-                  <article>
-                    <Destination route={route} />
+                  <article className="notification-sample" data-channel={route?.kind}>
+                    <div><Destination route={route} /><time>{new Date(hit.date).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</time></div>
                     <h2>{hit.subject}</h2>
                     {(!route || route.summary) && <p>{hit.snippet}</p>}
                   </article>
@@ -799,12 +795,15 @@ function WatchEditor({
               </p>
             </>
           ) : (
-            <p>{error || (!valid ? tr('请补全左侧规则。', 'Complete the rule first.') : '…')}</p>
+            <p>{error || (!valid ? (!v.name.trim() || !v.prompt.trim() ? tr('请填写名称和需求描述','Enter a name and description') :
+              v.routeId && !route?.enabled ? tr('请重新选择可用通道','Select an available channel') :
+              w.kind === 'follow' ? tr('请检查截止时间、交付项和筛选条件','Check deadline, deliverables and filters') :
+              tr('请填写发件人、关键词或其他筛选条件','Add a sender, keyword or filter')) : tr('正在匹配邮件…','Checking matches…'))}</p>
           )}
         </section>
       </div>
       <div className="at-line au-foot">
-        <small>{tr('本机解锁时运行 · 以左侧规则为准', 'Local while unlocked · Uses the rules shown')}</small>
+        <small>{tr('本机解锁时运行', 'Runs locally while unlocked')}</small>
         <span className="aw-space" />
         <button onClick={back}>{tr('取消', 'Cancel')}</button>
         <button className="au-btn" disabled={!valid} onClick={() => reload(round + 1)}>

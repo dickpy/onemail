@@ -19,7 +19,7 @@ import type { SendRequest } from '../shared/types'
 type Action = { text: string; command: string }
 type Connection = {
   close: () => void
-  push: (route: Route, title: string, body: string, actions: Action[], replyId?: string) => Promise<void>
+  push: (route: Route, title: string, body: string, actions: Action[], replyId?: string, notification?: boolean) => Promise<void>
 }
 const schema = z.object({
   id: z.union([z.literal(''), z.uuid()]),
@@ -60,12 +60,27 @@ function checkHook(kind: string, secret: string) {
   )
     throw Error('请检查 HTTPS Webhook 地址')
 }
+function notificationCard(title: string, body: string, actions: Action[] = []) {
+  return {
+    config: { wide_screen_mode: true, enable_forward: false },
+    header: { template: 'blue', title: { tag: 'plain_text', content: title || 'onemail' } },
+    elements: [
+      ...(body.trim() ? [{ tag: 'div', text: { tag: 'plain_text', content: body.trim() } }, { tag: 'hr' }] : []),
+      { tag: 'note', elements: [{ tag: 'plain_text', content: 'onemail · 邮件助手' }] },
+      ...(actions.length ? [{ tag: 'action', actions: actions.map((a, i) => ({
+        tag: 'button', type: i === 0 ? 'primary' : 'default',
+        text: { tag: 'plain_text', content: a.text }, value: { command: a.command }
+      })) }] : [])
+    ]
+  }
+}
+
 export async function sendHook(route: Route, secret: string, title: string, body: string) {
   checkHook(route.kind, secret)
   const content = [title, body].filter(Boolean).join('\n')
   const payload =
     route.kind === 'feishuHook'
-      ? { msg_type: 'text', content: { text: content } }
+      ? { msg_type: 'interactive', card: notificationCard(title, body) }
       : route.kind === 'wecomHook'
         ? { msgtype: 'text', text: { content } }
         : { title, body }
@@ -133,10 +148,10 @@ export function registerIM(
       if (taskId)
         actions.push({ text: '稍后提醒', command: '稍后 ' + taskId }, { text: '结束跟进', command: '完成 ' + taskId })
     }
-    await deliver(r, title, r.summary ? body : '', actions)
+    await deliver(r, title, r.summary ? body : '', actions, undefined, true)
     if (source && actions.length && active(r)) remember(r, [source], source)
   }
-  async function deliver(r: Route, title: string, body: string, actions: Action[] = [], replyId?: string) {
+  async function deliver(r: Route, title: string, body: string, actions: Action[] = [], replyId?: string, notification = false) {
     if (!active(r)) throw Error('通道已停用')
     title = redactCodes(title).slice(0, 180)
     body = redactCodes(body).slice(0, 1100)
@@ -145,7 +160,7 @@ export function registerIM(
       else {
         const conn = connections.get(group(r))
         if (!conn) throw Error()
-        await conn.push(r, title, body, actions, replyId)
+        await conn.push(r, title, body, actions, replyId, notification)
         record(r, false, [title, body].filter(Boolean).join('\n'))
       }
       if (r.kind !== 'qq') statuses.set(r.id, 'ok')
@@ -388,8 +403,11 @@ export function registerIM(
       void bot.start().catch(() => state('error'))
       return {
         close: () => bot.stop(),
-        push: async (t, title, body, actions, msgId) => {
-          const text = [title, body, ...actions.map((a) => a.text + ' → ' + a.command)].filter(Boolean).join('\n')
+        push: async (t, title, body, actions, msgId, notification) => {
+          const commands = actions.map(a => a.text + ' → ' + a.command).join('\n')
+          const text = notification
+            ? ['【onemail】' + title, body.trim(), commands && '快捷操作 · 复制指令回复\n' + commands].filter(Boolean).join('\n\n')
+            : [title, body, commands].filter(Boolean).join('\n')
           await bot.sendText({ scope: t.private ? 'c2c' : 'group', targetId: t.target, msgId }, text)
         }
       }
@@ -456,27 +474,9 @@ export function registerIM(
       })
       conn = {
         close: () => ws.close({ force: true }),
-        push: async (t, title, body, actions) => {
-          const card = {
-            config: { wide_screen_mode: true, enable_forward: false },
-            header: { title: { tag: 'plain_text', content: title } },
-            elements: [
-              ...(body ? [{ tag: 'div', text: { tag: 'plain_text', content: body } }] : []),
-              ...(actions.length
-                ? [
-                    {
-                      tag: 'action',
-                      actions: actions.map((a) => ({
-                        tag: 'button',
-                        text: { tag: 'plain_text', content: a.text },
-                        value: { command: a.command }
-                      }))
-                    }
-                  ]
-                : [])
-            ]
-          }
-          const plain = t.private && !actions.length
+        push: async (t, title, body, actions, _replyId, notification) => {
+          const card = notificationCard(title, body, actions)
+          const plain = !notification && t.private && !actions.length
           const res = await api.im.message.create({
             params: { receive_id_type: t.private ? 'open_id' : 'chat_id' },
             data: {
@@ -563,7 +563,7 @@ export function registerIM(
     if (
       (inUse(r.id) &&
         previous &&
-        ['kind', 'target', 'private', 'appId', 'summary'].some(
+        ['kind', 'target', 'private', 'appId'].some(
           (k) => r[k as keyof Route] !== previous[k as keyof Route]
         )) ||
       (inUse(r.id) && !isApp(r) && secret)
@@ -601,9 +601,10 @@ export function registerIM(
     }
     if (previous && (group(previous) !== group(r) || previous.target !== r.target || previous.private !== r.private))
       writeSecret(chatKey(previous), undefined)
-    writeSecret(creds(r), value)
-    routes = [...routes.filter((x) => x.id !== r.id), r]
-    writeJson('im-routes', routes)
+    const next = previous ? routes.map(item => item === previous ? r : item) : [...routes, r]
+    if (secret.trim()) writeSecret(creds(r), value)
+    writeJson('im-routes', next)
+    routes = next
     reset()
     return r.id
   }

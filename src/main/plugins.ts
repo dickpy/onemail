@@ -49,25 +49,6 @@ const BUILTIN_PLUGINS: MarketPlugin[] = [
   }
 ]
 
-const providerPlugin = (provider: string, name: string, nameEn: string, desc: string, descEn: string, tone: string): MarketPlugin => ({
-  id: `provider-${provider}`, name, nameEn, desc, descEn,
-  author: 'onemail 官方', authorEn: 'onemail', version: '1.0.0',
-  category: 'model', icon: provider, tone, verified: true, permissions: [], builtin: true, kind: 'provider'
-})
-
-const MODEL_PROVIDER_PLUGINS: MarketPlugin[] = [
-  providerPlugin('copilot', 'GitHub Copilot', 'GitHub Copilot', '用 GitHub Copilot 账号登录，在 onemail 里直接调用 Copilot 模型', 'Sign in with GitHub Copilot to use its models directly in onemail', 'slate'),
-  providerPlugin('workbuddy', 'WorkBuddy', 'WorkBuddy', '使用 WorkBuddy 账号登录，复用订阅额度调用模型', 'Sign in with WorkBuddy to use your subscription models', 'green'),
-  providerPlugin('workbuddy-ai', 'WorkBuddy AI', 'WorkBuddy AI', '使用 WorkBuddy 国际版账号登录，接入订阅模型', 'Sign in with WorkBuddy global to use subscription models', 'green'),
-  providerPlugin('qoder', 'Qoder', 'Qoder', '使用 Qoder 账号登录，直接调用 Qoder 模型', 'Sign in with Qoder to use Qoder models', 'blue'),
-  providerPlugin('qoder-cn', 'Qoder CN', 'Qoder CN', '使用 Qoder 中国区账号登录，接入 Qoder 模型', 'Sign in with Qoder China to use Qoder models', 'blue'),
-  providerPlugin('qoder-team', 'Qoder Teams', 'Qoder Teams', '使用 Qoder 团队账号登录，接入团队模型额度', 'Sign in with Qoder Teams to use team model quota', 'blue'),
-  providerPlugin('qwenwork', 'QwenWork', 'QwenWork', '使用 QwenWork 账号登录，接入通义办公模型', 'Sign in with QwenWork to use its office models', 'teal'),
-  providerPlugin('qwenwork-enterprise', 'QwenWork 企业版', 'QwenWork Enterprise', '使用企业账号登录，接入企业专属模型渠道', 'Sign in with an enterprise account for dedicated models', 'teal'),
-  providerPlugin('qwenwork-intl', 'QwenWork Intl', 'QwenWork Intl', '使用 QwenWork 国际版账号登录，接入海外模型', 'Sign in with QwenWork global to use overseas models', 'teal'),
-  providerPlugin('opencode-zen', 'OpenCode Zen', 'OpenCode Zen', '使用 OpenCode Zen 免费渠道，快速接入编码模型', 'Use the free OpenCode Zen channel for coding models', 'amber')
-]
-
 const SDK_SOURCE = `(function () {
   var seq = 0;
   var pending = {};
@@ -370,7 +351,7 @@ export function getMarketState(): MarketState {
   return {
     syncedAt,
     source: MARKET_REPO,
-    plugins: [...MODEL_PROVIDER_PLUGINS, ...merged.values()]
+    plugins: [...merged.values()].filter(plugin => plugin.kind !== 'provider')
   }
 }
 
@@ -446,11 +427,6 @@ export function listPlugins(): InstalledPlugin[] {
         updateVersion: marketPlugin && marketPlugin.version !== plugin.version ? marketPlugin.version : undefined
       }
     })
-  for (const plugin of MODEL_PROVIDER_PLUGINS) {
-    const installedAt = times[plugin.id]
-    if (installedAt === undefined) continue
-    plugins.push({ ...plugin, permissions: plugin.permissions ?? [], installedAt })
-  }
   for (const id of ids) {
     const manifest = readManifest(id)
     if (!manifest) continue
@@ -480,12 +456,6 @@ export function listPlugins(): InstalledPlugin[] {
 
 export function installPlugin(id: string): InstalledPlugin[] {
   if (!ID_PATTERN.test(id)) throw new Error('Invalid plugin id')
-  if (MODEL_PROVIDER_PLUGINS.some(plugin => plugin.id === id)) {
-    const times = readInstalledTimes()
-    times[id] = Date.now()
-    writeInstalledTimes(times)
-    return listPlugins()
-  }
   const repoSource = path.join(repoPluginsRoot(), id)
   const bundledSource = path.join(bundledPluginsRoot(), id)
   const source = [repoSource, bundledSource].find(dir => fs.existsSync(path.join(dir, 'plugin.json')))
@@ -511,12 +481,6 @@ export function installPlugin(id: string): InstalledPlugin[] {
 
 export function uninstallPlugin(id: string): InstalledPlugin[] {
   if (!ID_PATTERN.test(id)) throw new Error('Invalid plugin id')
-  if (MODEL_PROVIDER_PLUGINS.some(plugin => plugin.id === id)) {
-    const times = readInstalledTimes()
-    delete times[id]
-    writeInstalledTimes(times)
-    return listPlugins()
-  }
   if (BUILTIN_PLUGINS.some(plugin => plugin.id === id) || isBundledDefault(id)) {
     const disabled = readDisabledBuiltins()
     disabled.add(id)

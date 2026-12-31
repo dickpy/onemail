@@ -23,7 +23,7 @@ const dateTime = (time: number) => new Date(time).toLocaleString(undefined, {
   month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hourCycle:'h23'
 })
 
-export function useTaskState(active: boolean) {
+export function useTaskState(active: boolean, revision = 0) {
   const [data, setData] = useState<TaskState>({ tasks: [], runs: [] })
   useEffect(() => {
     if (!active) return
@@ -38,7 +38,7 @@ export function useTaskState(active: boolean) {
     void load()
     const off = window.onemail.onEvent(event => { if (event.type === 'agent-tasks') void load() })
     return () => { seq++; off() }
-  }, [active])
+  }, [active, revision])
   return data
 }
 
@@ -157,8 +157,8 @@ export function AgentTasks({ data, accounts, scope, seed, initialRun, busy, cont
                 {models.map((m,i)=><option key={i} value={i}>{m.label} · {m.channel}</option>)}
               </select>
             </label></div>
-          <label>{tr('推送结果（仅本人私聊）','Send results (private only)')}
-            <RoutePicker privateOnly routes={data.routes||[]} id={form.routeId} pick={routeId=>patch({routeId})}/></label>
+          <div>{tr('推送结果（仅本人私聊）','Send results (private only)')}
+            <RoutePicker privateOnly routes={data.routes||[]} id={form.routeId} pick={routeId=>patch({routeId})}/></div>
           <div className="at-line at-notify"><Bell size={17}/><span>{tr('完成后通知我','Notify me when finished')}</span>
             <span className="aw-space"/><button role="switch" className="at-switch" aria-label={tr('桌面通知','Notifications')} aria-checked={form.notify} onClick={()=>patch({notify:!form.notify})}/></div>
           <p className="at-note"><ShieldCheck size={17}/>{tr('后台只查阅和起草。发送、删除或批量修改需在会话中确认。','Background runs only read and draft. Confirm any changes in chat.')}</p>

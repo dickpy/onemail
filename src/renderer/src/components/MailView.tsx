@@ -11,6 +11,9 @@ import { changeFlags, changePinned, copyOut, dragType, moveOut, report, visibleR
 import { Avatar } from './Avatar'
 import { MailContextMenu, type MailContextAction } from './MailContextMenu'
 import { SenderContextMenu, type SenderMenuTarget } from './SenderContextMenu'
+import { Composer } from './Composer'
+import { confirmAction } from './PromptDialog'
+import type { Draft } from '../../../shared/types'
 import { Reader } from './Reader'
 import { SearchFilters } from './SearchFilters'
 import { addressLine, cn, displayCategory, displayLabel, formatFullDate, formatMessageDate } from '../utils'
@@ -89,14 +92,53 @@ export function MailView() {
   const key = positionKey(state)
   const rows = useMemo(visibleRows,[messages,state.hiddenIds,settings?.reading.conversationView])
   const title = titleForScope()
-  const index = rows.findIndex(item => item.id === selectedMessage?.id)
+  const activeDraft = scope.kind === 'unified' && scope.unified === 'drafts'
+  const [inlineDraft,setInlineDraft] = useState<Draft>()
+  const [draftMenu,setDraftMenu] = useState<{item:MessageSummary;x:number;y:number}>()
+  const request = useRef(0)
+  const discarding = useRef(new Set<string>()).current
+  useLayoutEffect(()=>{
+    setInlineDraft(undefined)
+    setDraftMenu(undefined)
+    return ()=>{request.current++}
+  },[key,activeTabId])
+  const openRow = async (item:MessageSummary) => {
+    const ticket = ++request.current
+    if (!item.localDraftId) {
+      setInlineDraft(undefined)
+      return openMessage(item.id)
+    }
+    const draft = (await window.onemail.listDrafts()).find(d=>d.id===item.localDraftId)
+    if (ticket!==request.current || !draft || discarding.has(item.localDraftId)) return
+    closeMessage()
+    setInlineDraft(draft)
+  }
+  const removeDrafts = async (ids:string[]) => {
+    if (!await confirmAction(t('compose.draft.discardConfirm')+' ('+ids.length+')')) return
+    request.current++
+    const local = ids.filter(id=>id.startsWith('draft:')).map(id=>id.slice(6))
+    const remote = ids.filter(id=>!id.startsWith('draft:'))
+    local.forEach(id=>discarding.add(id))
+    try {
+      for (const id of local) {
+        await window.onemail.deleteDraft(id)
+        setInlineDraft(current=>current?.id===id ? undefined : current)
+      }
+      if (remote.length) moveOut(remote,'delete')
+    } finally {
+      setSelectedIds([])
+      await useApp.getState().loadMail()
+      local.forEach(id=>discarding.delete(id))
+    }
+  }
+  const index = rows.findIndex(item => inlineDraft ? item.localDraftId===inlineDraft.id : item.id === selectedMessage?.id)
   const visible = visibleAccounts(state)
   const failingAccount = visible.find(account => account.lastError)
   const density = settings?.appearance.density
   const studio = adjustments(settings?.appearance)
   const singleMode = studio?.rows ? studio.rows === 'line' : settings?.appearance.messageList === 'single'
   const rowHeight = singleMode ? 46 : studio?.rows ? (studio.rows === 'cards' ? 96 : 84) : density === 'compact' ? 60 : density === 'comfortable' ? 98 : 78
-  const readingPane = studio?.pane ?? settings?.appearance.readingPane
+  const readingPane = inlineDraft ? "right" : studio?.pane ?? settings?.appearance.readingPane
   const bulkIds = selectedIds.length ? selectedIds : selectedMessage ? [selectedMessage.id] : []
   useEffect(() => { setListWidth(settings?.appearance.listWidth || 320) },[settings?.appearance.listWidth])
   useEffect(() => {
@@ -345,15 +387,13 @@ export function MailView() {
     setSenderContext({ name: target.name, email: target.email, accountId, x, y })
   }
   const selectRow = (event:React.MouseEvent,mail:MessageSummary,rowIndex:number) => {
-    if (mail.localDraftId) return void openMessage(mail.id)
     if (event.ctrlKey || event.metaKey) return toggleSelected(mail.id,true)
     if (event.shiftKey && index >= 0) {
       setSelectedIds(rows.slice(Math.min(rowIndex,index),Math.max(rowIndex,index)+1).map(item => item.id))
       return
     }
-    void openMessage(mail.id)
+    void openRow(mail).catch(report)
   }
-  const activeDraft = scope.kind === 'unified' && scope.unified === 'drafts'
   const autoReplyAccounts = visible.filter(account => {
     const status = settings?.autoReplies?.[account.id]?.status
     return status === 'alwaysEnabled' || status === 'scheduled'
@@ -412,7 +452,7 @@ export function MailView() {
   const flowEnd = visibleFlow.length ? visibleFlow[visibleFlow.length - 1].offset + visibleFlow[visibleFlow.length - 1].height : 0
   return <div className="content mail-content">
     {!sidebarCollapsed && <div className="column-resizer sidebar-resizer" onPointerDown={event => startColumnResize(event,'sidebar')}/>}
-    <div className={cn('mail-body',!selectedMessage && 'no-reader',state.aiOpen && 'agent-collapsed',`pane-${readingPane}`)}
+    <div className={cn('mail-body',!inlineDraft && !selectedMessage && 'no-reader',state.aiOpen && 'agent-collapsed',`pane-${readingPane}`)}
       style={{'--list-width':`${listWidth}px`,'--mail-height':`${rowHeight}px`} as React.CSSProperties}>
       <section className="list-pane">
         <div className="list-header">
@@ -448,7 +488,7 @@ export function MailView() {
             <button onClick={() => { state.setNewestFirst(!state.newestFirst); setToolbarMenu(false) }}>
               {state.newestFirst ? t('mail.list.toolbar.oldestFirst') : t('mail.list.toolbar.newestFirst')}
             </button>
-            <button onClick={() => setSelectedIds(rows.filter(item => !item.localDraftId).map(item => item.id))}>{t('mail.list.toolbar.selectLoaded')}</button>
+            <button onClick={() => setSelectedIds(rows.map(item => item.id))}>{t('mail.list.toolbar.selectLoaded')}</button>
             <button onClick={() => void changeFlags(rows.filter(item => item.unread).map(item => item.id),{seen:true}).catch(report)}>{t('mail.list.toolbar.markLoadedRead')}</button>
             <button onClick={() => void syncAll()}>{t('mail.list.toolbar.syncAllAccounts')}</button>
             <button onClick={() => state.openSettings('appearance')}>{t('mail.list.toolbar.listReadingSettings')}</button>
@@ -465,10 +505,10 @@ export function MailView() {
         {selectedIds.length ? <div className="bulk-actions">
           <button className="icon-button" title={t('mail.list.toolbar.clearSelection')} onClick={() => setSelectedIds([])}><X size={15}/></button>
           <b>{t('mail.list.bulk.count', { count: selectedIds.length })}</b>
-          <button className="icon-button" title={t('mail.list.toolbar.bulkArchive')} onClick={() => moveOut(bulkIds,'archive')}><Archive size={16}/></button>
+          {!activeDraft && <><button className="icon-button" title={t('mail.list.toolbar.bulkArchive')} onClick={() => moveOut(bulkIds,'archive')}><Archive size={16}/></button>
           <button className="icon-button" title={t('mail.list.toolbar.markRead')} onClick={() => void changeFlags(bulkIds,{seen:true}).catch(report)}><MailOpen size={16}/></button>
-          <button className="icon-button" title={t('mail.list.toolbar.snoozeHour')} onClick={() => moveOut(bulkIds,'snooze',Date.now()+3600000)}><Clock3 size={16}/></button>
-          <button className="icon-button" title={t('mail.list.toolbar.bulkDelete')} onClick={() => moveOut(bulkIds,'delete')}><Trash2 size={16}/></button>
+          <button className="icon-button" title={t('mail.list.toolbar.snoozeHour')} onClick={() => moveOut(bulkIds,'snooze',Date.now()+3600000)}><Clock3 size={16}/></button></>}
+          <button className="icon-button" title={t('mail.list.toolbar.bulkDelete')} onClick={() => activeDraft ? void removeDrafts(bulkIds).catch(report) : moveOut(bulkIds,'delete')}><Trash2 size={16}/></button>
           <button className="icon-button assistant-toolbar-mark" title={t('mail.list.toolbar.askAssistant')} onClick={() => state.setAiOpen(true)}><img src={gemini} alt="" draggable={false}/></button>
         </div> : inboxLike && settings?.smartInbox.enabled ? <div className="inbox-tabs">
           {['','Primary','Updates','Promotions','Social'].filter(key => !key || settings.smartInbox.categories.includes(key.toLowerCase())).map(item =>
@@ -518,7 +558,7 @@ export function MailView() {
               const rowIndex = rows.indexOf(item)
               const account = accounts.find(account => account.id === item.accountId)
               const checked = selected.has(item.id)
-              const active = (selectedIds.length ? checked : selectedMessage?.id === item.id)
+              const active = (selectedIds.length ? checked : inlineDraft ? inlineDraft.id === item.localDraftId : selectedMessage?.id === item.id)
               const later = item.snoozedUntil && item.snoozedUntil > Date.now()
               const due = item.deadline && item.task !== 'other' && !item.answered && (!item.cardPreference || item.cardPreference==='request')
               const detected = coreInfo(item)
@@ -540,7 +580,7 @@ export function MailView() {
                 onClick={event => selectRow(event,item,rowIndex)}
                 onKeyDown={event => {
                   if (event.target !== event.currentTarget) return
-                  if (event.key === 'Enter') { event.preventDefault(); void openMessage(item.id); return }
+                  if (event.key === 'Enter') { event.preventDefault(); void openRow(item).catch(report); return }
                   if (event.key === ' ') { event.preventDefault(); toggleSelected(item.id, true); return }
                   const current = flowItems.positions.get(item.id)
                   if (current == null) return
@@ -561,18 +601,19 @@ export function MailView() {
                   event.dataTransfer.effectAllowed = 'copyMove'
                   event.dataTransfer.setData(dragType,JSON.stringify(checked ? selectedIds : [item.id]))
                 }}
-                onContextMenu={event => {event.preventDefault(); if (!item.localDraftId) openContext(item.id,event.clientX,event.clientY)}}
+                onContextMenu={event => {event.preventDefault(); if (activeDraft) setDraftMenu({item,x:event.clientX,y:event.clientY}); else openContext(item.id,event.clientX,event.clientY)}}
                 onAuxClick={event => { if (event.button === 1 && !item.localDraftId) { event.preventDefault(); void state.openInNewTab(item.id, false) } }}>
                 <div className="row-check">
                   {settings?.appearance.showAvatars && <Avatar name={item.from.name} email={item.from.email} unread={item.unread}
                     color={settings.appearance.accountColorInList ? account?.color : undefined}/>}
-                  {!item.localDraftId && <input type="checkbox" checked={checked} aria-label={t('mail.list.row.selectAria', { subject: item.subject || t('mail.common.noSubject') })}
-                    onClick={event => event.stopPropagation()} onChange={() => toggleSelected(item.id,true)}/>}
+                  <input type="checkbox" checked={checked} aria-label={t('mail.list.row.selectAria', { subject: item.subject || t('mail.common.noSubject') })}
+                    onClick={event => event.stopPropagation()} onChange={() => toggleSelected(item.id,true)}/>
                 </div>
                 <div className="message-main">
                   <div className="message-line1">
                     <span className="message-from" title={`${target?.email || item.from.email} · ${account?.email}`}
                       onContextMenu={event => {
+                        if (activeDraft) return
                         event.preventDefault()
                         event.stopPropagation()
                         openSenderContext(target ?? item.from, item.accountId, event.clientX, event.clientY)
@@ -601,7 +642,10 @@ export function MailView() {
                       </span> : <Highlight text={redactCodes(item.snippet) || account?.email || ''} query={scope.kind === 'search' ? scope.query?.text || scope.text : ''} />}
                   </div>
                 </div>
-                {!item.localDraftId && <div className="hover-actions" onClick={event => event.stopPropagation()}>
+                {activeDraft && <div className="hover-actions" onClick={e=>e.stopPropagation()}>
+                  <button className="icon-button" title={t('compose.draft.discard')} onClick={()=>void removeDrafts([item.id]).catch(report)}><Trash2 size={15}/></button>
+                </div>}
+                {!activeDraft && <div className="hover-actions"  onClick={event => event.stopPropagation()}>
                   {core?.kind === 'otp' && copyable?.copyValue && (!copyable.expiresAt || copyable.expiresAt>Date.now()) ? <button className="icon-button" title={t('mail.core.copyCode')} onClick={() => {
                     void navigator.clipboard.writeText(copyable.copyValue || '').then(()=>toast('success', t('mail.core.copied'))).catch(report)
                   }}><Copy size={14}/></button> : null}
@@ -625,16 +669,24 @@ export function MailView() {
         </div>
       </section>
       <div className="column-resizer list-resizer" onPointerDown={event => startColumnResize(event,'list')}/>
-      {selectedMessage ? <Reader
+      {inlineDraft ? <Composer key={inlineDraft.id} embedded={inlineDraft} discarding={discarding} onExit={()=>setInlineDraft(undefined)}/> : selectedMessage ? <Reader
         key={selectedMessage.id} message={selectedMessage} loading={loadingMessage}
         onClose={() => {autoSelectedKey.current = key; closeMessage()}}
         onArchive={() => moveOut([selectedMessage.id],'archive')} onDelete={() => moveOut([selectedMessage.id],'delete')}
         onCompose={openComposer} toast={toast} onMore={(x,y) => openContext(selectedMessage.id,x,y)}
-        onPrev={index > 0 ? () => void openMessage(rows[index-1].id) : undefined}
-        onNext={index >= 0 && index+1 < rows.length ? () => void openMessage(rows[index+1].id) : undefined}/> : <div className="reader-placeholder">
+        onPrev={index > 0 ? () => void openRow(rows[index-1]).catch(report) : undefined}
+        onNext={index >= 0 && index+1 < rows.length ? () => void openRow(rows[index+1]).catch(report) : undefined}/> : <div className="reader-placeholder">
           <MailOpen size={34} strokeWidth={1.5}/><span>{loadingMessage ? t('mail.list.row.opening') : activeDraft ? t('mail.list.row.selectDraft') : t('mail.list.row.selectMessage')}</span>
         </div>}
     </div>
+    {draftMenu && <div className="draft-mask" onMouseDown={()=>setDraftMenu(undefined)} onContextMenu={e=>{e.preventDefault();setDraftMenu(undefined)}}>
+      <div className="draft-menu" onMouseDown={e=>e.stopPropagation()} onClick={()=>setDraftMenu(undefined)}
+        style={{left:Math.min(draftMenu.x,innerWidth-180),top:Math.min(draftMenu.y,innerHeight-140)}}>
+        <button onClick={()=>void openRow(draftMenu.item).catch(report)}>{t('mail.list.row.selectDraft')}</button>
+        <button onClick={()=>setSelectedIds(rows.map(row=>row.id))}>{t('mail.list.toolbar.selectLoaded')}</button>
+        <button onClick={()=>void removeDrafts(selected.has(draftMenu.item.id)?selectedIds:[draftMenu.item.id]).catch(report)}>{t('compose.draft.discard')} ({selected.has(draftMenu.item.id)?selectedIds.length:1})</button>
+      </div>
+    </div>}
     {context && contextMessage && <MailContextMenu x={context.x} y={context.y}
       folders={multiAccount ? [] : state.folders.filter(item => item.accountId === contextMessage.accountId && item.path !== contextMessage.folderPath)}
       labels={multiAccount ? [] : state.labels.filter(item => item.accountId === contextMessage.accountId)}

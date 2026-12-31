@@ -202,10 +202,6 @@
     color-mix(in srgb, var(--plugin-ink, #64748b) 13%, var(--card-bg));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--plugin-ink, #64748b) 16%, transparent), 0 1px 2px rgb(15 25 45 / 5%);
 }
-.pm-tile.provider {
-  background: transparent;
-  box-shadow: none;
-}
 .pm-tile.theme {
   width: 72px;
   height: 44px;
@@ -220,7 +216,6 @@
   background: #f5f8fb;
   box-shadow: inset 0 0 0 1px rgb(15 25 45 / 6%), 0 1px 2px rgb(15 25 45 / 5%);
 }
-html[data-theme="dark"] .pm-tile.provider .ai-provider-icon[data-preset="copilot"] img { filter: invert(.92); }
 .pm-tile.blue, .rail-plugin-icon.blue, .rail-plugin-pop-icon.blue, .plugin-host-icon.blue { --plugin-ink: #4b7db0; }
 .pm-tile.green, .rail-plugin-icon.green, .rail-plugin-pop-icon.green, .plugin-host-icon.green { --plugin-ink: #3f8a68; }
 .pm-tile.purple, .rail-plugin-icon.purple, .rail-plugin-pop-icon.purple, .plugin-host-icon.purple { --plugin-ink: #7b6cab; }
@@ -542,7 +537,7 @@ html[data-theme="dark"] .pm-add.installed { color: #86dcb3; }
 .plugin-market .pm-theme-card .pm-tile.theme {width:100%;height:auto;aspect-ratio:3/1;border-radius:8px}
 .plugin-market .pm-theme-card .pm-tile.theme img {height:100%;width:100%;object-fit:cover}
 .plugin-market .bg-foreground {background:var(--tone);color:var(--chrome-inverse)}
-.plugin-market .pm-tile.logo, .plugin-market .pm-tile.provider {background:var(--surface)}
+.plugin-market .pm-tile.logo {background:var(--surface)}
 .app-shell :is(.rail-plugin-icon,.rail-plugin-pop-icon) {color:var(--chrome-text);background:transparent;box-shadow:none}
 .app-shell .rail-plugin-button:is(:hover,.active) .rail-plugin-icon {background:var(--selection);color:var(--tone);box-shadow:none}
 .app-shell .themed-icon {color:var(--tone);background:color-mix(in srgb,var(--tone) 10%,transparent);box-shadow:none}

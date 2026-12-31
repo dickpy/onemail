@@ -2,7 +2,6 @@ import { ConfirmDialog, promptValue } from './PromptDialog'
 import {
   Archive,
   Bookmark,
-  Check,
   ChevronDown,
   ChevronRight,
   ChevronUp,
@@ -51,7 +50,7 @@ const links = {
 } as const
 type Entry = keyof typeof links
 const footer = [['spam', ShieldAlert], ['trash', Trash2], ['archive', Archive], ['attachments', Paperclip]] as const
-const labelColors = ['#4b6bfb', '#0ea5e9', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6']
+
 const FOLDER_DRAG_TYPE = 'application/x-onemail-folder'
 const EMPTY_STRINGS: string[] = []
 
@@ -150,7 +149,7 @@ export function Sidebar() {
   const [creator, setCreator] = useState<'folder' | 'label' | null>(null)
   const [creatorName, setCreatorName] = useState('')
   const [creatorAccount, setCreatorAccount] = useState('')
-  const [creatorColor, setCreatorColor] = useState(labelColors[0])
+  const [creatorColor, setCreatorColor] = useState('#4b6bfb')
   const [creatorBusy, setCreatorBusy] = useState(false)
   const [sidebarQuery, setSidebarQuery] = useState('')
   const [savedCounts, setSavedCounts] = useState<Record<string, number>>({})
@@ -322,7 +321,7 @@ export function Sidebar() {
     setCreator(kind)
     setCreatorName('')
     setCreatorAccount(targetAccount || visible[0]?.id || '')
-    setCreatorColor(labelColors[0])
+    setCreatorColor('#4b6bfb')
   }
 
   async function submitCreator() {
@@ -374,10 +373,8 @@ export function Sidebar() {
       {kind === 'label' && <div className="nav-create-field">
         <span>{t('common.nav.colorLabel')}</span>
         <div className="nav-color-row" role="group" aria-label={t('settings.labels.color')}>
-          {labelColors.map(color => <button key={color} type="button" aria-label={color} aria-pressed={creatorColor === color}
-            className={cn('nav-color-dot', creatorColor === color && 'active')} style={{ background: color }} onClick={() => setCreatorColor(color)}>
-            {creatorColor === color ? <Check size={13}/> : null}
-          </button>)}
+          <input type="color" aria-label={t('settings.labels.color')} value={creatorColor} onChange={e=>setCreatorColor(e.target.value)}/>
+          <code>{creatorColor.toUpperCase()}</code>
         </div>
         <div className="nav-color-preview">
           <span className="nav-color-pill" style={{ background: creatorColor }}>{creatorName.trim() || t('common.nav.labelPreview')}</span>

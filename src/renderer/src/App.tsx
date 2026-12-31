@@ -270,6 +270,7 @@ export default function App() {
       else if (matches('settings')) openSettings('general')
       else if (matches('sync')) void state.syncAll()
       else if (state.view !== 'mail') return
+      else if (ids.some(id=>id.startsWith('draft:'))) return
       else if (matches('archive') && ids.length) moveOut(ids,'archive')
       else if (matches('delete') && ids.length) moveOut(ids,'delete')
       else if (matches('spam') && ids.length) moveOut(ids,'spam')

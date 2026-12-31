@@ -3,7 +3,7 @@ import { isNativeLogin, loginProviders, nativeLoginSites, providerModels, type L
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { Bot, Check, ChevronDown, Download, Eye, EyeOff, FileText, Layers, Mail, MoreHorizontal, Pencil, PenLine, Plus, RefreshCw, Search, Server, Sparkles, Tags, Trash2, X } from 'lucide-react'
+import { SlidersHorizontal, Bot, Check, ChevronDown, Download, Eye, EyeOff, FileText, Layers, Mail, MoreHorizontal, Pencil, PenLine, Plus, RefreshCw, Search, Server, Sparkles, Tags, Trash2, X } from 'lucide-react'
 import type { Account, AIChannel, AISettings, ModelRef, ModelRoles } from '../../../shared/types'
 import { useApp } from '../store'
 import { cn } from '../utils'
@@ -88,10 +88,6 @@ export async function fetchMagpieModels() {
 
 export function AddChannel({ add, close, hasMagpie }: { hasMagpie?: boolean; add(channel: AIChannel): void; close(): void }) {
   const { t } = useTranslation()
-  const installedPlugins = useApp(state => state.plugins)
-  const setView = useApp(state => state.setView)
-  const closeSettings = useApp(state => state.closeSettings)
-  const installedProviders = new Set(installedPlugins.filter(plugin => plugin.kind === 'provider').map(plugin => plugin.id.replace(/^provider-/, '')))
   const [presetId, setPresetId] = useState('deepseek')
   const [useLogin, setUseLogin] = useState(false)
   const [pending, setPending] = useState<'sync' | 'login' | 'import'>()
@@ -170,7 +166,6 @@ export function AddChannel({ add, close, hasMagpie }: { hasMagpie?: boolean; add
   const term = query.trim().toLowerCase()
   const visiblePresets = AI_PRESETS.filter(item =>
     !(hasMagpie && item.id === 'magpie') &&
-    (!item.loginOnly || installedProviders.has(item.id)) &&
     (!term || `${item.short} ${item.name} ${item.id}`.toLowerCase().includes(term))
   )
   return createPortal(<div className="mini-modal-backdrop" onMouseDown={event => {
@@ -238,7 +233,7 @@ export function AddChannel({ add, close, hasMagpie }: { hasMagpie?: boolean; add
                   setError('')
                   setShowKey(false)
                 }}>
-                <span className="provider-tile-logo"><AIProviderIcon preset={item.id} size={38} /></span>
+                <span className="provider-tile-logo"><AIProviderIcon preset={item.id} size={27} /></span>
                 <span className="provider-tile-name">{item.id === 'custom' ? t('settings.ai.presetCustom') : item.short}</span>
                 {item.id === 'magpie' && pending === 'import'
                   ? <span className="provider-tile-check"><span className="spinner" /></span>
@@ -247,10 +242,6 @@ export function AddChannel({ add, close, hasMagpie }: { hasMagpie?: boolean; add
             })}
             {!visiblePresets.length && <p className="provider-empty">{t('settings.ai.noMatch')}</p>}
           </div>
-          <p className="provider-market-hint">
-            {t('settings.ai.providerPluginHint')}
-            <button type="button" onClick={() => { close(); closeSettings(); setView('plugins') }}>{t('settings.ai.openPluginMarket')}</button>
-          </p>
         </aside>
         <section className="channel-add-panel">
           <div className="channel-picked">
@@ -333,8 +324,9 @@ export function AddChannel({ add, close, hasMagpie }: { hasMagpie?: boolean; add
   </div>, document.querySelector('.settings-screen') ?? document.querySelector('.account-onboarding') ?? document.body)
 }
 
-function ChannelEditDialog({ channel, save, close }: { channel: AIChannel; save(patch: Partial<AIChannel>): void; close(): void }) {
+function ChannelEditDialog({ channel, startOnProfile, save, close }: { channel: AIChannel; startOnProfile: boolean; save(patch: Partial<AIChannel>): void; close(): void }) {
   const { t } = useTranslation()
+  const [showProfile, setShowProfile] = useState(startOnProfile && !!channel.models.length)
   const [profiles, setProfiles] = useState(channel.profiles ?? {})
   const [model, setModel] = useState(channel.models[0] ?? '')
   const profile = profiles[model] ?? {}
@@ -345,7 +337,10 @@ function ChannelEditDialog({ channel, save, close }: { channel: AIChannel; save(
   return <div className="mini-modal-backdrop" onMouseDown={event => {
     if (event.target === event.currentTarget) close()
   }}>
-    <form className="mini-modal channel-edit" onSubmit={event => {
+    <form className="mini-modal channel-edit" onInvalid={e=>{
+      const field = e.target as HTMLElement
+      setShowProfile(!!field.closest('.profile-editor'))
+    }} onSubmit={event => {
       event.preventDefault()
       const data = new FormData(event.currentTarget)
       const baseUrl = String(data.get('baseUrl')).trim()
@@ -360,16 +355,23 @@ function ChannelEditDialog({ channel, save, close }: { channel: AIChannel; save(
         return p.context && p.output && p.output >= p.context
       })
       if (invalid) {
+        setShowProfile(true)
         setModel(invalid)
         setError(t('settings.ai.invalidLimit'))
         return
       }
       save({ profiles, ...(name ? { name } : {}), baseUrl, ...(apiKey ? { apiKey } : {}) })
     }}>
-      <div className="model-create-head">
-        <h3>{t('settings.ai.editChannel')}</h3>
-        <p>{t('settings.ai.editChannelHint')}</p>
-      </div>
+      <header className="provider-identity">
+        <AIProviderIcon preset={preset} size={36}/>
+        <div><b>{channel.name || channel.baseUrl}</b><small>{t('settings.ai.modelsLoaded',{ count: channel.models.length })}</small></div>
+        <button type="button" className="icon-button" onClick={close} aria-label={t('common.prompt.cancel')}><X size={17}/></button>
+      </header>
+      {model && <div className="provider-tabs">
+        <button type="button" aria-pressed={!showProfile} onClick={()=>setShowProfile(false)}>{t('settings.ai.editChannel')}</button>
+        <button type="button" aria-pressed={showProfile} onClick={()=>setShowProfile(true)}>{t('settings.ai.profiles')}</button>
+      </div>}
+      <div hidden={showProfile}>
       <div className="model-create-fields">
         <label>{t('settings.ai.channelNamePlaceholder')}<input className="input" name="name" defaultValue={channel.name} placeholder={t('settings.ai.channelNamePlaceholder')}/></label>
         <label>{t('settings.ai.baseUrl')}<input className="input" name="baseUrl" type="url" required readOnly={!!channel.loginProvider} defaultValue={channel.baseUrl} placeholder="https://api.openai.com/v1"/></label>
@@ -384,11 +386,13 @@ function ChannelEditDialog({ channel, save, close }: { channel: AIChannel; save(
         </label>}
       </div>
       {!channel.loginProvider && preset !== 'ollama' && preset !== 'magpie' && <KeyLink id={preset}/>}
-      {model && <section className="profile-editor">
-        <strong>{t('settings.ai.profiles')}</strong>
+      </div>
+      {model && <section className="profile-editor" hidden={!showProfile}>
+        <div className="provider-identity"><ModelIcon model={model} preset={preset} size={23}/>
         <select className="select" aria-label={t('settings.ai.profiles')} value={model} onChange={e => setModel(e.target.value)}>
           {channel.models.map(id => <option key={id}>{id}</option>)}
         </select>
+        </div>
         <small>{t('settings.ai.profileNote')}</small>
         <div className="profile-grid">
           {(['context','output','inputPrice','outputPrice'] as const).map((field,i) =>
@@ -397,11 +401,15 @@ function ChannelEditDialog({ channel, save, close }: { channel: AIChannel; save(
                 value={profile[field] ?? ''} onChange={e => update({ [field]: e.target.value === '' ? undefined : e.target.valueAsNumber })}/>
             </label>)}
         </div>
-        <label>{t('settings.ai.defaultThinking')}
-          <select className="select" value={profile.effort ?? ''} onChange={e => update({ effort: (e.target.value || undefined) as typeof profile.effort })}>
-            {['','low','medium','high'].map((v,i) => <option key={v} value={v}>{t('settings.ai.' + ['automatic','thinkLow','thinkMedium','thinkHigh'][i])}</option>)}
-          </select>
-        </label>
+        <div className="model-effort">
+          <b>{t('settings.ai.defaultThinking')}</b>
+          <div className="provider-tabs" role="group" aria-label={t('settings.ai.defaultThinking')}>
+            {(['','low','medium','high'] as const).map(v=><button type="button" key={v}
+              aria-pressed={(profile.effort ?? '')===v} onClick={()=>update({effort:v || undefined})}>
+              {v ? t('workspace.agent.effortShort.' + v) : t('settings.ai.automatic')}
+            </button>)}
+          </div>
+        </div>
         {preset !== 'anthropic' && <label><input type="checkbox" checked={!!profile.nativeEffort} onChange={e => update({nativeEffort:e.target.checked})}/> {t('settings.ai.sendEffort')}</label>}
         <button type="button" className="key-page" onClick={() => setProfiles({...profiles,[model]:{}})}>{t('settings.ai.resetModel')}</button>
       </section>}
@@ -609,6 +617,7 @@ export function ModelSettings({ ai, change }: { ai: AISettings; change(patch: Pa
   const [picker, setPicker] = useState<{ role: Role; anchor: HTMLButtonElement }>()
   const [busy, setBusy] = useState<string>()
   const [errors, setErrors] = useState<Record<string, string>>({})
+  const [startOnProfile, setStartOnProfile] = useState(false)
   const [menuFor, setMenuFor] = useState<string>()
   const latest = useRef({ ai, change })
   latest.current = { ai, change }
@@ -816,33 +825,31 @@ export function ModelSettings({ ai, change }: { ai: AISettings; change(patch: Pa
                 </div>
                 <div className="channel-url" title={channel.baseUrl}>{channel.loginProvider ? t('settings.ai.viaLogin') : inferPresetId(channel) === 'magpie' ? 'Magpie · ' : ''}{channel.baseUrl.replace(/^https?:\/\//, '')}</div>
               </div>
+              <div className="channel-row-actions">
+                {ready && <button type="button" className="channel-params" onClick={()=>{setStartOnProfile(true);setTarget(channel.id);setDialog('edit')}}>
+                  <SlidersHorizontal size={14}/>{t('settings.ai.profiles')}
+                </button>}
+                <button type="button" className="icon-button" title={t(isSynced(channel) ? 'settings.ai.syncModels' : 'settings.ai.loadModels')}
+                  disabled={!!busy} onClick={() => void (isMagpieImport(channel) ? importMagpie() : refreshModels(channel))}>
+                  <RefreshCw size={15} className={busy === channel.id || (isMagpieImport(channel) && busy === 'magpie-import') ? 'spin' : ''}/>
+                </button>
+              </div>
               <div className="channel-menu-wrap">
                 <button className="icon-button channel-more" aria-label={t('settings.ai.channelActions')} aria-expanded={menuFor === channel.id}
                   onClick={() => setMenuFor(menuFor === channel.id ? undefined : channel.id)}><MoreHorizontal size={16}/></button>
                 {menuFor === channel.id && <div className="channel-menu" onPointerDown={event => event.stopPropagation()}>
-                  <button onClick={() => { setMenuFor(undefined); setTarget(channel.id); setDialog('edit') }}><Pencil size={14}/>{t('settings.ai.editChannel')} · {t('settings.ai.profiles')}</button>
+                  <button onClick={() => { setMenuFor(undefined); setStartOnProfile(false); setTarget(channel.id); setDialog('edit') }}><Pencil size={14}/>{t('settings.ai.editChannel')}</button>
                   <button className="danger" onClick={() => { setMenuFor(undefined); setTarget(channel.id); setDialog('delete') }}><Trash2 size={14}/>{t('settings.ai.deleteChannel')}</button>
                 </div>}
               </div>
             </div>
             {!ready && <div className="channel-empty">{t('settings.ai.channelEmptyHint')}</div>}
-            <div className="channel-card-foot">
-              <span className="channel-model-count">{ready ? t('settings.ai.modelsLoaded', { count: channel.models.length }) : t('settings.ai.modelsNotLoaded')}</span>
-              <button className="link-btn" disabled={!!busy} onClick={() => void (isMagpieImport(channel) ? importMagpie() : refreshModels(channel))}>
-                <RefreshCw size={13} className={busy === channel.id || (isMagpieImport(channel) && busy === 'magpie-import') ? 'spin' : ''}/>{t(isSynced(channel) ? 'settings.ai.syncModels' : 'settings.ai.loadModels')}
-              </button>
-            </div>
-            {ready && <div className="channel-model-pop" role="tooltip">
-              <div className="channel-model-pop-head">
-                <span>{t('settings.ai.modelList')}</span>
-                <em>{channel.models.length}</em>
-              </div>
-              <div className="channel-model-pop-list">
-                {channel.models.map(model => <span className="model-chip" key={model} title={model}>
-                  <ModelIcon model={model} preset={inferPresetId(channel)} size={18}/><span>{model}</span>
-                </span>)}
-              </div>
-            </div>}
+            {ready && <details className="inline-models">
+              <summary><ChevronDown size={13}/>{t('settings.ai.modelsLoaded',{ count:channel.models.length })}</summary>
+              <div>{channel.models.map(model=><span key={model} title={model}>
+                <ModelIcon model={model} preset={inferPresetId(channel)} size={15}/>{model}
+              </span>)}</div>
+            </details>}
             {errors[channel.id] && <div role="alert" className="field-error">{errors[channel.id]}</div>}
           </article>
         })}
@@ -909,7 +916,7 @@ export function ModelSettings({ ai, change }: { ai: AISettings; change(patch: Pa
 
     {dialog === 'add' && <AddChannel hasMagpie={hasMagpie} close={() => setDialog(undefined)} add={addNewChannel}/>}
 
-    {dialog === 'edit' && editingChannel && <ChannelEditDialog channel={editingChannel} save={saveChannelEdit} close={() => {
+    {dialog === 'edit' && editingChannel && <ChannelEditDialog startOnProfile={startOnProfile} channel={editingChannel} save={saveChannelEdit} close={() => {
       setDialog(undefined)
       setTarget(undefined)
     }}/>}

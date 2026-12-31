@@ -15,7 +15,6 @@ import type { MarketPlugin } from '../../../shared/types'
 import { useApp } from '../store'
 import { cn } from '../lib/utils'
 import { pluginIcon } from '../plugins/icons'
-import { AIProviderIcon } from './AIProviderIcon'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
@@ -24,7 +23,7 @@ import { Tabs, TabsList, TabsTrigger } from './ui/tabs'
 type MarketTab = 'market' | 'installed' | 'updates' | 'mine'
 type CategoryFilter = 'all' | MarketPlugin['category']
 
-const CATEGORIES: MarketPlugin['category'][] = ['theme', 'office', 'mail', 'model', 'data', 'dev', 'life']
+const CATEGORIES: MarketPlugin['category'][] = ['theme', 'office', 'mail', 'data', 'dev', 'life']
 
 export function PluginMarketView() {
   const { t, i18n } = useTranslation()
@@ -294,7 +293,6 @@ export function PluginMarketView() {
                       const installedRecord = installedPlugins.find(item => item.id === plugin.id)
                       const isInstalled = Boolean(installedRecord)
                       const isBuiltin = Boolean(plugin.builtin || installedRecord?.builtin)
-                      const providerId = plugin.kind === 'provider' ? plugin.id.replace(/^provider-/, '') : undefined
                       const preview = plugin.kind === 'theme' && plugin.preview
                         ? `onemail-plugin://${installedRecord ? plugin.id : 'market/' + plugin.id}/${plugin.preview.split('/').map(encodeURIComponent).join('/')}`
                         : ''
@@ -309,9 +307,7 @@ export function PluginMarketView() {
                           key={plugin.id}
                           title={`${nameOf(plugin)} · ${authorOf(plugin)} · v${installedRecord?.version ?? plugin.version}`}
                         >
-                          {providerId ? (
-                            <span className="pm-tile provider"><AIProviderIcon preset={providerId} size={32} /></span>
-                          ) : preview ? (
+                          {preview ? (
                             <span className="pm-tile theme"><img src={preview} alt="" draggable={false} /></span>
                           ) : (
                             <span className="pm-tile themed-icon"><Icon size={20} weight="duotone" /></span>

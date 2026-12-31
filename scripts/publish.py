@@ -81,11 +81,7 @@ def publish():
     head = git('rev-parse','HEAD')
     require(gh('GET','/git/ref/heads/main')['object']['sha']==head,'main changed')
     require(gh('GET','')['permissions']['push'],'Missing GitHub write permission')
-    body = ('修复应用内「重启安装」点击后应用退出但安装器没有启动的问题，并完善安装过程反馈。\n\n'
-            '- 修复旧版外部等待脚本提前退出导致安装器从未被调用的问题，改用内置原生安装引导窗口\n'
-            '- 安装期间置顶显示「正在安装」窗口直至安装完成，完成后自动重新打开新版；失败时提供「重试安装」\n'
-            '- 新增更新日志（data/update.log 与 data/update-helper.log），记录启动与退出码\n\n'
-            '从 0.1.11 / 0.1.12 / 0.1.13 / 0.1.14 升级：旧版本的「重启安装」本身存在此缺陷，请下载并手动运行一次 `onemail-Setup-0.1.15-x64.exe` 覆盖安装；升级到 0.1.15 后，后续版本可在应用内正常更新。')
+    body = '- 模型渠道内置，支持按模型设置上下文窗口、最大输出、价格和思考强度。\n- 修复消息通道配置保存问题，优化 QQ、飞书推送和自动化规则编辑。\n- 新建标签可自由选色，未读邮件更醒目。\n- 本地草稿可在右侧继续编辑，支持右键操作、单条和批量删除。\n\n使用 0.1.11–0.1.14 的用户请手动运行安装包覆盖升级。'
     release = next((r for r in gh('GET','/releases?per_page=100') if r['tag_name']==tag), None)
     if not release:
         release = gh('POST','/releases',json=dict(tag_name=tag,name='onemail '+tag,

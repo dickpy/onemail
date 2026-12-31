@@ -168,9 +168,9 @@ export function AboutSettings() {
 
   const remoteNotes = updateInfo?.notes?.trim()
   const latestLabel = remoteNotes && updateInfo?.latest || window.onemail.appVersion
-  const localNotes = window.onemail.appVersion === '0.1.15' && (i18n.language.startsWith('zh')
-    ? ["修复「重启安装」后应用退出但安装器没有启动的问题（旧版依赖的 PowerShell 启动脚本提前退出）。","改用内置原生「正在安装」窗口：独立运行，安装期间全程置顶显示，安装完成自动重新打开新版，失败时提供「重试安装」。","新增更新日志（data/update.log 与 data/update-helper.log），记录安装器启动与退出码。","从 0.1.11–0.1.14 升级的用户请先手动下载并运行一次本版本安装包覆盖升级。"]
-    : ["Fixed “Restart & install” quitting onemail without starting the installer (the old PowerShell helper exited early).","Updates now use a built-in native Installing window that runs independently and stays on screen until installation finishes, then the new version reopens automatically, with retry on failure.","Added update logs (data/update.log and data/update-helper.log) for installer launch and exit codes.","Upgrading from 0.1.11–0.1.14? Run this installer manually once to upgrade cleanly."])
+  const localNotes = window.onemail.appVersion === '0.1.16' && (i18n.language.startsWith('zh')
+    ? ["模型渠道内置，支持按模型设置上下文窗口、最大输出、价格和思考强度。", "修复消息通道配置保存问题，优化 QQ、飞书推送和自动化规则编辑。", "新建标签可自由选色，未读邮件更醒目。", "本地草稿可在右侧继续编辑，支持右键操作、单条和批量删除。"]
+    : ["Built-in providers with per-model context, output, pricing and reasoning settings.", "Fixed channel saving and improved QQ and Feishu notifications and the automation editor.", "Choose custom label colors and spot unread messages more easily.", "Edit local drafts in the reading pane. Use the context menu or delete one or more drafts."])
 
   const linkRow = (Icon: typeof Globe, title: string, description: string, onClick: () => void, key: string) => (
     <button type="button" key={key} className="about-link-row" onClick={onClick}>

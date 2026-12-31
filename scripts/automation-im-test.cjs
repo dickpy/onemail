@@ -137,10 +137,11 @@ async function run(kind) {
     '../shared/mailTasks': mailTasks
   })
   const steps = []
+  let bound = false
   const im = registerIM(
     () => !guard.locked,
     () => {},
-    () => false,
+    () => bound,
     (id, r, action) => {
       steps.push([id, r, action])
       return true
@@ -160,6 +161,17 @@ async function run(kind) {
   }
   const id = await ipc['automation:route'](route, 'secret')
   assert(!JSON.stringify(im.list()).includes('secret'))
+  bound = true
+  const update = patch => ipc['automation:route']({ ...route, id, ...patch }, '')
+  await update({summary:false})
+  assert.equal(store['im-routes'][0].summary, false)
+  assert.equal(im.list()[0].summary, false)
+  assert.throws(() => update({target:'ou_456'}))
+  await update({summary:true, assistant:true, accountIds:'all'})
+  assert.equal(store['im-routes'][0].accountIds, 'all')
+  assert.equal(im.list()[0].assistant, true)
+  await update({})
+  bound = false
   if (kind === 'qq') {
     client.emit('disconnected', { willReconnect: true })
     assert.equal(im.list()[0].state, 'offline')

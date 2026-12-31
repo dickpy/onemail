@@ -43,7 +43,7 @@ import {
   Users,
   X
 } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { useLayoutEffect, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Address, AttachmentPreview, Contact, Draft, DraftAttachment, MailBodyStyle, MessageSummary } from '../../../shared/types'
 import { contentIdReferences, normalizeContentId } from '../../../shared/inlineImages'
@@ -341,12 +341,19 @@ function ComposeAttachmentChip({
   )
 }
 
-export function Composer() {
+export function Composer({embedded,onExit,discarding}:{embedded?:Draft;onExit?:()=>void;discarding?:Set<string>}={}) {
   const { t, i18n } = useTranslation()
-  const draft = useApp((state) => state.composer)
+  const globalDraft = useApp((state) => state.composer)
+  const draft = embedded ?? globalDraft
   const accounts = useApp((state) => state.accounts)
   const settings = useApp((state) => state.settings)
-  const close = useApp((state) => state.closeComposer)
+  const closeGlobal = useApp((state) => state.closeComposer)
+  const closed = useRef(false)
+  const close = () => {
+    if (!embedded) return closeGlobal()
+    closed.current = true
+    onExit?.()
+  }
   const toast = useApp((state) => state.toast)
   const [accountId, setAccountId] = useState(draft?.accountId ?? accounts[0]?.id ?? '')
   const [to, setTo] = useState((draft?.to ?? []).map(addressLine).join(', '))
@@ -669,7 +676,7 @@ export function Composer() {
     if (!initialHtml) editorRef.current.focus()
     void hydrateInlineImages()
     refreshWritingStats()
-    const append = (event:Event) => setAttachments(items => [...items,...(event as CustomEvent<DraftAttachment[]>).detail])
+    const append = (event:Event) => (!embedded || !useApp.getState().composer) && setAttachments(items => [...items,...(event as CustomEvent<DraftAttachment[]>).detail])
     window.addEventListener('onemail:append-files',append)
     return () => window.removeEventListener('onemail:append-files',append)
   }, [])
@@ -1317,14 +1324,18 @@ export function Composer() {
     if (!silent) toast('success', t('compose.draft.savedToast'))
   }
 
-  useEffect(() => {
-    const timer = setInterval(() => {
+  const autosave = useRef<()=>void>(()=>{})
+  autosave.current = () => {
+      if (embedded && (closed.current || discarding?.has(embedded.id!))) return
       const snapshot = JSON.stringify([accountId,from,to,cc,bcc,subject,html(),attachments,followUpDays,followUpAt,keepTask,scheduledAt])
       if (snapshot !== lastSaved.current && accountId && !sendingNow.current && !publishing.current) {
         lastSaved.current = snapshot
         void save().catch(report)
       }
-    }, 1400)
+  }
+  useLayoutEffect(() => () => { if (embedded) autosave.current() }, [])
+  useEffect(() => {
+    const timer = setInterval(() => autosave.current(), 1400)
     return () => clearInterval(timer)
   }, [to, cc, bcc, subject, attachments, accountId, from, remoteDraft,followUpDays,followUpAt,keepTask,scheduledAt])
 
@@ -1613,6 +1624,7 @@ export function Composer() {
   }, [slash])
   useEffect(() => {
     const handle = (event:KeyboardEvent) => {
+      if (embedded && (useApp.getState().composer || !(event.target instanceof Element && event.target.closest('.draft-inline')))) return
       if (event.defaultPrevented || event.isComposing || pickerField || dialog) return
       if (event.key === 'Escape') {
         event.preventDefault()
@@ -1697,7 +1709,7 @@ export function Composer() {
   const slashOptions = slash ? slashOptionsFor(slash.query) : []
 
   return (
-    <div className="modal-backdrop" onMouseDown={(event) => {
+    <div className={embedded?'draft-inline reader-pane':'modal-backdrop'} onMouseDown={(event) => {
       if (event.target === event.currentTarget) closeSaved()
     }}>
       <div className={cn('modal composer', expanded && 'expanded')} onMouseDown={(event) => event.stopPropagation()}>

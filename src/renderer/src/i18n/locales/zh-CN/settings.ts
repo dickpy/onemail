@@ -322,8 +322,6 @@ export default {
     serviceOffline: '无法连接 {{service}}，请确认服务已启动并检查接口地址。',
     searchProvider: '搜索服务商',
     noMatch: '没有匹配的服务商',
-    providerPluginHint: '更多模型渠道以插件形式提供',
-    openPluginMarket: '去插件市场安装',
     getKey: '获取密钥',
     profiles: '模型参数',
     contextSize: '上下文窗口',

@@ -95,7 +95,9 @@ export function LabelColor({ id }: { id: string }) {
         {colors.map(value => <button type="button" key={value} aria-label={value} aria-pressed={value === color}
           style={{ background: value }} onClick={() => { setColor(value); setText(value) }}/>)}
       </div>
-      <input className="input" aria-label="HEX" value={text} maxLength={7} onBlur={() => setText(color)}
+      <input type="color" className="label-picker-color" aria-label={t('settings.labels.color')} value={color}
+        onChange={e=>{setColor(e.target.value);setText(e.target.value)}}/>
+      <input className="input" aria-label="HEX"  value={text} maxLength={7} onBlur={() => setText(color)}
         onChange={event => {
           const next = event.target.value
           setText(next)

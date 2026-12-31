@@ -322,8 +322,6 @@ export default {
     serviceOffline: 'Cannot connect to {{service}}. Check the service and endpoint.',
     searchProvider: 'Search providers',
     noMatch: 'No matching providers',
-    providerPluginHint: 'More model providers are available as plugins',
-    openPluginMarket: 'Open plugin market',
     getKey: 'Get API key',
     profiles: 'Model settings',
     contextSize: 'Context window',

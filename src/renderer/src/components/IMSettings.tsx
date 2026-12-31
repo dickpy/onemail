@@ -3,7 +3,7 @@ import wecom from '../assets/wecom.svg'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
-  Trash2, Pencil, ChevronDown,
+  Trash2, Pencil, ChevronDown, Radio, Check,
   ChevronUp,
   Webhook,
   MessagesSquare,
@@ -190,13 +190,19 @@ function ChannelOptions({ route: v, patch }: { route: Route; patch: (p: Partial<
         </select>
       </label>}
     </>}
-    <label>
-      {t('推送内容', 'Content')}
-      <select value={+v.summary} onChange={e => patch({ summary: !!+e.target.value })}>
-        <option value="0">{t('仅标题', 'Title only')}</option>
-        <option value="1">{t('标题和摘要（可能包含原文片段）', 'Title and summary (may include excerpts)')}</option>
-      </select>
-    </label>
+    <div className="im-format">
+      <div role="group" aria-label={t('推送内容','Notification content')}>
+        <b>{t('推送内容','Notification content')}</b>
+        {[false,true].map(summary => <button key={String(summary)} type="button" aria-pressed={v.summary===summary}
+          onClick={()=>patch({summary})}>{summary ? t('标题和摘要','Title & summary') : t('仅标题','Title only')}</button>)}
+      </div>
+      <article className="notification-sample" data-channel={v.kind}>
+        <div><b>{v.kind !== 'webhook' && <img width="17" height="17" alt="" src={v.kind==='qq' ? qq : v.kind.startsWith('wecom') ? wecom : feishu}/>}{v.name || 'onemail'}</b><span>{t('推送示例','Example')}</span></div>
+        <h2>{t('项目周报与下周计划','Weekly report and next steps')}</h2>
+        {v.summary && <p>{t('本周的进度表已更新，请在周五前确认下周的交付安排。','The progress report is ready. Please confirm next week’s delivery by Friday.')}</p>}
+      </article>
+      {v.summary && <small>{t('摘要可能包含邮件原文片段，请确认接收范围。','Summaries can include email excerpts. Check the recipients.')}</small>}
+    </div>
     {v.private && v.remote && <small>
       {t('请核实接收人是本人。私聊可查询所选邮箱，发送邮件前需确认。', 'Verify your ID. Private chat can search these mailboxes. Sending requires confirmation.')}
       {v.accountIds === 'all' && t('全部邮箱包含以后新增的可见邮箱。', 'All includes future active, visible mailboxes.')}
@@ -212,7 +218,8 @@ export function IMSettings() {
   const accounts = useApp((s) => s.accounts)
   const visible = accounts.filter(a => a.enabled && !a.hidden)
   const activeIds = visible.map(a => a.id)
-  const { routes = [] } = useTaskState(true)
+  const [revision, refresh] = useState(0)
+  const { routes = [] } = useTaskState(true, revision)
   const [v, set] = useState<Route>(),
     [secret, key] = useState(''),
     [focus, expand] = useState<string>()
@@ -254,14 +261,15 @@ export function IMSettings() {
       enabled: true,
       ...(['feishu', 'wecom', 'qq'].includes(kind)
         ? { private: true, ...privateDefaults }
-        : { private: false, remote: false, summary: false })
+        : { private: false, remote: false, summary: true })
     })
-  const patch = (p: Partial<Route>) => v && set({ ...v, ...p })
+  const patch = (p: Partial<Route>) => set(current => current && { ...current, ...p })
   async function run(work: () => Promise<unknown>, msg: string) {
     busy(true)
     say('')
     try {
       await work()
+      refresh(n => n + 1)
       say(msg)
     } catch (e) {
       say(String(e))
@@ -281,6 +289,16 @@ export function IMSettings() {
     )
   return (
     <div className="im-page">
+      {!v && <header className="channels-heading">
+        <div><h2>{t('消息通道','Messaging channels')}</h2>
+          <span><Radio size={14}/>{routes.filter(r=>r.enabled).length} {t('个已启用','enabled')}</span>
+        </div>
+        <button type="button" onClick={() => {
+          const target = document.getElementById('im-platforms')
+          target?.focus()
+          target?.scrollIntoView({behavior:'smooth',block:'nearest'})
+        }}><Plus size={15}/>{t('添加通道','Add channel')}</button>
+      </header>}
       {notice && <p role="status">{notice}</p>}
       {v ? (
         <div className="im-box im-editor">
@@ -333,6 +351,7 @@ export function IMSettings() {
                 route={v}
                 patch={patch}
                 onSaved={(id) => {
+                  refresh(n => n + 1)
                   expand(id)
                   edit()
                   say(t('已保存，可发送测试消息', 'Saved. Ready to test.'))
@@ -347,6 +366,11 @@ export function IMSettings() {
             </>
           ) : (
             <>
+              <details className="im-credentials" open={!v.id}>
+                <summary><LockKeyhole size={14}/>{t('连接凭据与接收会话','Credentials and recipient')}
+                  <span>{v.private ? t('本人私聊','Private') : t('仅推送','Push only')}</span>
+                  <ChevronDown size={15}/>
+                </summary>
               {app && (
                 <label>
                   {v.kind === 'wecom' ? 'Bot ID' : 'App ID'}
@@ -370,7 +394,7 @@ export function IMSettings() {
                     <select
                       value={+v.private}
                       onChange={(e) => patch({ private: !!+e.target.value, target: '', accountId: '',
-                        ...(+e.target.value ? privateDefaults : { remote: false, assistant: false, summary: false, accountIds: undefined }) })}
+                        ...(+e.target.value ? privateDefaults : { remote: false, assistant: false, summary: true, accountIds: undefined }) })}
                     >
                       <option value="0">{t('群聊 · 仅推送', 'Group · outgoing only')}</option>
                       <option value="1">{t('本人私聊', 'My private chat')}</option>
@@ -396,12 +420,7 @@ export function IMSettings() {
                   </label>
                 </>
               )}
-              <ChannelOptions route={v} patch={patch} />
-              <label>
-                {t('启用通道', 'Enabled')}
-                <input type="checkbox" checked={v.enabled} onChange={(e) => patch({ enabled: e.target.checked })} />
-              </label>
-              <p>
+                <p>
                 {app
                   ? v.kind === 'feishu'
                     ? t(
@@ -418,7 +437,14 @@ export function IMSettings() {
                           'Use an AI bot in API mode with a persistent connection.'
                         )
                   : t('仅支持 HTTPS。此通道仅用于推送。', 'HTTPS only · one-way notifications.')}
-              </p>
+                </p>
+              </details>
+              <ChannelOptions route={v} patch={patch} />
+              <label>
+                {t('启用通道', 'Enabled')}
+                <input className="im-active-toggle" type="checkbox" checked={v.enabled} onChange={(e) => patch({ enabled: e.target.checked })} />
+              </label>
+
               <div className="au-flex">
                 {v.id && (
                   <button
@@ -440,6 +466,7 @@ export function IMSettings() {
                 <span className="aw-space" />
                 <button
                   className="au-btn primary"
+                  type="button"
                   disabled={loading || !v.name || (!v.id && !secret) || (v.remote && v.accountIds !== 'all' && !routeAccounts(v, activeIds).length)}
                   onClick={() =>
                     void run(
@@ -451,7 +478,7 @@ export function IMSettings() {
                     )
                   }
                 >
-                  {t('保存通道', 'Save channel')}
+                  <Check size={15}/>{t('保存通道', 'Save channel')}
                 </button>
               </div>
             </>
@@ -467,12 +494,7 @@ export function IMSettings() {
         </div>
       ) : (
         <>
-          {!!routes.length && <div className="at-line im-summary">
-            <b>{t('已配置', 'Configured')} · {routes.length}</b>
-            <button className="au-btn" onClick={() => document.getElementById('im-platforms')?.focus()}>
-              <Plus size={16} />{t('添加通道', 'Add channel')}
-            </button>
-          </div>}
+          {!!routes.length && <div className="im-connected">
           {routes.map((r) => {
             const open = focus === r.id
             const selected = routeAccounts(r, activeIds)
@@ -485,7 +507,7 @@ export function IMSettings() {
                   <span>
                     <b>{r.name}</b>
                     <small>
-                      {kinds[r.kind]} · {r.private ? t('本人私聊', 'Private') : t('仅推送', 'Push only')}
+                      {r.name !== kinds[r.kind] && kinds[r.kind] + ' · '}{r.private ? t('本人私聊', 'Private') : t('仅推送', 'Push only')} · {r.summary ? t('标题和摘要','Title & summary') : t('仅标题','Title only')}
                     </small>
                   </span>
                   <span className="aw-space" />
@@ -497,10 +519,10 @@ export function IMSettings() {
                   useApp.getState().setView('assistant')
                 }}><MessagesSquare size={15}/>{t('对话','Chat')}</button>}
                 <button className="au-btn" onClick={()=>edit(r)}><Pencil size={15}/>{t('编辑','Edit')}</button>
-                <button className="au-btn im-remove" disabled={loading} onClick={async()=>{
+                <button className="au-btn im-remove" aria-label={t('删除','Delete')+' '+r.name} title={t('删除','Delete')} disabled={loading} onClick={async()=>{
                   if(await confirmAction(t('删除通道及本机对话记录？','Delete channel and local chat history?'),true))
                     void run(()=>api.removeRoute(r.id),t('通道已删除','Channel deleted'))
-                }}><Trash2 size={15}/>{t('删除','Delete')}</button>
+                }}><Trash2 size={15}/></button>
                 </div>
                 {missing && <div className="im-binding-error" role="alert">
                   {t('绑定的邮箱不可用，请重新选择。', 'Mailbox unavailable. Update the selection.')}
@@ -558,6 +580,7 @@ export function IMSettings() {
               </div>
             )
           })}
+          </div>}
           <div id="im-platforms" tabIndex={-1}>
             <h3>{t('可添加的通道', 'Available channels')}</h3>
             <p>{t('选择平台扫码连接，或使用 Webhook 接收邮件提醒。', 'Scan a QR code to connect or receive alerts via webhook.')}</p>
