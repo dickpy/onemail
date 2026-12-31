@@ -1220,6 +1220,7 @@ export interface OnemailAPI {
   ): Promise<void>
   moveMessages(messageIds: string[], targetFolder: string): Promise<void>
   copyMessages(messageIds: string[], targetFolder: string): Promise<void>
+  markFoldersRead(targets: { accountId: string; folderPath: string }[]): Promise<number>
   archiveMessages(messageIds: string[]): Promise<void>
   deleteMessages(messageIds: string[]): Promise<void>
   spamMessages(messageIds: string[]): Promise<void>

@@ -92,6 +92,7 @@ import {
   setMessageSnooze,
   setMessageCategory as dbSetCategory,
   unreadCounts,
+  unreadMessageIdsForFolders,
   upsertMessage,
   listDraftRows,
   saveDraftRow,
@@ -582,6 +583,13 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
     return await syncFolder(account, folderPath)
   })
   ipcMain.handle('mail:flags', (_event, ids: string[], flags) => updateFlags(ids,flags))
+  ipcMain.handle('mail:mark-folders-read', async (_event, targets: { accountId: string; folderPath: string }[]) => {
+    const ids = unreadMessageIdsForFolders(targets)
+    if (!ids.length) return 0
+    await updateFlags(ids, { seen: true })
+    emit({ type: 'mail-changed' })
+    return ids.length
+  })
   ipcMain.handle('mail:move', (_event, ids: string[], target: string) => moveMail(ids,'move',target))
   ipcMain.handle('mail:copy', (_event, ids: string[], target: string) => moveMail(ids,'copy',target))
   for (const action of ['archive','delete','spam'] as const) {
@@ -913,6 +921,14 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
     const account = getAccount(accountId)
     if (account?.sync === 'cloudmail') throw new Error(mainT('cloud.unsupported'))
     if (!account) throw new Error(mainT('account.missing'))
+    if (account.imap.host === 'demo.invalid') {
+      const name = folderPath.split(/[\\/]/).pop() || folderPath
+      const parentPath = folderPath.includes('/') ? folderPath.slice(0, folderPath.lastIndexOf('/')) : undefined
+      const list = [...foldersForAccount(accountId), { accountId, path: folderPath, name, delimiter: '/', kind: 'custom', total: 0, unread: 0, parentPath } as Folder]
+      saveFolders(accountId, list)
+      emit({ type: 'folders', payload: getFolders() })
+      return list[list.length - 1]
+    }
     if (account.sync === 'imap') {
       const { connect } = await import('./imap')
       const client = await connect(account)
@@ -927,7 +943,7 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
       const { gmailCreateLabel } = await import('./gmail')
       await gmailCreateLabel(account, folderPath)
     }
-    const list = account.sync === 'graph' ? await listGraphFolders(account) : account.sync === 'gmail' ? await listGmailFolders(account) : account.sync === 'ews' ? await listEwsFolders(account) : foldersForAccount(accountId)
+    const list = account.sync === 'graph' ? await listGraphFolders(account) : account.sync === 'gmail' ? await listGmailFolders(account) : account.sync === 'ews' ? await listEwsFolders(account) : await (await import('./imap')).listFolders(account)
     saveFolders(accountId, list)
     const created = list.find((folder) => folder.path === folderPath || folder.name === folderPath) ?? list[list.length - 1]
     emit({ type: 'folders', payload: getFolders() })
@@ -936,6 +952,12 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
   ipcMain.handle('folder:rename', async (_event, accountId: string, folderPath: string, newName: string) => {
     const account = getAccount(accountId)
     if (account?.sync === 'cloudmail') throw new Error(mainT('cloud.unsupported'))
+    if (account?.imap.host === 'demo.invalid') {
+      const name = newName.split(/[\\/]/).pop() || newName
+      saveFolders(accountId, foldersForAccount(accountId).map(folder => folder.path === folderPath ? { ...folder, path: newName, name } : folder))
+      emit({ type: 'folders', payload: getFolders() })
+      return
+    }
     if (account?.sync === 'imap') {
       const { connect } = await import('./imap')
       const client = await connect(account)
@@ -950,10 +972,24 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
       const { gmailRenameLabel } = await import('./gmail')
       await gmailRenameLabel(account, folderPath, newName)
     }
+    if (account) {
+      let list: Folder[] = []
+      if (account.sync === 'graph') list = await listGraphFolders(account)
+      else if (account.sync === 'gmail') list = await listGmailFolders(account)
+      else if (account.sync === 'ews') list = await listEwsFolders(account)
+      else if (account.sync === 'imap') list = await (await import('./imap')).listFolders(account)
+      if (list.length) saveFolders(accountId, list)
+      emit({ type: 'folders', payload: getFolders() })
+    }
   })
   ipcMain.handle('folder:delete', async (_event, accountId: string, folderPath: string) => {
     const account = getAccount(accountId)
     if (account?.sync === 'cloudmail') throw new Error(mainT('cloud.unsupported'))
+    if (account?.imap.host === 'demo.invalid') {
+      saveFolders(accountId, foldersForAccount(accountId).filter(folder => folder.path !== folderPath))
+      emit({ type: 'folders', payload: getFolders() })
+      return
+    }
     if (account?.sync === 'imap') {
       const { connect } = await import('./imap')
       const client = await connect(account)

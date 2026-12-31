@@ -1074,6 +1074,21 @@ export function folderUnread(accountId: string, folderPath: string): number {
   return row ? Number(row.n) : 0
 }
 
+export function unreadMessageIdsForFolders(targets: { accountId: string; folderPath: string }[]): string[] {
+  const ids: string[] = []
+  const seen = new Set<string>()
+  for (const target of targets) {
+    const key = `${target.accountId}\u0000${target.folderPath}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    for (const row of rows('SELECT id FROM messages WHERE account_id = ? AND folder_path = ? AND unread = 1', [
+      target.accountId,
+      target.folderPath
+    ])) ids.push(String(row.id))
+  }
+  return ids
+}
+
 export function messageCount(accountId?: string): number {
   const row = accountId
     ? rows('SELECT COUNT(*) AS n FROM messages WHERE account_id = ?', [accountId])[0]

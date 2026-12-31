@@ -82,6 +82,7 @@ const api: OnemailAPI = {
   setFlags: (messageIds: string[], flags) => ipcRenderer.invoke('mail:flags', messageIds, flags),
   moveMessages: (messageIds: string[], targetFolder: string) => ipcRenderer.invoke('mail:move', messageIds, targetFolder),
   copyMessages: (messageIds: string[], targetFolder: string) => ipcRenderer.invoke('mail:copy', messageIds, targetFolder),
+  markFoldersRead: (targets: { accountId: string; folderPath: string }[]) => ipcRenderer.invoke('mail:mark-folders-read', targets),
   archiveMessages: (messageIds: string[]) => ipcRenderer.invoke('mail:archive', messageIds),
   deleteMessages: (messageIds: string[]) => ipcRenderer.invoke('mail:delete', messageIds),
   spamMessages: (messageIds: string[]) => ipcRenderer.invoke('mail:spam', messageIds),

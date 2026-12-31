@@ -1,4 +1,13 @@
 const translations = {
+  "修复安装版任务栏图标仍显示 Electron 默认图标的问题；邮箱侧栏的文件夹支持右键菜单，可打开、全部标为已读、立即同步、新建子文件夹、重命名、删除、置顶或隐藏。": "Fixed installed builds still showing Electron’s default taskbar icon. Sidebar folders now have a right-click menu to open, mark all as read, sync now, create a subfolder, rename, delete, pin or hide them.",
+  "任务栏图标修复，": "Taskbar icon fixed,",
+  "邮箱栏右键更好用。": "mailbox right-click menus improved.",
+  "修正 Windows 任务栏的应用标识设置，安装版任务栏恢复显示 onemail 图标。": "Corrected the Windows taskbar app identity so installed builds show the onemail icon again.",
+  "邮箱栏右键": "Mailbox context menu",
+  "右键侧栏文件夹可打开、全部标为已读（含子文件夹）、立即同步、新建子文件夹、重命名、删除、置顶或隐藏；右键收件箱、归档、垃圾邮件和已删除可一键全部标为已读。": "Right-click a sidebar folder to open it, mark all as read (including subfolders), sync now, create a subfolder, rename, delete, pin or hide it. Right-click Inbox, Archive, Spam or Trash to mark everything as read in one go.",
+  "下载 v0.1.12　↓": "Download v0.1.12 ↓",
+  "下载 Windows v0.1.12": "Download for Windows v0.1.12",
+  "便携版 v0.1.12": "Portable v0.1.12",
   "修复安装版任务栏图标；重启安装时显示「正在安装」等待窗口，安装完成后自动重新打开。邮件右键新增「复制到文件夹」，「移动到文件夹」与「标签」改为悬停展开的右侧子菜单。": "Fixed the taskbar icon for installed builds. Restart & install now keeps an installation wait window on screen and reopens the new version automatically. The mail context menu adds Copy to folder, while Move to folder and Labels open as hover flyouts on the right.",
   "升级更安心，": "Update with confidence,",
   "整理邮件更顺手。": "organize mail more smoothly.",

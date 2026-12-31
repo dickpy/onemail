@@ -162,9 +162,9 @@ export function AboutSettings() {
 
   const remoteNotes = updateInfo?.notes?.trim()
   const latestLabel = remoteNotes && updateInfo?.latest || window.onemail.appVersion
-  const localNotes = window.onemail.appVersion === '0.1.11' && (i18n.language.startsWith('zh')
-    ? ["修复安装版任务栏图标不显示的问题，图标改用多尺寸资源并随安装包提供。","重启安装后显示「正在安装」等待窗口，安装完成自动重新打开新版；安装失败时会提示原因。","右键新增「复制到文件夹」；移动到文件夹和标签改为悬停展开的右侧子菜单，并勾选已应用的标签。"]
-    : ["Fixed the missing taskbar icon for installed builds with multi-size icon resources shipped next to the app.","Restart & install now shows an installation wait window and reopens the new version automatically; failures are reported clearly.","Added Copy to folder to the mail context menu, and moved Move to folder and Labels into hover flyouts on the right with applied-label checkmarks."])
+  const localNotes = window.onemail.appVersion === '0.1.12' && (i18n.language.startsWith('zh')
+    ? ["修复安装版任务栏图标仍显示 Electron 默认图标的问题。","邮箱侧栏文件夹新增右键菜单：打开、全部标为已读、立即同步、新建子文件夹、重命名、删除、置顶与隐藏。","收件箱、归档、垃圾邮件和已删除视图也支持右键全部标为已读。"]
+    : ["Fixed installed builds still showing Electron’s default taskbar icon.","Sidebar folders now have a right-click menu with open, mark all as read, sync now, new subfolder, rename, delete, pin and hide.","Inbox, Archive, Spam and Trash views also support mark all as read from the context menu."])
 
   const linkRow = (Icon: typeof Globe, title: string, description: string, onClick: () => void, key: string) => (
     <button type="button" key={key} className="about-link-row" onClick={onClick}>

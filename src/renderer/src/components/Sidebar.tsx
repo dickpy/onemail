@@ -1,4 +1,4 @@
-import { promptValue } from './PromptDialog'
+import { ConfirmDialog, promptValue } from './PromptDialog'
 import {
   Archive,
   Bookmark,
@@ -6,12 +6,18 @@ import {
   ChevronRight,
   ChevronUp,
   ContactRound,
+  EyeOff,
   FileText,
   Folder,
+  FolderOpen,
+  FolderPlus,
   Inbox,
+  MailOpen,
   Paperclip,
+  Pencil,
   Pin,
   Plus,
+  RefreshCw,
   Search,
   Send,
   Settings2,
@@ -46,6 +52,60 @@ const footer = [['spam', ShieldAlert], ['trash', Trash2], ['archive', Archive], 
 const labelColors = ['#4b6bfb', '#0ea5e9', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6']
 const FOLDER_DRAG_TYPE = 'application/x-onemail-folder'
 const EMPTY_STRINGS: string[] = []
+
+interface SidebarMenuItem {
+  key: string
+  label?: string
+  icon?: React.ReactNode
+  danger?: boolean
+  disabled?: boolean
+  separator?: boolean
+  onSelect?: () => void
+}
+
+interface SidebarMenuState {
+  x: number
+  y: number
+  items: SidebarMenuItem[]
+}
+
+function SidebarContextMenu({ menu, onClose }: { menu: SidebarMenuState; onClose: () => void }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const outside = (event: MouseEvent) => {
+      if (!ref.current?.contains(event.target as Node)) onClose()
+    }
+    const keydown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { event.preventDefault(); onClose(); return }
+      if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp' && event.key !== 'Home' && event.key !== 'End') return
+      const items = [...(ref.current?.querySelectorAll<HTMLButtonElement>('.context-item:not(:disabled)') || [])]
+      if (!items.length) return
+      event.preventDefault()
+      const current = items.indexOf(document.activeElement as HTMLButtonElement)
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1
+        : event.key === 'ArrowDown' ? (current + 1 + items.length) % items.length
+        : (current - 1 + items.length) % items.length
+      items[next]?.focus()
+    }
+    setTimeout(() => document.addEventListener('mousedown', outside), 0)
+    window.addEventListener('keydown', keydown)
+    ref.current?.querySelector<HTMLButtonElement>('.context-item:not(:disabled)')?.focus()
+    return () => {
+      document.removeEventListener('mousedown', outside)
+      window.removeEventListener('keydown', keydown)
+    }
+  }, [onClose])
+  return <div className="context-menu sidebar-context-menu" ref={ref} role="menu"
+    style={{ left: Math.min(menu.x, window.innerWidth - 270), top: Math.max(8, Math.min(menu.y, window.innerHeight - 430)) }}>
+    {menu.items.map(item => item.separator
+      ? <div className="context-sep" key={item.key} />
+      : <button type="button" key={item.key} className={cn('context-item', item.danger && 'danger')} role="menuitem"
+          disabled={item.disabled}
+          onClick={() => { if (item.disabled) return; item.onSelect?.(); onClose() }}>
+          {item.icon}<span>{item.label}</span>
+        </button>)}
+  </div>
+}
 
 interface FolderNode {
   key: string
@@ -95,6 +155,9 @@ export function Sidebar() {
   const folderHold = useRef<number | undefined>(undefined)
   const [folderDragKey, setFolderDragKey] = useState<string | null>(null)
   const [folderDrop, setFolderDrop] = useState<{ key: string; position: 'before' | 'after' } | null>(null)
+  const [sidebarMenu, setSidebarMenu] = useState<SidebarMenuState | null>(null)
+  const [removingFolder, setRemovingFolder] = useState<MailFolder | null>(null)
+  const [folderMenuBusy, setFolderMenuBusy] = useState(false)
   const visible = visibleAccounts({ accounts, accountFilter })
   const ids = new Set(visible.map(account => account.id))
   const searches = savedSearches.filter(saved =>
@@ -245,6 +308,8 @@ export function Sidebar() {
         } else if (page) setView(key as 'attachments' | 'cleanup' | 'contacts')
         else setScope(targetScope(key as Parameters<typeof targetScope>[0]))
       }}
+      onContextMenu={event => { if (key === 'inbox' || key === 'archive' || key === 'spam' || key === 'trash') openUnifiedMenu(event, key) }}
+      onKeyDown={event => { if ((key === 'inbox' || key === 'archive' || key === 'spam' || key === 'trash') && (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))) openUnifiedMenu(event, key) }}
       {...(key === 'archive' ? dropProps('archive') : key === 'trash' ? dropProps('delete') : {})}>
       <Icon size={16}/><span>{label}</span>
       {counts[key] > 0 && <small>{counts[key].toLocaleString()}</small>}
@@ -382,6 +447,160 @@ export function Sidebar() {
     return source.parentKey === target.parentKey
   }
 
+  const collectFolderNodes = (node: FolderNode): FolderNode[] => [node, ...node.children.flatMap(child => collectFolderNodes(child))]
+
+  const openSidebarMenu = (event: React.MouseEvent | React.KeyboardEvent, items: SidebarMenuItem[]) => {
+    event.preventDefault()
+    event.stopPropagation()
+    let x = 0
+    let y = 0
+    if ('clientX' in event && (event.clientX || event.clientY)) {
+      x = event.clientX
+      y = event.clientY
+    } else {
+      const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
+      x = rect.left + 16
+      y = rect.bottom - 4
+    }
+    setSidebarMenu({ x, y, items })
+  }
+
+  const refreshFolders = async (accountId: string) => {
+    const next = await window.onemail.listFolders(accountId)
+    useApp.setState(state => ({ folders: [...state.folders.filter(item => item.accountId !== accountId), ...next] }))
+    return next
+  }
+
+  const markFoldersRead = async (targets: { accountId: string; folderPath: string }[]) => {
+    if (!targets.length) return
+    try {
+      const count = await window.onemail.markFoldersRead(targets)
+      if (count > 0) toast('success', t('common.nav.markedRead', { count }))
+      await useApp.getState().loadMail()
+    } catch (error) {
+      toast('error', error instanceof Error ? error.message : String(error))
+    }
+  }
+
+  const syncFolderNow = async (folder: MailFolder) => {
+    try {
+      await window.onemail.syncFolder(folder.accountId, folder.path)
+      await useApp.getState().loadMail()
+      toast('success', t('common.nav.folderSynced', { name: folder.name }))
+    } catch (error) {
+      toast('error', error instanceof Error ? error.message : String(error))
+    }
+  }
+
+  const createSubfolder = async (node: FolderNode) => {
+    const name = await promptValue(t('common.nav.newSubfolder'), '')
+    const trimmed = name?.trim()
+    if (!trimmed) return
+    const separator = node.folder.delimiter || '/'
+    try {
+      await window.onemail.createFolder(node.folder.accountId, `${node.folder.path}${separator}${trimmed}`)
+      await refreshFolders(node.folder.accountId)
+      setFolderExpandOverrides(prev => ({ ...prev, [node.key]: true }))
+      toast('success', t('settings.toast.folderCreated'))
+    } catch (error) {
+      toast('error', error instanceof Error ? error.message : String(error))
+    }
+  }
+
+  const renameFolderNode = async (node: FolderNode) => {
+    const name = await promptValue(t('common.nav.renameFolder'), node.folder.name)
+    const trimmed = name?.trim()
+    if (!trimmed || trimmed === node.folder.name) return
+    const { folder } = node
+    const account = accounts.find(item => item.id === folder.accountId)
+    const nextPath = account?.sync === 'imap'
+      ? (folder.parentPath ? `${folder.parentPath}${folder.delimiter || '/'}${trimmed}` : trimmed)
+      : folder.path
+    try {
+      await window.onemail.renameFolder(folder.accountId, folder.path, account?.sync === 'imap' ? nextPath : trimmed)
+      await refreshFolders(folder.accountId)
+      const state = useApp.getState()
+      if (state.scope.kind === 'folder' && state.scope.accountId === folder.accountId && state.scope.folderPath === folder.path) {
+        setScope({ kind: 'folder', accountId: folder.accountId, folderPath: nextPath, name: trimmed })
+      }
+      toast('success', t('common.nav.folderRenamed'))
+    } catch (error) {
+      toast('error', error instanceof Error ? error.message : String(error))
+    }
+  }
+
+  const hideFolderNode = (node: FolderNode) => {
+    const current = useApp.getState().settings
+    if (!current) return
+    const next = { ...current, folderVisibility: { ...current.folderVisibility, [node.key]: 'hidden' as const } }
+    useApp.setState({ settings: next })
+    void window.onemail.saveSettings(next).catch(error => {
+      useApp.setState({ settings: current })
+      toast('error', error instanceof Error ? error.message : String(error))
+    })
+    const state = useApp.getState()
+    if (state.scope.kind === 'folder' && state.scope.accountId === node.folder.accountId && state.scope.folderPath === node.folder.path) {
+      setScope({ kind: 'unified', unified: 'inbox' })
+    }
+  }
+
+  const confirmRemoveFolder = async () => {
+    if (!removingFolder || folderMenuBusy) return
+    setFolderMenuBusy(true)
+    const target = removingFolder
+    try {
+      await window.onemail.deleteFolder(target.accountId, target.path)
+      useApp.setState(state => ({ folders: state.folders.filter(item => item.accountId !== target.accountId || item.path !== target.path) }))
+      const state = useApp.getState()
+      if (state.scope.kind === 'folder' && state.scope.accountId === target.accountId && state.scope.folderPath === target.path) {
+        setScope({ kind: 'unified', unified: 'inbox' })
+      }
+    } catch (error) {
+      toast('error', error instanceof Error ? error.message : String(error))
+    } finally {
+      setRemovingFolder(null)
+      setFolderMenuBusy(false)
+    }
+  }
+
+  const folderMenuItems = (node: FolderNode): SidebarMenuItem[] => {
+    const { folder, key } = node
+    const account = accounts.find(item => item.id === folder.accountId)
+    const nodes = collectFolderNodes(node)
+    const targets = nodes.map(child => ({ accountId: child.folder.accountId, folderPath: child.folder.path }))
+    const unread = nodes.reduce((sum, child) => sum + (child.folder.unread || 0), 0)
+    const activeFolder = scope.kind === 'folder' && scope.accountId === folder.accountId && scope.folderPath === folder.path
+    const items: SidebarMenuItem[] = []
+    if (!activeFolder) items.push({ key: 'open', label: t('common.nav.openFolder'), icon: <FolderOpen size={14} />,
+      onSelect: () => setScope({ kind: 'folder', accountId: folder.accountId, folderPath: folder.path, name: folder.name }) })
+    items.push({ key: 'read', label: t('common.nav.markAllRead'), icon: <MailOpen size={14} />, disabled: unread === 0,
+      onSelect: () => void markFoldersRead(targets) })
+    if (account && account.imap.host !== 'demo.invalid') items.push({ key: 'sync', label: t('common.nav.syncFolderNow'), icon: <RefreshCw size={14} />,
+      onSelect: () => void syncFolderNow(folder) })
+    items.push({ key: 'sep1', separator: true })
+    if (account?.sync === 'imap') items.push({ key: 'subfolder', label: t('common.nav.newSubfolder'), icon: <FolderPlus size={14} />,
+      onSelect: () => void createSubfolder(node) })
+    items.push({ key: 'rename', label: t('common.nav.renameFolder'), icon: <Pencil size={14} />, onSelect: () => void renameFolderNode(node) })
+    items.push({ key: 'delete', label: t('common.nav.deleteFolderAction'), icon: <Trash2 size={14} />, danger: true, onSelect: () => setRemovingFolder(folder) })
+    items.push({ key: 'sep2', separator: true })
+    items.push({ key: 'pin', label: pinnedSet.has(key) ? t('common.nav.unpinFolder') : t('common.nav.pinFolder'), icon: <Pin size={14} />,
+      onSelect: () => toggleFolderPin(key) })
+    items.push({ key: 'hide', label: t('common.nav.hideFolder'), icon: <EyeOff size={14} />, onSelect: () => hideFolderNode(node) })
+    return items
+  }
+
+  const openFolderMenu = (event: React.MouseEvent | React.KeyboardEvent, node: FolderNode) => {
+    openSidebarMenu(event, folderMenuItems(node))
+  }
+
+  const openUnifiedMenu = (event: React.MouseEvent | React.KeyboardEvent, kind: 'inbox' | 'archive' | 'spam' | 'trash') => {
+    const targets = folders.filter(folder => ids.has(folder.accountId) && folder.kind === kind)
+      .map(folder => ({ accountId: folder.accountId, folderPath: folder.path }))
+    const unread = counts[kind] || 0
+    openSidebarMenu(event, [{ key: 'read', label: t('common.nav.markAllRead'), icon: <MailOpen size={14} />,
+      disabled: unread === 0 || targets.length === 0, onSelect: () => void markFoldersRead(targets) }])
+  }
+
   const renderFolderNode = (node: FolderNode, depth: number) => {
     const { folder, key, children } = node
     const pinned = folderPins.includes(key)
@@ -404,6 +623,8 @@ export function Sidebar() {
           aria-current={selected ? 'page' : undefined}
           title={`${accountName(folder.accountId)} · ${folder.name}`}
           draggable
+          onContextMenu={event => openFolderMenu(event, node)}
+          onKeyDown={event => { if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) openFolderMenu(event, node) }}
           {...dropProps('folder', folder.path, folder.accountId)}
           onDragStart={event => {
             event.stopPropagation()
@@ -461,7 +682,8 @@ export function Sidebar() {
     </div>
   }
 
-  return <aside className="sidebar inbox-nav" tabIndex={-1}>
+  return <>
+  <aside className="sidebar inbox-nav" tabIndex={-1}>
     <button className="new-message" title={t('common.nav.newMessage')} onClick={() => visible.length ? openComposer({ mode: 'new' }) : openAccountForm('add')}>
       <SquarePen size={16}/><span>{t('common.nav.compose')}</span>
     </button>
@@ -561,9 +783,16 @@ export function Sidebar() {
       {footer.map(([key, Icon]) => <button key={key} className={cn('nav-footer-button', view === 'mail' && active === key && 'active')}
         title={t(`common.nav.${key}`)} aria-label={t(`common.nav.${key}`)}
         onClick={() => key === 'attachments' ? setView('attachments') : setScope(targetScope(key))}
+        onContextMenu={event => { if (key === 'spam' || key === 'trash' || key === 'archive') openUnifiedMenu(event, key) }}
         {...(key === 'trash' ? dropProps('delete') : key === 'archive' ? dropProps('archive') : {})}>
         <Icon size={17}/>
       </button>)}
     </div>
   </aside>
+  {sidebarMenu && <SidebarContextMenu menu={sidebarMenu} onClose={() => setSidebarMenu(null)} />}
+  {removingFolder && <ConfirmDialog danger title={t('settings.folders.confirmDelete', { name: removingFolder.name })}
+    description={accounts.find(account => account.id === removingFolder.accountId)?.email}
+    confirmLabel={t('common.common.delete')} onConfirm={() => void confirmRemoveFolder()}
+    onCancel={() => { if (!folderMenuBusy) setRemovingFolder(null) }} />}
+  </>
 }

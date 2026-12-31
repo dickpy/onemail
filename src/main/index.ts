@@ -51,7 +51,9 @@ if (!gotLock) {
   app.quit()
 }
 
-app.setAppUserModelId('local.onemail.windows')
+// Keep the taskbar identity tied to the executable so Windows uses the app icon
+// (a separate AppUserModelID made the taskbar fall back to Electron's default icon).
+app.setAppUserModelId(process.execPath)
 registerPluginScheme()
 
 function resourcesDir(): string {
@@ -95,7 +97,6 @@ function createWindow(): void {
 
   mainWindow.once('ready-to-show', () => {
     if (process.platform === 'win32' && mainWindow) {
-      if (app.isPackaged) mainWindow.setAppDetails({appId:'local.onemail.windows',appIconPath:iconIcoPath(),appIconIndex:0})
       applyWindowIcon()
     }
     mainWindow?.show()

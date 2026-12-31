@@ -12,13 +12,13 @@
 
 Windows x64 · IMAP / SMTP · Gmail API · Microsoft Graph
 
-[Website](https://onemail.chat/)　·　[Download for Windows](https://onemail-files-1259342303.cos.ap-shanghai.myqcloud.com/files/onemail-Setup-0.1.11-x64.exe)　·　[Changelog](https://onemail.chat/changelog)　·　[Report an issue](https://github.com/dickpy/onemail/issues)
+[Website](https://onemail.chat/)　·　[Download for Windows](https://onemail-files-1259342303.cos.ap-shanghai.myqcloud.com/files/onemail-Setup-0.1.12-x64.exe)　·　[Changelog](https://onemail.chat/changelog)　·　[Report an issue](https://github.com/dickpy/onemail/issues)
 
 </div>
 
 ![onemail workspace showing today's to-dos from multiple mailboxes on the left and the original email on the right](website/assets/detail.png)
 
-> **v0.1.11**　The installed app's taskbar icon is fixed. “Restart & install” now shows an installation wait window and reopens the new version automatically. The mail context menu adds “Copy to folder”, and “Move to folder” and “Labels” now open as hover flyouts on the right. [View changelog](https://onemail.chat/changelog#v0-1-11)
+> **v0.1.12**　Fixed installed builds still showing Electron’s default taskbar icon. Sidebar folders now have a right-click menu: open, mark all as read (including subfolders), sync now, new subfolder, rename, delete, pin and hide. Inbox, Archive, Spam and Trash views also offer mark all as read. [View changelog](https://onemail.chat/changelog#v0-1-12)
 
 ## Deliver important emails to Feishu, WeCom, and QQ
 

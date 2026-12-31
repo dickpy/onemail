@@ -12,13 +12,13 @@
 
 Windows x64 · IMAP / SMTP · Gmail API · Microsoft Graph
 
-[产品官网](https://onemail.chat/)　·　[下载 Windows 版](https://onemail-files-1259342303.cos.ap-shanghai.myqcloud.com/files/onemail-Setup-0.1.11-x64.exe)　·　[更新日志](https://onemail.chat/changelog)　·　[反馈问题](https://github.com/dickpy/onemail/issues)
+[产品官网](https://onemail.chat/)　·　[下载 Windows 版](https://onemail-files-1259342303.cos.ap-shanghai.myqcloud.com/files/onemail-Setup-0.1.12-x64.exe)　·　[更新日志](https://onemail.chat/changelog)　·　[反馈问题](https://github.com/dickpy/onemail/issues)
 
 </div>
 
 ![onemail 工作台，左侧汇总多邮箱的今日待办，右侧阅读原信](website/assets/detail.png)
 
-> **v0.1.11**　修复安装版任务栏图标；「重启安装」现在会显示安装等待窗口，完成后自动重新打开新版。邮件右键新增「复制到文件夹」，「移动到文件夹」与「标签」改为悬停展开的右侧子菜单。[查看更新日志](https://onemail.chat/changelog#v0-1-11)
+> **v0.1.12**　修复安装版任务栏图标仍显示 Electron 默认图标的问题；邮箱侧栏文件夹新增右键菜单：打开、全部标为已读、立即同步、新建子文件夹、重命名、删除、置顶与隐藏。收件箱、归档、垃圾邮件和已删除视图也支持右键全部标为已读。[查看更新日志](https://onemail.chat/changelog#v0-1-12)
 
 ## 把重要来信送到飞书、企业微信和 QQ
 
