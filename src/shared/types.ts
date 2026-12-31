@@ -970,7 +970,7 @@ export interface UpdateInfo {
 }
 
 export interface UpdateStatusEvent {
-  state: 'checking' | 'downloading' | 'downloaded' | 'error' | 'idle'
+  state: 'checking' | 'downloading' | 'installing' | 'downloaded' | 'error' | 'idle'
   info?: UpdateInfo
   percent?: number
   message?: string
@@ -1219,6 +1219,7 @@ export interface OnemailAPI {
     flags: { seen?: boolean; flagged?: boolean; deleted?: boolean; answered?: boolean }
   ): Promise<void>
   moveMessages(messageIds: string[], targetFolder: string): Promise<void>
+  copyMessages(messageIds: string[], targetFolder: string): Promise<void>
   archiveMessages(messageIds: string[]): Promise<void>
   deleteMessages(messageIds: string[]): Promise<void>
   spamMessages(messageIds: string[]): Promise<void>

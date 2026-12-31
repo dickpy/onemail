@@ -7,7 +7,7 @@ import type { MailCategory, MessageSummary } from '../../../shared/types'
 import i18n from '../i18n'
 import { openMessageAttachment } from '../attachmentActions'
 import { isSidebarCollapsed, useApp, positionKey, visibleAccounts } from '../store'
-import { changeFlags, changePinned, dragType, moveOut, report, visibleRows, replyDraft } from '../mailActions'
+import { changeFlags, changePinned, copyOut, dragType, moveOut, report, visibleRows, replyDraft } from '../mailActions'
 import { Avatar } from './Avatar'
 import { MailContextMenu, type MailContextAction } from './MailContextMenu'
 import { SenderContextMenu, type SenderMenuTarget } from './SenderContextMenu'
@@ -197,7 +197,10 @@ export function MailView() {
     const message = messages.find((item) => item.id === context.id) ?? selectedMessage
     if (!message) return
     const ids = selectedIds.includes(message.id) ? selectedIds : [message.id]
-    if (action.type === 'archive' || action.type === 'delete' || action.type === 'spam' || action.type === 'move') {
+    if (action.type === 'copy' && typeof action.value === 'string') {
+      await copyOut(ids, action.value)
+      return
+    } else if (action.type === 'archive' || action.type === 'delete' || action.type === 'spam' || action.type === 'move') {
       moveOut(ids,action.type,action.value)
       return
     } else if (action.type === 'unread' || action.type === 'read') {
@@ -633,8 +636,9 @@ export function MailView() {
         </div>}
     </div>
     {context && contextMessage && <MailContextMenu x={context.x} y={context.y}
-      folders={multiAccount ? [] : state.folders.filter(item => item.accountId === contextMessage.accountId)}
+      folders={multiAccount ? [] : state.folders.filter(item => item.accountId === contextMessage.accountId && item.path !== contextMessage.folderPath)}
       labels={multiAccount ? [] : state.labels.filter(item => item.accountId === contextMessage.accountId)}
+      appliedLabels={contextMessage.labels}
       starred={contextMessage.starred} pinned={!!contextMessage.pinned}
       onAction={action => void handleContextAction(action).catch(report)} onClose={() => setContext(null)}/>}
     {senderContext && <SenderContextMenu target={senderContext} onClose={() => setSenderContext(null)}/>}

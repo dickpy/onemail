@@ -54,8 +54,23 @@ if (!gotLock) {
 app.setAppUserModelId('local.onemail.windows')
 registerPluginScheme()
 
+function resourcesDir(): string {
+  // Packaged builds keep icons next to app.asar so the Windows shell/taskbar can read them.
+  return app.isPackaged ? process.resourcesPath : path.join(__dirname, '../../resources')
+}
+
 function iconPath(): string {
-  return path.join(__dirname, '../../resources/icon.png')
+  return path.join(resourcesDir(), 'icon.png')
+}
+
+function iconIcoPath(): string {
+  return path.join(resourcesDir(), 'icon.ico')
+}
+
+function applyWindowIcon(): void {
+  if (process.platform !== 'win32' || !mainWindow) return
+  const icon = nativeImage.createFromPath(iconIcoPath())
+  if (!icon.isEmpty()) mainWindow.setIcon(icon)
 }
 
 function createWindow(): void {
@@ -68,7 +83,7 @@ function createWindow(): void {
     frame: false,
     backgroundColor: '#191919',
     title: 'onemail',
-    icon: process.platform === 'win32' ? path.join(__dirname, '../../resources/icon.ico') : iconPath(),
+    icon: process.platform === 'win32' ? iconIcoPath() : iconPath(),
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.js'),
       contextIsolation: true,
@@ -79,13 +94,14 @@ function createWindow(): void {
   })
 
   mainWindow.once('ready-to-show', () => {
-    if (process.platform === 'win32' && app.isPackaged && mainWindow) {
-      mainWindow.setAppDetails({appId:'local.onemail.windows',appIconPath:process.execPath,appIconIndex:0})
-      const icon = nativeImage.createFromPath(iconPath())
-      if (!icon.isEmpty()) mainWindow.setIcon(icon)
+    if (process.platform === 'win32' && mainWindow) {
+      if (app.isPackaged) mainWindow.setAppDetails({appId:'local.onemail.windows',appIconPath:iconIcoPath(),appIconIndex:0})
+      applyWindowIcon()
     }
     mainWindow?.show()
   })
+  // Re-apply after taskbar/Explorer refreshes and when the window is restored from tray.
+  mainWindow.on('show', applyWindowIcon)
 
   mainWindow.webContents.once('did-finish-load', () => {
     sendArgAttachments(process.argv)

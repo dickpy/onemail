@@ -12,13 +12,13 @@
 
 Windows x64 · IMAP / SMTP · Gmail API · Microsoft Graph
 
-[Website](https://onemail.chat/)　·　[Download for Windows](https://onemail-files-1259342303.cos.ap-shanghai.myqcloud.com/files/onemail-Setup-0.1.10-x64.exe)　·　[Changelog](https://onemail.chat/changelog)　·　[Report an issue](https://github.com/dickpy/onemail/issues)
+[Website](https://onemail.chat/)　·　[Download for Windows](https://onemail-files-1259342303.cos.ap-shanghai.myqcloud.com/files/onemail-Setup-0.1.11-x64.exe)　·　[Changelog](https://onemail.chat/changelog)　·　[Report an issue](https://github.com/dickpy/onemail/issues)
 
 </div>
 
 ![onemail workspace showing today's to-dos from multiple mailboxes on the left and the original email on the right](website/assets/detail.png)
 
-> **v0.1.10**　Adding mailboxes no longer duplicates Magpie channels. Existing duplicates are merged with mailbox bindings and manual models preserved. Added Cloud Mail with attachments, fixed Microsoft device sign-in and improved Fastmail setup. [View changelog](https://onemail.chat/changelog#v0-1-10)
+> **v0.1.11**　The installed app's taskbar icon is fixed. “Restart & install” now shows an installation wait window and reopens the new version automatically. The mail context menu adds “Copy to folder”, and “Move to folder” and “Labels” now open as hover flyouts on the right. [View changelog](https://onemail.chat/changelog#v0-1-11)
 
 ## Deliver important emails to Feishu, WeCom, and QQ
 

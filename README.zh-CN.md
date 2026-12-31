@@ -12,13 +12,13 @@
 
 Windows x64 · IMAP / SMTP · Gmail API · Microsoft Graph
 
-[产品官网](https://onemail.chat/)　·　[下载 Windows 版](https://onemail-files-1259342303.cos.ap-shanghai.myqcloud.com/files/onemail-Setup-0.1.10-x64.exe)　·　[更新日志](https://onemail.chat/changelog)　·　[反馈问题](https://github.com/dickpy/onemail/issues)
+[产品官网](https://onemail.chat/)　·　[下载 Windows 版](https://onemail-files-1259342303.cos.ap-shanghai.myqcloud.com/files/onemail-Setup-0.1.11-x64.exe)　·　[更新日志](https://onemail.chat/changelog)　·　[反馈问题](https://github.com/dickpy/onemail/issues)
 
 </div>
 
 ![onemail 工作台，左侧汇总多邮箱的今日待办，右侧阅读原信](website/assets/detail.png)
 
-> **v0.1.10**　修复添加多个邮箱后重复创建 Magpie 渠道的问题。已有重复配置会自动合并，保留邮箱绑定和手动添加的模型。 新增 Cloud Mail 收发与附件支持，修复微软登录页被拦截的问题，优化 Fastmail 登录。 [查看更新日志](https://onemail.chat/changelog#v0-1-10)
+> **v0.1.11**　修复安装版任务栏图标；「重启安装」现在会显示安装等待窗口，完成后自动重新打开新版。邮件右键新增「复制到文件夹」，「移动到文件夹」与「标签」改为悬停展开的右侧子菜单。[查看更新日志](https://onemail.chat/changelog#v0-1-11)
 
 ## 把重要来信送到飞书、企业微信和 QQ
 

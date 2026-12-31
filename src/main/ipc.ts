@@ -583,6 +583,7 @@ function registerHandlers(getWindow: () => BrowserWindow | null): void {
   })
   ipcMain.handle('mail:flags', (_event, ids: string[], flags) => updateFlags(ids,flags))
   ipcMain.handle('mail:move', (_event, ids: string[], target: string) => moveMail(ids,'move',target))
+  ipcMain.handle('mail:copy', (_event, ids: string[], target: string) => moveMail(ids,'copy',target))
   for (const action of ['archive','delete','spam'] as const) {
     ipcMain.handle(`mail:${action}`, (_event, ids: string[]) => moveMail(ids,action))
   }

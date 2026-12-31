@@ -271,6 +271,15 @@ export async function graphMove(account: Account, ids: string[], destinationId: 
   }
 }
 
+export async function graphCopy(account: Account, ids: string[], destinationId: string): Promise<void> {
+  for (const id of ids) {
+    await api(account, `/me/messages/${encodeURIComponent(id)}/copy`, {
+      method: 'POST',
+      body: JSON.stringify({ destinationId })
+    })
+  }
+}
+
 export async function graphDelete(account: Account, ids: string[]): Promise<void> {
   for (const id of ids) {
     await api(account, `/me/messages/${encodeURIComponent(id)}`, { method: 'DELETE' })

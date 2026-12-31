@@ -1510,6 +1510,21 @@ export async function ewsMove(account: Account, ids: string[], destinationId: st
   }
 }
 
+export async function ewsCopy(account: Account, ids: string[], destinationId: string): Promise<void> {
+  const list = ids.filter(Boolean)
+  if (!list.length) return
+  for (let index = 0; index < list.length; index += 50) {
+    const chunk = list.slice(index, index + 50)
+    const body =
+      '<m:CopyItem>' +
+      `<m:ToFolderId><t:FolderId Id="${escapeXml(destinationId)}"/></m:ToFolderId>` +
+      `<m:ItemIds>${chunk.map((id) => `<t:ItemId Id="${escapeXml(id)}"/>`).join('')}</m:ItemIds>` +
+      '</m:CopyItem>'
+    const root = await ewsPost(account, body)
+    assertResponseOk(root, 'CopyItem')
+  }
+}
+
 export async function ewsDelete(account: Account, ids: string[]): Promise<void> {
   const list = ids.filter(Boolean)
   if (!list.length) return

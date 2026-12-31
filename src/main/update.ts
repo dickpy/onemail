@@ -348,6 +348,18 @@ function updateDir(): string {
   return dir
 }
 
+function updateWaitScript(): string {
+  return app.isPackaged
+    ? path.join(process.resourcesPath, 'update-wait.ps1')
+    : path.join(__dirname, '../../resources/update-wait.ps1')
+}
+
+function updateIconPath(): string {
+  return app.isPackaged
+    ? path.join(process.resourcesPath, 'icon.ico')
+    : path.join(__dirname, '../../resources/icon.ico')
+}
+
 function publishStatus(status: UpdateStatusEvent): void {
   lastStatus = status
   emit({ type: 'update-status', payload: status })
@@ -470,6 +482,9 @@ function launchDownloadedInstaller(quitAfterLaunch: boolean): void {
     if (quitAfterLaunch) setTimeout(() => { if (process.env.ONEMAIL_UPDATE_NO_INSTALL !== '1') app.quit() }, 600)
     return
   }
+  if (quitAfterLaunch && downloadedInfo) {
+    publishStatus({ state: 'installing', percent: 100, info: downloadedInfo })
+  }
   if (process.env.PORTABLE_EXECUTABLE_FILE) {
     const portableInstaller = spawn(downloadedFile, [], { detached: true, stdio: 'ignore', windowsHide: false })
     portableInstaller.once('error', (error) => publishStatus({ state: 'error', message: error.message }))
@@ -483,14 +498,37 @@ function launchDownloadedInstaller(quitAfterLaunch: boolean): void {
 }
 
 function spawnInstaller(file: string, restartAfterInstall: boolean): void {
-  // Launch NSIS directly. A detached Windows PowerShell exits without running the
-  // command on some systems, so the installer used to never start.
   const args = ['/S', '--updated', ...(restartAfterInstall ? ['--force-run'] : [])]
-  const child = spawn(file, args, { detached: true, stdio: 'ignore', windowsHide: true })
-  child.once('error', (error) => {
+  const onError = (error: Error) => {
     installingOnQuit = false
     publishStatus({ state: 'error', message: error.message })
-  })
+  }
+  const waitScript = updateWaitScript()
+  const powershell = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+  if (process.platform === 'win32' && process.env.ONEMAIL_UPDATE_NO_SPLASH !== '1' && fs.existsSync(waitScript) && fs.existsSync(powershell)) {
+    // Keep a topmost "installing update" window on screen while the silent NSIS
+    // installer runs after the app has quit, then let the installer reopen the app.
+    const helper = spawn(powershell, [
+      '-NoProfile', '-NonInteractive', '-STA', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden',
+      '-File', waitScript,
+      '-Installer', file,
+      '-InstallerArgs', args.join(' '),
+      '-Message', mainT(restartAfterInstall ? 'update.installing' : 'update.installingOnExit'),
+      '-FailedMessage', mainT('update.installFailed'),
+      '-IconPath', updateIconPath(),
+      '-Title', mainT('update.installingTitle')
+    ], { detached: true, stdio: 'ignore', windowsHide: true })
+    helper.once('error', () => {
+      // Fall back to launching the installer directly if the wait helper cannot start.
+      const child = spawn(file, args, { detached: true, stdio: 'ignore', windowsHide: true })
+      child.once('error', onError)
+      child.unref()
+    })
+    helper.unref()
+    return
+  }
+  const child = spawn(file, args, { detached: true, stdio: 'ignore', windowsHide: true })
+  child.once('error', onError)
   child.unref()
 }
 

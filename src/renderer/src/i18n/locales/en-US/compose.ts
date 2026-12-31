@@ -279,6 +279,7 @@ export default {
     forwardAttachment: 'Forward as attachment',
     ruleFrom: 'Create rule from this message',
     createEvent: 'Create event',
+    copyToFolder: 'Copy to folder',
     moveToFolder: 'Move to folder',
     labels: 'Labels',
     category: {

@@ -496,6 +496,7 @@ export default {
     markedUnread: '已标为未读',
     addedToCalendar: '已添加到日历',
     labelApplied: '已标记「{{label}}」',
-    labelCreated: '已新建标签「{{label}}」并标记'
+    labelCreated: '已新建标签「{{label}}」并标记',
+    copiedToFolder: '已复制 {{count}} 封邮件到「{{folder}}」'
   }
 }

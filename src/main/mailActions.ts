@@ -3,18 +3,19 @@ import { getAccount } from './accounts'
 import { getFolders } from './folders'
 import { messageRoutes, deleteMessages, getMessage, setMessageFlags, upsertMessage } from './db'
 import { gmailModify, gmailSetFlags } from './gmail'
-import { graphMove, graphSetFlags } from './graph'
-import { ewsMove, ewsSetFlags } from './ews'
-import { messageKey, moveMessages, setFlags } from './imap'
+import { graphCopy, graphMove, graphSetFlags } from './graph'
+import { ewsCopy, ewsMove, ewsSetFlags } from './ews'
+import { copyMessages, messageKey, moveMessages, setFlags } from './imap'
 import { emit } from './events'
 import { mainT } from './i18n'
 import type { MessageDetail } from '../shared/types'
 
-type Move = 'archive' | 'delete' | 'spam' | 'move'
+type Move = 'archive' | 'delete' | 'spam' | 'move' | 'copy'
 const changing = new Set<string>()
 
 export async function moveMail(ids: string[], operation: Move, targetPath?: string) {
   const unique = [...new Set(ids)]
+  const copy = operation === 'copy'
   const groups = new Map<string, MessageDetail[]>()
   for (const id of unique) {
     const message = getMessage(id)
@@ -31,10 +32,10 @@ export async function moveMail(ids: string[], operation: Move, targetPath?: stri
     const folders = getFolders(account.id)
     const kind = operation === 'delete' ? 'trash' : operation
     if (account.sync === 'cloudmail' && operation !== 'delete') throw new Error(mainT('cloud.unsupported'))
-    const target = account.sync === 'cloudmail' ? {path: 'TRASH'} : operation === 'move' ? folders.find(item => item.path === targetPath)
+    const target = account.sync === 'cloudmail' ? {path: 'TRASH'} : operation === 'move' || copy ? folders.find(item => item.path === targetPath)
       : folders.find(item => item.kind === kind) ?? (operation === 'archive' ? folders.find(item => item.kind === 'all') : undefined)
     if (!target) throw new Error(mainT('err.missingTarget', { email: account.email }))
-    if (first.folderPath === target.path) throw new Error(mainT('err.alreadyInFolder'))
+    if (!copy && first.folderPath === target.path) throw new Error(mainT('err.alreadyInFolder'))
     if (account.sync !== 'imap' && batch.some(item => !item.remoteId)) throw new Error(mainT('err.missingRemoteId'))
     return { account, target, source:first.folderPath, batch }
   })
@@ -45,32 +46,42 @@ export async function moveMail(ids: string[], operation: Move, targetPath?: stri
       const remoteIds = batch.map(item => item.remoteId!)
       if (account.imap.host === 'demo.invalid') {
         for (const item of batch) {
-          const movedMail = { ...item, id:messageKey(account.id,target.path,item.uid), folderPath:target.path }
-          upsertMessage(movedMail,movedMail)
+          const nextMail = { ...item, id:messageKey(account.id,target.path,item.uid), folderPath:target.path }
+          if (nextMail.id !== item.id) upsertMessage(nextMail,nextMail)
         }
       } else if (account.sync === 'cloudmail') {
         await trashCloud(account, remoteIds)
       } else if (account.sync === 'graph') {
         for (const item of batch) {
-          await graphMove(account,[item.remoteId!],target.path)
-          deleteMessages([item.id])
+          if (copy) {
+            await graphCopy(account,[item.remoteId!],target.path)
+          } else {
+            await graphMove(account,[item.remoteId!],target.path)
+            deleteMessages([item.id])
+          }
           moved++
         }
         continue
       } else if (account.sync === 'ews') {
         for (const item of batch) {
-          await ewsMove(account,[item.remoteId!],target.path)
-          deleteMessages([item.id])
+          if (copy) {
+            await ewsCopy(account,[item.remoteId!],target.path)
+          } else {
+            await ewsMove(account,[item.remoteId!],target.path)
+            deleteMessages([item.id])
+          }
           moved++
         }
         continue
       } else if (account.sync === 'gmail') {
-        if (operation === 'archive') await gmailModify(account,remoteIds,[],['INBOX'])
+        if (copy) await gmailModify(account,remoteIds,[target.path],[])
+        else if (operation === 'archive') await gmailModify(account,remoteIds,[],['INBOX'])
         else await gmailModify(account,remoteIds,[target.path],[source])
       } else {
-        await moveMessages(account,source,batch.map(item => item.uid),target.path)
+        if (copy) await copyMessages(account,source,batch.map(item => item.uid),target.path)
+        else await moveMessages(account,source,batch.map(item => item.uid),target.path)
       }
-      deleteMessages(batch.map(item => item.id))
+      if (!copy) deleteMessages(batch.map(item => item.id))
       moved += batch.length
     }
   } catch (error) {

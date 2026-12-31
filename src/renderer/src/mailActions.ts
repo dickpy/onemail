@@ -252,6 +252,23 @@ export function moveOut(ids: string[], action:'archive'|'delete'|'move'|'spam'|'
 
 export const dragType = 'application/x-onemail-ids'
 
+export async function copyOut(ids: string[], target?: string) {
+  const state = useApp.getState()
+  const targets = [...new Set(ids)].filter(id => !id.startsWith('draft:'))
+  if (!targets.length || !target) return
+  try {
+    await window.onemail.copyMessages(targets, target)
+    const lookup = batchLookup(state.messages, targets)
+    const first = lookup(targets[0])
+    const folder = state.folders.find(item => item.accountId === first?.accountId && item.path === target)
+    if (folder) state.toast('success', i18n.t('mail.toast.copiedToFolder', { count: targets.length, folder: folder.name || target }))
+    else state.toast('info', i18n.t('common.action.updated', { count: targets.length }))
+    void state.loadMail()
+  } catch (error) {
+    report(error)
+  }
+}
+
 export function handleDrop(event: React.DragEvent, kind:'label'|'folder'|'archive'|'delete', target?:string, accountId?:string) {
   if (!event.dataTransfer.types.includes(dragType)) return
   event.preventDefault()

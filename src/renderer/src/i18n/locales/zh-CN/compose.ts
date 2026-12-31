@@ -278,7 +278,8 @@ export default {
     forwardAttachment: '作为附件转发',
     ruleFrom: '从此邮件创建规则',
     createEvent: '创建日程',
-    moveToFolder: '移到文件夹',
+    copyToFolder: '复制到文件夹',
+    moveToFolder: '移动到文件夹',
     labels: '标签',
     category: {
       primary: '主要',

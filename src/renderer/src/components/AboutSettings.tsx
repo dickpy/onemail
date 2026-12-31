@@ -63,6 +63,10 @@ export function AboutSettings() {
         if (event.payload.state === 'downloaded' || event.payload.state === 'downloading') {
           setDownloadFailed(false)
         }
+        if (event.payload.state === 'installing') {
+          setDownloadFailed(false)
+          setProgress(null)
+        }
       }
     })
   }, [])
@@ -79,8 +83,9 @@ export function AboutSettings() {
     void window.onemail.saveSettings(next).catch(error => toast('error', error instanceof Error ? error.message : String(error)))
   }
 
-  const busy = Boolean(manualBusy) || status?.state === 'checking' || status?.state === 'downloading'
+  const busy = Boolean(manualBusy) || status?.state === 'checking' || status?.state === 'downloading' || status?.state === 'installing'
   const downloading = manualBusy === 'download' || status?.state === 'downloading'
+  const installing = status?.state === 'installing'
   const downloaded = status?.state === 'downloaded'
 
   const checkNow = async (autoDownload = true) => {
@@ -130,10 +135,15 @@ export function AboutSettings() {
   }
 
   const restartAndInstall = async () => {
+    setStatus({ state: 'installing', info: updateInfo ?? undefined })
     try {
       const result = await window.onemail.installUpdate()
-      if (!result.ok) toast('error', result.message)
+      if (!result.ok) {
+        setStatus({ state: 'error', message: result.message })
+        toast('error', result.message)
+      }
     } catch (error) {
+      setStatus({ state: 'error', message: error instanceof Error ? error.message : String(error) })
       toast('error', error instanceof Error ? error.message : String(error))
     }
   }
@@ -141,6 +151,7 @@ export function AboutSettings() {
   const statusText = (() => {
     if (manualBusy === 'check' || status?.state === 'checking') return t('settings.about.statusChecking')
     if (downloading) return t('settings.about.statusDownloading', { percent: progress?.percent ?? 0 })
+    if (installing) return t('settings.about.statusInstalling')
     if (downloaded || updateInfo?.downloaded) return t('settings.about.statusDownloaded')
     if (status?.state === 'error') return status.message || t('settings.about.statusError')
     if (updateInfo) return updateInfo.updateAvailable
@@ -151,9 +162,9 @@ export function AboutSettings() {
 
   const remoteNotes = updateInfo?.notes?.trim()
   const latestLabel = remoteNotes && updateInfo?.latest || window.onemail.appVersion
-  const localNotes = window.onemail.appVersion === '0.1.10' && (i18n.language.startsWith('zh')
-    ? ["修复添加多个邮箱后重复创建 Magpie 渠道的问题。已有重复配置会自动合并，保留邮箱绑定和手动添加的模型。","新增 Cloud Mail 收发与附件支持，修复微软登录页被拦截的问题，优化 Fastmail 登录。","支持按邮箱设置网络代理，添加成功后直接进入收件箱。"]
-    : ["Adding mailboxes no longer duplicates Magpie channels. Existing duplicates are merged with mailbox bindings and manual models preserved.","Added Cloud Mail with attachments, fixed Microsoft device sign-in and improved Fastmail setup.","Choose a proxy per mailbox and go straight to the inbox after setup."])
+  const localNotes = window.onemail.appVersion === '0.1.11' && (i18n.language.startsWith('zh')
+    ? ["修复安装版任务栏图标不显示的问题，图标改用多尺寸资源并随安装包提供。","重启安装后显示「正在安装」等待窗口，安装完成自动重新打开新版；安装失败时会提示原因。","右键新增「复制到文件夹」；移动到文件夹和标签改为悬停展开的右侧子菜单，并勾选已应用的标签。"]
+    : ["Fixed the missing taskbar icon for installed builds with multi-size icon resources shipped next to the app.","Restart & install now shows an installation wait window and reopens the new version automatically; failures are reported clearly.","Added Copy to folder to the mail context menu, and moved Move to folder and Labels into hover flyouts on the right with applied-label checkmarks."])
 
   const linkRow = (Icon: typeof Globe, title: string, description: string, onClick: () => void, key: string) => (
     <button type="button" key={key} className="about-link-row" onClick={onClick}>
@@ -163,7 +174,9 @@ export function AboutSettings() {
     </button>
   )
 
-  const beaconState = downloaded || updateInfo?.downloaded
+  const beaconState = installing
+    ? 'busy'
+    : downloaded || updateInfo?.downloaded
     ? 'ready'
     : status?.state === 'error'
       ? 'error'
@@ -200,9 +213,13 @@ export function AboutSettings() {
           <div className="about-update-copy">
             <span>{t('settings.about.softwareUpdate')}</span>
             <h3>{statusText}</h3>
+            {installing ? <p className="about-update-hint" role="status" aria-live="polite">{t('settings.about.statusInstallingHint')}</p>
+              : downloaded || updateInfo?.downloaded ? <p className="about-update-hint">{t('settings.about.statusDownloadedHint')}</p> : null}
           </div>
           <div className="about-update-actions">
-            {downloaded ? <button type="button" className="btn primary" onClick={() => void restartAndInstall()}>
+            {installing ? <button type="button" className="btn primary" disabled>
+              <span className="spinner" />{t('settings.about.installing')}
+            </button> : downloaded ? <button type="button" className="btn primary" onClick={() => void restartAndInstall()}>
               <RefreshCw size={14} />{t('settings.about.restartInstall')}
             </button> : updateInfo?.updateAvailable && updateInfo.url && !downloading && !downloadFailed ? (
               <button type="button" className="btn primary" onClick={() => void startDownload(updateInfo, false)}>
@@ -219,7 +236,7 @@ export function AboutSettings() {
             </button>
           </div>
         </div>
-        {progress && (downloading || progress.percent > 0) ? (
+        {progress && (downloading || progress.percent > 0) && !installing ? (
           <div className="update-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.percent}>
             <div><i style={{ width: `${progress.percent}%` }} /></div>
             <span>{progress.percent}%{progress.total ? ` · ${formatBytes(progress.downloaded)} / ${formatBytes(progress.total)}` : ''}</span>

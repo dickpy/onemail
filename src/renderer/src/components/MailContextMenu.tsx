@@ -1,7 +1,11 @@
 import {
   Archive,
+  Check,
+  ChevronRight,
   Clock3,
+  Copy,
   Download,
+  Folder,
   FolderInput,
   MailOpen,
   Pin,
@@ -14,12 +18,21 @@ import {
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { Folder, Label, MailCategory } from '../../../shared/types'
+import type { Folder as MailFolder, Label, MailCategory } from '../../../shared/types'
 import { WhenPicker } from './WhenPicker'
 
 export interface MailContextAction {
-  type: 'reply' | 'replyAll' | 'archive' | 'delete' | 'spam' | 'unread' | 'read' | 'star' | 'pin' | 'move' | 'label' | 'category' | 'snooze' | 'unsubscribe' | 'vip' | 'block' | 'copyMarkdown' | 'eml' | 'ruleFrom' | 'forwardAttachment' | 'createEvent' | 'newTab'
+  type: 'reply' | 'replyAll' | 'archive' | 'delete' | 'spam' | 'unread' | 'read' | 'star' | 'pin' | 'copy' | 'move' | 'label' | 'category' | 'snooze' | 'unsubscribe' | 'vip' | 'block' | 'copyMarkdown' | 'eml' | 'ruleFrom' | 'forwardAttachment' | 'createEvent' | 'newTab'
   value?: string | number
+}
+
+type SubmenuKind = 'copy' | 'move' | 'labels'
+interface SubmenuState {
+  kind: SubmenuKind
+  left: number
+  top: number
+  seq: number
+  focus: boolean
 }
 
 export function MailContextMenu({
@@ -27,6 +40,7 @@ export function MailContextMenu({
   y,
   folders,
   labels,
+  appliedLabels,
   starred,
   pinned,
   onAction,
@@ -34,8 +48,9 @@ export function MailContextMenu({
 }: {
   x: number
   y: number
-  folders: Folder[]
+  folders: MailFolder[]
   labels: Label[]
+  appliedLabels?: string[]
   starred: boolean
   pinned: boolean
   onAction: (action: MailContextAction) => void
@@ -43,39 +58,136 @@ export function MailContextMenu({
 }) {
   const { t } = useTranslation()
   const ref = useRef<HTMLDivElement>(null)
+  const submenuRef = useRef<HTMLDivElement>(null)
   const [customSnooze, setCustomSnooze] = useState(false)
+  const [submenu, setSubmenu] = useState<SubmenuState | null>(null)
+  const timers = useRef<{ open?: number; close?: number }>({})
+  const triggers = useRef<Partial<Record<SubmenuKind, HTMLButtonElement | null>>>({})
+
+  const clearTimers = () => {
+    if (timers.current.open) window.clearTimeout(timers.current.open)
+    if (timers.current.close) window.clearTimeout(timers.current.close)
+    timers.current = {}
+  }
+
+  const closeSubmenu = () => {
+    clearTimers()
+    setSubmenu(null)
+  }
+
+  const openSubmenu = (kind: SubmenuKind, anchor: HTMLElement, focus = false) => {
+    clearTimers()
+    const rect = anchor.getBoundingClientRect()
+    const count = kind === 'labels' ? labels.length : folders.length
+    const height = Math.min(360, 40 + count * 31 + 12)
+    const rightSpace = window.innerWidth - rect.right
+    const left = rightSpace >= 248 ? rect.right + 4 : Math.max(8, rect.left - 240)
+    const top = Math.max(8, Math.min(rect.top - 6, window.innerHeight - height - 10))
+    setSubmenu({ kind, left, top, seq: Date.now(), focus })
+  }
+
+  const scheduleOpen = (kind: SubmenuKind, anchor: HTMLElement) => {
+    clearTimers()
+    timers.current.open = window.setTimeout(() => openSubmenu(kind, anchor), 70)
+  }
+
+  const scheduleClose = () => {
+    if (timers.current.open) window.clearTimeout(timers.current.open)
+    if (timers.current.close) window.clearTimeout(timers.current.close)
+    timers.current = { close: window.setTimeout(() => setSubmenu(null), 180) }
+  }
+
   useEffect(() => {
     const handler = (event: MouseEvent) => {
-      if (ref.current && !ref.current.contains(event.target as Node)) onClose()
+      const target = event.target as Node
+      if (ref.current?.contains(target) || submenuRef.current?.contains(target)) return
+      onClose()
     }
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') { event.preventDefault(); onClose(); return }
+    setTimeout(() => document.addEventListener('mousedown', handler), 0)
+    ref.current?.querySelector<HTMLButtonElement>('.context-item')?.focus()
+    return () => document.removeEventListener('mousedown', handler)
+  }, [onClose])
+
+  useEffect(() => () => clearTimers(), [])
+
+  useEffect(() => {
+    if (!submenu) return
+    if (submenu.focus) submenuRef.current?.querySelector<HTMLButtonElement>('.context-item')?.focus()
+    const hide = () => setSubmenu(null)
+    window.addEventListener('resize', hide)
+    ref.current?.addEventListener('scroll', hide)
+    return () => {
+      window.removeEventListener('resize', hide)
+      ref.current?.removeEventListener('scroll', hide)
+    }
+  }, [submenu])
+
+  useEffect(() => {
+    const handler = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        if (submenu) {
+          const kind = submenu.kind
+          closeSubmenu()
+          triggers.current[kind]?.focus()
+        } else onClose()
+        return
+      }
+      const active = document.activeElement as HTMLElement | null
+      if (event.key === 'ArrowRight' && active && ref.current?.contains(active)) {
+        const kind = active.getAttribute('data-submenu') as SubmenuKind | null
+        if (kind) {
+          event.preventDefault()
+          openSubmenu(kind, active, true)
+        }
+        return
+      }
+      if (event.key === 'ArrowLeft' && submenu && active && submenuRef.current?.contains(active)) {
+        event.preventDefault()
+        const kind = submenu.kind
+        closeSubmenu()
+        triggers.current[kind]?.focus()
+        return
+      }
       if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp' && event.key !== 'Home' && event.key !== 'End') return
-      const items = [...(ref.current?.querySelectorAll<HTMLButtonElement>('.context-item') || [])]
+      const inSubmenu = Boolean(submenu && active && submenuRef.current?.contains(active))
+      const container = inSubmenu ? submenuRef.current : ref.current
+      if (!container) return
+      const items = [...container.querySelectorAll<HTMLButtonElement>('.context-item')]
       if (!items.length) return
       event.preventDefault()
-      const current = items.indexOf(document.activeElement as HTMLButtonElement)
+      const current = items.indexOf(active as HTMLButtonElement)
       const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1
         : event.key === 'ArrowDown' ? (current + 1 + items.length) % items.length
         : (current - 1 + items.length) % items.length
       items[next]?.focus()
     }
-    setTimeout(() => document.addEventListener('mousedown', handler), 0)
-    window.addEventListener('keydown', escape)
-    ref.current?.querySelector<HTMLButtonElement>('.context-item')?.focus()
-    return () => {
-      document.removeEventListener('mousedown', handler)
-      window.removeEventListener('keydown', escape)
-    }
-  }, [onClose])
+    window.addEventListener('keydown', handler)
+    return () => window.removeEventListener('keydown', handler)
+  }, [submenu, onClose])
 
   const item = (label: string, icon: React.ReactNode, action: MailContextAction, danger = false) => (
-    <button className={danger ? 'context-item danger' : 'context-item'} onClick={() => { onAction(action); onClose() }}>
+    <button type="button" className={danger ? 'context-item danger' : 'context-item'} onClick={() => { onAction(action); onClose() }}>
       {icon}<span>{label}</span>
     </button>
   )
 
-  return (
+  const submenuTrigger = (label: string, icon: React.ReactNode, kind: SubmenuKind) => (
+    <button type="button"
+      className={submenu?.kind === kind ? 'context-item has-submenu open' : 'context-item has-submenu'}
+      data-submenu={kind} aria-haspopup="menu" aria-expanded={submenu?.kind === kind}
+      ref={element => { triggers.current[kind] = element }}
+      onMouseEnter={event => scheduleOpen(kind, event.currentTarget)}
+      onMouseLeave={scheduleClose}
+      onClick={event => {
+        if (submenu?.kind === kind) closeSubmenu()
+        else openSubmenu(kind, event.currentTarget)
+      }}>
+      {icon}<span>{label}</span><ChevronRight size={14} className="context-item-chevron" />
+    </button>
+  )
+
+  return <>
     <div className="context-menu" ref={ref} style={{ left: Math.min(x, window.innerWidth - 270), top: Math.min(y, window.innerHeight - 520) }}>
       {item(t('compose.contextMenu.reply'), <Reply size={14} />, { type: 'reply' })}
       {item(t('compose.tabs.openNew'), <Reply size={14} />, { type: 'newTab' })}
@@ -89,7 +201,7 @@ export function MailContextMenu({
       {item(starred ? t('compose.contextMenu.unstar') : t('compose.contextMenu.star'), <Star size={14} />, { type: 'star' })}
       {item(pinned ? t('compose.contextMenu.unpin') : t('compose.contextMenu.pin'), <Pin size={14} />, { type: 'pin' })}
       {item(t('compose.contextMenu.snoozeOneHour'), <Clock3 size={14} />, { type: 'snooze', value: 60 * 60 * 1000 })}
-      <button className="context-item" onClick={() => setCustomSnooze(value => !value)}><Clock3 size={14} /><span>{t('compose.contextMenu.snoozeCustom')}</span></button>
+      <button type="button" className="context-item" onClick={() => setCustomSnooze(value => !value)}><Clock3 size={14} /><span>{t('compose.contextMenu.snoozeCustom')}</span></button>
       {customSnooze ? <WhenPicker kind="snooze" onPick={at => { onAction({ type: 'snooze', value: at - Date.now() }); onClose() }} /> : null}
       <div className="context-heading"><Tag size={12} /> {t('compose.contextMenu.categorize')}</div>
       <div className="context-scroll">
@@ -102,7 +214,7 @@ export function MailContextMenu({
           ['Receipts', 'receipts'],
           ['Forums', 'forums']
         ] as [MailCategory, string][]).map(([value, key]) => (
-          <button className="context-item" key={value} onClick={() => { onAction({ type: 'category', value }); onClose() }}>
+          <button type="button" className="context-item" key={value} onClick={() => { onAction({ type: 'category', value }); onClose() }}>
             <span className="faint">·</span><span>{t(`compose.contextMenu.category.${key}`)}</span>
           </button>
         ))}
@@ -114,28 +226,46 @@ export function MailContextMenu({
       {item(t('compose.contextMenu.forwardAttachment'), <FolderInput size={14} />, { type: 'forwardAttachment' })}
       {item(t('compose.contextMenu.ruleFrom'), <Tag size={14} />, { type: 'ruleFrom' })}
       {item(t('compose.contextMenu.createEvent'), <Clock3 size={14} />, { type: 'createEvent' })}
-      <div className="context-sep" />
-      <div className="context-heading"><FolderInput size={12} /> {t('compose.contextMenu.moveToFolder')}</div>
-      <div className="context-scroll">
-        {folders.slice(0, 12).map((folder) => (
-          <button className="context-item" key={folder.path} onClick={() => { onAction({ type: 'move', value: folder.path }); onClose() }}>
-            <span className="faint">·</span><span>{folder.name}</span>
-          </button>
-        ))}
-      </div>
-      {labels.length ? (
+      {folders.length || labels.length ? (
         <>
-          <div className="context-heading"><Tag size={12} /> {t('compose.contextMenu.labels')}</div>
-          <div className="context-scroll">
-            {labels.map((label) => (
-              <button className="context-item" key={label.id} onClick={() => { onAction({ type: 'label', value: label.name }); onClose() }}>
-                <span className="label-dot" style={{ color: label.color, width: 10, height: 10, flexBasis: 10 }} />
-                <span>{label.name}</span>
-              </button>
-            ))}
-          </div>
+          <div className="context-sep" />
+          {folders.length ? submenuTrigger(t('compose.contextMenu.copyToFolder'), <Copy size={14} />, 'copy') : null}
+          {folders.length ? submenuTrigger(t('compose.contextMenu.moveToFolder'), <FolderInput size={14} />, 'move') : null}
+          {labels.length ? submenuTrigger(t('compose.contextMenu.labels'), <Tag size={14} />, 'labels') : null}
         </>
       ) : null}
     </div>
-  )
+    {submenu ? (
+      <div className="context-submenu" ref={submenuRef} role="menu" style={{ left: submenu.left, top: submenu.top }}
+        onMouseEnter={() => { if (timers.current.close) window.clearTimeout(timers.current.close) }}
+        onMouseLeave={scheduleClose}>
+        {submenu.kind === 'labels' ? (
+          <>
+            <div className="context-heading"><Tag size={12} /> {t('compose.contextMenu.labels')}</div>
+            {labels.map(label => {
+              const applied = appliedLabels?.includes(label.name)
+              return (
+                <button type="button" className="context-item" key={label.id} role="menuitemcheckbox" aria-checked={!!applied}
+                  onClick={() => { onAction({ type: 'label', value: label.name }); onClose() }}>
+                  <span className="label-dot" style={{ color: label.color, width: 10, height: 10, flexBasis: 10 }} />
+                  <span>{label.name}</span>
+                  {applied ? <Check size={14} className="context-item-check" /> : null}
+                </button>
+              )
+            })}
+          </>
+        ) : (
+          <>
+            <div className="context-heading"><FolderInput size={12} /> {t(submenu.kind === 'copy' ? 'compose.contextMenu.copyToFolder' : 'compose.contextMenu.moveToFolder')}</div>
+            {folders.map(folder => (
+              <button type="button" className="context-item" key={folder.path} role="menuitem"
+                onClick={() => { onAction({ type: submenu.kind === 'copy' ? 'copy' : 'move', value: folder.path }); onClose() }}>
+                <Folder size={14} /><span>{folder.name || folder.path}</span>
+              </button>
+            ))}
+          </>
+        )}
+      </div>
+    ) : null}
+  </>
 }

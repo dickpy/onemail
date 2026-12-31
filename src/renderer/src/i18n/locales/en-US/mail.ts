@@ -496,6 +496,7 @@ export default {
     markedUnread: 'Marked as unread',
     addedToCalendar: 'Added to calendar',
     labelApplied: 'Labeled "{{label}}"',
-    labelCreated: 'Created and applied label "{{label}}"'
+    labelCreated: 'Created and applied label "{{label}}"',
+    copiedToFolder: 'Copied {{count}} message(s) to "{{folder}}"'
   }
 }
