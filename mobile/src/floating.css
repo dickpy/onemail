@@ -1,0 +1,197 @@
+.regular {
+  --dock-size: clamp(56px, 15.35vw, 62px);
+  --float-size: 50px;
+  --float-edge: clamp(14px, 4.7vw, 22px);
+  --motion: cubic-bezier(0.22, 0.75, 0.15, 1);
+}
+.regular nav {
+  --dock: var(--dock-size);
+  z-index: 3;
+  transition:
+    transform 0.29s var(--motion),
+    opacity 0.17s ease;
+}
+.regular nav[inert] {
+  transform: translateY(105%);
+  opacity: 0;
+}
+.regular nav[inert] * {
+  pointer-events: none;
+}
+.regular.mail-list .content {
+  padding-bottom: calc(var(--dock-size) + var(--float-size) + var(--bot) + 30px);
+  scroll-padding-bottom: calc(var(--dock-size) + var(--bot) + 15px);
+}
+.regular.browsing .filters {
+  position: relative;
+}
+.regular.browsing .appbar {
+  box-shadow: 0 1px 0 #3852750d;
+}
+.mail-float {
+  position: absolute;
+  display: flex;
+  bottom: calc(var(--bot) + 3px);
+  left: var(--float-edge);
+  right: var(--float-edge);
+  align-items: center;
+  justify-content: flex-end;
+  gap: clamp(9px, 3vw, 16px);
+  z-index: 4;
+  pointer-events: none;
+  transition: opacity 0.15s;
+}
+.mail-float[data-folded='true']:before {
+  content: '';
+  position: absolute;
+  inset: -25px calc(-1 * var(--float-edge)) calc(-1 * var(--bot) - 3px);
+  background: linear-gradient(transparent, #f9fbfdd9 55%, #f8fafd);
+  pointer-events: none;
+}
+.mail-float[data-hidden='true'] {
+  opacity: 0;
+}
+.mail-float:not([inert]) .compose-fab,
+.mail-float:not([inert]) .mail-quick:not([inert]) button {
+  pointer-events: auto;
+}
+.compose-fab {
+  width: var(--float-size);
+  height: var(--float-size);
+  border-radius: 50%;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--accent) 83%, white), var(--accent) 80%);
+  box-shadow:
+    0 5px 14px color-mix(in srgb, var(--accent) 23%, transparent),
+    0 2px 5px #12223a16,
+    inset 0 1px 1px #ffffff73;
+  color: #fff;
+  flex: none;
+  --shift: calc(-1 * var(--dock-size) - 12px);
+  transform: translateY(var(--shift));
+  transition: transform 0.3s var(--motion);
+}
+.compose-fab svg {
+  width: 22px;
+  height: 22px;
+  stroke-width: 1.9;
+}
+.compose-fab:active {
+  opacity: 1;
+  transform: translateY(var(--shift)) scale(0.91);
+}
+.mail-float[data-folded='true'] .compose-fab {
+  --shift: 0px;
+}
+.mail-quick {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  justify-content: space-between;
+  gap: inherit;
+  opacity: 0;
+  transform: translateY(20px) scale(0.94);
+  transition:
+    opacity 0.12s,
+    transform 0.23s var(--motion);
+}
+.mail-float[data-folded='true'] .mail-quick {
+  opacity: 1;
+  transform: none;
+  transition-delay: 0.065s;
+}
+.float-top,
+.float-filters {
+  background: #fffffff5;
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+  border-radius: 28px;
+  box-shadow:
+    0 4px 19px #152d4b1c,
+    0 1px 3px #12244012,
+    inset 0 0 0 1px #647a9612;
+  color: #2e425d;
+}
+.float-top {
+  height: 46px;
+  width: 46px;
+  flex: none;
+}
+.float-top svg {
+  width: 19px;
+  stroke-width: 1.9;
+}
+.float-filters {
+  height: 46px;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  padding: 0 4px;
+  max-width: 272px;
+}
+.float-filters button {
+  height: 40px;
+  flex: 1;
+  font-size: 13px;
+  font-weight: 550;
+  white-space: nowrap;
+  position: relative;
+}
+.float-filters button:last-child {
+  flex: 0 0 43px;
+}
+.float-filters button:last-child:before {
+  content: '';
+  position: absolute;
+  left: 0;
+  height: 16px;
+  border-left: 1px solid var(--line);
+}
+.float-filters svg {
+  width: 17px;
+}
+.float-filters button[aria-pressed='true'] {
+  color: var(--accent-text);
+}
+.float-filters button[aria-pressed='true']:after {
+  content: '';
+  position: absolute;
+  bottom: 3px;
+  width: 13px;
+  height: 2px;
+  background: var(--accent);
+  border-radius: 5px;
+}
+.float-filters button:active,
+.float-top:active {
+  transform: scale(0.93);
+}
+.regular .appbar button[aria-label='展开底部导航'] {
+  background: #ffffffb8;
+  border-radius: 50%;
+  margin-right: 0;
+  height: 38px;
+  width: 38px;
+}
+.regular .appbar button[aria-label='展开底部导航'] svg {
+  width: 18px;
+}
+@media (max-width: 355px) {
+  .regular {
+    --float-size: 46px;
+    --float-edge: 12px;
+  }
+  .float-filters button {
+    font-size: 12px;
+  }
+  .float-filters button:last-child {
+    flex-basis: 39px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .regular nav,
+  .mail-float,
+  .compose-fab,
+  .mail-quick {
+    transition: none !important;
+  }
+}

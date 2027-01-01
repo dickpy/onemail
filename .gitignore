@@ -14,4 +14,7 @@ Thumbs.db
 .DS_Store
 .env
 .env.*
+mobile/.signing/
+*.p12
+*.jks
 *.secret

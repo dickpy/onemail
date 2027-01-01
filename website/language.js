@@ -1,4 +1,35 @@
 const translations = {
+  "手机端": "Mobile",
+  "通知": "Notifications",
+  "Android 正式版现已发布": "Android is now available",
+  "下载手机版，查看使用说明": "Download the app and read the guide",
+  "Windows 旧版升级提醒": "Windows upgrade notice",
+  "使用 0.1.11–0.1.14？查看一次性覆盖安装说明": "Using 0.1.11–0.1.14? Read the one-time installation guide",
+  "手机端下载 ｜ onemail": "Download for Android ｜ onemail",
+  "下载 Android 安装包": "Download the Android APK",
+  "所有邮箱，": "Every inbox,",
+  "随身带走。": "in your pocket.",
+  "工作和生活的来信放在一起。左滑处理邮件，长按批量整理。遇到长邮件，交给小邮提炼重点。": "Swipe to act on a message or hold to organize several. Ask your assistant to summarize long threads across work and personal mail.",
+  "下载 Android 版": "Download for Android",
+  "扫码打开下载页": "Scan to open on your phone",
+  "收件箱": "Inbox",
+  "阅读正文": "Reading view",
+  "手机端收件箱": "Mobile inbox",
+  "手机端邮件正文": "Mobile email reader",
+  "收件箱与阅读页预览": "Preview the inbox and reader",
+  "安装与使用": "Getting started",
+  "如何接入邮箱？": "How do I add a mailbox?",
+  "输入邮箱地址，选择服务商，填写客户端授权码。邮箱需支持 IMAP 和 SMTP，可在高级设置中修改服务器。": "Enter your email address, choose a provider and enter your app password. Your account must support IMAP and SMTP. Edit the servers in advanced settings.",
+  "从 Alpha 测试版迁移": "Moving from the alpha",
+  "正式版与测试版可以并存。请在正式版重新添加邮箱，确认邮件和草稿已妥善保存后再移除测试版。": "The release and alpha can coexist. Add your accounts again and keep the alpha until you have saved all drafts and messages.",
+  "如何使用小邮？": "How do I use the assistant?",
+  "在「我」的模型渠道里配置自己的模型和 API 密钥。使用助手时，选中的邮件内容会发送给你选择的模型服务商。": "Set up a provider and API key under your profile. Using the assistant sends the selected email content to the provider you choose.",
+  "后续如何更新？": "How do updates work?",
+  "在「我」中打开版本更新，检查并下载新版本，按系统提示确认安装。": "Open version updates in your profile, download the update and approve installation when prompted.",
+  "获取安装包与校验值": "Release and checksum",
+  "返回官网": "Back home",
+  "版本记录": "Release history",
+  "多邮箱收信、附件整理与智能回复，下载 onemail Android 正式版。": "Download onemail for Android to manage mail, attachments and assisted replies.",
   "新增三套动态主题「云端邮局」「橘猫值班中」「像素夜航」，可在设置的外观页或主题市场切换。": "Three animated themes are available in Appearance and the theme gallery — Sky Post, Tabby on Duty and Midnight Express.",
   "纸飞机随发信起飞，橘猫在收到新邮件时探头，夜班列车穿过像素城市。开启「减少动态效果」即可关闭动画。": "Send a paper plane, see the cat peek out at new mail or watch a train cross the skyline. Enable Reduce Motion to turn off animations.",
   "插画随阅读区留白自动收起，长邮件和多附件优先显示内容。三套主题均移除了邮件列表左侧的彩色竖条，保留未读加粗和选中底色。": "Artwork makes room for long messages and attachments. All three themes use bold unread text and a tinted selection without colored side bars.",
@@ -396,6 +427,32 @@ const translations = {
 }
 
 // Translate only authored UI. User-entered text and release numbers stay intact.
+const actions = document.querySelector('body > header .site-actions')
+if (actions && document.querySelector('nav a[href="/mobile"]')) {
+  const notices = document.createElement('div')
+  notices.className='notices'
+  notices.innerHTML=`<button class="notice-toggle" type="button" aria-label="通知" aria-expanded="false" aria-controls="site-notices">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 10a7 7 0 1 1 14 0c0 4 2 5 2 7H3c0-2 2-3 2-7ZM10 20q2 3 4 0"/></svg>
+  </button><section hidden id="site-notices"><strong>通知</strong>
+  <a href="/mobile"><b>Android 正式版现已发布</b><small>下载手机版，查看使用说明</small></a>
+  <a href="/changelog#upgrade-note"><b>Windows 旧版升级提醒</b><small>使用 0.1.11–0.1.14？查看一次性覆盖安装说明</small></a></section>`
+  actions.prepend(notices)
+  const toggle=notices.querySelector('button'), panel=notices.querySelector('section')
+  const key='onemail.notices.android100'
+  try {toggle.classList.toggle('unread', !localStorage.getItem(key))} catch {}
+  function show(open){
+    panel.hidden=!open
+    toggle.setAttribute('aria-expanded',String(open))
+    if(open){
+      toggle.classList.remove('unread')
+      try{localStorage.setItem(key,'1')} catch {}
+    }
+  }
+  toggle.onclick=()=>show(panel.hidden)
+  document.addEventListener('click',e=>{if(!notices.contains(e.target)||e.target.closest('a'))show(false)})
+  document.addEventListener('focusin',e=>{if(!notices.contains(e.target))show(false)})
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.hidden){show(false);toggle.focus()}})
+}
 const localeUrl = new URL(location.href)
 const requestedLanguage = localeUrl.searchParams.get('lang')
 let language = requestedLanguage

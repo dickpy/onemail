@@ -1,0 +1,264 @@
+.pocket {
+  display: grid;
+  grid-template-columns: 43% 57%;
+  align-items: center;
+  padding: clamp(40px, 6vh, 80px) max(6%, (100vw - 1240px)/2) 60px;
+  background:
+    linear-gradient(100deg, #fff7e8 10%, #fff7e8da 35%, #fff7e80a 85%),
+    var(--coast) center/cover;
+  color: #12392e;
+  overflow: hidden;
+}
+.pocket-copy {
+  padding-left: 3%;
+  position: relative;
+  z-index: 1;
+}
+.os {
+  line-height: 1.5;
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.12em;
+  color: #8e442b;
+}
+.pocket h1 {
+  font-size: clamp(50px, 5.3vw, 80px);
+  letter-spacing: -0.055em;
+  line-height: 1.2;
+  font-weight: 680;
+  margin: 22px 0;
+}
+.pocket-copy p {
+  font-size: clamp(15px, 1.21vw, 19px);
+  max-width: 23em;
+  line-height: 1.95;
+  color: #384e43;
+}
+.get-app {
+  margin: 36px 0 16px;
+  display: flex;
+  align-items: center;
+  gap: 28px;
+}
+.get-app figure {
+  width: auto;
+  margin: 0;
+  box-shadow: none;
+  flex: none;
+  display: block;
+  text-align: center;
+  font-size: 12px;
+}
+.get-app img {
+  width: 94px;
+  height: 94px;
+  aspect-ratio: 1;
+  display: block;
+  padding: 4px;
+  background: white;
+  border-radius: 8px;
+  margin: auto auto 4px;
+}
+.get-apk {
+  white-space: nowrap;
+  background: #143f33;
+  color: white;
+  display: inline-flex;
+  gap: 10px;
+  align-items: center;
+  padding: 16px 27px;
+  border-radius: 10px;
+  font-weight: 600;
+}
+.get-apk:hover {
+  color: white;
+  background: #28614e;
+}
+.get-app small {
+  display: block;
+  margin-top: 9px;
+  color: #536156;
+}
+.release-link {
+  font-size: 14px;
+  border-bottom: 1px solid #143f3355;
+}
+.release-link:after {
+  content: ' ↗';
+}
+.show-phones {
+  --phone: clamp(216px, min(23vw, 32vh), 325px);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  position: relative;
+}
+.show-phones input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.show-phones label {
+  cursor: pointer;
+  margin: 0 3px;
+  background: #fffdf0cf;
+  font-size: 14px;
+  border-radius: 24px;
+  padding: 8px 22px;
+  font-weight: 600;
+}
+.show-phones input:focus-visible + label {
+  outline: 2px solid #903111;
+}
+.show-phones input:checked + label {
+  color: #fff;
+  background: #163f33;
+}
+.phones {
+  width: 100%;
+  order: -1;
+  position: relative;
+  height: calc(var(--phone) * 2.27);
+  margin-bottom: 20px;
+}
+.phones img {
+  position: absolute;
+  width: var(--phone);
+  height: auto;
+  top: 0;
+  left: 50%;
+  transform: translateX(-83%);
+  border: 5px solid #26342f;
+  border-radius: calc(var(--phone) * 0.113);
+  box-shadow:
+    0 0 0 2px #a3aaa3,
+    0 24px 54px #16282340;
+  background: white;
+  z-index: 2;
+}
+#inbox:checked ~ .phones .reading,
+#reading:checked ~ .phones .inbox {
+  transform: translate(-11%, 5%) scale(0.91);
+  z-index: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .phones img {
+    transition:
+      transform 0.46s cubic-bezier(0.17, 0.71, 0.27, 1),
+      z-index 0.4s;
+  }
+}
+.install,
+body > footer {
+  width: min(1080px, 88%);
+  margin: auto;
+  color: #163f33;
+}
+.install {
+  display: grid;
+  grid-template-columns: 36% 64%;
+  padding: 80px 0 100px;
+}
+.install h2 {
+  font-size: 32px;
+  letter-spacing: -1.2px;
+}
+.install details {
+  padding: 21px 0;
+  border-bottom: 1px solid #163f3326;
+}
+.install details:first-child {
+  padding-top: 12px;
+}
+.install summary {
+  cursor: pointer;
+  font-size: 18px;
+  font-weight: 600;
+  list-style: none;
+}
+.install summary:after {
+  content: '+';
+  float: right;
+}
+.install details[open] summary:after {
+  content: '−';
+}
+.install p {
+  font-size: 15px;
+  color: #526158;
+  margin-top: 14px;
+  max-width: 38em;
+}
+@media (max-width: 940px) {
+  .pocket {
+    padding-inline: 4%;
+  }
+  .get-app {
+    gap: 12px;
+  }
+  .get-apk {
+    padding-inline: 14px;
+  }
+  .get-app figure {
+    font-size: 10px;
+  }
+}
+@media (max-width: 760px) {
+  .pocket {
+    grid-template-columns: 100%;
+    padding: 40px 5% 32px;
+    text-align: center;
+    background:
+      linear-gradient(#fff7e8 26%, #fff7e810 81%),
+      var(--coast) center bottom/auto 78% no-repeat,
+      #fff7e8;
+  }
+  .pocket-copy {
+    padding: 0;
+  }
+  .pocket h1 {
+    font-size: clamp(30px, 8.3vw, 46px);
+    margin: 14px 0;
+  }
+  .pocket h1 br {
+    display: none;
+  }
+  .pocket-copy p {
+    margin: auto;
+    font-size: 14px;
+  }
+  .get-app {
+    justify-content: center;
+    margin: 20px 0 4px;
+  }
+  .get-app figure {
+    display: none;
+  }
+  .get-apk {
+    padding: 13px 25px;
+  }
+  .get-app small,
+  .release-link {
+    font-size: 12px;
+  }
+  .show-phones {
+    --phone: min(50vw, 260px);
+    margin-top: 30px;
+  }
+  .phones img {
+    border-width: 4px;
+  }
+  .install {
+    display: block;
+    padding: 50px 0;
+  }
+  .install h2 {
+    font-size: 25px;
+    margin-bottom: 16px;
+  }
+  .install summary {
+    font-size: 16px;
+  }
+}

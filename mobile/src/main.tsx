@@ -1,0 +1,1720 @@
+import { Tasks, Rules, TaskEditor, RuleEditor } from './Sections'
+import { day, testRule, dueLabel } from './data'
+import { useState, useRef, useEffect, type ReactNode } from 'react'
+import { createRoot } from 'react-dom/client'
+import {
+  Mail,
+  CircleCheck,
+  Folder,
+  Zap,
+  UserRound,
+  Search,
+  LayoutGrid,
+  Bookmark,
+  Send,
+  ChevronRight,
+  ArrowLeft,
+  Plus,
+  RefreshCw,
+  Palette,
+  Check,
+  Star,
+  MailOpen,
+  Settings2,
+  Inbox,
+  Download,
+  SlidersHorizontal,
+  X,
+} from 'lucide-react'
+import { Assistant } from './Assistant'
+import {
+  blank,
+  DEMO,
+  examples,
+  initialMails,
+  local,
+  matches,
+  native,
+  type Channel,
+  reply,
+  type Letter,
+  type Draft,
+  type Task,
+  type Rule,
+  type Settings,
+  type FileItem,
+  type Theme,
+} from './data'
+import './style.css'
+import './interaction.css'
+import { Composer, Reader, FileIcon, hasDraft, useDraft } from './Mail'
+import { sizeLabel } from './data'
+import { ListChecks, PenLine, Hand, FileSearch, ArrowDown } from 'lucide-react'
+
+import { AttachmentPreview } from './AttachmentPreview'
+import { useGestures } from './gestures'
+import { usePullRefresh } from './PullRefresh'
+import {
+  AccountRow,
+  GestureEditor,
+  MessageMenu,
+  MessageRow,
+  RenameAccount,
+  type Pair,
+  type Command,
+} from './Inbox'
+import './inbox.css'
+import { Briefing, Daily, ReadingPrefs, LaterSheet, defaults, focusData, useClock, type Later } from './Focus'
+import { Unified, freshSession, type Session, type Transfer } from './Unified'
+import { Layers, BookOpen, Sunrise } from 'lucide-react'
+import { useWriting, WritingSettings } from './Writing'
+import { Feather } from 'lucide-react'
+import './studio.css'
+import { FileCenter, fileKey, type Entry } from './FileCenter'
+import {
+  AppBar,
+  MailDrawer,
+  RemoteList,
+  RemoteLetter,
+  type Location,
+  type Remote,
+  type MailView,
+  type FolderSession,
+} from './Navigation'
+import './navigation.css'
+import { Updates, useUpdates } from './Updates'
+import release from './release.json'
+import { CloudDownload } from 'lucide-react'
+import { Brand, MailBrands } from './Brands'
+import { MailSetup, Models, ModelSetup } from './Connections'
+import { FloatingMail, useMailScroll } from './FloatingMail'
+const tabs = ['邮件', '待办', '文件', '自动化', '我'] as const
+const icons = [Mail, CircleCheck, Folder, Zap, UserRound]
+const filters = ['全部', '未读', '星标', '有附件']
+const themes: Theme[] = ['云间', '晨杏', '松雾']
+type Pane =
+  | '文件夹'
+  | '服务器邮件'
+  | '邮件详情'
+  | '写邮件'
+  | '邮箱管理'
+  | '添加邮箱'
+  | '选择邮件'
+  | '编辑待办'
+  | '编辑规则'
+  | '新建待办'
+  | '新建规则'
+  | '模型渠道'
+  | '模型配置'
+  | '收发设置'
+  | '版本更新'
+  | '外观主题'
+  | '查看附件'
+  | '筛选邮件'
+  | '左滑操作'
+  | '邮箱备注'
+  | '今日简报'
+  | '收件箱偏好'
+  | '签名与常用回复'
+  | '所有邮箱'
+function useSaved<T>(key: string, init: T) {
+  const [value, set] = useState<T>(() => local(key, init))
+  useEffect(() => {
+    localStorage.setItem(key, JSON.stringify(value))
+  }, [key, value])
+  return [value, set] as const
+}
+type Criteria = { states: number[]; days: number; oldest: boolean }
+const initialCriteria: Criteria = { states: [], days: 0, oldest: false }
+function filterLetters(list: Letter[], criteria: Criteria) {
+  const since = criteria.days ? Date.now() - criteria.days * 86400000 : 0
+  const found = list.filter(
+    (m) =>
+      (!since || m.date >= since) &&
+      criteria.states.every((i) => [true, m.unread, m.star, m.files.length > 0][i]),
+  )
+  return criteria.oldest ? found.reverse() : found
+}
+function FilterSheet({
+  criteria,
+  results,
+  close,
+  apply,
+}: {
+  criteria: Criteria
+  results: Letter[]
+  close: () => void
+  apply: (c: Criteria) => void
+}) {
+  const [draft, set] = useState(criteria)
+  const toggle = (i: number) =>
+    set({
+      ...draft,
+      states: draft.states.includes(i) ? draft.states.filter((v) => v !== i) : [...draft.states, i],
+    })
+  return (
+    <div className="scrim" onClick={close}>
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-label="筛选邮件"
+        className="sheet criteria"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div>
+          <button onClick={close}>取消</button>
+          <h2>筛选邮件</h2>
+          <button className="blue" onClick={() => set(initialCriteria)}>
+            重置
+          </button>
+        </div>
+        <h3>
+          邮件状态 <small>同时满足所选条件</small>
+        </h3>
+        <div>
+          {filters.slice(1).map((f, i) => (
+            <button key={f} aria-pressed={draft.states.includes(i + 1)} onClick={() => toggle(i + 1)}>
+              {f}
+            </button>
+          ))}
+        </div>
+        <h3>收件时间</h3>
+        <div>
+          {[0, 1, 7, 30].map((d, i) => (
+            <button key={d} aria-pressed={draft.days === d} onClick={() => set({ ...draft, days: d })}>
+              {['不限', '24 小时', '近 7 天', '近 30 天'][i]}
+            </button>
+          ))}
+        </div>
+        <h3>排列方式</h3>
+        <div>
+          {['最新优先', '最早优先'].map((label, i) => (
+            <button
+              key={label}
+              aria-pressed={draft.oldest === !!i}
+              onClick={() => set({ ...draft, oldest: !!i })}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <button className="primary" onClick={() => apply(draft)}>
+          查看 {filterLetters(results, draft).length} 封邮件
+        </button>
+      </section>
+    </div>
+  )
+}
+function App() {
+  const [config, change] = useState<Settings>({ accounts: [], model: '' })
+  const [email, chooseMail] = useSaved('current', examples ? DEMO : '')
+  const [connecting, lock] = useState(false)
+  const [entry, setEntry] = useState<Transfer>()
+  const [epoch, restart] = useState(0)
+  const hub = useRef(freshSession())
+  const updates = useUpdates()
+  const [startTab, start] = useState(0)
+  function select(next: string, destination = 0) {
+    if (next === email) return
+    start(destination)
+    setEntry(undefined)
+    hub.current = freshSession()
+    chooseMail(next)
+    say('')
+  }
+  function transfer(to: Transfer) {
+    start(0)
+    setEntry(to)
+    chooseMail(to.email)
+    say('')
+    restart((n) => n + 1)
+  }
+  const [theme, setTheme] = useSaved<Theme>('theme', '云间')
+  const [ready, setReady] = useState(!window.Onemail)
+  const [toast, say] = useState('')
+  const undoRef = useRef<(() => void) | undefined>(undefined)
+  const timer = useRef<number>(0)
+  function notify(s: string, undo?: () => void) {
+    undoRef.current = undo
+    say(s)
+    clearTimeout(timer.current)
+    timer.current = window.setTimeout(() => say(''), 3200)
+  }
+  useEffect(() => {
+    if (ready) window.Onemail?.ready?.()
+  }, [ready])
+  async function reload(preferred?: string) {
+    if (!window.Onemail) return
+    const result = await native<Settings>('settings')
+    change(result)
+    const key = preferred || email
+    select(result.accounts.includes(key) ? key : examples ? DEMO : result.accounts[0] || '')
+  }
+  useEffect(() => {
+    void reload()
+      .catch((e) => notify(e.message))
+      .finally(() => setReady(true))
+  }, [])
+  return (
+    <main data-theme={theme}>
+      {ready && (
+        <MailBrands.Provider value={config.providers || {}}>
+          {!examples && (!email || !config.accounts.includes(email)) ? (
+            <section className="welcome">
+              <img src="/xiaoyou.png" alt="" width="78" height="78" />
+              <h1>添加第一个邮箱</h1>
+              <p>输入邮箱地址，自动匹配收发设置。</p>
+              <MailSetup
+                {...{ config, notify, busy: connecting, lock, reload }}
+                existing=""
+                close={() => {}}
+              />
+            </section>
+          ) : (
+            <Workspace
+              key={email + ':' + epoch}
+              hub={hub.current}
+              {...{
+                updates,
+                startTab,
+                entry,
+                transfer,
+                email,
+                select,
+                theme,
+                setTheme,
+                config,
+                notify,
+                reload,
+              }}
+            />
+          )}
+        </MailBrands.Provider>
+      )}
+      {toast && (
+        <div role="status" className="toast">
+          {toast}
+          {undoRef.current && (
+            <button
+              onClick={() => {
+                undoRef.current?.()
+                say('')
+              }}
+            >
+              撤销
+            </button>
+          )}
+        </div>
+      )}
+    </main>
+  )
+}
+type Props = {
+  entry?: Transfer
+  hub: Session
+  transfer: (to: Transfer) => void
+  email: string
+  updates: ReturnType<typeof useUpdates>
+  startTab: number
+  select: (key: string, destination?: number) => void
+  theme: Theme
+  setTheme: (theme: Theme) => void
+  config: Settings
+  notify: (msg: string, undo?: () => void) => void
+  reload: (preferred?: string) => Promise<void>
+}
+function Workspace({
+  updates,
+  startTab,
+  entry,
+  hub,
+  transfer,
+  email,
+  select,
+  theme,
+  setTheme,
+  config,
+  notify,
+  reload,
+}: Props) {
+  const demo = examples && email === DEMO
+  const [mails, replace] = useState<Letter[]>(() =>
+    demo ? local('demo', initialMails()) : entry?.list || [],
+  )
+  const [tasks, task] = useSaved<Task[]>(
+    email + '-tasks',
+    demo
+      ? ['确认新版首页设计', '准备周五评审材料', '核对四月报价'].map((title, i) => ({
+          title,
+          id: String(i),
+          source: String([0, 2, 4][i]),
+          due: day(i),
+          priority: i === 0,
+          done: false,
+        }))
+      : [],
+  )
+  const [rules, rule] = useSaved<Rule[]>(
+    email + '-rules',
+    demo ? [{ id: '0', word: '报价', action: 'todo', enabled: true }] : [],
+  )
+  const [processed, record] = useSaved<string[]>(email + '-seen', [])
+  const [tab, go] = useState<number>(startTab)
+  const [drawer, openDrawer] = useState(false)
+  const [mailView, destination] = useState<MailView>('收件箱')
+  const [folder, setFolder] = useState<Remote>()
+  const [remote, folders] = useState<Remote[]>()
+  const [remoteItem, setRemoteItem] = useState<Letter>()
+  const folderSession = useRef<FolderSession>({ limit: 30, query: '', offset: 0 })
+  const [recent, remember] = useSaved<string[]>(email + '-recentFiles', [])
+  const [favorites, starFile] = useSaved<string[]>(email + '-favoriteFiles', [])
+  const [selectFiles, chooseFiles] = useState(false)
+  function favorite(key: string) {
+    const saved = favorites.includes(key)
+    const set = (on: boolean) =>
+      starFile((old) => (on ? [key, ...old.filter((k) => k !== key)] : old.filter((k) => k !== key)))
+    set(!saved)
+    notify(saved ? '已取消收藏' : '已收藏到文件中心', () => set(saved))
+  }
+  function sendFiles(rows: Entry[]) {
+    if (rows.reduce((n, { f }) => n + Math.max(f.size, 0), 0) > 8388608)
+      return notify('附件合计不能超过 8 MB')
+    compose({
+      ...blank,
+      body: '请查收附件。',
+      subject: rows.length === 1 ? rows[0].f.name : '分享 ' + rows.length + ' 个附件',
+      attachments: rows.map(({ m, f }) => ({
+        name: f.name,
+        size: f.size,
+        source: { id: m.id, path: f.path },
+      })),
+    })
+  }
+  const [criteria, setCriteria] = useState<Criteria>(initialCriteria)
+  function filterBy(i: number) {
+    setCriteria({ ...initialCriteria, states: i ? [i] : [] })
+  }
+  const [search, searching] = useState(false)
+  const [query, find] = useState('')
+  const [pane, show] = useState<Pane>()
+  const [decision, confirmChange] = useState<{
+    title: string
+    detail: string
+    action: string
+    proceed: () => void
+  }>()
+  const [id, pick] = useState('')
+  const current = mails.find((m) => m.id === id)
+  const [file, preview] = useState<FileItem>()
+  const { draft, edit, ready: draftReady, status, persist } = useDraft(email, notify)
+  const [multi, selectMode] = useState(false)
+  const [ids, mark] = useState<string[]>([])
+  const [limit, setLimit] = useState(30)
+  const [networkError, setError] = useState('')
+  const [previewText, showText] = useState<string>()
+  const previewRequest = useRef(0)
+  const [history, trail] = useState<Pane[]>([])
+  const [sequence, order] = useState<string[]>([])
+  const index = sequence.indexOf(id)
+  const scrollOffsets = useRef<number[]>([])
+  const [pair, savePair] = useSaved<Pair>('swipe-actions', ['todo', 'read'])
+  const [pins, setPins] = useSaved<string[]>(email + '-pins', [])
+  const [aliases, setAliases] = useSaved<Record<string, string>>('mail-aliases', {})
+  const [rename, setRename] = useState('')
+  const [menu, menuFor] = useState<Letter>()
+  const writing = useWriting(email)
+  const [savedPrefs, savePrefs] = useSaved('display-prefs', defaults)
+  const prefs = { ...defaults, ...savedPrefs }
+  const [vip, setVip] = useSaved<string[]>(email + '-vip', [])
+  const [later, reschedule] = useSaved<Later>(email + '-later', {})
+  const now = useClock()
+  const focus = focusData(mails, tasks, vip, pins, later, now)
+  const [scheduling, schedule] = useState<Letter>()
+  const [briefTab, briefOn] = useState(0)
+  function showBrief(i = 0) {
+    briefOn(i)
+    show('今日简报')
+  }
+  function changeTime(m: Letter, t: number) {
+    const before = later[m.id]
+    function write(time: number) {
+      reschedule((prev) => {
+        const next = { ...prev }
+        if (time) next[m.id] = time
+        else delete next[m.id]
+        return next
+      })
+    }
+    write(t)
+    schedule(undefined)
+    notify(t ? '已延后至 ' + dueLabel(t) : before > now ? '已移回收件箱' : '已完成跟进', () => write(before))
+  }
+  function toggleVip(address: string) {
+    if (!address) return notify('发件人地址为空')
+    const key = address.toLowerCase()
+    const was = vip.includes(key)
+    const toggle = (add: boolean) =>
+      setVip((prev) => (add ? [...new Set([...prev, key])] : prev.filter((v) => v !== key)))
+    toggle(!was)
+    notify(was ? '已移除重要联系人' : '已设为重要联系人', () => toggle(was))
+  }
+  function showHub() {
+    Object.assign(hub, freshSession())
+    show('所有邮箱')
+  }
+  function revisitHub() {
+    if (hub.sources[email]) hub.sources[email].list = mails.slice(0, 30)
+  }
+  const [scope, setScope] = useState('不限')
+  const [sender, setSender] = useState('')
+  const beforeSearch = useRef(0)
+  function clearSearch() {
+    if (search)
+      requestAnimationFrame(() => {
+        home.current?.scrollTo(0, beforeSearch.current)
+        browsing.reset(home.current?.scrollTop)
+      })
+    find('')
+    searching(false)
+    setScope('不限')
+    setSender('')
+  }
+  const [lastSync, setTime] = useState<number>()
+
+  function switchTab(next: number) {
+    if (next !== tab) chooseFiles(false)
+    scrollOffsets.current[tab] = home.current?.scrollTop || 0
+    go(next)
+    requestAnimationFrame(() => {
+      home.current?.scrollTo(0, next === tab ? 0 : scrollOffsets.current[next] || 0)
+      browsing.reset(home.current?.scrollTop)
+    })
+  }
+  function finish() {
+    selectMode(false)
+    mark([])
+  }
+  function toggle(id: string) {
+    mark((list) => (list.includes(id) ? list.filter((v) => v !== id) : [...list, id]))
+  }
+  function push(p: Pane) {
+    if (pane) trail([...history, pane])
+    show(p)
+  }
+  function dismiss() {
+    trail([])
+    show(undefined)
+  }
+  async function bulk(field: 'star' | 'unread', value: boolean) {
+    if (!ids.length) return
+    if (!demo) await native('flag', { email, ids, flag: field, value })
+    replace((all) => all.map((m) => (ids.includes(m.id) ? { ...m, [field]: value } : m)))
+    notify('已更新 ' + ids.length + ' 封邮件')
+    finish()
+  }
+  function batchTodo() {
+    const add = mails.filter((m) => ids.includes(m.id) && !tasks.some((t) => t.source === m.id))
+    task([
+      ...add.map((m) => ({ title: m.subject, id: 'batch-' + m.id, source: m.id, done: false })),
+      ...tasks,
+    ])
+    notify('已新增 ' + add.length + ' 件待办')
+    finish()
+  }
+  const [ai, open] = useState(false)
+  const [context, setContext] = useState<Letter>()
+  const [busy, wait] = useState(false)
+  const [channel, editChannel] = useState<Channel>()
+  const [editingEmail, configure] = useState('')
+  const [connecting, lock] = useState(false)
+  const connections = { config, notify, busy: connecting, lock, reload, close }
+  const home = useRef<HTMLDivElement>(null)
+  const mailList = tab === 0 && !multi && !search
+  const browsing = useMailScroll(mailList && prefs.autoFold)
+  function toTop() {
+    browsing.reset(home.current?.scrollTop)
+    home.current?.scrollTo({
+      top: 0,
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+    })
+  }
+  function quick(i: number) {
+    if (!filter && i) browsing.origin.current = home.current?.scrollTop || 0
+    filterBy(i)
+    const scroll = !i && filter ? browsing.origin.current : 0
+    browsing.reset(scroll)
+    requestAnimationFrame(() => home.current?.scrollTo(0, scroll))
+  }
+  const pull = usePullRefresh(
+    (tab === 0 || tab === 2) && !ai && !pane && !drawer && !multi && !selectFiles && !search && !busy,
+    () => run(sync),
+  )
+  const control = useGestures(ai, open, multi, (id) => {
+    mark([id])
+    selectMode(true)
+  })
+  useEffect(() => {
+    control.reveal('')
+  }, [pane, tab, ai, multi, menu, decision, drawer])
+  const unread = mails.filter((m) => m.unread && !(later[m.id] > now)).length
+  const term = query.trim().toLowerCase()
+  const results = mails.filter((m) => {
+    if (!search && later[m.id] > now) return false
+    if (!search && mailView === '重要联系人' && !vip.includes(m.email.toLowerCase())) return false
+    if (!search && mailView === '已置顶' && !pins.includes(m.id)) return false
+    if (sender) return m.email === sender
+    if (!term) return true
+    const files = m.files.some((f) => f.name.toLowerCase().includes(term))
+    if (scope === '附件名') return files
+    if (scope === '发件人') return m.email.toLowerCase().includes(term) || m.name.toLowerCase().includes(term)
+    if (scope === '主题') return m.subject.toLowerCase().includes(term)
+    return matches(m, query) || files
+  })
+  const pinnedIds = new Set(pins)
+  const selected = filterLetters(results, criteria).sort(
+    (a, b) =>
+      Number(!!later[b.id] && later[b.id] <= now) - Number(!!later[a.id] && later[a.id] <= now) ||
+      Number(pinnedIds.has(b.id)) - Number(pinnedIds.has(a.id)),
+  )
+  const bySource = new Map(tasks.filter((t) => t.source).map((t) => [t.source, t]))
+  const advanced = criteria.states.length > 1 || !!criteria.days || criteria.oldest
+  const filter = advanced ? -1 : criteria.states[0] || 0
+  const [editingTask, editTask] = useState<Task>()
+  const [editingRule, editRule] = useState<Rule>()
+  function saveTask(t: Task) {
+    task((prev) =>
+      prev.some((x) => x.id === t.id) ? prev.map((x) => (x.id === t.id ? t : x)) : [t, ...prev],
+    )
+    close()
+  }
+  function saveRule(r: Rule) {
+    rule((prev) =>
+      prev.some((x) => x.id === r.id) ? prev.map((x) => (x.id === r.id ? r : x)) : [r, ...prev],
+    )
+    close()
+  }
+  function removeTask(t: Task) {
+    task((prev) => prev.filter((x) => x.id !== t.id))
+    notify('已删除待办', () =>
+      task((prev) =>
+        prev.some((x) => x.id === t.id || (t.source && x.source === t.source)) ? prev : [t, ...prev],
+      ),
+    )
+  }
+  function removeRule(r: Rule) {
+    rule((prev) => prev.filter((x) => x.id !== r.id))
+    notify('已删除规则', () => rule((prev) => [r, ...prev]))
+  }
+  function close() {
+    if (pane === '写邮件') {
+      if (busy) return
+      persist()
+    }
+    if (history.at(-1) === '所有邮箱') revisitHub()
+    show(history[history.length - 1])
+    trail(history.slice(0, -1))
+  }
+  function enter(m?: Letter) {
+    dismiss()
+    setContext(m)
+    open(true)
+  }
+  function back() {
+    if (drawer) openDrawer(false)
+    else if (scheduling) schedule(undefined)
+    else if (control.revealed) control.reveal('')
+    else if (menu) menuFor(undefined)
+    else if (decision) confirmChange(undefined)
+    else if (pane && !connecting) close()
+    else if (connecting) return true
+    else if (ai) open(false)
+    else if (multi) finish()
+    else if (selectFiles) chooseFiles(false)
+    else if (browsing.folded) browsing.reset(home.current?.scrollTop)
+    else if (tab === 0 && search) {
+      clearSearch()
+    } else if (tab) switchTab(0)
+    else if (mailView !== '收件箱') navigate('收件箱')
+    else return false
+    return true
+  }
+  useEffect(() => {
+    if (pane === '写邮件') return
+    window.mobileBack = back
+    return () => {
+      delete window.mobileBack
+    }
+  })
+  useEffect(() => {
+    function key(e: KeyboardEvent) {
+      if (e.key === 'Escape' && window.mobileBack?.()) e.preventDefault()
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [])
+  async function run(fn: () => Promise<void>) {
+    if (busy) return
+    wait(true)
+    try {
+      await fn()
+    } catch (e) {
+      notify((e as Error).message)
+    } finally {
+      wait(false)
+    }
+  }
+  function patch(m: Letter, values: Partial<Letter>) {
+    replace((list) => list.map((item) => (item.id === m.id ? { ...item, ...values } : item)))
+  }
+  async function flag(m: Letter, field: 'unread' | 'star', value = !m[field]) {
+    patch(m, { [field]: value })
+    if (!demo)
+      try {
+        await native('flag', { email, id: m.id, flag: field, value })
+      } catch (e) {
+        patch(m, { [field]: m[field] })
+        notify((e as Error).message)
+      }
+  }
+  async function apply(list: Letter[], active = rules, force = false) {
+    const fresh = list.filter((m) => force || !processed.includes(m.id))
+    const hit = (m: Letter, action: Rule['action']) =>
+      active.some((r) => r.enabled && (r.action === action || r.action === 'both') && testRule(r, m))
+    const stars = fresh.filter((m) => !m.star && hit(m, 'star')).map((m) => m.id)
+    if (stars.length) {
+      if (!demo) await native('flag', { email, ids: stars, flag: 'star', value: true })
+      replace((prev) => prev.map((m) => (stars.includes(m.id) ? { ...m, star: true } : m)))
+    }
+    const added = fresh.filter((m) => hit(m, 'todo') && !tasks.some((t) => t.source === m.id))
+    if (added.length)
+      task((prev) => [
+        ...added
+          .filter((m) => !prev.some((t) => t.source === m.id))
+          .map((m) => ({ id: 'auto' + m.id, title: m.subject, source: m.id, done: false })),
+        ...prev,
+      ])
+    record([...new Set([...list.map((m) => m.id), ...processed])].slice(0, 300))
+    if (force)
+      notify('已检查 ' + list.length + ' 封，新增 ' + added.length + ' 件待办、' + stars.length + ' 个星标')
+  }
+  async function sync(count = limit) {
+    setError('')
+    try {
+      const retain = [
+        ...new Set([
+          ...Object.keys(later).sort((a, b) => later[a] - later[b]),
+          ...pins,
+          ...[...favorites, ...recent].map((k) => k.split('|')[0]),
+        ]),
+      ].slice(0, 100)
+      const list = demo ? mails : await native<Letter[]>('sync', { email, limit: count, retain })
+      const byId = new Map(mails.map((m) => [m.id, m]))
+      if (!demo) replace(list.map((m) => ({ ...byId.get(m.id), ...m })))
+      if (count <= limit) await apply(list.slice(0, count))
+      else record([...new Set([...processed, ...list.map((m) => m.id)])].slice(-300))
+      setTime(Date.now())
+      setLimit(count)
+    } catch (error) {
+      setError((error as Error).message)
+      throw error
+    }
+  }
+  useEffect(() => {
+    if (entry && !demo) {
+      const target = entry.list.find((m) => m.id === entry.id)
+      if (target) {
+        trail(['所有邮箱'])
+        order(entry.list.map((m) => m.id))
+        void run(() => read(target))
+        return
+      }
+    }
+    if (!demo) void run(sync)
+  }, [])
+  useEffect(() => {
+    if (demo) localStorage.setItem('demo', JSON.stringify(mails))
+  }, [mails])
+  async function read(m: Letter, forAI: boolean | 'reply' = false) {
+    if (!forAI) {
+      open(false)
+      pick(m.id)
+      show('邮件详情')
+    }
+    if (m.body === undefined && !demo) {
+      const data = await native<Pick<Letter, 'body' | 'html' | 'inline' | 'files' | 'thread' | 'replyTo'>>(
+        'read',
+        {
+          email,
+          id: m.id,
+        },
+      )
+      const values = { ...data, body: data.body || '没有可显示的纯文本正文', files: data.files }
+      patch(m, values)
+      m = { ...m, ...values }
+    }
+    if (forAI === 'reply') compose(reply(m))
+    else if (forAI) enter(m)
+    else if (m.unread) void flag(m, 'unread', false)
+  }
+  function view(m: Letter) {
+    if (busy) return
+    if (pane === '今日简报') trail(['今日简报'])
+    if (pane === '查看附件') trail(history.at(-1) === '邮件详情' ? history.slice(0, -1) : [])
+    if (pane === '今日简报') order((briefTab === 2 ? focus.waiting : focus.urgent).map((x) => x.id))
+    else if (pane !== '邮件详情')
+      order((tab === 0 && !ai && selected.some((a) => a.id === m.id) ? selected : mails).map((x) => x.id))
+    void run(() => read(m))
+  }
+  function compose(next: Draft) {
+    if (!draftReady) return notify('请稍候，正在读取草稿')
+    function startReply() {
+      edit(next)
+      push('写邮件')
+    }
+    if (!hasDraft(draft)) return startReply()
+    confirmChange({
+      title: '替换当前草稿？',
+      detail: '草稿「' + (draft.subject || draft.to || '无主题') + '」和已选附件将被替换。',
+      action: next.attachments?.length ? '替换并写邮件' : '替换并编辑回复',
+      proceed: startReply,
+    })
+  }
+  function attach(m: Letter, f: FileItem) {
+    const key = fileKey(m, f)
+    remember((list) => [key, ...list.filter((v) => v !== key)].slice(0, 40))
+    pick(m.id)
+    previewRequest.current++
+    preview(f)
+    showText(undefined)
+    push('查看附件')
+  }
+  function mailAction(m: Letter, cmd: Command) {
+    menuFor(undefined)
+    control.reveal('')
+    const existing = bySource.get(m.id)
+    switch (cmd) {
+      case 'vip':
+        toggleVip(m.email)
+        return
+      case 'later':
+        if (later[m.id] && later[m.id] <= now) changeTime(m, 0)
+        else schedule(m)
+        return
+      case 'more':
+        menuFor(m)
+        return
+      case 'select':
+        mark([m.id])
+        selectMode(true)
+        return
+      case 'sender':
+        beforeSearch.current = home.current?.scrollTop || 0
+        filterBy(0)
+        setScope('发件人')
+        find(m.email)
+        setSender(m.email)
+        searching(true)
+        home.current?.scrollTo(0, 0)
+        return
+      case 'ask':
+      case 'reply':
+        if (busy) return notify('正在处理邮件，请稍后再试')
+        void run(() => read(m, cmd === 'ask' ? true : 'reply'))
+        return
+      case 'read':
+      case 'star': {
+        if (busy) return notify('正在同步，请稍后再试')
+        const field = cmd === 'read' ? 'unread' : 'star'
+        void flag(m, field)
+        return
+      }
+      case 'pin': {
+        const was = pinnedIds.has(m.id)
+        setPins((prev) => (was ? prev.filter((v) => v !== m.id) : [m.id, ...prev]))
+        if (!was) home.current?.scrollTo(0, 0)
+        notify(was ? '已取消置顶' : '已在本机置顶', () =>
+          setPins((prev) => (was ? [...new Set([...prev, m.id])] : prev.filter((v) => v !== m.id))),
+        )
+        return
+      }
+      case 'todo':
+        if (existing) {
+          editTask(existing)
+          show('编辑待办')
+        } else addTask(m.subject, m.id)
+    }
+  }
+  function removeAccount(a: string) {
+    confirmChange({
+      title: '从手机移除邮箱？',
+      detail: a + ' 的本机草稿、待办和规则将一并删除。服务器上的邮件会保留。',
+      action: '移除邮箱',
+      proceed: () =>
+        run(async () => {
+          await native('remove', { email: a })
+          for (const suffix of [
+            '-tasks',
+            '-rules',
+            '-seen',
+            '-pins',
+            '-vip',
+            '-later',
+            '-recentFiles',
+            '-favoriteFiles',
+          ])
+            localStorage.removeItem(a + suffix)
+          delete hub.sources[a]
+          const next = { ...aliases }
+          delete next[a]
+          localStorage.setItem('mail-aliases', JSON.stringify(next))
+          setAliases(next)
+          await reload()
+        }),
+    })
+  }
+  function addTask(title: string, source?: string) {
+    const id = String(Date.now())
+    task([{ title, source, id, done: false }, ...tasks])
+    notify('已加入待办', () => task((prev) => prev.filter((t) => t.id !== id)))
+  }
+  function row(icon: ReactNode, title: string, fn: () => void, info?: string) {
+    return (
+      <button className="row" onClick={fn}>
+        {icon}
+        <span>{title}</span>
+        <small>{info}</small>
+        <ChevronRight />
+      </button>
+    )
+  }
+  function empty(label: string) {
+    return (
+      <div className="empty">
+        <Inbox />
+        {label}
+      </div>
+    )
+  }
+  function navigate(to: Location) {
+    openDrawer(false)
+    switch (to) {
+      case '所有邮箱':
+        return showHub()
+      case '稍后处理':
+        return showBrief(2)
+      case '今日简报':
+        return showBrief()
+      case '文件中心':
+        return switchTab(2)
+      case '本机草稿':
+        if (!draftReady) return notify('正在读取草稿，请稍后再试')
+        return show('写邮件')
+      case '添加邮箱':
+      case '邮箱管理':
+      case '收件箱偏好':
+        return show(to)
+    }
+    browsing.origin.current = 0
+    clearSearch()
+    destination(to === '重要联系人' || to === '已置顶' ? to : '收件箱')
+    filterBy(to === '未读邮件' ? 1 : to === '星标邮件' ? 2 : 0)
+    switchTab(0)
+    requestAnimationFrame(() => home.current?.scrollTo(0, 0))
+  }
+  const account = aliases[email] || (demo ? '体验账号' : email)
+  const normal = mailView === '收件箱'
+  const heading = tab === 0 ? mailView : tab === 2 ? '文件中心' : tabs[tab]
+  const inbox = mails.filter((m) => !(later[m.id] > now))
+  const screen = [
+    <>
+      {multi && (
+        <div className="title selection-title">
+          <h2>已选 {ids.length} 封</h2>
+          <i />
+          <button onClick={() => mark(ids.length === selected.length ? [] : selected.map((m) => m.id))}>
+            {ids.length === selected.length ? '取消全选' : '全选'}
+          </button>
+          <button onClick={finish}>完成</button>
+        </div>
+      )}
+      {!multi && !search && normal && prefs.digest && <Daily data={focus} open={() => showBrief()} />}
+      {!multi && (
+        <div className="filters">
+          {filters.map((f, i) => (
+            <button key={f} aria-pressed={filter === i} disabled={multi} onClick={() => quick(i)}>
+              {f}
+            </button>
+          ))}
+          <i />
+          <button
+            aria-label="多选"
+            onClick={() => {
+              mark([])
+              selectMode(true)
+            }}
+          >
+            <ListChecks />
+          </button>
+          <button aria-label="筛选" aria-pressed={advanced} onClick={() => show('筛选邮件')}>
+            <SlidersHorizontal />
+          </button>
+          <button disabled={busy || multi} aria-label="刷新" onClick={() => run(sync)}>
+            <RefreshCw className={busy ? 'spin' : ''} />
+          </button>
+        </div>
+      )}
+      {advanced && !multi && (
+        <button className="active-filter" aria-label="清除筛选" onClick={() => quick(0)}>
+          {[
+            ...criteria.states.map((i) => filters[i]),
+            criteria.days ? '近 ' + criteria.days + ' 天' : '',
+            criteria.oldest ? '最早优先' : '',
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+          <i /> {selected.length} 封 <X />
+        </button>
+      )}
+      {networkError && (
+        <button className="warning" onClick={() => run(sync)}>
+          <RefreshCw />
+          {networkError} · 重试
+        </button>
+      )}
+      {hasDraft(draft) && !multi && !search && (
+        <button className="draft-return" onClick={() => show('写邮件')}>
+          <PenLine />
+          草稿<span>{draft.subject || draft.to || '继续写邮件'}</span>
+          <ChevronRight />
+        </button>
+      )}
+      {!multi && !search && normal && !prefs.digest && (
+        <button className="focus-link" onClick={() => showBrief()}>
+          <Sunrise />
+          今日简报
+          <i />
+          {focus.waiting.length ? focus.waiting.length + ' 封稍后处理' : ''}
+          <ChevronRight />
+        </button>
+      )}
+      {selected.map((m) => (
+        <MessageRow
+          key={m.id}
+          compact={prefs.compact}
+          hidden={prefs.hide}
+          vip={vip.includes(m.email.toLowerCase())}
+          due={!!later[m.id] && later[m.id] <= now}
+          message={m}
+          pinned={pinnedIds.has(m.id)}
+          exists={bySource.has(m.id)}
+          act={(cmd) => mailAction(m, cmd)}
+          control={control}
+          pair={pair}
+          multi={multi}
+          checked={ids.includes(m.id)}
+          view={() => (multi ? toggle(m.id) : view(m))}
+          attach={(f) => attach(m, f)}
+        />
+      ))}
+      {!selected.length &&
+        !networkError &&
+        empty(busy ? '同步中…' : query ? '未找到匹配的邮件' : '这里暂时没有邮件')}
+      {!demo && mails.length >= limit && limit < 150 && (
+        <button className="load" disabled={busy || multi} onClick={() => run(() => sync(limit + 30))}>
+          <ArrowDown />
+          加载更早邮件
+        </button>
+      )}
+      {lastSync && <p className="sync-time">更新于 {new Date(lastSync).toTimeString().slice(0, 5)}</p>}
+    </>,
+    <Tasks
+      items={tasks}
+      mails={mails}
+      save={task}
+      view={view}
+      remove={removeTask}
+      edit={(t) => {
+        editTask(t)
+        show(t.id ? '编辑待办' : '新建待办')
+      }}
+    />,
+    <FileCenter
+      {...{ mails, attach, favorites, favorite, recent, busy }}
+      select={selectFiles}
+      done={() => chooseFiles(false)}
+      send={sendFiles}
+      more={!demo && mails.length >= limit && limit < 150 ? () => run(() => sync(limit + 30)) : undefined}
+    />,
+    <Rules
+      items={rules}
+      mails={mails}
+      save={rule}
+      remove={removeRule}
+      edit={(r) => {
+        editRule(r)
+        show(r.id ? '编辑规则' : '新建规则')
+      }}
+      apply={() => run(() => apply(mails, rules, true))}
+    />,
+    <>
+      <div className="profile">
+        <Brand email={email} />
+        <div>
+          <b>{aliases[email] || (demo ? '体验账号' : email.split('@')[0])}</b>
+          <small>{demo ? '演示邮件 · 不会实际发信' : email}</small>
+        </div>
+      </div>
+      <div className="overview">
+        <button
+          onClick={() => {
+            navigate('未读邮件')
+          }}
+        >
+          <b>{unread}</b>未读
+        </button>
+        <button onClick={() => switchTab(1)}>
+          <b>{tasks.filter((t) => !t.done).length}</b>待办事项
+        </button>
+        <button onClick={() => switchTab(2)}>
+          <b>{mails.reduce((n, m) => n + m.files.length, 0)}</b>邮件附件
+        </button>
+      </div>
+      {row(<Mail />, '邮箱管理', () => show('邮箱管理'), config.accounts.length + ' 个账号')}
+      {row(<BookOpen />, '收件箱偏好', () => show('收件箱偏好'), prefs.compact ? '紧凑' : '舒适')}
+      {row(
+        <Feather />,
+        '签名与常用回复',
+        () => show('签名与常用回复'),
+        writing.saved?.signature ? '已设签名' : '',
+      )}
+      {row(<Hand />, '左滑操作', () => show('左滑操作'), '自定义')}
+      {row(<Palette />, '外观主题', () => show('外观主题'), theme)}
+      {row(<Settings2 />, '模型渠道', () => show('模型渠道'), config.model || '本地助手')}
+      {row(
+        <CloudDownload />,
+        '版本更新',
+        () => show('版本更新'),
+        updates.offer?.available ? '有新版本 · ' + updates.offer.version : release.version,
+      )}
+      <p className="about">
+        onemail · {release.version}
+        <br />
+        点左下角的小邮或向右滑进入助手，左滑返回。
+      </p>
+    </>,
+  ][tab]
+  return (
+    <div className={'workspace' + (prefs.compact ? ' compact' : '')} {...control.handlers}>
+      <div
+        inert={drawer || !!pane || !!decision || !!menu || !!scheduling}
+        aria-hidden={drawer || !!pane || !!decision || !!menu || !!scheduling}
+        className={'slider ' + (ai ? 'in-ai' : '')}
+      >
+        <Assistant
+          open={ai}
+          context={context}
+          setContext={setContext}
+          model={config.model}
+          identity={
+            (config.active || '') + '|' + (config.channels?.find((c) => c.id === config.active)?.base || '')
+          }
+          configure={() => show('模型渠道')}
+          {...{ mails, tasks, view, compose, notify }}
+          choose={() => show('选择邮件')}
+        />
+        <section
+          className={
+            'screen regular' +
+            (mailList ? ' mail-list' : '') +
+            (browsing.folded ? ' browsing' : '') +
+            (search && tab === 0 && !multi ? ' searching' : '')
+          }
+          aria-hidden={ai}
+          inert={ai}
+        >
+          {!multi && (
+            <AppBar
+              title={heading}
+              account={account}
+              open={() => openDrawer(true)}
+              unread={
+                tab === 0 && normal ? unread : tab === 1 ? tasks.filter((t) => !t.done).length : undefined
+              }
+            >
+              {tab === 0 && (
+                <>
+                  {browsing.folded && (
+                    <button aria-label="展开底部导航" onClick={() => browsing.reset(home.current?.scrollTop)}>
+                      <LayoutGrid />
+                    </button>
+                  )}
+                  <button
+                    aria-label="搜索"
+                    onClick={() => {
+                      beforeSearch.current = home.current?.scrollTop || 0
+                      searching(true)
+                      home.current?.scrollTo(0, 0)
+                    }}
+                  >
+                    <Search />
+                  </button>
+                </>
+              )}
+              {tab === 1 && (
+                <button
+                  className="bar-action"
+                  onClick={() => {
+                    editTask({ title: '', done: false, id: '' })
+                    show('新建待办')
+                  }}
+                >
+                  <Plus />
+                  新增
+                </button>
+              )}
+              {tab === 2 && (
+                <button
+                  className="bar-action"
+                  onClick={() => {
+                    chooseFiles(!selectFiles)
+                  }}
+                >
+                  {selectFiles ? '完成' : '多选'}
+                </button>
+              )}
+              {tab === 3 && (
+                <button
+                  className="bar-action"
+                  onClick={() => {
+                    editRule({ word: '', enabled: true, id: '', action: 'todo' })
+                    show('新建规则')
+                  }}
+                >
+                  <Plus />
+                  新增
+                </button>
+              )}
+              {tab === 4 && (
+                <button aria-label="管理账号" onClick={() => show('邮箱管理')}>
+                  <Settings2 />
+                </button>
+              )}
+            </AppBar>
+          )}
+          {tab === 0 && search && !multi && (
+            <div className="search-panel">
+              <div className="search">
+                <div className="mail-query">
+                  <Search />
+                  <input
+                    autoFocus={!sender}
+                    placeholder="搜索发件人、主题"
+                    value={query}
+                    onChange={(e) => {
+                      find(e.target.value)
+                      setSender('')
+                      home.current?.scrollTo(0, 0)
+                    }}
+                  />
+                  {query && (
+                    <button
+                      aria-label="清空搜索"
+                      onClick={() => {
+                        setSender('')
+                        find('')
+                      }}
+                    >
+                      <X />
+                    </button>
+                  )}
+                </div>
+                <button onClick={clearSearch}>取消</button>
+              </div>
+              <div className="search-types">
+                {['不限', '发件人', '主题', '附件名'].map((k) => (
+                  <button
+                    key={k}
+                    aria-pressed={scope === k}
+                    onClick={() => {
+                      setSender('')
+                      setScope(k)
+                      home.current?.scrollTo(0, 0)
+                    }}
+                  >
+                    {k}
+                  </button>
+                ))}
+                <i />
+                <small>{selected.length} 封</small>
+              </div>
+            </div>
+          )}
+          {pull.hint}
+          <div className="scroll content" ref={home} {...pull.handlers} onScroll={browsing.onScroll}>
+            {screen}
+          </div>
+          {mailList && (
+            <FloatingMail
+              folded={browsing.folded}
+              filter={filter}
+              quick={quick}
+              advanced={() => show('筛选邮件')}
+              top={toTop}
+              draft={hasDraft(draft)}
+              ready={draftReady}
+              hidden={!!control.revealed}
+              compose={() => show('写邮件')}
+            />
+          )}
+          {multi ? (
+            <div className="bulk">
+              <button disabled={!ids.length || busy} onClick={() => run(() => bulk('unread', false))}>
+                <MailOpen />
+                已读
+              </button>
+              <button disabled={!ids.length || busy} onClick={() => run(() => bulk('unread', true))}>
+                <Mail />
+                未读
+              </button>
+              <button disabled={!ids.length || busy} onClick={() => run(() => bulk('star', true))}>
+                <Star />
+                星标
+              </button>
+              <button disabled={!ids.length || busy} onClick={batchTodo}>
+                <CircleCheck />
+                转待办
+              </button>
+            </div>
+          ) : (
+            <nav inert={browsing.folded || selectFiles} aria-hidden={browsing.folded || selectFiles}>
+              <button className="pet" aria-label="小邮" onClick={() => open(true)}>
+                <img src="/xiaoyou.png" alt="" />
+                <b>小邮</b>
+              </button>
+              <div>
+                {tabs.map((label, i) => {
+                  const Icon = icons[i]
+                  return (
+                    <button
+                      aria-label={label}
+                      aria-current={tab === i ? 'page' : undefined}
+                      key={label}
+                      onClick={() => {
+                        switchTab(i)
+                      }}
+                    >
+                      <span>
+                        <Icon />
+                        {i === 1 && tasks.some((t) => !t.done) && <sup />}
+                        {i === 4 && updates.offer?.available && <sup />}
+                      </span>
+                      {tab !== i && label}
+                    </button>
+                  )
+                })}
+              </div>
+            </nav>
+          )}
+        </section>
+      </div>
+      {drawer && (
+        <MailDrawer
+          {...{ email, aliases, remote, navigate }}
+          update={folders}
+          accounts={config.accounts}
+          close={() => openDrawer(false)}
+          select={(a) => {
+            openDrawer(false)
+            select(a, tab)
+          }}
+          folder={(f) => {
+            openDrawer(false)
+            setFolder(f)
+            folderSession.current = { limit: 30, query: '', offset: 0 }
+            show('文件夹')
+          }}
+          active={
+            tab === 2
+              ? '文件中心'
+              : tab !== 0
+                ? ''
+                : !normal
+                  ? mailView
+                  : filter === 1
+                    ? '未读邮件'
+                    : filter === 2
+                      ? '星标邮件'
+                      : '收件箱'
+          }
+          counts={{
+            收件箱: inbox.length,
+            未读邮件: unread,
+            星标邮件: inbox.filter((m) => m.star).length,
+            重要联系人: inbox.filter((m) => vip.includes(m.email.toLowerCase())).length,
+            已置顶: inbox.filter((m) => pins.includes(m.id)).length,
+            稍后处理: focus.waiting.length,
+            本机草稿: hasDraft(draft) ? 1 : 0,
+            文件中心: mails.reduce((n, m) => n + m.files.length, 0),
+          }}
+        />
+      )}
+      {scheduling && (
+        <LaterSheet
+          m={scheduling}
+          until={later[scheduling.id]}
+          close={() => schedule(undefined)}
+          save={(time) => changeTime(scheduling, time)}
+        />
+      )}
+      {menu && (
+        <MessageMenu
+          message={menu}
+          vip={vip.includes(menu.email.toLowerCase())}
+          due={!!later[menu.id] && later[menu.id] <= now}
+          pinned={pinnedIds.has(menu.id)}
+          exists={bySource.has(menu.id)}
+          act={(cmd) => mailAction(menu, cmd)}
+          close={() => menuFor(undefined)}
+        />
+      )}
+      {pane === '邮件详情' && current && (
+        <Reader
+          fromSender={() => {
+            dismiss()
+            open(false)
+            switchTab(0)
+            destination('收件箱')
+            mailAction(current, 'sender')
+            requestAnimationFrame(() => home.current?.scrollTo(0, 0))
+          }}
+          isVip={vip.includes(current.email.toLowerCase())}
+          toggleVip={() => toggleVip(current.email)}
+          blocked={!!decision || !!scheduling}
+          later={() => schedule(current)}
+          identity={demo ? '体验账号' : email}
+          due={later[current.id]}
+          key={current.id}
+          m={current}
+          busy={busy}
+          close={close}
+          prev={index > 0 ? () => view(mails.find((m) => m.id === sequence[index - 1])!) : undefined}
+          next={
+            index >= 0 && index < sequence.length - 1
+              ? () => view(mails.find((m) => m.id === sequence[index + 1])!)
+              : undefined
+          }
+          star={() => void flag(current, 'star')}
+          unread={() => {
+            void flag(current, 'unread')
+            close()
+          }}
+          task={() => addTask(current.subject, current.id)}
+          exists={tasks.some((t) => t.source === current.id)}
+          attach={attach}
+          compose={compose}
+          assistant={() => enter(current)}
+          retry={() => view(current)}
+        />
+      )}
+      {pane === '写邮件' && (
+        <Composer
+          writing={writing.saved}
+          {...{ email, draft, edit, status, close, busy, notify }}
+          send={(data) =>
+            run(async () => {
+              if (!demo) await native('send', { ...data, email })
+              chooseFiles(false)
+              notify(demo ? '已模拟发送，未投递真实邮件' : '邮件已提交到 SMTP 服务器')
+              edit(blank)
+              dismiss()
+            })
+          }
+        />
+      )}
+      {pane === '筛选邮件' && (
+        <FilterSheet
+          {...{ criteria, results, close }}
+          apply={(next) => {
+            if (!filter) browsing.origin.current = home.current?.scrollTop || 0
+            setCriteria(next)
+            close()
+            home.current?.scrollTo(0, 0)
+          }}
+        />
+      )}
+      {pane && pane !== '筛选邮件' && pane !== '邮件详情' && pane !== '写邮件' && (
+        <section className="screen pane" role="dialog" inert={!!decision} aria-label={pane}>
+          <header>
+            <button aria-label="返回" disabled={connecting} onClick={close}>
+              <ArrowLeft />
+            </button>
+            <b>{pane === '文件夹' ? folder?.label : pane === '服务器邮件' ? '邮件详情' : pane}</b>
+            <i />
+          </header>
+          <div
+            className={'scroll content' + (pane === '所有邮箱' || pane === '文件夹' ? ' hub-body' : '')}
+            key={pane}
+          >
+            {pane === '文件夹' && folder && (
+              <RemoteList
+                email={email}
+                folder={folder}
+                session={folderSession.current}
+                open={(m) => {
+                  setRemoteItem(m)
+                  push('服务器邮件')
+                }}
+              />
+            )}
+            {pane === '服务器邮件' && folder && remoteItem && (
+              <RemoteLetter email={email} folder={folder} item={remoteItem} />
+            )}
+            {pane === '今日简报' && (
+              <Briefing
+                data={focus}
+                later={later}
+                view={view}
+                initial={briefTab}
+                choose={briefOn}
+                task={(t) => {
+                  editTask(t)
+                  briefOn(1)
+                  push('编辑待办')
+                }}
+                done={(t) => {
+                  task((prev) => prev.map((x) => (x.id === t.id ? { ...x, done: true } : x)))
+                  notify('已完成待办', () =>
+                    task((prev) => prev.map((x) => (x.id === t.id ? { ...x, done: false } : x))),
+                  )
+                }}
+                resume={(m) => changeTime(m, 0)}
+              />
+            )}
+            {pane === '所有邮箱' && (
+              <Unified accounts={config.accounts} aliases={aliases} session={hub} open={transfer} />
+            )}
+            {pane === '签名与常用回复' &&
+              (writing.saved ? (
+                <WritingSettings
+                  data={writing.saved}
+                  email={email}
+                  busy={busy}
+                  save={(v) =>
+                    run(async () => {
+                      await writing.save(v)
+                      close()
+                      notify('签名与常用回复已保存')
+                    })
+                  }
+                />
+              ) : writing.error ? (
+                <button className="secondary" onClick={writing.retry}>
+                  读取失败，重试
+                </button>
+              ) : (
+                <p>读取中…</p>
+              ))}
+            {pane === '收件箱偏好' && (
+              <ReadingPrefs prefs={prefs} save={savePrefs} vip={vip} remove={toggleVip} />
+            )}
+            {pane === '选择邮件' && !mails.length && empty('暂无可选邮件')}
+            {pane === '选择邮件' &&
+              mails.map((m) => (
+                <button disabled={busy} key={m.id} className="row" onClick={() => run(() => read(m, true))}>
+                  <Mail />
+                  <span>
+                    {m.subject}
+                    <small>{m.name}</small>
+                  </span>
+                  <ChevronRight />
+                </button>
+              ))}
+            {pane === '查看附件' && file && current && (
+              <>
+                <div className="filehead">
+                  <FileIcon name={file.name} />
+                  <h2>{file.name}</h2>
+                  <p>
+                    {sizeLabel(file.size)} · {current.name}
+                  </p>
+                </div>
+                {file.preview !== undefined || previewText !== undefined ? (
+                  <AttachmentPreview name={file.name} text={file.preview ?? previewText ?? ''} />
+                ) : (
+                  /\.(txt|csv|md|json)$/i.test(file.name) && (
+                    <button
+                      className="secondary"
+                      disabled={busy}
+                      onClick={() =>
+                        run(async () => {
+                          const token = ++previewRequest.current
+                          const text = await native<string>('preview', {
+                            email,
+                            id: current.id,
+                            path: file.path,
+                          })
+                          if (token === previewRequest.current) showText(text)
+                        })
+                      }
+                    >
+                      <FileSearch />
+                      {busy ? '正在读取…' : '预览附件'}
+                    </button>
+                  )
+                )}
+                {!demo && (
+                  <button
+                    className="primary"
+                    disabled={busy}
+                    onClick={() =>
+                      run(async () => {
+                        await native('download', { email, id: current.id, path: file.path, name: file.name })
+                      })
+                    }
+                  >
+                    <Download />
+                    保存到手机
+                  </button>
+                )}
+                {row(<Send />, '作为附件发送', () => sendFiles([{ m: current, f: file }]))}
+                {row(<Bookmark />, favorites.includes(fileKey(current, file)) ? '取消收藏' : '收藏附件', () =>
+                  favorite(fileKey(current, file)),
+                )}
+                {row(<Mail />, '查看原邮件', () => view(current))}
+              </>
+            )}
+            {pane === '外观主题' &&
+              themes.map((t) => (
+                <button
+                  className="row theme-item"
+                  aria-label={t}
+                  key={t}
+                  aria-pressed={theme === t}
+                  onClick={() => setTheme(t)}
+                >
+                  <span className="sample" data-look={t} />
+                  <span>
+                    {t}
+                    <small>
+                      {t === '云间'
+                        ? '天空蓝 · 珊瑚红'
+                        : t === '松雾'
+                          ? '青瓷绿 · 松针绿'
+                          : '杏仁白 · 暖橘色'}
+                    </small>
+                  </span>
+                  {theme === t && <Check />}
+                </button>
+              ))}
+            {pane === '邮箱管理' && (
+              <>
+                {config.accounts.length > 0 && row(<Layers />, '所有邮箱', showHub, '跨邮箱查找')}
+                <h4 className="account-caption">轻点切换邮箱，左滑管理</h4>
+                {[...config.accounts, ...(examples ? [DEMO] : [])].map((a) => (
+                  <AccountRow
+                    configure={() => {
+                      configure(a)
+                      push('收发设置')
+                    }}
+                    key={a}
+                    email={a}
+                    alias={aliases[a]}
+                    current={a === email}
+                    control={control}
+                    select={() => {
+                      select(a)
+                      go(0)
+                      close()
+                    }}
+                    rename={() => {
+                      setRename(a)
+                      push('邮箱备注')
+                    }}
+                    remove={() => removeAccount(a)}
+                  />
+                ))}
+                {row(<Plus />, '添加邮箱', () => push('添加邮箱'))}
+                <p>首次同步最近 30 封，向下可加载至 150 封。打开邮件时读取正文，点刷新同步新邮件。</p>
+              </>
+            )}
+            {pane === '左滑操作' && (
+              <GestureEditor
+                pair={pair}
+                save={(p) => {
+                  savePair(p)
+                  close()
+                  notify('左滑操作已更新')
+                }}
+              />
+            )}
+            {pane === '邮箱备注' && (
+              <RenameAccount
+                account={rename}
+                alias={aliases[rename] || ''}
+                save={(name) => {
+                  setAliases({ ...aliases, [rename]: name })
+                  close()
+                  notify('邮箱备注已保存')
+                }}
+              />
+            )}
+            {(pane === '添加邮箱' || pane === '收发设置') && (
+              <MailSetup
+                {...connections}
+                reload={async (a) => {
+                  await reload(editingEmail && pane === '收发设置' ? email : a)
+                  if (a === email && !busy) void run(sync)
+                }}
+                existing={pane === '收发设置' ? editingEmail : ''}
+              />
+            )}
+            {pane === '版本更新' && <Updates state={updates} />}
+            {pane === '模型渠道' && (
+              <Models
+                {...connections}
+                edit={(c) => {
+                  editChannel(c)
+                  push('模型配置')
+                }}
+              />
+            )}
+            {pane === '模型配置' && channel && <ModelSetup {...connections} channel={channel} />}
+            {(pane === '新建待办' || pane === '编辑待办') && editingTask && (
+              <TaskEditor item={editingTask} save={saveTask} />
+            )}
+            {(pane === '新建规则' || pane === '编辑规则') && editingRule && (
+              <RuleEditor item={editingRule} mails={mails} save={saveRule} />
+            )}
+          </div>
+        </section>
+      )}
+      {decision && (
+        <div className="scrim" onClick={() => confirmChange(undefined)}>
+          <section
+            className="sheet"
+            role="alertdialog"
+            aria-modal="true"
+            aria-label={decision.title}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2>{decision.title}</h2>
+            <p>{decision.detail}</p>
+            <button
+              className="primary danger"
+              onClick={() => {
+                confirmChange(undefined)
+                decision.proceed()
+              }}
+            >
+              {decision.action}
+            </button>
+            <button autoFocus className="cancel" onClick={() => confirmChange(undefined)}>
+              取消
+            </button>
+          </section>
+        </div>
+      )}
+    </div>
+  )
+}
+createRoot(document.getElementById('root')!).render(<App />)
