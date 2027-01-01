@@ -16,8 +16,8 @@ import java.util.*;
 import javax.net.ssl.HttpsURLConnection;
 
 final class Updater {
-    static final String COS="onemail-files-1259342303.cos.ap-shanghai.myqcloud.com";
-    static final String FEED="https://"+COS+"/files/android/";
+    static final String HOST="onemail.chat";
+    static final String FEED="https://"+HOST+"/android/";
     static final int CAP=100*1024*1024;
     private final MainActivity app;
     private final SharedPreferences cache;
@@ -34,7 +34,7 @@ final class Updater {
         for(int i=0;i<5;i++){
             String host=url.getHost();
             if(!"https".equals(url.getProtocol())||url.getUserInfo()!=null||url.getPort()!=-1||
-               !host.equals(COS))throw new Exception("无效的更新来源");
+               !host.equals(HOST))throw new Exception("无效的更新来源");
             HttpsURLConnection c=(HttpsURLConnection)url.openConnection();
             c.setConnectTimeout(10000);c.setReadTimeout(18000);
             c.setInstanceFollowRedirects(false);c.setUseCaches(false);

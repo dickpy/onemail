@@ -57,5 +57,5 @@
 - 在「我 → 版本更新」手动检查、下载和安装。旧版没有此入口，首次需要直接安装 APK。启动时默认检查，成功结果缓存 24 小时，可以关闭。检查只访问固定发布通道，不提交邮箱信息。网络错误、通道未发布和已是最新版分别显示。
 - 正式版使用 chat.onemail.android，与 Alpha 独立安装，请重新添加邮箱。更新包校验应用 ID、版本、大小、SHA-256 和签名，由系统确认安装。
 - 发版时同步修改 src/release.json 和 android/AndroidManifest.xml，增加版本码。运行 npm run mobile:android，进入 mobile 执行 node android/publish.mjs 做本地校验。
-- 将签名包上传到官网 COS 的 files/android/，确认公开下载校验通过后再更新同目录的 android-update.json，并同步 website/mobile.html 中的版本和链接。更新清单地址为 https://onemail-files-1259342303.cos.ap-shanghai.myqcloud.com/files/android/android-update.json 。
+- 同步 website/mobile.html 中的版本和链接，使用 node website/deploy-pages.cjs --android 将安装包和清单与下载页一起发布。普通官网更新会保留手机端下载。更新清单地址为 https://onemail.chat/android/android-update.json 。
 - 推送源码后执行 node android/publish.mjs --publish 发布 Android 独立标签和附件，保留桌面版的 latest。

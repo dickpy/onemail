@@ -71,7 +71,27 @@ if (baseTreeSha) {
   }
 }
 
+// Keep the Android feed across desktop-only website deployments.
 const treeItems = []
+if (!baseTreeSha) throw Error('Unable to read the current Pages tree')
+if (process.argv.includes('--android')) {
+  const mobile=path.resolve(root,'../mobile')
+  execFileSync(process.execPath,[path.join(mobile,'android/publish.mjs')],{stdio:'inherit'})
+  const file=path.join(mobile,'out/android-update.json')
+  const release=JSON.parse(fs.readFileSync(file,'utf8'))
+  if(!fs.readFileSync(path.join(root,'mobile.html'),'utf8').includes('/android/'+release.asset))throw Error('Update mobile download links')
+  if(existingBlobs.has('android/android-update.json')){
+    const current=JSON.parse(gh(['repos/'+repo+'/git/blobs/'+existingBlobs.get('android/android-update.json')]))
+    const old=JSON.parse(Buffer.from(current.content,'base64').toString('utf8'))
+    if(old.code>=release.code)throw Error('Increase Android version code')
+  }
+  files.push({path:'android/android-update.json',full:file},{path:'android/'+release.asset,full:path.join(mobile,'out',release.asset)})
+}
+for(const [name,sha] of existingBlobs) {
+  if(/^android\/(android-update\.json|onemail-android-\d+\.\d+\.\d+\.apk)$/.test(name)&&!files.some(f=>f.path===name)){
+    treeItems.push({path:name,mode:'100644',type:'blob',sha})
+  }
+}
 let uploaded = 0
 for (const file of files) {
   const buf = file.content !== undefined ? Buffer.from(file.content) : fs.readFileSync(file.full)
@@ -97,7 +117,7 @@ if (parentSha && newTree.sha === baseTreeSha) {
   process.exit(0)
 }
 
-const commitPayload = { message: 'Update onemail website: clean URLs, OG tags and COS downloads', tree: newTree.sha, parents: parentSha ? [parentSha] : [] }
+const commitPayload = { message: 'Publish onemail website and preserve Android updates', tree: newTree.sha, parents: parentSha ? [parentSha] : [] }
 const commit = JSON.parse(gh([`repos/${repo}/git/commits`, '-X', 'POST', '--input', '-'], JSON.stringify(commitPayload)))
 
 if (parentSha) {
