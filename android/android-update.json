@@ -1,0 +1,9 @@
+{
+  "code": 7,
+  "version": "1.0.0",
+  "notes": "首个 Android 正式版\n支持多邮箱、附件、待办和自选模型\n邮件保留段落、表格和内嵌图片，可切换纯文本与字号",
+  "package": "chat.onemail.android",
+  "asset": "onemail-android-1.0.0.apk",
+  "size": 1812851,
+  "sha256": "ad6ce0d1b7a1c4cab416a60826b807c5de4a2c68a859c6dae4f6b9bffff26c16"
+}
