@@ -139,6 +139,35 @@ export function FileIcon({ name }: { name: string }) {
     </span>
   )
 }
+export function BodySkeleton({ error, retry }: { error?: string; retry: () => void }) {
+  return (
+    <div className="body-state" role={error ? 'alert' : 'status'}>
+      {error ? (
+        <>
+          <p>正文没有加载出来</p>
+          <small>{error}</small>
+          <button onClick={retry}>
+            <RotateCcw />
+            重新读取
+          </button>
+        </>
+      ) : (
+        <>
+          <p>
+            <i className="loading-dot" aria-hidden="true" />
+            正在读取正文…
+          </p>
+          <span className="sk-line shimmer w96" />
+          <span className="sk-line shimmer w88" />
+          <span className="sk-line shimmer w94" />
+          <span className="sk-line shimmer w62" />
+          <span className="sk-line shimmer w90" />
+          <span className="sk-line shimmer w48" />
+        </>
+      )}
+    </div>
+  )
+}
 
 function optionsFor(m: Letter) {
   const text = m.subject + ' ' + m.body?.slice(0, 240)
@@ -183,6 +212,7 @@ export function Reader({
   compose,
   assistant,
   retry,
+  error,
 }: {
   suggestion: string
   suggest: (s: string) => void
@@ -206,9 +236,15 @@ export function Reader({
   blocked: boolean
   assistant: () => void
   retry: () => void
+  error?: string
 }) {
   const [expanded, expand] = useState(false)
   const date = new Date(m.date)
+  const sameYear = date.getFullYear() === new Date().getFullYear()
+  const dateText = date.toLocaleDateString(
+    'zh-CN',
+    sameYear ? { month: 'numeric', day: 'numeric' } : { year: 'numeric', month: 'numeric', day: 'numeric' },
+  )
   return (
     <>
       <section
@@ -226,10 +262,10 @@ export function Reader({
           <button aria-label="稍后处理" onClick={later}>
             <Clock3 />
           </button>
-          <button disabled={!prev || busy} onClick={prev} aria-label="上一封">
+          <button disabled={!prev} onClick={prev} aria-label="上一封">
             <ChevronLeft />
           </button>
-          <button disabled={!next || busy} onClick={next} aria-label="下一封">
+          <button disabled={!next} onClick={next} aria-label="下一封">
             <ChevronRight />
           </button>
           <button aria-label={m.star ? '取消星标' : '设为星标'} onClick={star}>
@@ -255,8 +291,7 @@ export function Reader({
               <small>{m.email}</small>
             </span>
             <time>
-              {date.toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })}{' '}
-              {date.toTimeString().slice(0, 5)}
+              {dateText} {date.toTimeString().slice(0, 5)}
             </time>
           </button>
           {expanded && (
@@ -277,16 +312,7 @@ export function Reader({
           {m.body !== undefined ? (
             <MailBody key={m.id} m={m} />
           ) : (
-            <div className="body">
-              {busy ? (
-                '正在读取正文…'
-              ) : (
-                <button onClick={retry}>
-                  <RotateCcw />
-                  重新读取邮件
-                </button>
-              )}
-            </div>
+            <BodySkeleton error={error} retry={retry} />
           )}
           {m.files.length > 0 && <h4>附件 · {m.files.length}</h4>}
           {m.files.map((f) => (
@@ -310,7 +336,7 @@ export function Reader({
           </div>
         )}
         <footer className="reader-tools">
-          <button onClick={() => compose(reply(m))} disabled={busy}>
+          <button onClick={() => compose(reply(m))} disabled={busy || m.body === undefined}>
             <Reply />
             回复
           </button>

@@ -289,3 +289,19 @@
 .writing-shade .writing-room header {
   background: white;
 }
+.writing-wait {
+  margin-top: 18px;
+  padding-top: 15px;
+  border-top: 1px solid var(--line);
+}
+.writing-room article.streaming p:after {
+  content: '';
+  display: inline-block;
+  width: 2px;
+  height: 1.05em;
+  margin-left: 2px;
+  vertical-align: -3px;
+  border-radius: 2px;
+  background: var(--blue);
+  animation: caret-blink 1s steps(1) infinite;
+}

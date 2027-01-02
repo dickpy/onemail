@@ -7,9 +7,34 @@ import javax.mail.internet.*;
 import javax.mail.util.ByteArrayDataSource;
 import javax.activation.DataHandler;
 import com.sun.mail.imap.IMAPFolder;
+import java.io.IOException;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 
 final class MailClient {
+    // Idle authenticated IMAP connections are reused for a short window so opening a
+    // message or loading the next page does not repeat TCP + TLS + LOGIN every time.
+    private static final long IDLE_TTL = 120_000L;
+    private static final class Idle {
+        final Store store;
+        final long since;
+        final String fingerprint;
+        Idle(Store store, long since, String fingerprint) {
+            this.store = store; this.since = since; this.fingerprint = fingerprint;
+        }
+    }
+    private static final ConcurrentHashMap<String, Idle> IDLE = new ConcurrentHashMap<>();
+    private static void closeQuietly(Store store) {
+        if (store == null) return;
+        try { if (store.isConnected()) store.close(); } catch (Exception ignored) {}
+    }
+    static void closeIdle(String email) {
+        Idle idle = IDLE.remove(email.toLowerCase(Locale.ROOT));
+        if (idle != null) closeQuietly(idle.store);
+    }
+    static void closeIdle() {
+        for (String key : new ArrayList<>(IDLE.keySet())) closeIdle(key);
+    }
     private final JSONObject account;
     private final Session session;
     MailClient(JSONObject account) throws Exception {
@@ -163,6 +188,7 @@ final class MailClient {
         Address[] from = outgoing?mail.getRecipients(Message.RecipientType.TO):mail.getFrom();
         InternetAddress a = from != null && from.length > 0 ? (InternetAddress)from[0] : null;
         Date date = mail.getReceivedDate();
+        if (date == null) date = mail.getSentDate();
         return new JSONObject().put("id",inbox.getUIDValidity()+"-"+inbox.getUID(mail))
             .put("email",a==null?"":a.getAddress())
             .put("name",a==null?(outgoing?"无收件人":"未知发件人"):a.getPersonal()==null?a.getAddress():a.getPersonal())
@@ -198,7 +224,8 @@ final class MailClient {
         if(includeText&&part.isMimeType("image/*")&&!Part.ATTACHMENT.equalsIgnoreCase(part.getDisposition())){
             try{inline(part,result);}catch(Exception ignored){}
         }
-        if (part.getFileName()!=null || Part.ATTACHMENT.equalsIgnoreCase(part.getDisposition())) {
+        if (Part.ATTACHMENT.equalsIgnoreCase(part.getDisposition()) ||
+            (part.getFileName()!=null && !Part.INLINE.equalsIgnoreCase(part.getDisposition()))) {
             String name = part.getFileName()==null?"附件":MimeUtility.decodeText(part.getFileName());
             result.getJSONArray("files").put(new JSONObject().put("name",name).put("path",path).put("size",part.getSize()));
         } else if (part.isMimeType("multipart/*")) {
@@ -236,171 +263,211 @@ final class MailClient {
 
     Object run(String action, JSONObject data, MainActivity activity) throws Exception {
         if ("send".equals(action)) { send(data,activity); return true; }
-        try (Store store=session.getStore("imaps")) {
-            connect(store,"imap");
-            if("folders".equals(action)) return folders(store);
-            boolean remote=action.equals("folderList") || action.equals("folderRead") || action.equals("folderDownload");
-            IMAPFolder inbox=(IMAPFolder)store.getFolder(remote ? data.getString("folder") : "INBOX");
-            if(remote)action=action.equals("folderList")?"sync":action.equals("folderRead")?"read":"download";
-            boolean write="flag".equals(action);
-            inbox.open(write?Folder.READ_WRITE:Folder.READ_ONLY);
-            try {
-                if("prefetch".equals(action)){
-                    JSONArray ids=data.getJSONArray("ids");
-                    JSONObject batch=new JSONObject();
-                    String prefix=inbox.getUIDValidity()+"-";
-                    int bytes=0;
-                    for(int i=0;i<Math.min(5,ids.length()) && bytes<1200000;i++){
-                        String id=ids.getString(i);
-                        if(!id.startsWith(prefix))continue;
-                        try{
-                            Message msg=inbox.getMessageByUID(Long.parseLong(id.substring(prefix.length())));
-                            if(msg==null||msg.getSize()>512000||msg.getSize()<0)continue;
-                            JSONObject item=detail(msg);
-                            bytes+=item.toString().length();
-                            if(bytes<=1200000)batch.put(id,item);
-                        }catch(Exception skipped){ /* Retry on explicit open. */ }
-                    }
-                    return batch;
+        String key = account.getString("email").toLowerCase(Locale.ROOT);
+        String fp = fingerprint();
+        Idle idle = IDLE.remove(key);
+        if (idle != null) {
+            boolean usable = idle.fingerprint.equals(fp) && idle.store.isConnected() && System.currentTimeMillis() - idle.since < IDLE_TTL;
+            if (usable) {
+                try {
+                    Object result = operate(idle.store, action, data, activity);
+                    park(key, idle.store, fp);
+                    return result;
+                } catch (AuthenticationFailedException auth) {
+                    closeQuietly(idle.store);
+                    throw auth;
+                } catch (MessagingException | IOException stale) {
+                    closeQuietly(idle.store);
+                } catch (Exception failed) {
+                    closeQuietly(idle.store);
+                    throw failed;
                 }
-                if ("sync".equals(action) || "add".equals(action)) {
-                    JSONArray items=new JSONArray();
-                    int end=inbox.getMessageCount();
-                    boolean paged=data.has("days");
-                    JSONObject page=new JSONObject().put("list",items).put("cursor","");
-                    if (end==0) return paged?page:items;
-                    int limit=Math.min(100,Math.max(1,data.optInt("limit",40)));
-                    Message[] mails;
-                    boolean more=false;
-                    if(paged){
-                        int days=Math.min(3650,Math.max(0,data.getInt("days")));
-                        String cursor=data.optString("cursor");
-                        if(!cursor.isEmpty()){
-                            String[] chunks=cursor.split("-");
-                            if(!chunks[0].equals(String.valueOf(inbox.getUIDValidity())))throw new Exception("邮件列表已变化，请刷新");
-                            Message boundary=inbox.getMessageByUID(Long.parseLong(chunks[1]));
-                            if(boundary==null)throw new Exception("邮件已移动，请下拉刷新");
-                            end=boundary.getMessageNumber()-1;
-                        }
-                        if(end<1)return page;
-                        if(days==0){
-                            more=end>limit;
-                            mails=inbox.getMessages(Math.max(1,end-limit+1),end);
-                        }else{
-                            Calendar since=Calendar.getInstance();
-                            since.add(Calendar.DATE,1-days);
-                            since.set(Calendar.HOUR_OF_DAY,0);since.set(Calendar.MINUTE,0);
-                            since.set(Calendar.SECOND,0);since.set(Calendar.MILLISECOND,0);
-                            Message[] found=inbox.search(new javax.mail.search.ReceivedDateTerm(
-                                javax.mail.search.ComparisonTerm.GE,since.getTime()));
-                            List<Message> window=new ArrayList<>();
-                            for(int i=found.length-1;i>=0;i--){
-                                if(found[i].getMessageNumber()>end)continue;
-                                if(window.size()==limit){more=true;break;}
-                                window.add(found[i]);
-                            }
-                            Collections.reverse(window);
-                            mails=window.toArray(new Message[0]);
-                        }
-                        if(mails.length==0 && !data.has("retain"))return page;
-                    }else mails=inbox.getMessages(Math.max(1,end-limit+1),end);
-                    FetchProfile fields=new FetchProfile();
-                    fields.add(FetchProfile.Item.ENVELOPE);
-                    fields.add(FetchProfile.Item.FLAGS);
-                    fields.add(UIDFolder.FetchProfileItem.UID);
-                    if(!data.optBoolean("headersOnly"))fields.add(FetchProfile.Item.CONTENT_INFO);
-                    if(mails.length>0)inbox.fetch(mails,fields);
-                    if(more)page.put("cursor",inbox.getUIDValidity()+"-"+inbox.getUID(mails[0]));
-                    page.put("count",mails.length);
-                    List<Message> ordered=new ArrayList<>();
-                    for(int i=mails.length-1;i>=0;i--)ordered.add(mails[i]);
-                    // A follow-up must remain reachable after the first page fills with new mail.
-                    JSONArray retain=data.optJSONArray("retain");
-                    if(retain!=null && retain.length()>0 && data.optString("cursor").isEmpty()) {
-                        String prefix=inbox.getUIDValidity()+"-";
-                        long oldest=mails.length>0?inbox.getUID(mails[0]):Long.MAX_VALUE;
-                        SortedSet<Long> ids=new TreeSet<>(Collections.reverseOrder());
-                        for(int i=0;i<retain.length() && ids.size()<100;i++) {
-                            String key=retain.optString(i);
-                            if(!key.startsWith(prefix))continue;
-                            try{
-                                long uid=Long.parseLong(key.substring(prefix.length()));
-                                if(uid>0 && uid<oldest)ids.add(uid);
-                            }catch(NumberFormatException ignored){}
-                        }
-                        if(!ids.isEmpty()){
-                            long[] requested=new long[ids.size()];
-                            int j=0;
-                            for(long uid:ids)requested[j++]=uid;
-                            Message[] extra=inbox.getMessagesByUID(requested);
-                            List<Message> older=new ArrayList<>();
-                            for(Message item:extra)if(item!=null && !item.isExpunged())older.add(item);
-                            if(!older.isEmpty()){
-                                inbox.fetch(older.toArray(new Message[0]),fields);
-                                older.sort((a,b)->Integer.compare(b.getMessageNumber(),a.getMessageNumber()));
-                                ordered.addAll(older);
-                            }
-                        }
-                    }
-                    boolean outgoing=remote && Arrays.asList("sent","drafts").contains(category(inbox));
-                    for(Message m:ordered) {
-                        JSONObject h=header(inbox,m,outgoing);
-                        h.put("files",new JSONArray());
-                        try {
-                            if(!data.optBoolean("headersOnly")&&m.isMimeType("multipart/*")) content(m,"",h,0,false);
-                        } catch (MessagingException | java.io.IOException malformed) {
-                            h.put("incomplete",true);
-                        }
-                        items.put(h);
-                    }
-                    return paged?page:items;
-                }
-                if (write) {
-                    JSONArray ids=data.optJSONArray("ids");
-                    if(ids==null) ids=new JSONArray().put(data.getString("id"));
-                    long[] uids=new long[ids.length()];
-                    long validity=inbox.getUIDValidity();
-                    for(int i=0;i<ids.length();i++){
-                        String[] key=ids.getString(i).split("-");
-                        if(!key[0].equals(String.valueOf(validity)))throw new Exception("请刷新收件箱");
-                        uids[i]=Long.parseLong(key[1]);
-                    }
-                    Message[] group=inbox.getMessagesByUID(uids);
-                    if(group.length!=uids.length || Arrays.asList(group).contains(null)) throw new Exception("部分邮件已移除，请刷新");
-                    boolean star="star".equals(data.getString("flag"));
-                    inbox.setFlags(group,new Flags(star?Flags.Flag.FLAGGED:Flags.Flag.SEEN),star?data.getBoolean("value"):!data.getBoolean("value"));
-                    return true;
-                }
-                String[] uid=data.getString("id").split("-");
-                if (!uid[0].equals(String.valueOf(inbox.getUIDValidity()))) throw new Exception("请刷新收件箱");
-                Message mail=inbox.getMessageByUID(Long.parseLong(uid[1]));
-                if (mail==null) throw new Exception("邮件已移除");
-                boolean reuse="reuse".equals(action);
-                if ("download".equals(action) || "preview".equals(action) || reuse) {
-                    Part part=mail;
-                    for(String index:data.getString("path").split("/")) {
-                        if(!index.isEmpty()) part=((Multipart)part.getContent()).getBodyPart(Integer.parseInt(index));
-                    }
-                    if (part.getFileName()==null && !Part.ATTACHMENT.equalsIgnoreCase(part.getDisposition())) throw new Exception("附件不存在");
-                    if (reuse || "preview".equals(action)) {
-                        int max=reuse?data.getInt("remaining"):256*1024;
-                        if(reuse && !data.getString("name").equals(part.getFileName()==null?"附件":MimeUtility.decodeText(part.getFileName())))
-                            throw new Exception("原附件已变更，请重新选择");
-                        try (java.io.InputStream in=part.getInputStream()) {
-                            java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();
-                            byte[] buffer=new byte[4096];
-                            for(int n;(n=in.read(buffer))!=-1;){
-                                if(out.size()+n>max) throw new Exception(reuse?"附件合计不能超过 8 MB":"附件超过 256 KB，请保存后查看");
-                                out.write(buffer,0,n);
-                            }
-                            return reuse?out.toByteArray():out.toString("UTF-8");
-                        }
-                    }
-                    activity.saveFile(part,data.getString("name"));
-                    return true;
-                }
-                return detail(mail);
-            } finally { inbox.close(false); }
+            } else closeQuietly(idle.store);
         }
+        Store store = session.getStore("imaps");
+        try {
+            connect(store, "imap");
+            Object result = operate(store, action, data, activity);
+            park(key, store, fp);
+            return result;
+        } catch (Exception failed) {
+            closeQuietly(store);
+            throw failed;
+        }
+    }
+    private String fingerprint() throws Exception {
+        return account.getString("email").toLowerCase(Locale.ROOT) + '\n' + account.getString("imap").trim() + '\n' + account.getInt("imapPort") + '\n' + account.getString("password");
+    }
+    private static void park(String key, Store store, String fingerprint) {
+        long now = System.currentTimeMillis();
+        Idle previous = IDLE.put(key, new Idle(store, now, fingerprint));
+        if (previous != null && previous.store != store) closeQuietly(previous.store);
+        for (Map.Entry<String, Idle> entry : IDLE.entrySet())
+            if (now - entry.getValue().since > IDLE_TTL && IDLE.remove(entry.getKey(), entry.getValue())) closeQuietly(entry.getValue().store);
+    }
+    private Object operate(Store store, String action, JSONObject data, MainActivity activity) throws Exception {
+        if("folders".equals(action)) return folders(store);
+        boolean remote=action.equals("folderList") || action.equals("folderRead") || action.equals("folderDownload");
+        IMAPFolder inbox=(IMAPFolder)store.getFolder(remote ? data.getString("folder") : "INBOX");
+        if(remote)action=action.equals("folderList")?"sync":action.equals("folderRead")?"read":"download";
+        boolean write="flag".equals(action);
+        inbox.open(write?Folder.READ_WRITE:Folder.READ_ONLY);
+        try {
+            if("prefetch".equals(action)){
+                JSONArray ids=data.getJSONArray("ids");
+                JSONObject batch=new JSONObject();
+                String prefix=inbox.getUIDValidity()+"-";
+                int bytes=0;
+                for(int i=0;i<Math.min(5,ids.length()) && bytes<1200000;i++){
+                    String id=ids.getString(i);
+                    if(!id.startsWith(prefix))continue;
+                    try{
+                        Message msg=inbox.getMessageByUID(Long.parseLong(id.substring(prefix.length())));
+                        if(msg==null||msg.getSize()>512000||msg.getSize()<0)continue;
+                        JSONObject item=detail(msg);
+                        bytes+=item.toString().length();
+                        if(bytes<=1200000)batch.put(id,item);
+                    }catch(Exception skipped){ /* Retry on explicit open. */ }
+                }
+                return batch;
+            }
+            if ("sync".equals(action) || "add".equals(action)) {
+                JSONArray items=new JSONArray();
+                int end=inbox.getMessageCount();
+                boolean paged=data.has("days");
+                JSONObject page=new JSONObject().put("list",items).put("cursor","");
+                if (end==0) return paged?page:items;
+                int limit=Math.min(100,Math.max(1,data.optInt("limit",40)));
+                Message[] mails;
+                boolean more=false;
+                if(paged){
+                    int days=Math.min(3650,Math.max(0,data.getInt("days")));
+                    String cursor=data.optString("cursor");
+                    if(!cursor.isEmpty()){
+                        String[] chunks=cursor.split("-");
+                        if(!chunks[0].equals(String.valueOf(inbox.getUIDValidity())))throw new Exception("邮件列表已变化，请刷新");
+                        Message boundary=inbox.getMessageByUID(Long.parseLong(chunks[1]));
+                        if(boundary==null)throw new Exception("邮件已移动，请下拉刷新");
+                        end=boundary.getMessageNumber()-1;
+                    }
+                    if(end<1)return page;
+                    if(days==0){
+                        more=end>limit;
+                        mails=inbox.getMessages(Math.max(1,end-limit+1),end);
+                    }else{
+                        Calendar since=Calendar.getInstance();
+                        since.add(Calendar.DATE,1-days);
+                        since.set(Calendar.HOUR_OF_DAY,0);since.set(Calendar.MINUTE,0);
+                        since.set(Calendar.SECOND,0);since.set(Calendar.MILLISECOND,0);
+                        Message[] found=inbox.search(new javax.mail.search.ReceivedDateTerm(
+                            javax.mail.search.ComparisonTerm.GE,since.getTime()));
+                        List<Message> window=new ArrayList<>();
+                        for(int i=found.length-1;i>=0;i--){
+                            if(found[i].getMessageNumber()>end)continue;
+                            if(window.size()==limit){more=true;break;}
+                            window.add(found[i]);
+                        }
+                        Collections.reverse(window);
+                        mails=window.toArray(new Message[0]);
+                    }
+                    if(mails.length==0 && !data.has("retain"))return page;
+                }else mails=inbox.getMessages(Math.max(1,end-limit+1),end);
+                FetchProfile fields=new FetchProfile();
+                fields.add(FetchProfile.Item.ENVELOPE);
+                fields.add(FetchProfile.Item.FLAGS);
+                fields.add(UIDFolder.FetchProfileItem.UID);
+                if(!data.optBoolean("headersOnly"))fields.add(FetchProfile.Item.CONTENT_INFO);
+                if(mails.length>0)inbox.fetch(mails,fields);
+                if(more)page.put("cursor",inbox.getUIDValidity()+"-"+inbox.getUID(mails[0]));
+                page.put("count",mails.length);
+                List<Message> ordered=new ArrayList<>();
+                for(int i=mails.length-1;i>=0;i--)ordered.add(mails[i]);
+                // A follow-up must remain reachable after the first page fills with new mail.
+                JSONArray retain=data.optJSONArray("retain");
+                if(retain!=null && retain.length()>0 && data.optString("cursor").isEmpty()) {
+                    String prefix=inbox.getUIDValidity()+"-";
+                    long oldest=mails.length>0?inbox.getUID(mails[0]):Long.MAX_VALUE;
+                    SortedSet<Long> ids=new TreeSet<>(Collections.reverseOrder());
+                    for(int i=0;i<retain.length() && ids.size()<100;i++) {
+                        String key=retain.optString(i);
+                        if(!key.startsWith(prefix))continue;
+                        try{
+                            long uid=Long.parseLong(key.substring(prefix.length()));
+                            if(uid>0 && uid<oldest)ids.add(uid);
+                        }catch(NumberFormatException ignored){}
+                    }
+                    if(!ids.isEmpty()){
+                        long[] requested=new long[ids.size()];
+                        int j=0;
+                        for(long uid:ids)requested[j++]=uid;
+                        Message[] extra=inbox.getMessagesByUID(requested);
+                        List<Message> older=new ArrayList<>();
+                        for(Message item:extra)if(item!=null && !item.isExpunged())older.add(item);
+                        if(!older.isEmpty()){
+                            inbox.fetch(older.toArray(new Message[0]),fields);
+                            older.sort((a,b)->Integer.compare(b.getMessageNumber(),a.getMessageNumber()));
+                            ordered.addAll(older);
+                        }
+                    }
+                }
+                boolean outgoing=remote && Arrays.asList("sent","drafts").contains(category(inbox));
+                for(Message m:ordered) {
+                    JSONObject h=header(inbox,m,outgoing);
+                    h.put("files",new JSONArray());
+                    try {
+                        if(!data.optBoolean("headersOnly")&&m.isMimeType("multipart/*")) content(m,"",h,0,false);
+                    } catch (MessagingException | java.io.IOException malformed) {
+                        h.put("incomplete",true);
+                    }
+                    items.put(h);
+                }
+                return paged?page:items;
+            }
+            if (write) {
+                JSONArray ids=data.optJSONArray("ids");
+                if(ids==null) ids=new JSONArray().put(data.getString("id"));
+                long[] uids=new long[ids.length()];
+                long validity=inbox.getUIDValidity();
+                for(int i=0;i<ids.length();i++){
+                    String[] key=ids.getString(i).split("-");
+                    if(!key[0].equals(String.valueOf(validity)))throw new Exception("请刷新收件箱");
+                    uids[i]=Long.parseLong(key[1]);
+                }
+                Message[] group=inbox.getMessagesByUID(uids);
+                if(group.length!=uids.length || Arrays.asList(group).contains(null)) throw new Exception("部分邮件已移除，请刷新");
+                boolean star="star".equals(data.getString("flag"));
+                inbox.setFlags(group,new Flags(star?Flags.Flag.FLAGGED:Flags.Flag.SEEN),star?data.getBoolean("value"):!data.getBoolean("value"));
+                return true;
+            }
+            String[] uid=data.getString("id").split("-");
+            if (!uid[0].equals(String.valueOf(inbox.getUIDValidity()))) throw new Exception("请刷新收件箱");
+            Message mail=inbox.getMessageByUID(Long.parseLong(uid[1]));
+            if (mail==null) throw new Exception("邮件已移除");
+            boolean reuse="reuse".equals(action);
+            if ("download".equals(action) || "preview".equals(action) || reuse) {
+                Part part=mail;
+                for(String index:data.getString("path").split("/")) {
+                    if(!index.isEmpty()) part=((Multipart)part.getContent()).getBodyPart(Integer.parseInt(index));
+                }
+                if (part.getFileName()==null && !Part.ATTACHMENT.equalsIgnoreCase(part.getDisposition())) throw new Exception("附件不存在");
+                if (reuse || "preview".equals(action)) {
+                    int max=reuse?data.getInt("remaining"):256*1024;
+                    if(reuse && !data.getString("name").equals(part.getFileName()==null?"附件":MimeUtility.decodeText(part.getFileName())))
+                        throw new Exception("原附件已变更，请重新选择");
+                    try (java.io.InputStream in=part.getInputStream()) {
+                        java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();
+                        byte[] buffer=new byte[4096];
+                        for(int n;(n=in.read(buffer))!=-1;){
+                            if(out.size()+n>max) throw new Exception(reuse?"附件合计不能超过 8 MB":"附件超过 256 KB，请保存后查看");
+                            out.write(buffer,0,n);
+                        }
+                        return reuse?out.toByteArray():out.toString("UTF-8");
+                    }
+                }
+                activity.saveFile(part,data.getString("name"));
+                return true;
+            }
+            return detail(mail);
+        } finally { inbox.close(false); }
     }
 }

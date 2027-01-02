@@ -29,6 +29,9 @@ import java.util.concurrent.*;
 public final class MainActivity extends Activity {
     private static final String ORIGIN="https://appassets.androidplatform.net/";
     private final ExecutorService inboxPool=Executors.newFixedThreadPool(3);
+    private final ExecutorService readPool=Executors.newFixedThreadPool(2);
+    private final ExecutorService flagPool=Executors.newSingleThreadExecutor();
+    private final ExecutorService sendPool=Executors.newSingleThreadExecutor();
     private final ExecutorService aiPool=Executors.newFixedThreadPool(2);
     private final ExecutorService preload=Executors.newSingleThreadExecutor();
     private final ExecutorService imagePool=Executors.newFixedThreadPool(2);
@@ -214,13 +217,16 @@ public final class MainActivity extends Activity {
                 if(!prefs.contains(id)) throw new Exception("邮箱已移除");
                 put("draft:"+email,data.getJSONObject("draft"));
                 return true;
-            case "remove": return prefs.edit().remove(id).remove("draft:"+email).remove("writing:"+email).commit();
+            case "remove":
+                MailClient.closeIdle(email);
+                return prefs.edit().remove(id).remove("draft:"+email).remove("writing:"+email).commit();
             case "add":
                 JSONObject input=mailData(data);
                 MailClient client=new MailClient(input);
                 client.check(true);
                 runOnUiThread(()->{if(web!=null)web.evaluateJavascript("window.dispatchEvent(new Event('mailSmtp'))",null);});
                 client.check(false);
+                MailClient.closeIdle(email);
                 put(id,input);
                 return true;
             case "forget": picks.remove(data.getString("token"));return true;
@@ -264,7 +270,9 @@ public final class MainActivity extends Activity {
             }
             ExecutorService lane=op.startsWith("update")?updates:op.startsWith("draft")||op.startsWith("writing")||op.equals("remove")?writer:
                 op.equals("ask")?aiPool:op.equals("prefetch")?preload:op.equals("mailImage")?imagePool:
-                op.equals("overview")||op.equals("sync")||op.equals("read")||op.equals("folderList")?inboxPool:worker;
+                op.equals("send")?sendPool:op.equals("flag")?flagPool:
+                op.equals("read")||op.equals("folderRead")?readPool:
+                op.equals("overview")||op.equals("sync")||op.equals("folderList")?inboxPool:worker;
             lane.execute(()->{
                 JSONObject response=new JSONObject();
                 try {
@@ -365,10 +373,12 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onDestroy(){
         aiPool.shutdownNow();preload.shutdownNow();imagePool.shutdownNow();
+        readPool.shutdownNow();flagPool.shutdownNow();sendPool.shutdownNow();
         updates.shutdownNow();
         inboxPool.shutdownNow();
         worker.shutdownNow();
         writer.shutdown();
+        MailClient.closeIdle();
         web.destroy(); web=null;
         super.onDestroy();
     }

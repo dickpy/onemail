@@ -129,8 +129,11 @@ export function dueLabel(time: number) {
   return label + ' ' + d.toTimeString().slice(0, 5)
 }
 export function when(time: number) {
+  if (!time) return ''
   const date = new Date(time)
   if (date.toDateString() === new Date().toDateString()) return date.toTimeString().slice(0, 5)
+  if (date.getFullYear() !== new Date().getFullYear())
+    return date.getFullYear() + '/' + (date.getMonth() + 1) + '/' + date.getDate()
   return date.getMonth() + 1 + '月' + date.getDate() + '日'
 }
 export function matches(m: Letter, q: string) {

@@ -29,7 +29,7 @@ import {
 import { MailBody } from './MailBody'
 import { examples, DEMO, native, type Letter, when, sizeLabel } from './data'
 import { Brand } from './Brands'
-import { Avatar, FileIcon } from './Mail'
+import { Avatar, BodySkeleton, FileIcon } from './Mail'
 
 export type MailView = '收件箱' | '重要联系人' | '已置顶'
 export type Location =
@@ -462,12 +462,16 @@ export function RemoteLetter({ email, folder, item }: { email: string; folder: R
         </span>
         <time>{when(m.date)}</time>
       </div>
-      {issue && (
+      {issue && (m.body !== undefined || loading) && (
         <button className="warning" onClick={load}>
           {issue} · 重试
         </button>
       )}
-      {m.body !== undefined ? <MailBody m={m} /> : <div className="body">{loading ? '读取中…' : ''}</div>}
+      {m.body !== undefined ? (
+        <MailBody m={m} />
+      ) : (
+        <BodySkeleton error={!loading ? issue || undefined : undefined} retry={() => void load()} />
+      )}
       {m.files.map((f) => (
         <button
           className="row fileline"

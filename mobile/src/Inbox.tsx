@@ -201,12 +201,49 @@ export function MessageMenu(props: MessageActions & { close: () => void }) {
 type RowProps = MessageActions & {
   compact: boolean
   hidden: boolean
+  highlight?: string
   control: Control
   pair: Pair
   multi: boolean
   checked: boolean
   view: () => void
   attach: (f: FileItem) => void
+}
+function Mark({ text, term }: { text: string; term?: string }) {
+  const q = term?.trim()
+  if (!q) return <>{text}</>
+  const lower = text.toLowerCase()
+  const needle = q.toLowerCase()
+  if (!needle || !lower.includes(needle)) return <>{text}</>
+  const parts: ReactNode[] = []
+  let at = 0
+  let found = lower.indexOf(needle)
+  while (found >= 0) {
+    if (found > at) parts.push(text.slice(at, found))
+    parts.push(<mark key={found}>{text.slice(found, found + needle.length)}</mark>)
+    at = found + needle.length
+    found = lower.indexOf(needle, at)
+  }
+  if (at < text.length) parts.push(text.slice(at))
+  return <>{parts}</>
+}
+export function ListSkeleton({ rows = 6 }: { rows?: number }) {
+  return (
+    <div className="mail-skeleton" role="status" aria-label="正在同步邮件">
+      <span className="sr-only">正在同步邮件…</span>
+      {Array.from({ length: rows }, (_, i) => (
+        <div className="sk-row" key={i} aria-hidden="true">
+          <span className="sk-avatar shimmer" />
+          <span className="sk-copy">
+            <i className="shimmer w36" />
+            <i className="shimmer w78" />
+            <i className="shimmer w52" />
+          </span>
+          <span className="sk-time shimmer" />
+        </div>
+      ))}
+    </div>
+  )
 }
 export function MessageRow(props: RowProps) {
   const { message: m, pinned, multi, checked, pair, control } = props
@@ -238,19 +275,27 @@ export function MessageRow(props: RowProps) {
             <Avatar m={m} />
             <span className="lines">
               <strong>
-                {m.name}
+                <Mark text={m.name} term={props.highlight} />
                 {props.vip && <Star className="vip-tag" />}
                 {props.due && <em className="due-tag">到时间了</em>}
                 {(props.compact || props.hidden) && m.files.length > 0 && <Paperclip />}
               </strong>
-              <span>{m.subject}</span>
-              {!props.compact && !props.hidden && <small>{m.body?.trim() || m.email}</small>}
+              <span>
+                <Mark text={m.subject} term={props.highlight} />
+              </span>
+              {!props.compact && !props.hidden && (
+                <small>
+                  <Mark text={m.body?.trim() || m.email} term={props.highlight} />
+                </small>
+              )}
             </span>
           </button>
           {!props.compact && !props.hidden && !multi && m.files.length > 0 && (
             <button className="file-tag" onClick={() => props.attach(m.files[0])}>
               <Paperclip />
-              <span>{m.files[0].name}</span>
+              <span>
+                <Mark text={m.files[0].name} term={props.highlight} />
+              </span>
               {m.files.length > 1 && <b>+{m.files.length - 1}</b>}
             </button>
           )}

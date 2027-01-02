@@ -220,8 +220,15 @@ export function WriteAssist({
             </button>
           )}
           {error && <p role="alert">{error}</p>}
+          {busy && !out && (
+            <div className="writing-wait" role="status">
+              <span className="sk-line w86" />
+              <span className="sk-line w72" />
+              <span className="sk-line w54" />
+            </div>
+          )}
           {out && (
-            <article ref={preview}>
+            <article ref={preview} aria-busy={busy} className={busy ? 'streaming' : undefined}>
               <small>{title ? '主题建议' : '正文预览'} · 请核对事实和日期</small>
               <p>{out}</p>
             </article>

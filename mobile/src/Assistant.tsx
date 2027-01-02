@@ -13,6 +13,10 @@ type Turn = {
   draft?: Draft
   links?: Hit[]
   warning?: string
+  streaming?: boolean
+  stopped?: boolean
+  error?: string
+  retryIntent?: 'unread' | 'todo' | 'draft' | 'summary'
 }
 type Props = {
   email: string
@@ -72,24 +76,35 @@ export function Assistant({
   const [prompt, set] = useState('')
   const [busy, wait] = useState(false)
   const generation = useRef(0)
+  const live = useRef<{ next: Turn[]; content: string } | null>(null)
   const bottom = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const scroller = bottom.current?.parentElement
     if (open && scroller && chat.length && stick.current) scroller.scrollTop = scroller.scrollHeight
   }, [chat, busy, open])
   useEffect(() => {
+    generation.current++
+    live.current = null
     update([])
     wait(false)
-    return () => {
+    hint('')
+  }, [context?.id])
+  useEffect(
+    () => () => {
       generation.current++
-    }
-  }, [context?.id, model, identity, scope, days, accounts.join(',')])
+    },
+    [],
+  )
   useEffect(() => {
     if (!open && document.activeElement instanceof HTMLInputElement) document.activeElement.blur()
   }, [open])
   const unread = mails.filter((m) => m.unread)
   const todo = tasks.filter((t) => !t.done)
-  async function submit(text: string, intent?: 'unread' | 'todo' | 'draft' | 'summary') {
+  async function submit(
+    text: string,
+    intent?: 'unread' | 'todo' | 'draft' | 'summary',
+    resume?: { history: Turn[]; question: Turn },
+  ) {
     text = text.trim()
     if (!text || busy) return
     const drafting =
@@ -103,10 +118,13 @@ export function Assistant({
     stick.current = true
     hint('正在整理…')
     const localOnly = !model || intent === 'todo' || intent === 'unread'
-    const next: Turn[] = [...chat, { role: 'user', content: text, localOnly }]
+    const next: Turn[] = resume
+      ? [...resume.history, resume.question]
+      : [...chat, { role: 'user', content: text, localOnly }]
     update(next)
-    set('')
+    if (!resume) set('')
     wait(true)
+    live.current = null
     try {
       const current = () => request === generation.current
       const needsMail =
@@ -195,8 +213,11 @@ export function Assistant({
           if (!current()) return
           accumulated += delta
           hint('')
-          update([...next, { role: 'assistant', content: accumulated }])
+          live.current = { next, content: accumulated }
+          update([...next, { role: 'assistant', content: accumulated, streaming: true }])
         })
+        if (!current()) return
+        live.current = null
         if (context && drafting) answer.draft = reply(context, answer.content)
       } else if (context && drafting) {
         answer.content =
@@ -218,12 +239,22 @@ export function Assistant({
       if (request === generation.current) update([...next, answer])
     } catch (e) {
       if (request !== generation.current) return
-      notify((e as Error).message)
-      set(text)
-      update(chat)
+      const message = (e as Error).message || '生成失败，请重试'
+      const partial = (live.current as { content: string } | null)?.content || ''
+      live.current = null
+      update([...next, { role: 'assistant', content: partial, error: message, retryIntent: intent }])
     } finally {
       if (request === generation.current) wait(false)
     }
+  }
+  function retry(index: number) {
+    const failed = chat[index]
+    if (!failed || busy) return
+    let u = index - 1
+    while (u >= 0 && chat[u].role !== 'user') u--
+    if (u < 0) return
+    const question = chat[u]
+    void submit(question.content, failed.retryIntent, { history: chat.slice(0, u), question })
   }
   return (
     <section className="assistant screen" aria-hidden={!open} inert={!open}>
@@ -324,7 +355,31 @@ export function Assistant({
                     <span>主　题　{t.draft.subject}</span>
                   </div>
                 )}
-                {t.role === 'assistant' && !t.draft ? <Answer text={t.content} /> : t.content}
+                {t.role === 'assistant' && !t.draft ? (
+                  t.streaming ? (
+                    <div className="answer streaming">
+                      {t.content}
+                      <i className="answer-caret" aria-hidden="true" />
+                    </div>
+                  ) : t.error || t.stopped ? (
+                    <div className="answer unfinished">
+                      {t.content && <div className="plain-answer">{t.content}</div>}
+                      {t.stopped && <small className="answer-note">已停止生成</small>}
+                      {t.error && (
+                        <div className="answer-failed" role="alert">
+                          <span>{t.error}</span>
+                          <button type="button" onClick={() => retry(i)}>
+                            重试
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <Answer text={t.content} />
+                  )
+                ) : (
+                  t.content
+                )}
                 {t.warning && <small className="source-error">{t.warning}</small>}
                 {t.links?.map(({ mail: m, account }, idx) => (
                   <button
@@ -413,11 +468,14 @@ export function Assistant({
           {busy ? (
             <button
               type="button"
-              aria-label="停止显示"
+              aria-label="停止生成"
               onClick={() => {
                 generation.current++
                 wait(false)
                 hint('')
+                const partial = live.current
+                live.current = null
+                if (partial?.content) update([...partial.next, { role: 'assistant', content: partial.content, stopped: true }])
               }}
             >
               ■

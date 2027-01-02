@@ -59,6 +59,7 @@ import { usePullRefresh } from './PullRefresh'
 import {
   AccountRow,
   GestureEditor,
+  ListSkeleton,
   MessageMenu,
   MessageRow,
   RenameAccount,
@@ -429,9 +430,11 @@ function Workspace({
   const [images, allowImages] = useSaved('external-images', false)
   const [cursor, setCursor] = useState(entry?.cursor || '')
   const [paging, setPaging] = useState(false)
+  const [syncingList, setSyncingList] = useState(false)
   const syncing = useRef(false)
   const sequenceId = useRef(0)
   const [networkError, setError] = useState('')
+  const [bodyErrors, setBodyErrors] = useState<Record<string, string>>({})
   const [previewText, showText] = useState<string>()
   const previewRequest = useRef(0)
   const [history, trail] = useState<Pane[]>([])
@@ -599,6 +602,9 @@ function Workspace({
       if (index >= 0) void warm(email, selected.slice(index, index + 8))
     }, 300)
   }
+  useEffect(() => {
+    prefetchVisible()
+  }, [mails.length, tab, pane, ai, search, area])
   function toTop() {
     browsing.reset(home.current?.scrollTop)
     home.current?.scrollTo({
@@ -623,8 +629,8 @@ function Workspace({
     requestAnimationFrame(() => home.current?.scrollTo(0, scroll))
   }
   const pull = usePullRefresh(
-    (tab === 0 || tab === 2) && !ai && !pane && !drawer && !multi && !selectFiles && !search && !busy,
-    () => run(sync),
+    (tab === 0 || tab === 2) && !ai && !pane && !drawer && !multi && !selectFiles && !search && !busy && !syncingList,
+    () => sync(),
   )
   const control = useGestures(ai, open, multi, (id) => {
     mark([id])
@@ -800,7 +806,8 @@ function Workspace({
     if (older && !cursor) return
     const request = ++sequenceId.current
     syncing.current = true
-    setPaging(true)
+    setPaging(older)
+    setSyncingList(!older)
     setError('')
     try {
       const retain = [
@@ -837,6 +844,7 @@ function Workspace({
       if (request === sequenceId.current) {
         syncing.current = false
         setPaging(false)
+        setSyncingList(false)
       }
     }
   }
@@ -859,39 +867,61 @@ function Workspace({
       if (target) {
         trail(['所有邮箱'])
         order(entry.list.map((m) => m.id))
-        void run(() => read(target))
+        void read(target)
         return
       }
     }
-    if (!demo) void run(sync)
+    if (!demo) void sync()
   }, [])
   useEffect(() => {
     if (demo) localStorage.setItem('demo', JSON.stringify(mails))
   }, [mails])
+  async function loadBody(m: Letter): Promise<{ mail?: Letter; error?: string }> {
+    if (m.body !== undefined || demo) return { mail: m }
+    setBodyErrors((prev) => {
+      if (!(m.id in prev)) return prev
+      const next = { ...prev }
+      delete next[m.id]
+      return next
+    })
+    try {
+      const data = cached(email, m) || (await readBody(email, m))
+      const values = {
+        ...data,
+        body: data.body || (data.html ? '' : '没有可显示的纯文本正文'),
+        files: data.files || m.files || [],
+      }
+      patch(m, values)
+      return { mail: { ...m, ...values } }
+    } catch (e) {
+      const message = (e as Error).message || '正文读取失败，请检查网络后重试'
+      setBodyErrors((prev) => ({ ...prev, [m.id]: message }))
+      return { error: message }
+    }
+  }
   async function read(m: Letter, forAI: boolean | 'reply' = false) {
     if (!forAI) {
       open(false)
       pick(m.id)
       show('邮件详情')
     }
-    if (m.body === undefined && !demo) {
-      const data = cached(email, m) || (await readBody(email, m))
-      const values = { ...data, body: data.body || '没有可显示的纯文本正文', files: data.files }
-      patch(m, values)
-      m = { ...m, ...values }
+    const result = await loadBody(m)
+    if (!result.mail) {
+      if (forAI) notify(result.error || '无法读取邮件正文')
+      return
     }
-    if (forAI === 'reply') compose(reply(m))
-    else if (forAI) enter(m)
-    else if (m.unread) void flag(m, 'unread', false)
+    const loaded = result.mail
+    if (forAI === 'reply') compose(reply(loaded))
+    else if (forAI) enter(loaded)
+    else if (loaded.unread) void flag(loaded, 'unread', false)
   }
   function view(m: Letter) {
-    if (busy) return
     if (pane === '今日简报') trail(['今日简报'])
     if (pane === '查看附件') trail(history.at(-1) === '邮件详情' ? history.slice(0, -1) : [])
     if (pane === '今日简报') order((briefTab === 2 ? focus.waiting : focus.urgent).map((x) => x.id))
     else if (pane !== '邮件详情')
       order((tab === 0 && !ai && selected.some((a) => a.id === m.id) ? selected : mails).map((x) => x.id))
-    void run(() => read(m))
+    void read(m)
   }
   function compose(next: Draft) {
     if (!draftReady) return notify('请稍候，正在读取草稿')
@@ -947,7 +977,7 @@ function Workspace({
       case 'ask':
       case 'reply':
         if (busy) return notify('正在处理邮件，请稍后再试')
-        void run(() => read(m, cmd === 'ask' ? true : 'reply'))
+        void read(m, cmd === 'ask' ? true : 'reply')
         return
       case 'read':
       case 'star': {
@@ -1133,8 +1163,8 @@ function Workspace({
           <button aria-label="筛选" aria-pressed={advanced} onClick={() => show('筛选邮件')}>
             <SlidersHorizontal />
           </button>
-          <button disabled={busy || multi} aria-label="刷新" onClick={() => run(sync)}>
-            <RefreshCw className={busy ? 'spin' : ''} />
+          <button disabled={busy || multi || syncingList} aria-label="刷新" onClick={() => void sync()}>
+            <RefreshCw className={syncingList || busy ? 'spin' : ''} />
           </button>
         </div>
       )}
@@ -1151,7 +1181,7 @@ function Workspace({
         </button>
       )}
       {networkError && (
-        <button className="warning" onClick={() => run(sync)}>
+        <button className="warning" onClick={() => void sync()}>
           <RefreshCw />
           {networkError} · 重试
         </button>
@@ -1177,6 +1207,7 @@ function Workspace({
           key={m.id}
           compact={prefs.compact}
           hidden={prefs.hide}
+          highlight={search && tab === 0 && area === '邮件' ? query : ''}
           vip={vip.includes(m.email.toLowerCase())}
           due={!!later[m.id] && later[m.id] <= now}
           message={m}
@@ -1207,6 +1238,8 @@ function Workspace({
               重新搜索
             </button>
           </div>
+        ) : !mails.length && syncingList ? (
+          <ListSkeleton />
         ) : (
           empty(busy ? '同步中…' : '这里暂时没有邮件')
         ))}
@@ -1214,7 +1247,7 @@ function Workspace({
         <NextPage
           key={cursor}
           load={() => void sync(true)}
-          paused={busy || multi || paging || !!pane || ai || !!networkError}
+          paused={busy || multi || paging || syncingList || !!pane || ai || !!networkError}
           label={paging ? '正在加载…' : '加载更早邮件'}
         />
       )}
@@ -1343,8 +1376,13 @@ function Workspace({
             (search && tab === 0 && !multi ? ' searching' : '')
           }
           aria-hidden={ai}
+          aria-busy={syncingList || paging}
           inert={ai}
         >
+          <i className={'sync-progress' + (syncingList ? ' on' : '')} aria-hidden="true" />
+          <span className="sr-only" role="status">
+            {syncingList ? '正在同步邮件…' : paging ? '正在加载更早邮件…' : ''}
+          </span>
           {!multi && (
             <AppBar
               title={heading}
@@ -1745,7 +1783,8 @@ function Workspace({
           attach={attach}
           compose={compose}
           assistant={() => enter(current)}
-          retry={() => view(current)}
+          retry={() => void read(current)}
+          error={bodyErrors[current.id]}
         />
       )}
       {(pane === '写邮件' || history.includes('写邮件')) && (
@@ -2012,7 +2051,7 @@ function Workspace({
                 {...connections}
                 reload={async (a) => {
                   await reload(editingEmail && pane === '收发设置' ? email : a)
-                  if (a === email && !busy) void run(sync)
+                if (a === email && !busy) void sync()
                 }}
                 existing={pane === '收发设置' ? editingEmail : ''}
               />

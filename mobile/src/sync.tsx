@@ -56,18 +56,30 @@ const cache = new Map<string, Body>()
 const inFlight = new Map<string, Promise<Body>>()
 const key = (email: string, id: string) => email + '|' + id
 const epochs = new Map<string, number>()
-function put(k: string, value: Body) {
+const BODY_LIMIT = 32
+const BODY_BYTES = 24 * 1024 * 1024
+let cacheBytes = 0
+function weight(value: Body) {
+  let n = 4096 + (value.body?.length || 0) + (value.html?.length || 0)
+  if (value.inline) for (const [id, src] of Object.entries(value.inline)) n += id.length + (src?.length || 0)
+  return n * 2
+}
+function drop(k: string) {
+  const value = cache.get(k)
+  if (!value) return
+  cacheBytes -= weight(value)
   cache.delete(k)
+}
+function put(k: string, value: Body) {
+  drop(k)
   cache.set(k, value)
-  while (cache.size > 24) cache.delete(cache.keys().next().value!)
+  cacheBytes += weight(value)
+  while (cache.size > BODY_LIMIT || (cacheBytes > BODY_BYTES && cache.size > 1)) drop(cache.keys().next().value!)
 }
 export function forgetBodies(email: string) {
   epochs.set(email, (epochs.get(email) || 0) + 1)
-  for (const k of [...cache.keys(), ...inFlight.keys()])
-    if (k.startsWith(email + '|')) {
-      cache.delete(k)
-      inFlight.delete(k)
-    }
+  for (const k of [...cache.keys()]) if (k.startsWith(email + '|')) drop(k)
+  for (const k of [...inFlight.keys()]) if (k.startsWith(email + '|')) inFlight.delete(k)
 }
 export function cached(email: string, m: Letter) {
   return cache.get(key(email, m.id))
