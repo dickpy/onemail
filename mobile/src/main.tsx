@@ -92,6 +92,14 @@ import { MailSetup, Models, ModelSetup } from './Connections'
 import { FloatingMail, useMailScroll } from './FloatingMail'
 const tabs = ['邮件', '待办', '文件', '自动化', '我'] as const
 const icons = [Mail, CircleCheck, Folder, Zap, UserRound]
+const fileKinds: Record<string, RegExp> = {
+  PDF: /\.pdf$/i,
+  表格: /\.(csv|xls[xmb]?|ods|numbers)$/i,
+  文档: /\.(docx?|txt|rtf|md|odt|pages)$/i,
+  演示: /\.(pptx?|key|odp)$/i,
+  图片: /\.(png|jpe?g|gif|webp|heic|avif|bmp)$/i,
+  压缩包: /\.(zip|rar|7z|tar|gz)$/i,
+}
 const filters = ['全部', '未读', '星标', '有附件']
 const themes: Theme[] = ['云间', '晨杏', '松雾']
 type Pane =
@@ -295,7 +303,7 @@ function App() {
       )}
       {toast && (
         <div role="status" className="toast">
-          {toast}
+          <span>{toast}</span>
           {undoRef.current && (
             <button
               onClick={() => {
@@ -392,11 +400,16 @@ function Workspace({
       })),
     })
   }
-  const [criteria, setCriteria] = useState<Criteria>(initialCriteria)
+  const [search, searching] = useState(false)
+  const [inboxCriteria, setInboxCriteria] = useState<Criteria>(initialCriteria)
+  const [searchCriteria, setSearchCriteria] = useState<Criteria>(initialCriteria)
+  const criteria = search ? searchCriteria : inboxCriteria
+  const setCriteria = search ? setSearchCriteria : setInboxCriteria
+  const [kind, setKind] = useState('')
+  const queryInput = useRef<HTMLInputElement>(null)
   function filterBy(i: number) {
     setCriteria({ ...initialCriteria, states: i ? [i] : [] })
   }
-  const [search, searching] = useState(false)
   const [query, find] = useState('')
   const [pane, show] = useState<Pane>()
   const [decision, confirmChange] = useState<{
@@ -475,16 +488,22 @@ function Workspace({
   const [scope, setScope] = useState('不限')
   const [sender, setSender] = useState('')
   const beforeSearch = useRef(0)
+  function resetLookup() {
+    setSearchCriteria(initialCriteria)
+    setKind('')
+    setScope('不限')
+    setSender('')
+    find('')
+    home.current?.scrollTo(0, 0)
+  }
   function clearSearch() {
     if (search)
       requestAnimationFrame(() => {
         home.current?.scrollTo(0, beforeSearch.current)
         browsing.reset(home.current?.scrollTop)
       })
-    find('')
+    if (search) resetLookup()
     searching(false)
-    setScope('不限')
-    setSender('')
   }
   const [lastSync, setTime] = useState<number>()
 
@@ -512,20 +531,36 @@ function Workspace({
     trail([])
     show(undefined)
   }
+  const chosen = new Set(ids)
+  const picked = multi ? mails.filter((m) => chosen.has(m.id)) : []
+  const allStarred = picked.length > 0 && picked.every((m) => m.star)
   async function bulk(field: 'star' | 'unread', value: boolean) {
-    if (!ids.length) return
-    if (!demo) await native('flag', { email, ids, flag: field, value })
-    replace((all) => all.map((m) => (ids.includes(m.id) ? { ...m, [field]: value } : m)))
-    notify('已更新 ' + ids.length + ' 封邮件')
+    const changes = picked.filter((m) => m[field] !== value).map((m) => m.id)
+    if (!changes.length) return
+    if (!demo) await native('flag', { email, ids: changes, flag: field, value })
+    const changed = new Set(changes)
+    replace((all) => all.map((m) => (changed.has(m.id) ? { ...m, [field]: value } : m)))
+    const action =
+      field === 'star' ? (value ? '已加星标' : '已取消星标') : value ? '已标为未读' : '已标为已读'
+    notify(changes.length + ' 封邮件' + action)
     finish()
   }
   function batchTodo() {
-    const add = mails.filter((m) => ids.includes(m.id) && !tasks.some((t) => t.source === m.id))
-    task([
-      ...add.map((m) => ({ title: m.subject, id: 'batch-' + m.id, source: m.id, done: false })),
-      ...tasks,
-    ])
-    notify('已新增 ' + add.length + ' 件待办')
+    const sources = new Set(tasks.map((t) => t.source))
+    const add = picked
+      .filter((m) => !sources.has(m.id))
+      .map((m) => ({
+        title: m.subject || '无主题',
+        id: 'batch-' + m.id,
+        source: m.id,
+        done: false,
+      }))
+    if (add.length) task((prev) => [...add, ...prev])
+    const created = new Set(add.map((t) => t.id))
+    notify(
+      add.length ? '已新增 ' + add.length + ' 件待办' : '所选邮件已在待办中',
+      add.length ? () => task((prev) => prev.filter((t) => !created.has(t.id))) : undefined,
+    )
     finish()
   }
   const [ai, open] = useState(false)
@@ -565,6 +600,15 @@ function Workspace({
   }
   function quick(i: number) {
     if (!filter && i) browsing.origin.current = home.current?.scrollTop || 0
+    if (search) {
+      setSearchCriteria((c) =>
+        i
+          ? { ...c, states: c.states.includes(i) ? c.states.filter((v) => v !== i) : [...c.states, i] }
+          : initialCriteria,
+      )
+      home.current?.scrollTo(0, 0)
+      return
+    }
     filterBy(i)
     const scroll = !i && filter ? browsing.origin.current : 0
     browsing.reset(scroll)
@@ -587,14 +631,23 @@ function Workspace({
     if (!search && later[m.id] > now) return false
     if (!search && mailView === '重要联系人' && !vip.includes(m.email.toLowerCase())) return false
     if (!search && mailView === '已置顶' && !pins.includes(m.id)) return false
-    if (sender) return m.email === sender
-    if (!term) return true
-    const files = m.files.some((f) => f.name.toLowerCase().includes(term))
+    if (sender && m.email.toLowerCase() !== sender.toLowerCase()) return false
+    if (!term && scope !== '附件名') return true
+    const files = m.files.some(
+      (f) => (!kind || fileKinds[kind].test(f.name)) && f.name.toLowerCase().includes(term),
+    )
     if (scope === '附件名') return files
     if (scope === '发件人') return m.email.toLowerCase().includes(term) || m.name.toLowerCase().includes(term)
     if (scope === '主题') return m.subject.toLowerCase().includes(term)
     return matches(m, query) || files
   })
+  const people = new Map<string, string>()
+  if (search && scope === '发件人' && !sender) {
+    for (const m of results) {
+      if (m.email) people.set(m.email.toLowerCase(), m.name)
+      if (people.size >= 6) break
+    }
+  }
   const pinnedIds = new Set(pins)
   const selected = filterLetters(results, criteria).sort(
     (a, b) =>
@@ -868,10 +921,8 @@ function Workspace({
         selectMode(true)
         return
       case 'sender':
-        beforeSearch.current = home.current?.scrollTop || 0
-        filterBy(0)
-        setScope('发件人')
-        find(m.email)
+        if (!search) beforeSearch.current = home.current?.scrollTop || 0
+        resetLookup()
         setSender(m.email)
         searching(true)
         home.current?.scrollTo(0, 0)
@@ -978,7 +1029,7 @@ function Workspace({
     browsing.origin.current = 0
     clearSearch()
     destination(to === '重要联系人' || to === '已置顶' ? to : '收件箱')
-    filterBy(to === '未读邮件' ? 1 : to === '星标邮件' ? 2 : 0)
+    setInboxCriteria({ ...initialCriteria, states: to === '未读邮件' ? [1] : to === '星标邮件' ? [2] : [] })
     switchTab(0)
     requestAnimationFrame(() => home.current?.scrollTo(0, 0))
   }
@@ -1002,7 +1053,12 @@ function Workspace({
       {!multi && (
         <div className="filters">
           {filters.map((f, i) => (
-            <button key={f} aria-pressed={filter === i} disabled={multi} onClick={() => quick(i)}>
+            <button
+              key={f}
+              aria-pressed={search && i ? criteria.states.includes(i) : filter === i}
+              disabled={multi}
+              onClick={() => quick(i)}
+            >
               {f}
             </button>
           ))}
@@ -1024,7 +1080,7 @@ function Workspace({
           </button>
         </div>
       )}
-      {advanced && !multi && (
+      {advanced && !multi && (!search || !!criteria.days || criteria.oldest) && (
         <button className="active-filter" aria-label="清除筛选" onClick={() => quick(0)}>
           {[
             ...criteria.states.map((i) => filters[i]),
@@ -1072,14 +1128,30 @@ function Workspace({
           control={control}
           pair={pair}
           multi={multi}
-          checked={ids.includes(m.id)}
+          checked={chosen.has(m.id)}
           view={() => (multi ? toggle(m.id) : view(m))}
           attach={(f) => attach(m, f)}
         />
       ))}
       {!selected.length &&
         !networkError &&
-        empty(busy ? '同步中…' : query ? '未找到匹配的邮件' : '这里暂时没有邮件')}
+        (search && !busy && !multi ? (
+          <div className="lookup-empty">
+            <Search size={24} />
+            <strong>{cursor ? '已加载的邮件中暂无匹配' : '没有找到匹配的邮件'}</strong>
+            {cursor && paging ? '正在查找更早的邮件…' : '试试减少筛选条件或更换关键词'}
+            <button
+              onClick={() => {
+                resetLookup()
+                queryInput.current?.focus()
+              }}
+            >
+              重新搜索
+            </button>
+          </div>
+        ) : (
+          empty(busy ? '同步中…' : '这里暂时没有邮件')
+        ))}
       {!demo && cursor && (
         <NextPage
           key={cursor}
@@ -1290,12 +1362,17 @@ function Workspace({
                 <div className="mail-query">
                   <Search />
                   <input
+                    ref={queryInput}
+                    type="search"
+                    enterKeyHint="search"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur()
+                    }}
                     autoFocus={!sender}
                     placeholder="搜索发件人、主题"
                     value={query}
                     onChange={(e) => {
                       find(e.target.value)
-                      setSender('')
                       home.current?.scrollTo(0, 0)
                     }}
                   />
@@ -1303,8 +1380,9 @@ function Workspace({
                     <button
                       aria-label="清空搜索"
                       onClick={() => {
-                        setSender('')
                         find('')
+                        queryInput.current?.focus()
+                        home.current?.scrollTo(0, 0)
                       }}
                     >
                       <X />
@@ -1319,7 +1397,8 @@ function Workspace({
                     key={k}
                     aria-pressed={scope === k}
                     onClick={() => {
-                      setSender('')
+                      setKind('')
+                      if (k === '发件人') setSender('')
                       setScope(k)
                       home.current?.scrollTo(0, 0)
                     }}
@@ -1328,8 +1407,61 @@ function Workspace({
                   </button>
                 ))}
                 <i />
-                <small>{selected.length} 封</small>
+                <small role="status">
+                  {selected.length}
+                  {cursor ? '+' : ''} 封
+                </small>
               </div>
+              {sender && (
+                <div className="lookup-row">
+                  <button
+                    aria-pressed="true"
+                    onClick={() => {
+                      setSender('')
+                      home.current?.scrollTo(0, 0)
+                    }}
+                  >
+                    <span>来自 {sender}</span>
+                    <X size={14} />
+                  </button>
+                </div>
+              )}
+              {scope === '附件名' && (
+                <div className="lookup-row" aria-label="附件类型">
+                  {Object.keys(fileKinds).map((k) => (
+                    <button
+                      key={k}
+                      aria-pressed={kind === k}
+                      onClick={() => {
+                        setKind(kind === k ? '' : k)
+                        home.current?.scrollTo(0, 0)
+                      }}
+                    >
+                      {k}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {people.size > 0 && (
+                <div className="lookup-row">
+                  {Array.from(people, ([address, name]) => (
+                    <button
+                      key={address}
+                      onClick={() => {
+                        setSender(address)
+                        setScope('不限')
+                        find('')
+                        home.current?.scrollTo(0, 0)
+                      }}
+                    >
+                      <span>
+                        {name || address}
+                        <small>{address}</small>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           )}
           {pull.hint}
@@ -1359,17 +1491,23 @@ function Workspace({
           )}
           {multi ? (
             <div className="bulk">
-              <button disabled={!ids.length || busy} onClick={() => run(() => bulk('unread', false))}>
+              <button
+                disabled={busy || !picked.some((m) => m.unread)}
+                onClick={() => run(() => bulk('unread', false))}
+              >
                 <MailOpen />
                 已读
               </button>
-              <button disabled={!ids.length || busy} onClick={() => run(() => bulk('unread', true))}>
+              <button
+                disabled={busy || !picked.some((m) => !m.unread)}
+                onClick={() => run(() => bulk('unread', true))}
+              >
                 <Mail />
                 未读
               </button>
-              <button disabled={!ids.length || busy} onClick={() => run(() => bulk('star', true))}>
-                <Star />
-                星标
+              <button disabled={!ids.length || busy} onClick={() => run(() => bulk('star', !allStarred))}>
+                <Star fill={allStarred ? 'currentColor' : 'none'} />
+                {allStarred ? '取消星标' : '星标'}
               </button>
               <button disabled={!ids.length || busy} onClick={batchTodo}>
                 <CircleCheck />
@@ -1526,7 +1664,7 @@ function Workspace({
         <FilterSheet
           {...{ criteria, results, close }}
           apply={(next) => {
-            if (!filter) browsing.origin.current = home.current?.scrollTop || 0
+            if (!search && !filter) browsing.origin.current = home.current?.scrollTop || 0
             setCriteria(next)
             close()
             home.current?.scrollTo(0, 0)
