@@ -1,8 +1,8 @@
 const translations = {
   "手机端": "Mobile",
   "通知": "Notifications",
-  "Android 1.0.3 已发布": "Android 1.0.3 is available",
-  "加载更顺、读信更舒适、小邮更可靠": "Smoother loading, calmer reading, steadier assistant",
+  "Android 1.0.4 已发布": "Android 1.0.4 is available",
+  "图片按需加载、附件发送前核对、断网后续载": "On-demand images, attachment review and sync recovery",
   "Windows 旧版升级提醒": "Windows upgrade notice",
   "使用 0.1.11–0.1.14？查看一次性覆盖安装说明": "Using 0.1.11–0.1.14? Read the one-time installation guide",
   "手机端下载 ｜ onemail": "Download for Android ｜ onemail",
@@ -23,8 +23,8 @@ const translations = {
   "从 Alpha 测试版迁移": "Moving from the alpha",
   "正式版与测试版可以并存。请在正式版重新添加邮箱，确认邮件和草稿已妥善保存后再移除测试版。": "The release and alpha can coexist. Add your accounts again and keep the alpha until you have saved all drafts and messages.",
   "如何使用小邮？": "How do I use the assistant?",
-  "1.0.3 更新了什么？": "What’s new in 1.0.3?",
-  "这一版专注打磨日常手感：同步时也能照常读信，首屏和正文加入骨架屏，正文加载失败可就地重试；外部图片以隐私卡片提示，翻译自动开始、边生成边显示，并可停止和对照原文；小邮的流式回复更顺滑，失败后可在对话内直接重试。": "This release focuses on everyday feel: keep reading while mail syncs, see placeholders while the inbox and message load and retry a failed body in place, and get a privacy card for external images. Translation now starts on its own, streams as it goes and can be stopped or compared with the original. Replies stream more smoothly and can be retried right in the conversation.",
+  "1.0.4 更新了什么？": "What’s new in 1.0.4?",
+  "图片按需加载，失败后可单独重试。文件中心保留筛选和排序，发送前可核对附件清单。待办和规则编辑增加未保存提醒。网络恢复后可从中断处继续加载历史邮件。": "Images load as you scroll and can be retried individually. Files remembers filters and sorting, and you can review attachments before sending. Tasks and rules warn about unsaved edits. Older mail can resume loading when you reconnect.",
   "在「我 → 模型渠道」配置模型和 API 密钥。小邮默认可检索所有已连接的收件箱，可在对话框缩小范围或关闭检索。在线模型会收到最近对话和相关邮件摘录，翻译时会收到邮件标题和正文。": "Set up a model and API key under your profile. The assistant searches connected inboxes by default. Limit or disable search in the chat box. Your provider receives recent messages and relevant excerpts. Translation sends the subject and body.",
   "如何调整同步天数和远程图片？": "How do I change the sync window and image settings?",
   "在「我 → 收件箱偏好」选择同步天数或全部历史。远程图片默认关闭，也可以只在当前邮件中显示一次。": "Choose the sync window or all history in inbox preferences. External images are off by default. You can also load them for one message only.",
@@ -438,7 +438,7 @@ if (actions && document.querySelector('nav a[href="/mobile"]')) {
   notices.innerHTML=`<button class="notice-toggle" type="button" aria-label="通知" aria-expanded="false" aria-controls="site-notices">
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 10a7 7 0 1 1 14 0c0 4 2 5 2 7H3c0-2 2-3 2-7ZM10 20q2 3 4 0"/></svg>
   </button><section hidden id="site-notices"><strong>通知</strong>
-  <a href="/mobile"><b>Android 1.0.3 已发布</b><small>加载更顺、读信更舒适、小邮更可靠</small></a>
+  <a href="/mobile"><b>Android 1.0.4 已发布</b><small>图片按需加载、附件发送前核对、断网后续载</small></a>
   <a href="/changelog#upgrade-note"><b>Windows 旧版升级提醒</b><small>使用 0.1.11–0.1.14？查看一次性覆盖安装说明</small></a></section>`
   actions.prepend(notices)
   const toggle=notices.querySelector('button'), panel=notices.querySelector('section')

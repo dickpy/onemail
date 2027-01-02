@@ -9,7 +9,7 @@
 - `npm run mobile:dev` 启动本地接入页，地址为 http://127.0.0.1:4317/ ，测试数据仅在开发环境访问 /?demo 时启用 。浏览器模式不收取邮箱授权码。
 - `npm run mobile:build` 单独检查移动端 TypeScript 并构建到 mobile/out/web。
 - `npm run mobile:test` 在构建后运行交互回归。需要 Edge、Chromium 或通过 BROWSER_PATH 指定浏览器。
-- `npm run mobile:android` 生成 mobile/out/onemail-android-1.0.3.apk 并验证签名。需要 Node 22+、JDK 17、Android SDK platform 34 和 build-tools 35.0.0。设置 ANDROID_HOME 或 ANDROID_SDK_ROOT，构建工具版本可用 ANDROID_BUILD_TOOLS 指定。首次从 Maven Central 获取 Android Mail 和 Activation 1.6.7 并核对 SHA-256。依赖许可和声明随包提供。
+- `npm run mobile:android` 生成 mobile/out/onemail-android-1.0.4.apk 并验证签名。需要 Node 22+、JDK 17、Android SDK platform 34 和 build-tools 35.0.0。设置 ANDROID_HOME 或 ANDROID_SDK_ROOT，构建工具版本可用 ANDROID_BUILD_TOOLS 指定。首次从 Maven Central 获取 Android Mail 和 Activation 1.6.7 并核对 SHA-256。依赖许可和声明随包提供。
 
 设置环境变量 ONEMAIL_ANDROID_STORE 指向签名库，ONEMAIL_ANDROID_PASSWORD 提供密码，密钥别名为 onemail。正式版签名须单独安全备份，切勿提交签名库和凭据。
 
