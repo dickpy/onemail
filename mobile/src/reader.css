@@ -54,7 +54,7 @@
   overflow-wrap: anywhere;
   max-width: 100%;
 }
-.reading .rich {
+.reading .body.rich {
   white-space: normal;
 }
 .reading .rich p,
@@ -353,6 +353,7 @@
   min-width: 0;
 }
 .translator section .reading.answer .body {
+  min-height: 0;
   font-size: inherit;
 }
 .translator section .answer .body.rich p {
