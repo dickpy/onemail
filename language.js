@@ -1,8 +1,8 @@
 const translations = {
   "手机端": "Mobile",
   "通知": "Notifications",
-  "Android 正式版现已发布": "Android is now available",
-  "下载手机版，查看使用说明": "Download the app and read the guide",
+  "Android 1.0.1 已发布": "Android 1.0.1 is available",
+  "跨邮箱检索、流式回复和邮件翻译": "Search across inboxes, stream replies and translate mail",
   "Windows 旧版升级提醒": "Windows upgrade notice",
   "使用 0.1.11–0.1.14？查看一次性覆盖安装说明": "Using 0.1.11–0.1.14? Read the one-time installation guide",
   "手机端下载 ｜ onemail": "Download for Android ｜ onemail",
@@ -23,7 +23,11 @@ const translations = {
   "从 Alpha 测试版迁移": "Moving from the alpha",
   "正式版与测试版可以并存。请在正式版重新添加邮箱，确认邮件和草稿已妥善保存后再移除测试版。": "The release and alpha can coexist. Add your accounts again and keep the alpha until you have saved all drafts and messages.",
   "如何使用小邮？": "How do I use the assistant?",
-  "在「我」的模型渠道里配置自己的模型和 API 密钥。使用助手时，选中的邮件内容会发送给你选择的模型服务商。": "Set up a provider and API key under your profile. Using the assistant sends the selected email content to the provider you choose.",
+  "1.0.1 更新了什么？": "What’s new in 1.0.1?",
+  "小邮可以跨收件箱检索，边生成边显示回复。读信时可对照原文翻译，写信时自动附上签名。默认同步近 60 天，滑到列表底部会自动加载更早的邮件。": "Search across inboxes and see replies as they stream. Compare translations with the original email and add your signature automatically. The default sync window is 60 days. Scroll down to load older messages.",
+  "在「我 → 模型渠道」配置模型和 API 密钥。小邮默认可检索所有已连接的收件箱，可在对话框缩小范围或关闭检索。在线模型会收到最近对话和相关邮件摘录，翻译时会收到邮件标题和正文。": "Set up a model and API key under your profile. The assistant searches connected inboxes by default. Limit or disable search in the chat box. Your provider receives recent messages and relevant excerpts. Translation sends the subject and body.",
+  "如何调整同步天数和远程图片？": "How do I change the sync window and image settings?",
+  "在「我 → 收件箱偏好」选择同步天数或全部历史。远程图片默认关闭，也可以只在当前邮件中显示一次。": "Choose the sync window or all history in inbox preferences. External images are off by default. You can also load them for one message only.",
   "后续如何更新？": "How do updates work?",
   "在「我」中打开版本更新，检查并下载新版本，按系统提示确认安装。": "Open version updates in your profile, download the update and approve installation when prompted.",
   "获取安装包与校验值": "Release and checksum",
@@ -434,11 +438,11 @@ if (actions && document.querySelector('nav a[href="/mobile"]')) {
   notices.innerHTML=`<button class="notice-toggle" type="button" aria-label="通知" aria-expanded="false" aria-controls="site-notices">
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 10a7 7 0 1 1 14 0c0 4 2 5 2 7H3c0-2 2-3 2-7ZM10 20q2 3 4 0"/></svg>
   </button><section hidden id="site-notices"><strong>通知</strong>
-  <a href="/mobile"><b>Android 正式版现已发布</b><small>下载手机版，查看使用说明</small></a>
+  <a href="/mobile"><b>Android 1.0.1 已发布</b><small>跨邮箱检索、流式回复和邮件翻译</small></a>
   <a href="/changelog#upgrade-note"><b>Windows 旧版升级提醒</b><small>使用 0.1.11–0.1.14？查看一次性覆盖安装说明</small></a></section>`
   actions.prepend(notices)
   const toggle=notices.querySelector('button'), panel=notices.querySelector('section')
-  const key='onemail.notices.android100'
+  const key='onemail.notices.android101'
   try {toggle.classList.toggle('unread', !localStorage.getItem(key))} catch {}
   function show(open){
     panel.hidden=!open

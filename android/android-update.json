@@ -1,9 +1,9 @@
 {
-  "code": 7,
-  "version": "1.0.0",
-  "notes": "首个 Android 正式版\n支持多邮箱、附件、待办和自选模型\n邮件保留段落、表格和内嵌图片，可切换纯文本与字号",
+  "version": "1.0.1",
+  "code": 8,
+  "notes": "支持跨邮箱检索、流式回复和邮件翻译\n自动加载历史邮件、正文预读、远程图片偏好和自动签名\n优化网易邮箱接入，自定义模型支持 HTTP",
   "package": "chat.onemail.android",
-  "asset": "onemail-android-1.0.0.apk",
-  "size": 1812851,
-  "sha256": "ad6ce0d1b7a1c4cab416a60826b807c5de4a2c68a859c6dae4f6b9bffff26c16"
+  "asset": "onemail-android-1.0.1.apk",
+  "size": 1874369,
+  "sha256": "7bf027305518feeb445b3a4eadc32c6a187cbc793b3447cd7b8dfa9cf40fe0e1"
 }

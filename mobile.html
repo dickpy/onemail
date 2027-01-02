@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <script>if(location.protocol==="http:"&&["onemail.chat","www.onemail.chat"].includes(location.hostname))location.replace("https://"+location.host+location.pathname+location.search+location.hash)</script>
-<script defer src="/language.js?v=mobile100"></script>
+<script defer src="/language.js?v=mobile101"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>手机端下载 ｜ onemail</title>
 <meta name="description" content="多邮箱收信、附件整理与智能回复，下载 onemail Android 正式版。">
@@ -25,20 +25,20 @@
 <header>
 <a class="brand" href="/"><img src="assets/webp/logo.webp" alt="">onemail</a>
 <nav aria-label="主导航"><a href="/">产品首页</a><a href="/mobile" aria-current="page">手机端</a><a href="/themes">主题市场</a><a href="/plugins">插件市场</a><a href="/changelog">更新日志</a></nav>
-<div class="site-actions"><button class="language" type="button" aria-label="Switch to English"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4" ry="9.5"/><path d="M2.5 12h19"/></svg><span>EN</span></button><a class="nav-download" href="https://onemail.chat/android/onemail-android-1.0.0.apk" aria-label="下载 Android 安装包">下载</a></div>
+<div class="site-actions"><button class="language" type="button" aria-label="Switch to English"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4" ry="9.5"/><path d="M2.5 12h19"/></svg><span>EN</span></button><a class="nav-download" href="https://onemail.chat/android/onemail-android-1.0.1.apk" aria-label="下载 Android 安装包">下载</a></div>
 </header>
 <main>
 <section class="pocket">
 <div class="pocket-copy">
-<div class="os">ONEMAIL　/　ANDROID　1.0.0</div>
+<div class="os">ONEMAIL　/　ANDROID　1.0.1</div>
 <h1><span>所有邮箱，</span><br><span>随身带走。</span></h1>
 <p>工作和生活的来信放在一起。左滑处理邮件，长按批量整理。遇到长邮件，交给小邮提炼重点。</p>
 <div class="get-app">
-<div><a class="get-apk" href="https://onemail.chat/android/onemail-android-1.0.0.apk"><svg width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>下载 Android 版</a>
-<small>Android 8.0+　·　APK　1.8 MB</small></div>
+<div><a class="get-apk" href="https://onemail.chat/android/onemail-android-1.0.1.apk"><svg width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>下载 Android 版</a>
+<small>Android 8.0+　·　APK　1.9 MB</small></div>
 <figure><img src="assets/mobile-qr.png" width="92" height="92" alt=""><figcaption>扫码打开下载页</figcaption></figure>
 </div>
-<a class="release-link" href="https://github.com/dickpy/onemail/releases/tag/android-v1.0.0">获取安装包与校验值</a>
+<a class="release-link" href="https://github.com/dickpy/onemail/releases/tag/android-v1.0.1">获取安装包与校验值</a>
 </div>
 <div class="show-phones" role="group" aria-label="收件箱与阅读页预览">
 <input type="radio" name="view" id="inbox" checked><label for="inbox">收件箱</label>
@@ -49,11 +49,13 @@
 </div></div>
 </section>
 <section class="install"><h2>安装与使用</h2><div>
-<details open><summary>如何接入邮箱？</summary><p>输入邮箱地址，选择服务商，填写客户端授权码。邮箱需支持 IMAP 和 SMTP，可在高级设置中修改服务器。</p></details>
+<details open><summary>1.0.1 更新了什么？</summary><p>小邮可以跨收件箱检索，边生成边显示回复。读信时可对照原文翻译，写信时自动附上签名。默认同步近 60 天，滑到列表底部会自动加载更早的邮件。</p></details>
+<details><summary>如何接入邮箱？</summary><p>输入邮箱地址，选择服务商，填写客户端授权码。邮箱需支持 IMAP 和 SMTP，可在高级设置中修改服务器。</p></details>
 <details><summary>从 Alpha 测试版迁移</summary><p>正式版与测试版可以并存。请在正式版重新添加邮箱，确认邮件和草稿已妥善保存后再移除测试版。</p></details>
-<details><summary>如何使用小邮？</summary><p>在「我」的模型渠道里配置自己的模型和 API 密钥。使用助手时，选中的邮件内容会发送给你选择的模型服务商。</p></details>
+<details><summary>如何使用小邮？</summary><p>在「我 → 模型渠道」配置模型和 API 密钥。小邮默认可检索所有已连接的收件箱，可在对话框缩小范围或关闭检索。在线模型会收到最近对话和相关邮件摘录，翻译时会收到邮件标题和正文。</p></details>
+<details><summary>如何调整同步天数和远程图片？</summary><p>在「我 → 收件箱偏好」选择同步天数或全部历史。远程图片默认关闭，也可以只在当前邮件中显示一次。</p></details>
 <details><summary>后续如何更新？</summary><p>在「我」中打开版本更新，检查并下载新版本，按系统提示确认安装。</p></details>
 </div></section>
 </main>
-<footer><a class="brand" href="/"><img src="assets/webp/logo.webp" alt="">onemail</a><a href="/">返回官网</a><a href="https://github.com/dickpy/onemail/releases/tag/android-v1.0.0">版本记录</a></footer>
+<footer><a class="brand" href="/"><img src="assets/webp/logo.webp" alt="">onemail</a><a href="/">返回官网</a><a href="https://github.com/dickpy/onemail/releases/tag/android-v1.0.1">版本记录</a></footer>
 </body></html>
