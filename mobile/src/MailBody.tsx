@@ -1,7 +1,8 @@
+import { Translate, ImagePart } from './Translate'
 import { createElement, useMemo, useState, type ReactNode } from 'react'
 import { parseDocument } from 'htmlparser2'
 import { isTag, isText, type ChildNode } from 'domhandler'
-import { native, type Letter } from './data'
+import { native, local, type Letter } from './data'
 import './reader.css'
 
 // Rebuild the visible content only. Never give the WebView a sender-controlled document,
@@ -62,7 +63,8 @@ function plain(body: string) {
     format(body)
   )
 }
-function rich(m: Letter) {
+export function rich(m: Pick<Letter, 'html' | 'inline'>, images = false) {
+  let remote = 0
   if (!m.html) return
   let count = 0,
     visible = false,
@@ -92,7 +94,13 @@ function rich(m: Letter) {
           visible = true
           return <img key={key} src={url} alt={a.alt || ''} loading="lazy" />
         }
-        if (src) blocked = true
+        if (/^https:\/\//i.test(src) && remote++ < 16) {
+          if (images) {
+            visible = true
+            return <ImagePart key={key} url={src} alt={a.alt || ''} />
+          }
+          blocked = true
+        }
         if (a.alt?.trim()) visible = true
         return a.alt ? (
           <span className="image-alt" key={key}>
@@ -128,13 +136,25 @@ function rich(m: Letter) {
   }
 }
 export function MailBody({ m }: { m: Letter }) {
-  const html = useMemo(() => rich(m), [m.html, m.inline])
+  const [images, allow] = useState(() => local('external-images', false))
+  const [translate, open] = useState(false)
+  const [hidden, hide] = useState(false)
+  const html = useMemo(() => rich(m, images), [m.html, m.inline, images])
   const [text, showText] = useState(false)
   const [size, resize] = useState(() => Number(localStorage.getItem('reading-size')) || 0)
   const formatted = !!html && !text
   return (
     <section className="reading">
       <div className="read-tools">
+        <button
+          aria-pressed={translate}
+          onClick={() => {
+            open(!translate)
+            hide(false)
+          }}
+        >
+          {translate ? '收起翻译' : '翻译'}
+        </button>
         {html && <button onClick={() => showText(!text)}>{text ? '恢复排版' : '纯文本'}</button>}
         <button
           aria-label="调整正文字号"
@@ -147,8 +167,17 @@ export function MailBody({ m }: { m: Letter }) {
           A<span>A</span> · {['标准', '大', '特大'][size]}
         </button>
       </div>
-      {formatted && html.blocked && <small>已拦截外部图片，防止跟踪阅读记录</small>}
+      {translate && <Translate mail={m} hide={hide} />}
+      {!hidden && formatted && html.blocked && (
+        <small>
+          已拦截外部图片，防止跟踪阅读记录{' '}
+          <button className="blue" onClick={() => allow(true)}>
+            仅本次显示
+          </button>
+        </small>
+      )}
       <div
+        hidden={hidden}
         dir="auto"
         className={'body ' + (formatted ? 'rich' : 'plain')}
         style={{ fontSize: [16, 18, 21][size] }}

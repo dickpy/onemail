@@ -29,6 +29,9 @@ import java.util.concurrent.*;
 public final class MainActivity extends Activity {
     private static final String ORIGIN="https://appassets.androidplatform.net/";
     private final ExecutorService inboxPool=Executors.newFixedThreadPool(3);
+    private final ExecutorService aiPool=Executors.newFixedThreadPool(2);
+    private final ExecutorService preload=Executors.newSingleThreadExecutor();
+    private final ExecutorService imagePool=Executors.newFixedThreadPool(2);
     private final ExecutorService updates=Executors.newSingleThreadExecutor();
     private Updater updater;
     void progress(int percent){
@@ -223,7 +226,8 @@ public final class MainActivity extends Activity {
             case "forget": picks.remove(data.getString("token"));return true;
             case "overview": return new MailClient(get(id)).run("sync",data,this);
             case "folders":case "folderList":case "folderRead":case "folderDownload":
-            case "sync":case "flag":case "read":case "send":case "download":case "preview":
+            case "mailImage":return MailImage.load(data.getString("url"));
+            case "prefetch":case "sync":case "flag":case "read":case "send":case "download":case "preview":
                 return new MailClient(get(id)).run(op,data,this);
             default: throw new Exception("未知操作");
         }
@@ -259,10 +263,19 @@ public final class MainActivity extends Activity {
                 return;
             }
             ExecutorService lane=op.startsWith("update")?updates:op.startsWith("draft")||op.startsWith("writing")||op.equals("remove")?writer:
-                op.equals("overview")?inboxPool:worker;
+                op.equals("ask")?aiPool:op.equals("prefetch")?preload:op.equals("mailImage")?imagePool:
+                op.equals("overview")||op.equals("sync")||op.equals("read")||op.equals("folderList")?inboxPool:worker;
             lane.execute(()->{
                 JSONObject response=new JSONObject();
-                try {response.put("value",handle(op,new JSONObject(raw)));}
+                try {
+                    JSONObject request=new JSONObject(raw);
+                    if("ask".equals(op)){
+                        response.put("value",models().call(op,request,chunk->{
+                            String js="window.onModelDelta("+seq+","+JSONObject.quote(chunk)+")";
+                            runOnUiThread(()->{if(web!=null)web.evaluateJavascript(js,null);});
+                        }));
+                    }else response.put("value",handle(op,request));
+                }
                 catch(Exception ex){
                     String error=ex instanceof javax.mail.AuthenticationFailedException?"登录失败，请检查邮箱授权码和 IMAP 服务":
                         ex instanceof javax.mail.MessagingException?"邮件服务器连接或操作失败，请检查网络、地址与端口":
@@ -351,6 +364,7 @@ public final class MainActivity extends Activity {
         web.evaluateJavascript("!!window.mobileBack?.()",result->{if(!"true".equals(result)) moveTaskToBack(true);});
     }
     @Override protected void onDestroy(){
+        aiPool.shutdownNow();preload.shutdownNow();imagePool.shutdownNow();
         updates.shutdownNow();
         inboxPool.shutdownNow();
         worker.shutdownNow();

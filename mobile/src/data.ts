@@ -145,20 +145,25 @@ type Result = { value?: unknown; error?: string }
 declare global {
   interface Window {
     Onemail?: { ready?: () => void; request: (seq: number, op: string, raw: string) => void }
+    onModelDelta: (seq: number, chunk: string) => void
     onNativeResult: (seq: number, response: Result) => void
     mobileBack?: () => boolean
   }
 }
 let seq = 0
 const callbacks = new Map<number, (r: Result) => void>()
+const streams = new Map<number, (v: string) => void>()
+window.onModelDelta = (id, chunk) => streams.get(id)?.(chunk)
 window.onNativeResult = (id, response) => {
   callbacks.get(id)?.(response)
   callbacks.delete(id)
+  streams.delete(id)
 }
-export function native<T>(op: string, data: object = {}): Promise<T> {
+export function native<T>(op: string, data: object = {}, delta?: (chunk: string) => void): Promise<T> {
   return new Promise((resolve, reject) => {
     if (!window.Onemail) return reject(new Error('请在 Android 安装包内连接真实服务'))
     const id = ++seq
+    if (delta) streams.set(id, delta)
     callbacks.set(id, (r) => (r.error ? reject(new Error(r.error)) : resolve(r.value as T)))
     window.Onemail.request(id, op, JSON.stringify(data))
   })

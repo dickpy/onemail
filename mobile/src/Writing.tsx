@@ -75,7 +75,7 @@ export function WritingSettings({
           onChange={(e) => sign(e.target.value)}
         />
       </label>
-      <small>写信时点「签名」插入正文末尾。</small>
+      <small>新邮件和回复会自动附上签名，写信时可单独关闭。</small>
       <div className="writing-title">
         常用回复
         <i />

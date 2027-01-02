@@ -1,18 +1,18 @@
-.welcome {
+.onboard-mail {
   height: 100%;
   overflow: auto;
   padding: clamp(24px, 6vh, 70px) 24px var(--bot);
   background: linear-gradient(var(--tint), #fff 255px);
 }
-.welcome > img {
+.onboard-mail > img {
   object-fit: contain;
 }
-.welcome > h1 {
+.onboard-mail > h1 {
   font-size: 23px;
   letter-spacing: -0.6px;
   margin: 12px 0 4px;
 }
-.welcome > p {
+.onboard-mail > p {
   margin: 0 0 24px;
   font-size: 14px;
 }
@@ -152,4 +152,215 @@
 .reading hr {
   border: 0;
   border-top: 1px solid var(--line);
+}
+.sync-range {
+  font-size: 12px;
+  text-align: center;
+}
+.sync-range button {
+  display: inline-flex;
+  min-height: 36px;
+  font-size: inherit;
+}
+.mail-settings {
+  margin: 6px 0 24px;
+}
+.mail-settings h3 {
+  font-size: 13px;
+  color: var(--muted);
+}
+.mail-settings label,
+.translator > div,
+.access-row,
+.risk-check {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.mail-settings label {
+  min-height: 44px;
+  justify-content: space-between;
+  font-weight: 550;
+  font-size: 15px;
+}
+.mail-settings select,
+.translator select,
+.access-row select {
+  font: inherit;
+  max-width: 100%;
+  background: var(--tint);
+  color: var(--blue);
+  border: 0;
+  border-radius: 10px;
+  padding: 9px;
+}
+.mail-settings input {
+  width: 42px;
+  height: 24px;
+  appearance: none;
+  border-radius: 14px;
+  background: #cad3de;
+  position: relative;
+  padding: 0;
+}
+.mail-settings input:after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: white;
+  transition: transform 0.2s;
+}
+.mail-settings input:checked {
+  background: var(--blue);
+}
+.mail-settings input:checked:after {
+  transform: translateX(18px);
+}
+.mail-settings p {
+  margin: 2px 0 14px;
+  font-size: 12px;
+}
+.connect .risk-check {
+  margin-top: 12px;
+  background: #fff5e6;
+  color: #834715;
+  border-radius: 12px;
+  padding: 12px;
+  font-size: 13px;
+}
+.connect .risk-check input {
+  width: 20px;
+  height: 20px;
+  appearance: auto;
+  flex: none;
+}
+.signature-preview {
+  padding: 14px 0 20px;
+  font-size: 14px;
+  color: var(--muted);
+  border-top: 1px dashed var(--line);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.signature-preview button {
+  float: right;
+  font-size: 12px;
+  color: var(--blue);
+  padding: 6px;
+}
+.translator {
+  border-radius: 14px;
+  background: #f6f9fd;
+  padding: 12px 14px;
+  margin: 6px 0 16px;
+  color: #243753;
+}
+.translator button,
+.translator select,
+.reading .read-tools button[aria-pressed='true'] {
+  color: var(--blue);
+  font-size: 13px;
+  min-height: 36px;
+}
+.translator > div button {
+  margin-left: auto;
+}
+.translator small {
+  display: block;
+  padding-top: 6px;
+  overflow-wrap: anywhere;
+}
+.translator section {
+  margin-top: 12px;
+  white-space: pre-wrap;
+  line-height: 1.8;
+  user-select: text;
+  overflow-wrap: anywhere;
+}
+.reading.answer {
+  border: 0;
+  margin: 0;
+  user-select: text;
+}
+.answer .body.rich {
+  padding: 0;
+  font-size: 15px;
+  line-height: 1.75;
+}
+.answer .body.rich p:last-child {
+  margin-bottom: 0;
+}
+.answer .body.rich code {
+  background: #eef3f9;
+  border-radius: 5px;
+  font-size: 0.92em;
+  padding: 1px 4px;
+}
+.messages article .source-error {
+  display: block;
+  color: #ac541c;
+  overflow-wrap: anywhere;
+}
+.messages .mail-cite {
+  gap: 10px;
+  min-height: 54px;
+}
+.mail-cite > span {
+  border-radius: 6px;
+  background: var(--tint);
+  color: var(--blue);
+  padding: 1px 5px;
+}
+.mail-cite div {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mail-cite small {
+  display: block;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.prompt .access-row {
+  font-size: 12px;
+  margin: 0 2px 9px;
+}
+.prompt .access-row select {
+  flex: none;
+  font-weight: 550;
+  max-width: 51%;
+}
+.prompt .access-row small {
+  margin: 0;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+}
+
+.translator > div > button {
+  white-space: nowrap;
+  flex: none;
+  font-weight: 550;
+}
+.translator > div select {
+  width: auto;
+  min-width: 0;
+}
+.translator section .reading.answer .body {
+  font-size: inherit;
+}
+.translator section .answer .body.rich p {
+  margin-bottom: 8px;
+}
+.translator section .answer .body.rich p:last-child {
+  margin-bottom: 0;
+}
+.access-row select {
+  width: auto;
 }

@@ -4,10 +4,42 @@ import org.json.*;
 import java.io.*;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
-import javax.net.ssl.HttpsURLConnection;
+import java.net.HttpURLConnection;
+import java.util.function.Consumer;
 import java.util.*;
 
 final class ModelClient {
+    private static String stream(HttpURLConnection conn,Consumer<String> push)throws Exception{
+        StringBuilder content=new StringBuilder();
+        int sent=0,bytes=0;
+        long tick=0;
+        boolean done=false;
+        try(BufferedReader reader=new BufferedReader(new InputStreamReader(conn.getInputStream(),StandardCharsets.UTF_8))){
+            for(String line;(line=reader.readLine())!=null;){
+                if((bytes+=line.length())>4000000)throw new IOException("模型响应过大");
+                if(!line.startsWith("data:"))continue;
+                String raw=line.substring(5).trim();
+                if("[DONE]".equals(raw)){done=true;break;}
+                if(raw.isEmpty())continue;
+                JSONObject part=new JSONObject(raw);
+                if(part.has("error"))throw new Exception("模型返回错误，请重试");
+                JSONArray choices=part.optJSONArray("choices");
+                if(choices==null||choices.length()==0)continue;
+                JSONObject first=choices.getJSONObject(0),delta=first.optJSONObject("delta");
+                if(!first.isNull("finish_reason"))done=true;
+                if(delta!=null && delta.opt("content") instanceof String)content.append(delta.getString("content"));
+                long now=System.nanoTime();
+                if(content.length()>sent && now-tick>40000000L){
+                    push.accept(content.substring(sent));
+                    sent=content.length();tick=now;
+                }
+            }
+        }
+        if(!done)throw new Exception("回复中断，请重试");
+        if(content.toString().trim().isEmpty())throw new Exception("模型未返回文本");
+        if(content.length()>sent)push.accept(content.substring(sent));
+        return content.toString();
+    }
     private final JSONObject state;
     private final JSONArray items;
 
@@ -40,21 +72,22 @@ final class ModelClient {
             .put("model",active.isEmpty()?"":items.getJSONObject(index(active)).getString("model"));
     }
 
-    private static String base(String value) throws Exception {
+    private static String base(String value,boolean allowHttp) throws Exception {
         String url=value.trim().replaceAll("/+$","").replaceFirst("/chat/completions$","");
         try {
             java.net.URI parsed=new java.net.URI(url);
-            if("https".equals(parsed.getScheme()) && parsed.getHost()!=null && parsed.getUserInfo()==null &&
+            if(("https".equals(parsed.getScheme()) || (allowHttp&&"http".equals(parsed.getScheme()))) && parsed.getHost()!=null && parsed.getUserInfo()==null &&
                parsed.getQuery()==null && parsed.getFragment()==null && parsed.getPort()<=65535 && parsed.getPort()!=0)return url;
         } catch (java.net.URISyntaxException ignored){}
         throw new Exception("请填写完整的 HTTPS 接口根地址，不含参数或账号信息");
     }
 
     private JSONObject prepare(JSONObject data,boolean listing) throws Exception {
-        String endpoint=base(data.getString("base")),id=data.optString("id"),secret=data.optString("key").trim();
+        boolean http="custom".equals(data.optString("provider"))&&data.optBoolean("allowHttp");
+        String endpoint=base(data.getString("base"),http),id=data.optString("id"),secret=data.optString("key").trim();
         if(!id.isEmpty()&&secret.isEmpty()){
             JSONObject old=items.getJSONObject(index(id));
-            if(!endpoint.equals(base(old.getString("base"))))throw new Exception("接口地址已改变，请重新输入密钥");
+            if(!endpoint.equals(base(old.getString("base"),http)))throw new Exception("接口地址已改变，请重新输入密钥");
             secret=old.getString("key");
         }
         if(secret.isEmpty()||secret.contains("\n")||secret.contains("\r"))throw new Exception("请检查 API Key");
@@ -62,7 +95,7 @@ final class ModelClient {
         if(!listing&&model.isEmpty())throw new Exception("请填写模型 ID");
         if(name.isEmpty())throw new Exception("请填写渠道名称");
         JSONObject target=new JSONObject().put("id",id).put("name",name).put("provider",data.optString("provider","custom"))
-            .put("model",model).put("base",endpoint).put("key",secret);
+            .put("model",model).put("base",endpoint).put("key",secret).put("allowHttp",http&&endpoint.startsWith("http://"));
         if(data.has("limit")){
             int limit=data.getInt("limit");
             if(limit<1||limit>1048576)throw new Exception("请检查最大输出");
@@ -95,10 +128,13 @@ final class ModelClient {
         return state;
     }
     Object call(String op,JSONObject data)throws Exception{
+        return call(op,data,null);
+    }
+    Object call(String op,JSONObject data,Consumer<String> push)throws Exception{
         boolean list="models".equals(op), ask="ask".equals(op);
         JSONObject ai=ask?items.getJSONObject(index(state.getString("active"))):prepare(data,list);
-        URL url=new URL(base(ai.getString("base"))+(list?"/models":"/chat/completions"));
-        HttpsURLConnection conn=(HttpsURLConnection)url.openConnection();
+        URL url=new URL(base(ai.getString("base"),ai.optBoolean("allowHttp")&&"custom".equals(ai.optString("provider")))+(list?"/models":"/chat/completions"));
+        HttpURLConnection conn=(HttpURLConnection)url.openConnection();
         conn.setInstanceFollowRedirects(false);
         conn.setConnectTimeout(12000);
         conn.setReadTimeout(ask?60000:25000);
@@ -107,6 +143,10 @@ final class ModelClient {
             if(!list){
                 JSONArray messages=ask?data.getJSONArray("messages"):new JSONArray().put(new JSONObject().put("role","user").put("content","Reply with OK only."));
                 JSONObject request=new JSONObject().put("model",ai.getString("model")).put("messages",messages);
+                if(ask&&push!=null){
+                    request.put("stream",true);
+                    conn.setRequestProperty("Accept","text/event-stream, application/json");
+                }
                 if(ai.has("limit"))request.put("openai".equals(ai.getString("provider"))?"max_completion_tokens":"max_tokens",ai.getInt("limit"));
                 if(ai.has("temperature"))request.put("temperature",ai.getDouble("temperature"));
                 conn.setRequestMethod("POST");
@@ -118,6 +158,8 @@ final class ModelClient {
             if(status==401||status==403)throw new Exception("请检查密钥和模型访问权限 · HTTP "+status);
             if(status==429)throw new Exception("请求受限，请检查额度或稍后再试");
             if(status!=200)throw new Exception((list?"无法获取列表，可手动输入模型 ID":"模型请求失败，请检查地址、模型和参数")+" · HTTP "+status);
+            if(ask&&push!=null&&String.valueOf(conn.getContentType()).toLowerCase(Locale.ROOT).contains("text/event-stream"))
+                return stream(conn,push);
             StringBuilder result=new StringBuilder();
             try(Reader reader=new InputStreamReader(conn.getInputStream(),StandardCharsets.UTF_8)){
                 char[] buf=new char[8192];

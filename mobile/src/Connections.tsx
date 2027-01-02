@@ -125,9 +125,11 @@ export function MailSetup({
   const short =
     id === 'gmail'
       ? '请开启两步验证后生成应用专用密码。'
-      : id === 'custom'
-        ? '填写支持 IMAP 和 SMTP 隐式 TLS 的服务器。'
-        : '在邮箱网页版开启 IMAP 和 SMTP，生成客户端授权码。'
+      : id === 'netease'
+        ? '登录 mail.163.com，在「设置 → POP3/SMTP/IMAP」开启 IMAP/SMTP，填写客户端授权码，不能用登录密码。'
+        : id === 'custom'
+          ? '填写支持 IMAP 和 SMTP 隐式 TLS 的服务器。'
+          : '在邮箱网页版开启 IMAP 和 SMTP，生成客户端授权码。'
   async function save() {
     if (!selected || busy || !ready || preview) return
     const clean = email.trim()
@@ -141,7 +143,9 @@ export function MailSetup({
       ...fields,
       email: clean,
       provider: id,
-      password: id === 'gmail' ? password.replace(/\s/g, '') : password.trim(),
+      password: ['gmail', 'netease', 'mail126', 'yeah'].includes(id || '')
+        ? password.replace(/\s/g, '')
+        : password.trim(),
       editing: !!existing,
     }
     try {
@@ -405,13 +409,18 @@ export function Models({
           ))}
       </div>
       {!available.length && <p>未找到匹配服务，可使用自定义渠道。</p>}
-      <Info>选择在线模型后，提问会将最近对话和所选邮件内容发送给该服务商。</Info>
+      <Info>在线模型会收到最近对话和所选邮件或相关摘录。你可以在对话框切换检索范围。</Info>
     </div>
   )
 }
 
 export function ModelSetup({ channel, notify, busy, lock, close, reload }: { channel: Channel } & Shared) {
-  const [data, change] = useState({ ...channel, key: '' })
+  const [data, change] = useState({
+    ...channel,
+    key: '',
+    allowHttp: channel.provider === 'custom' && channel.base.startsWith('http://'),
+  })
+  const insecure = /^http:\/\//i.test(data.base.trim())
   const [models, list] = useState<string[]>([])
   const [status, label] = useState('')
   const [error, fail] = useState('')
@@ -425,6 +434,7 @@ export function ModelSetup({ channel, notify, busy, lock, close, reload }: { cha
     if ('base' in fields) {
       list([])
       fields.key = ''
+      fields.allowHttp = false
     }
     change({ ...data, ...fields })
     label('')
@@ -433,6 +443,8 @@ export function ModelSetup({ channel, notify, busy, lock, close, reload }: { cha
   }
   async function act(op: 'models' | 'testModel' | 'model' | 'removeModel') {
     if (busy || preview) return
+    if (op !== 'removeModel' && insecure && (!data.allowHttp || data.provider !== 'custom'))
+      return fail('仅自定义渠道可在确认风险后使用 HTTP')
     fail('')
     label('')
     lock(true)
@@ -457,7 +469,8 @@ export function ModelSetup({ channel, notify, busy, lock, close, reload }: { cha
       lock(false)
     }
   }
-  const blocked = preview || busy || !data.base || (!data.key.trim() && !canReuse)
+  const blocked =
+    preview || busy || (insecure && !data.allowHttp) || !data.base || (!data.key.trim() && !canReuse)
   return (
     <form
       className="connect"
@@ -487,6 +500,23 @@ export function ModelSetup({ channel, notify, busy, lock, close, reload }: { cha
           placeholder="https://api.example.com/v1"
           onChange={(e) => set({ base: e.target.value })}
         />
+        {insecure &&
+          (data.provider === 'custom' ? (
+            <label className="risk-check">
+              <input
+                type="checkbox"
+                checked={data.allowHttp}
+                onChange={(e) => set({ allowHttp: e.target.checked })}
+              />
+              <span>
+                允许这个地址使用 HTTP
+                <br />
+                <small>密钥和邮件内容将明文传输，仅在可信内网使用。</small>
+              </span>
+            </label>
+          ) : (
+            <p className="bad">内置渠道仅支持 HTTPS</p>
+          ))}
         <label className="field-name">API Key</label>
         <Secret
           value={data.key}
@@ -567,7 +597,7 @@ export function ModelSetup({ channel, notify, busy, lock, close, reload }: { cha
         <Info>
           {preview
             ? '请在 Android 客户端填写密钥、测试和保存。'
-            : '测试会发送一条不含邮件的简短请求，可能产生费用。启用后提问会发送最近对话及选中的邮件内容。'}
+            : '测试会发送一条不含邮件的简短请求，可能产生费用。启用后会发送最近对话、所选邮件或检索到的相关摘录。'}
         </Info>
         {error && <Info error>{error}</Info>}
         {status && <Info>{status}</Info>}

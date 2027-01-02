@@ -312,6 +312,9 @@ export function Composer({
   busy: boolean
   notify: (s: string) => void
 }) {
+  const [sign, signing] = useState(true)
+  const signature = writing?.signature.trim() || ''
+  const appendSignature = sign && signature && !draft.body.trimEnd().endsWith(signature)
   const [copies, showCopies] = useState(!!draft.cc || !!draft.bcc)
   const [snippets, showSnippets] = useState(false)
   const body = useRef<HTMLTextAreaElement>(null)
@@ -459,6 +462,14 @@ export function Composer({
           value={draft.body}
           onChange={(e) => edit({ ...draft, body: e.target.value })}
         />
+        {appendSignature && (
+          <div className="signature-preview">
+            <button onClick={() => signing(false)} disabled={busy}>
+              本次不附签名
+            </button>
+            {signature}
+          </div>
+        )}
         {files.map((f, i) => (
           <div className="row fileline" key={i}>
             <FileIcon name={f.name} />
@@ -509,7 +520,11 @@ export function Composer({
         <button
           disabled={busy || !writing}
           onClick={() =>
-            writing?.signature ? append(writing.signature, true) : notify('请先在「我」中设置签名')
+            writing?.signature
+              ? !sign
+                ? signing(true)
+                : append(writing.signature, true)
+              : notify('请先在「我」中设置签名')
           }
         >
           <Feather />
@@ -542,6 +557,7 @@ export function Composer({
             {confirm === 'send' && (
               <>
                 <b>{draft.subject}</b>
+                {appendSignature && <p>自动签名　{signature}</p>}
                 {files.map((f, i) => (
                   <p key={i}>
                     {f.name} · {sizeLabel(f.size)}
@@ -556,7 +572,10 @@ export function Composer({
                 if (confirm === 'delete') {
                   edit(blank)
                   close()
-                } else send(draft)
+                } else
+                  send(
+                    appendSignature ? { ...draft, body: draft.body.trimEnd() + '\n\n' + signature } : draft,
+                  )
               }}
             >
               {confirm === 'delete' ? '确认丢弃' : demo ? '确认模拟发送' : '确认发送'}

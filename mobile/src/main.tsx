@@ -1,3 +1,5 @@
+import { ReaderModel } from './Translate'
+import { page, merge, warm, readBody, cached, forgetBodies, NextPage, SyncPreferences, daysKey } from './sync'
 import { Tasks, Rules, TaskEditor, RuleEditor } from './Sections'
 import { day, testRule, dueLabel } from './data'
 import { useState, useRef, useEffect, type ReactNode } from 'react'
@@ -260,7 +262,7 @@ function App() {
       {ready && (
         <MailBrands.Provider value={config.providers || {}}>
           {!examples && (!email || !config.accounts.includes(email)) ? (
-            <section className="welcome">
+            <section className="onboard-mail">
               <img src="/xiaoyou.png" alt="" width="78" height="78" />
               <h1>添加第一个邮箱</h1>
               <p>输入邮箱地址，自动匹配收发设置。</p>
@@ -409,7 +411,12 @@ function Workspace({
   const { draft, edit, ready: draftReady, status, persist } = useDraft(email, notify)
   const [multi, selectMode] = useState(false)
   const [ids, mark] = useState<string[]>([])
-  const [limit, setLimit] = useState(30)
+  const [days, saveDays] = useSaved(daysKey, 60)
+  const [images, allowImages] = useSaved('external-images', false)
+  const [cursor, setCursor] = useState(entry?.cursor || '')
+  const [paging, setPaging] = useState(false)
+  const syncing = useRef(false)
+  const sequenceId = useRef(0)
   const [networkError, setError] = useState('')
   const [previewText, showText] = useState<string>()
   const previewRequest = useRef(0)
@@ -463,7 +470,7 @@ function Workspace({
     show('所有邮箱')
   }
   function revisitHub() {
-    if (hub.sources[email]) hub.sources[email].list = mails.slice(0, 30)
+    if (hub.sources[email]) hub.sources[email].list = mails
   }
   const [scope, setScope] = useState('不限')
   const [sender, setSender] = useState('')
@@ -531,6 +538,24 @@ function Workspace({
   const home = useRef<HTMLDivElement>(null)
   const mailList = tab === 0 && !multi && !search
   const browsing = useMailScroll(mailList && prefs.autoFold)
+  const warmTimer = useRef<number | undefined>(undefined)
+  useEffect(() => () => clearTimeout(warmTimer.current), [])
+  function prefetchVisible() {
+    if (demo || tab !== 0 || multi || pane || ai) return
+    clearTimeout(warmTimer.current)
+    warmTimer.current = window.setTimeout(() => {
+      const root = home.current
+      if (!root) return
+      const box = root.getBoundingClientRect()
+      const first = [...root.querySelectorAll<HTMLElement>('[data-letter]')].find((el) => {
+        const r = el.getBoundingClientRect()
+        return r.bottom > box.top && r.top < box.bottom
+      })
+      if (!first) return
+      const index = selected.findIndex((m) => m.id === first.dataset.letter)
+      if (index >= 0) void warm(email, selected.slice(index, index + 8))
+    }, 300)
+  }
   function toTop() {
     browsing.reset(home.current?.scrollTop)
     home.current?.scrollTo({
@@ -697,7 +722,17 @@ function Workspace({
     if (force)
       notify('已检查 ' + list.length + ' 封，新增 ' + added.length + ' 件待办、' + stars.length + ' 个星标')
   }
-  async function sync(count = limit) {
+  async function sync(older = false, range = days, reset = false) {
+    if (demo) {
+      await apply(mails)
+      setTime(Date.now())
+      return
+    }
+    if (syncing.current && !reset) return
+    if (older && !cursor) return
+    const request = ++sequenceId.current
+    syncing.current = true
+    setPaging(true)
     setError('')
     try {
       const retain = [
@@ -707,18 +742,49 @@ function Workspace({
           ...[...favorites, ...recent].map((k) => k.split('|')[0]),
         ]),
       ].slice(0, 100)
-      const list = demo ? mails : await native<Letter[]>('sync', { email, limit: count, retain })
-      const byId = new Map(mails.map((m) => [m.id, m]))
-      if (!demo) replace(list.map((m) => ({ ...byId.get(m.id), ...m })))
-      if (count <= limit) await apply(list.slice(0, count))
-      else record([...new Set([...processed, ...list.map((m) => m.id)])].slice(-300))
-      setTime(Date.now())
-      setLimit(count)
+      const result = await page('sync', {
+        email,
+        days: range,
+        cursor: older ? cursor : '',
+        retain: older ? [] : retain,
+      })
+      if (request !== sequenceId.current) return
+      const list = result.list
+      const overlap = !reset && !older && !!result.cursor && mails.some((m) => m.id === result.cursor)
+      replace((prev) => {
+        if (older) return merge(prev, list)
+        const byId = new Map(prev.map((m) => [m.id, m]))
+        const fresh = list.map((m) => ({ ...byId.get(m.id), ...m }))
+        return overlap ? merge(fresh, prev.slice(prev.findIndex((m) => m.id === result.cursor) + 1)) : fresh
+      })
+      setCursor(overlap ? cursor : result.cursor)
+      void warm(email, list)
+      if (!older) {
+        setTime(Date.now())
+        await apply(list.slice(0, result.count ?? list.length))
+      }
     } catch (error) {
-      setError((error as Error).message)
-      throw error
+      if (request === sequenceId.current) setError((error as Error).message)
+    } finally {
+      if (request === sequenceId.current) {
+        syncing.current = false
+        setPaging(false)
+      }
     }
   }
+  useEffect(() => {
+    if (demo || pane || ai || multi || tab !== 0 || busy) return
+    const refresh = () => {
+      if (!document.hidden && (home.current?.scrollTop || 0) < 60 && Date.now() - (lastSync || 0) > 45000)
+        void sync()
+    }
+    const timer = window.setInterval(refresh, 90000)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [demo, pane, ai, multi, tab, busy, lastSync, days, cursor, mails, rules])
   useEffect(() => {
     if (entry && !demo) {
       const target = entry.list.find((m) => m.id === entry.id)
@@ -741,13 +807,7 @@ function Workspace({
       show('邮件详情')
     }
     if (m.body === undefined && !demo) {
-      const data = await native<Pick<Letter, 'body' | 'html' | 'inline' | 'files' | 'thread' | 'replyTo'>>(
-        'read',
-        {
-          email,
-          id: m.id,
-        },
-      )
+      const data = cached(email, m) || (await readBody(email, m))
       const values = { ...data, body: data.body || '没有可显示的纯文本正文', files: data.files }
       patch(m, values)
       m = { ...m, ...values }
@@ -852,6 +912,7 @@ function Workspace({
       proceed: () =>
         run(async () => {
           await native('remove', { email: a })
+          forgetBodies(a)
           for (const suffix of [
             '-tasks',
             '-rules',
@@ -1019,11 +1080,21 @@ function Workspace({
       {!selected.length &&
         !networkError &&
         empty(busy ? '同步中…' : query ? '未找到匹配的邮件' : '这里暂时没有邮件')}
-      {!demo && mails.length >= limit && limit < 150 && (
-        <button className="load" disabled={busy || multi} onClick={() => run(() => sync(limit + 30))}>
-          <ArrowDown />
-          加载更早邮件
-        </button>
+      {!demo && cursor && (
+        <NextPage
+          key={cursor}
+          load={() => void sync(true)}
+          paused={busy || multi || paging || !!pane || ai || !!networkError}
+          label={paging ? '正在加载…' : '加载更早邮件'}
+        />
+      )}
+      {!demo && !cursor && mails.length > 0 && !paging && (
+        <p className="sync-range">
+          {days ? '已到最近 ' + days + ' 天的末尾' : '已加载全部邮件'}{' '}
+          <button className="blue" onClick={() => show('收件箱偏好')}>
+            调整范围
+          </button>
+        </p>
       )}
       {lastSync && <p className="sync-time">更新于 {new Date(lastSync).toTimeString().slice(0, 5)}</p>}
     </>,
@@ -1043,7 +1114,8 @@ function Workspace({
       select={selectFiles}
       done={() => chooseFiles(false)}
       send={sendFiles}
-      more={!demo && mails.length >= limit && limit < 150 ? () => run(() => sync(limit + 30)) : undefined}
+      more={!demo && cursor && !networkError ? () => void sync(true) : undefined}
+      paging={paging}
     />,
     <Rules
       items={rules}
@@ -1103,7 +1175,7 @@ function Workspace({
       </p>
     </>,
   ][tab]
-  return (
+  const workspace = (
     <div className={'workspace' + (prefs.compact ? ' compact' : '')} {...control.handlers}>
       <div
         inert={drawer || !!pane || !!decision || !!menu || !!scheduling}
@@ -1113,13 +1185,24 @@ function Workspace({
         <Assistant
           open={ai}
           context={context}
+          email={email}
+          accounts={demo ? [] : config.accounts}
+          days={days}
+          jump={(a, list, m) => {
+            if (a === email && mails.some((x) => x.id === m.id)) view(m)
+            else {
+              const rows = merge(list, [m])
+              hub.sources[a] = { list: rows }
+              transfer({ email: a, list: rows, id: m.id })
+            }
+          }}
           setContext={setContext}
           model={config.model}
           identity={
             (config.active || '') + '|' + (config.channels?.find((c) => c.id === config.active)?.base || '')
           }
           configure={() => show('模型渠道')}
-          {...{ mails, tasks, view, compose, notify }}
+          {...{ mails, tasks, compose, notify }}
           choose={() => show('选择邮件')}
         />
         <section
@@ -1250,7 +1333,15 @@ function Workspace({
             </div>
           )}
           {pull.hint}
-          <div className="scroll content" ref={home} {...pull.handlers} onScroll={browsing.onScroll}>
+          <div
+            className="scroll content"
+            ref={home}
+            {...pull.handlers}
+            onScroll={(e) => {
+              browsing.onScroll(e)
+              prefetchVisible()
+            }}
+          >
             {screen}
           </div>
           {mailList && (
@@ -1515,7 +1606,20 @@ function Workspace({
                 <p>读取中…</p>
               ))}
             {pane === '收件箱偏好' && (
-              <ReadingPrefs prefs={prefs} save={savePrefs} vip={vip} remove={toggleVip} />
+              <>
+                <SyncPreferences
+                  days={days}
+                  images={images}
+                  toggle={allowImages}
+                  change={(n) => {
+                    saveDays(n)
+                    Object.assign(hub, freshSession())
+                    folderSession.current = { limit: 30, query: '', offset: 0 }
+                    void sync(false, n, true)
+                  }}
+                />
+                <ReadingPrefs prefs={prefs} save={savePrefs} vip={vip} remove={toggleVip} />
+              </>
             )}
             {pane === '选择邮件' && !mails.length && empty('暂无可选邮件')}
             {pane === '选择邮件' &&
@@ -1568,7 +1672,12 @@ function Workspace({
                     disabled={busy}
                     onClick={() =>
                       run(async () => {
-                        await native('download', { email, id: current.id, path: file.path, name: file.name })
+                        await native('download', {
+                          email,
+                          id: current.id,
+                          path: file.path,
+                          name: file.name,
+                        })
                       })
                     }
                   >
@@ -1715,6 +1824,11 @@ function Workspace({
         </div>
       )}
     </div>
+  )
+  return (
+    <ReaderModel.Provider value={{ model: config.model, configure: () => push('模型渠道') }}>
+      {workspace}
+    </ReaderModel.Provider>
   )
 }
 createRoot(document.getElementById('root')!).render(<App />)

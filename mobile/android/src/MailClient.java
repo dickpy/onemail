@@ -40,6 +40,16 @@ final class MailClient {
         int port=account.getInt(server+"Port");
         if(port<1||port>65535)throw new Exception("端口应在 1 到 65535 之间");
         service.connect(host, port, address(account.getString("email")).getAddress(), account.getString("password"));
+        // NetEase checks the IMAP client identity before SELECT/EXAMINE.
+        if(service instanceof com.sun.mail.imap.IMAPStore && host.matches("(?i)imap[.](163[.]com|126[.]com|yeah[.]net)")){
+            com.sun.mail.imap.IMAPStore imap=(com.sun.mail.imap.IMAPStore)service;
+            if(imap.hasCapability("ID")){
+                Map<String,String> identity=new LinkedHashMap<>();
+                identity.put("name","onemail");identity.put("version","1.0.1");
+                identity.put("vendor","onemail");identity.put("os","Android");
+                imap.id(identity);
+            }
+        }
     }
 
     void check(boolean incoming) throws Exception {
@@ -53,6 +63,8 @@ final class MailClient {
         }catch(AuthenticationFailedException e){
             throw new Exception((incoming?"收件":"发件")+"登录失败，请检查客户端授权码和服务开关");
         }catch(MessagingException e){
+            if(String.valueOf(e.getMessage()).toLowerCase(Locale.ROOT).contains("unsafe login"))
+                throw new Exception("网易邮箱限制了新设备登录。请在网页版确认安全提醒、开启 IMAP 并重新生成授权码。");
             throw new Exception((incoming?"无法连接收件服务器":"收件已通过，无法连接发件服务器")+"，请检查 TLS、端口或网络");
         }
     }
@@ -207,6 +219,21 @@ final class MailClient {
         }
     }
 
+    private static JSONObject detail(Message mail)throws Exception {
+        JSONObject result=new JSONObject().put("files",new JSONArray());
+        result.put("thread",((MimeMessage)mail).getMessageID());
+        Address[] replyTo=mail.getReplyTo();
+        if(replyTo!=null && replyTo.length>0 && replyTo[0] instanceof InternetAddress)
+            result.put("replyTo",((InternetAddress)replyTo[0]).getAddress());
+        content(mail,"",result,0,true);
+        result.remove("_bytes");
+        if(!result.has("body")&&result.has("html")){
+            String plain=Html.fromHtml(result.getString("html"),Html.FROM_HTML_MODE_COMPACT).toString().trim();
+            result.put("body",plain.substring(0,Math.min(100000,plain.length())));
+        }
+        return result;
+    }
+
     Object run(String action, JSONObject data, MainActivity activity) throws Exception {
         if ("send".equals(action)) { send(data,activity); return true; }
         try (Store store=session.getStore("imaps")) {
@@ -218,25 +245,80 @@ final class MailClient {
             boolean write="flag".equals(action);
             inbox.open(write?Folder.READ_WRITE:Folder.READ_ONLY);
             try {
+                if("prefetch".equals(action)){
+                    JSONArray ids=data.getJSONArray("ids");
+                    JSONObject batch=new JSONObject();
+                    String prefix=inbox.getUIDValidity()+"-";
+                    int bytes=0;
+                    for(int i=0;i<Math.min(5,ids.length()) && bytes<1200000;i++){
+                        String id=ids.getString(i);
+                        if(!id.startsWith(prefix))continue;
+                        try{
+                            Message msg=inbox.getMessageByUID(Long.parseLong(id.substring(prefix.length())));
+                            if(msg==null||msg.getSize()>512000||msg.getSize()<0)continue;
+                            JSONObject item=detail(msg);
+                            bytes+=item.toString().length();
+                            if(bytes<=1200000)batch.put(id,item);
+                        }catch(Exception skipped){ /* Retry on explicit open. */ }
+                    }
+                    return batch;
+                }
                 if ("sync".equals(action) || "add".equals(action)) {
                     JSONArray items=new JSONArray();
                     int end=inbox.getMessageCount();
-                    if (end==0) return items;
-                    int limit=Math.min(150,Math.max(30,data.optInt("limit",30)));
-                    Message[] mails=inbox.getMessages(Math.max(1,end-limit+1),end);
+                    boolean paged=data.has("days");
+                    JSONObject page=new JSONObject().put("list",items).put("cursor","");
+                    if (end==0) return paged?page:items;
+                    int limit=Math.min(100,Math.max(1,data.optInt("limit",40)));
+                    Message[] mails;
+                    boolean more=false;
+                    if(paged){
+                        int days=Math.min(3650,Math.max(0,data.getInt("days")));
+                        String cursor=data.optString("cursor");
+                        if(!cursor.isEmpty()){
+                            String[] chunks=cursor.split("-");
+                            if(!chunks[0].equals(String.valueOf(inbox.getUIDValidity())))throw new Exception("邮件列表已变化，请刷新");
+                            Message boundary=inbox.getMessageByUID(Long.parseLong(chunks[1]));
+                            if(boundary==null)throw new Exception("邮件已移动，请下拉刷新");
+                            end=boundary.getMessageNumber()-1;
+                        }
+                        if(end<1)return page;
+                        if(days==0){
+                            more=end>limit;
+                            mails=inbox.getMessages(Math.max(1,end-limit+1),end);
+                        }else{
+                            Calendar since=Calendar.getInstance();
+                            since.add(Calendar.DATE,1-days);
+                            since.set(Calendar.HOUR_OF_DAY,0);since.set(Calendar.MINUTE,0);
+                            since.set(Calendar.SECOND,0);since.set(Calendar.MILLISECOND,0);
+                            Message[] found=inbox.search(new javax.mail.search.ReceivedDateTerm(
+                                javax.mail.search.ComparisonTerm.GE,since.getTime()));
+                            List<Message> window=new ArrayList<>();
+                            for(int i=found.length-1;i>=0;i--){
+                                if(found[i].getMessageNumber()>end)continue;
+                                if(window.size()==limit){more=true;break;}
+                                window.add(found[i]);
+                            }
+                            Collections.reverse(window);
+                            mails=window.toArray(new Message[0]);
+                        }
+                        if(mails.length==0 && !data.has("retain"))return page;
+                    }else mails=inbox.getMessages(Math.max(1,end-limit+1),end);
                     FetchProfile fields=new FetchProfile();
                     fields.add(FetchProfile.Item.ENVELOPE);
                     fields.add(FetchProfile.Item.FLAGS);
                     fields.add(UIDFolder.FetchProfileItem.UID);
-                    fields.add(FetchProfile.Item.CONTENT_INFO);
-                    inbox.fetch(mails,fields);
+                    if(!data.optBoolean("headersOnly"))fields.add(FetchProfile.Item.CONTENT_INFO);
+                    if(mails.length>0)inbox.fetch(mails,fields);
+                    if(more)page.put("cursor",inbox.getUIDValidity()+"-"+inbox.getUID(mails[0]));
+                    page.put("count",mails.length);
                     List<Message> ordered=new ArrayList<>();
                     for(int i=mails.length-1;i>=0;i--)ordered.add(mails[i]);
                     // A follow-up must remain reachable after the first page fills with new mail.
                     JSONArray retain=data.optJSONArray("retain");
-                    if(retain!=null && retain.length()>0 && end>limit) {
+                    if(retain!=null && retain.length()>0 && data.optString("cursor").isEmpty()) {
                         String prefix=inbox.getUIDValidity()+"-";
-                        long oldest=inbox.getUID(mails[0]);
+                        long oldest=mails.length>0?inbox.getUID(mails[0]):Long.MAX_VALUE;
                         SortedSet<Long> ids=new TreeSet<>(Collections.reverseOrder());
                         for(int i=0;i<retain.length() && ids.size()<100;i++) {
                             String key=retain.optString(i);
@@ -265,13 +347,13 @@ final class MailClient {
                         JSONObject h=header(inbox,m,outgoing);
                         h.put("files",new JSONArray());
                         try {
-                            if(m.isMimeType("multipart/*")) content(m,"",h,0,false);
+                            if(!data.optBoolean("headersOnly")&&m.isMimeType("multipart/*")) content(m,"",h,0,false);
                         } catch (MessagingException | java.io.IOException malformed) {
                             h.put("incomplete",true);
                         }
                         items.put(h);
                     }
-                    return items;
+                    return paged?page:items;
                 }
                 if (write) {
                     JSONArray ids=data.optJSONArray("ids");
@@ -317,18 +399,7 @@ final class MailClient {
                     activity.saveFile(part,data.getString("name"));
                     return true;
                 }
-                JSONObject result=new JSONObject().put("files",new JSONArray());
-                result.put("thread",((MimeMessage)mail).getMessageID());
-                Address[] replyTo=mail.getReplyTo();
-                if(replyTo!=null && replyTo.length>0 && replyTo[0] instanceof InternetAddress)
-                    result.put("replyTo",((InternetAddress)replyTo[0]).getAddress());
-                content(mail,"",result,0,true);
-                result.remove("_bytes");
-                if(!result.has("body")&&result.has("html")){
-                    String plain=Html.fromHtml(result.getString("html"),Html.FROM_HTML_MODE_COMPACT).toString().trim();
-                    result.put("body",plain.substring(0,Math.min(100000,plain.length())));
-                }
-                return result;
+                return detail(mail);
             } finally { inbox.close(false); }
         }
     }

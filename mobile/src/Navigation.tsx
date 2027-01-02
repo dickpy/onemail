@@ -1,3 +1,4 @@
+import { page, merge, NextPage } from './sync'
 import { useEffect, useRef, useState, type ReactNode, type PointerEvent } from 'react'
 import {
   Sunrise,
@@ -320,7 +321,7 @@ export function MailDrawer({
   )
 }
 
-export type FolderSession = { list?: Letter[]; limit: number; query: string; offset: number }
+export type FolderSession = { cursor?: string; list?: Letter[]; limit: number; query: string; offset: number }
 export function RemoteList({
   email,
   folder,
@@ -341,7 +342,14 @@ export function RemoteList({
     wait(true)
     fail('')
     try {
-      const rows = await native<Letter[]>('folderList', { email, folder: folder.path, limit: n })
+      const older = n > session.limit
+      const result = await page('folderList', {
+        email,
+        folder: folder.path,
+        cursor: older ? session.cursor : '',
+      })
+      const rows = older ? merge(list || [], result.list) : result.list
+      session.cursor = result.cursor
       session.list = rows
       session.limit = n
       set(rows)
@@ -409,10 +417,12 @@ export function RemoteList({
             {query ? '无匹配邮件' : '文件夹为空'}
           </div>
         ) : null}
-        {list?.length === session.limit && session.limit < 150 && (
-          <button disabled={loading} className="load" onClick={() => load(session.limit + 30)}>
-            加载更早邮件
-          </button>
+        {session.cursor && (
+          <NextPage
+            key={session.cursor}
+            load={() => void load(session.limit + 30)}
+            paused={loading || !!error}
+          />
         )}
       </div>
     </div>

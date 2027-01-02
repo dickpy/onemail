@@ -19,7 +19,7 @@ export async function testReader(browser, capture) {
   try {
     const url = server.resolvedUrls.local[0]
     await p.goto(url + '?demo')
-    await p.locator('.welcome').waitFor()
+    await p.locator('.onboard-mail').waitFor()
     assert.doesNotMatch(await p.locator('body').innerText(), /体验账号|演示邮件/)
     const outside = []
     p.on('request', (r) => {
@@ -50,12 +50,38 @@ export async function testReader(browser, capture) {
       const html =
         '<head><style>*{display:none}</style></head><script>alert(1)</script><span style="display:none">secret</span><p>大家好，</p><p>本周五的拍摄地点定在<strong>海岸摄影棚</strong>，请在上午九点前到场。当天的安排如下。</p><table><tr><th>时间</th><th>拍摄内容</th><th>场地</th></tr><tr><td>09:00</td><td>春季主视觉</td><td>一号棚</td></tr><tr><td>11:00</td><td>单品细节</td><td>二号棚</td></tr><tr><td>14:30</td><td>户外花絮</td><td>海边</td></tr></table><p>出发前记得核对<a href="https://example.org/list">物料清单</a>。如果下雨，下午的拍摄改到一号棚。</p><p>辛苦大家！<br>知夏</p><blockquote>上次的拍摄计划</blockquote><img src="https://example.org/tracking"><a href="javascript:alert(1)"></a><iframe src="https://example.org/"></iframe>'
       window.Onemail = {
-        request(seq, op) {
+        request(seq, op, raw) {
+          const args = JSON.parse(raw)
+          window.actions ||= []
+          window.actions.push({ op, ...args })
+          if (op === 'ask') {
+            setTimeout(() => window.onModelDelta(seq, '**处理中**'), 20)
+            setTimeout(() => window.onNativeResult(seq, { value: '**结果已生成**' }), 950)
+            return
+          }
+          if (op === 'overview') {
+            const rows = args.email === account ? list : [{ ...list[0], subject: '另一邮箱的发票' }]
+            return setTimeout(() => window.onNativeResult(seq, { value: { list: rows, cursor: '' } }), 20)
+          }
+          if (op === 'prefetch') {
+            const batch = Object.fromEntries(
+              args.ids.map((id) => [id, { html, body: '纯文本备选', files: [] }]),
+            )
+            return setTimeout(() => window.onNativeResult(seq, { value: batch }), 10)
+          }
+          if (op === 'mailImage') return window.onNativeResult(seq, { error: 'offline' })
+
           const value =
             op === 'settings'
-              ? { accounts: [account], providers: { [account]: 'exmail' }, model: '' }
+              ? {
+                  accounts: [account, 'another@example.org'],
+                  providers: { [account]: 'exmail' },
+                  model: 'qa-model',
+                }
               : op === 'sync'
-                ? list
+                ? args.cursor
+                  ? { list: [{ ...list[0], id: 'older', subject: '上月档案' }], cursor: '' }
+                  : { list: [...list, ...list.map((m) => ({ ...m, id: m.id + 'a' }))], cursor: 'p2' }
                 : op === 'read'
                   ? { html, body: '纯文本备选', files: [] }
                   : op === 'draft'
@@ -67,6 +93,9 @@ export async function testReader(browser, capture) {
     })
     await p.reload()
     await p.locator('.letter').first().waitFor()
+    await p.waitForFunction(() => window.actions.some((x) => x.op === 'prefetch'))
+    await p.waitForTimeout(100)
+    assert.equal(await p.evaluate(() => window.actions.find((x) => x.op === 'sync').days), 60)
     if (capture) await capture(p, 'inbox')
     await p.locator('.letter').first().click()
     await p.locator('.reading table').waitFor()
@@ -75,12 +104,63 @@ export async function testReader(browser, capture) {
     assert.doesNotMatch(await p.locator('.reading').innerText(), /secret/)
     assert.deepEqual(outside, [])
     if (capture) await capture(p, 'reader')
+    assert(!(await p.evaluate(() => window.actions.some((x) => x.op === 'mailImage' || x.op === 'read'))))
+    await p.getByText('仅本次显示').click()
+    await p.waitForFunction(() => window.actions.some((x) => x.op === 'mailImage'))
+    await p.getByText('翻译', { exact: true }).click()
+    await p.getByText('开始翻译').click()
+    await p
+      .locator('.translator section strong')
+      .getByText(/处理中/)
+      .waitFor()
+    await p
+      .locator('.translator section')
+      .getByText(/结果已生成/)
+      .waitFor()
+    if (capture) await capture(p, 'translated')
+    await p.getByText('收起翻译').click()
     await p.locator('.reading summary').click()
     assert(await p.locator('blockquote').first().isVisible())
     await p.getByText('纯文本', { exact: true }).click()
     await p.locator('.plain').getByText('纯文本备选').waitFor()
     await p.getByLabel('调整正文字号').click()
     assert.equal(await p.locator('.plain').evaluate((el) => getComputedStyle(el).fontSize), '18px')
+    await p.locator('.reader button[aria-label="返回"]').click()
+    const inbox = p.locator('.regular .scroll.content')
+    await inbox.evaluate((el) => {
+      el.scrollTop = el.scrollHeight
+    })
+    await p.getByText('上月档案', { exact: true }).waitFor()
+    assert.equal(
+      await p.evaluate(() => window.actions.filter((a) => a.op === 'sync' && a.cursor === 'p2').length),
+      1,
+    )
+    await inbox.evaluate((el) => {
+      el.scrollTop = 0
+    })
+    await p.locator('.pet').click()
+    await p.getByLabel('助手检索范围').selectOption('none')
+    await p.getByLabel('对话', { exact: true }).fill('最近的邮件')
+    await p.getByLabel('提问', { exact: true }).click()
+    await p.locator('.answer strong').getByText('结果已生成').waitFor()
+    assert(!(await p.evaluate(() => window.actions.some((x) => x.op === 'overview'))))
+    await p.getByLabel('助手检索范围').selectOption('all')
+    await p.getByLabel('对话', { exact: true }).fill('查找发票')
+    await p.getByLabel('提问', { exact: true }).click()
+    await p.locator('.answer strong').getByText('处理中').waitFor()
+    await p
+      .locator('.mail-cite')
+      .getByText(/另一邮箱的发票/)
+      .waitFor()
+    assert.equal(await p.evaluate(() => window.actions.filter((x) => x.op === 'overview').length), 2)
+    assert(
+      await p.evaluate(() =>
+        JSON.stringify(window.actions.filter((x) => x.op === 'ask').at(-1)).includes('另一邮箱的发票'),
+      ),
+    )
+    if (capture) await capture(p, 'search')
+    await p.locator('.mail-cite').first().click()
+    await p.locator('.reader h2').getByText('另一邮箱的发票').waitFor()
   } finally {
     await p.close()
     await server.close()

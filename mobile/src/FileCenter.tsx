@@ -1,3 +1,4 @@
+import { NextPage } from './sync'
 import { useEffect, useState } from 'react'
 import {
   ArrowDownWideNarrow,
@@ -35,6 +36,7 @@ type Props = {
   select: boolean
   done: () => void
   send: (entries: Entry[]) => void
+  paging?: boolean
   more?: () => void
   busy: boolean
 }
@@ -48,6 +50,7 @@ export function FileCenter({
   done,
   send,
   more,
+  paging,
   busy,
 }: Props) {
   const [kind, category] = useState('')
@@ -238,11 +241,7 @@ export function FileCenter({
           )}
         </div>
       )}
-      {more && (
-        <button className="load" disabled={busy} onClick={more}>
-          加载更早邮件的附件
-        </button>
-      )}
+      {more && <NextPage load={more} paused={!!paging || busy} label="加载更早附件" />}
       <p className="file-note">当前邮箱 · 已同步的收件箱附件</p>
     </div>
   )

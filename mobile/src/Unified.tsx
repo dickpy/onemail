@@ -1,10 +1,11 @@
+import { page, merge, NextPage, windowDays } from './sync'
 import { useEffect, useRef, useState } from 'react'
 import { Brand } from './Brands'
 import { ChevronRight, RefreshCw, Search, Star, WifiOff, X } from 'lucide-react'
-import { native, when, matches, type Letter } from './data'
+import { when, matches, type Letter } from './data'
 import { Avatar } from './Mail'
 
-type Result = { list: Letter[]; error?: string; busy?: boolean }
+type Result = { cursor?: string; list: Letter[]; error?: string; busy?: boolean }
 export type Session = {
   sources: Record<string, Result>
   query: string
@@ -15,7 +16,7 @@ export type Session = {
 export function freshSession(): Session {
   return { sources: {}, query: '', filter: 0, account: '', top: 0 }
 }
-export type Transfer = { email: string; list: Letter[]; id: string }
+export type Transfer = { email: string; list: Letter[]; id: string; cursor?: string }
 export function Unified({
   accounts,
   aliases,
@@ -38,14 +39,16 @@ export function Unified({
     session.sources[email] = result
     setSnap({ ...session.sources })
   }
-  async function load(emails: string[]) {
-    for (const a of emails) save(a, { list: session.sources[a]?.list || [], busy: true })
+  async function load(emails: string[], older = false) {
+    for (const a of emails)
+      save(a, { ...session.sources[a], list: session.sources[a]?.list || [], busy: true })
     await Promise.all(
       emails.map(async (a) => {
         if (!alive.current) return
         try {
-          const list = await native<Letter[]>('overview', { email: a, limit: 30 })
-          save(a, { list })
+          const prev = session.sources[a]
+          const result = await page('overview', { email: a, cursor: older ? prev.cursor : '' })
+          save(a, { list: older ? merge(prev.list, result.list) : result.list, cursor: result.cursor })
         } catch (e) {
           save(a, { list: session.sources[a]?.list || [], error: (e as Error).message })
         }
@@ -154,7 +157,7 @@ export function Unified({
               ' / ' +
               accounts.length +
               ' 个邮箱'
-            : rows.length + ' 封 · 每个邮箱最近 30 封'}
+            : rows.length + ' 封 · ' + (windowDays() ? '近 ' + windowDays() + ' 天' : '全部历史')}
         </p>
         {rows.map(({ a, m }) => (
           <button
@@ -162,7 +165,7 @@ export function Unified({
             className={'brief-email hub-item ' + (m.unread ? 'new-mail' : '')}
             onClick={() => {
               session.top = scroll.current?.scrollTop || 0
-              open({ email: a, id: m.id, list: snap[a].list })
+              open({ email: a, id: m.id, list: snap[a].list, cursor: snap[a].cursor })
             }}
           >
             <Avatar m={m} />
@@ -180,6 +183,17 @@ export function Unified({
             {m.star ? <Star className="gold" /> : <ChevronRight />}
           </button>
         ))}
+        {sources.some((a) => snap[a]?.cursor) && (
+          <NextPage
+            paused={busy}
+            load={() =>
+              void load(
+                sources.filter((a) => snap[a]?.cursor),
+                true,
+              )
+            }
+          />
+        )}
         {!rows.length && !busy && <div className="empty">没有匹配的邮件</div>}
       </div>
     </div>
