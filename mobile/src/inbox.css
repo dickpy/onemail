@@ -598,18 +598,8 @@
     transform: translateX(370%);
   }
 }
-@keyframes shimmer {
-  from {
-    background-position: 100% 0;
-  }
-  to {
-    background-position: -100% 0;
-  }
-}
 .shimmer {
-  background: linear-gradient(90deg, #eef3f9 25%, #f9fbff 37%, #eef3f9 63%);
-  background-size: 300% 100%;
-  animation: shimmer 1.4s ease infinite;
+  background: #edf0f4;
 }
 .mail-skeleton {
   padding: 4px 0 0;

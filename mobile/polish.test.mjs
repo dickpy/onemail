@@ -47,13 +47,11 @@ async function testLoading(browser, base) {
             return queueMicrotask(() =>
               window.onNativeResult(seq, { value: { accounts: ['polish@example.org'], model: '' } }),
             )
-          if (op === 'draftRead')
-            return queueMicrotask(() => window.onNativeResult(seq, { value: {} }))
+          if (op === 'draftRead') return queueMicrotask(() => window.onNativeResult(seq, { value: {} }))
           if (op === 'sync') {
             if (window.polish.autoSync)
-              return queueMicrotask(() =>
-                window.onNativeResult(seq, { value: { list: mails, cursor: '' } }),
-              )
+              return queueMicrotask(() => window.onNativeResult(seq, { value: { list: mails, cursor: '' } }))
+            window.polish.cursor = args.cursor
             window.polish.syncSeq = seq
             return
           }
@@ -115,6 +113,27 @@ async function testLoading(browser, base) {
     )
     await page.waitForFunction(() => document.querySelector('.regular')?.getAttribute('aria-busy') !== 'true')
     assert.equal(await page.locator('.reading .body').getByText('这是加载完成的').isVisible(), true)
+    await page.getByRole('button', { name: '返回', exact: true }).click()
+    await page.getByRole('button', { name: '刷新' }).click()
+    await page.waitForFunction(() => document.querySelector('.sync-progress.on'))
+    await page.evaluate(() =>
+      window.onNativeResult(window.polish.syncSeq, {
+        value: { list: window.mailList, cursor: 'older-page' },
+      }),
+    )
+    await page.waitForFunction(() => window.polish.cursor === 'older-page')
+    await page.evaluate(() => window.onNativeResult(window.polish.syncSeq, { error: '网络暂不可用' }))
+    await page.locator('.sync-retry').click()
+    await page.waitForFunction(() => !document.querySelector('.sync-retry'))
+    assert.equal(await page.evaluate(() => window.polish.cursor), 'older-page')
+    await page.evaluate(() => window.onNativeResult(window.polish.syncSeq, { error: 'offline' }))
+    await page.locator('.sync-retry').waitFor()
+    await page.evaluate(() => window.dispatchEvent(new Event('online')))
+    await page.waitForFunction(() => !document.querySelector('.sync-retry'))
+    assert.equal(await page.evaluate(() => window.polish.cursor), 'older-page')
+    await page.evaluate(() =>
+      window.onNativeResult(window.polish.syncSeq, { value: { list: [], cursor: '' } }),
+    )
     assert.deepEqual(errors, [])
   } finally {
     await page.close()
@@ -164,18 +183,12 @@ async function testAssistant(browser, base) {
                 },
               }),
             )
-          if (op === 'draftRead')
-            return queueMicrotask(() => window.onNativeResult(seq, { value: {} }))
+          if (op === 'draftRead') return queueMicrotask(() => window.onNativeResult(seq, { value: {} }))
           if (op === 'sync')
-            return queueMicrotask(() =>
-              window.onNativeResult(seq, { value: { list: mails, cursor: '' } }),
-            )
-          if (op === 'prefetch')
-            return queueMicrotask(() => window.onNativeResult(seq, { value: {} }))
+            return queueMicrotask(() => window.onNativeResult(seq, { value: { list: mails, cursor: '' } }))
+          if (op === 'prefetch') return queueMicrotask(() => window.onNativeResult(seq, { value: {} }))
           if (op === 'overview')
-            return queueMicrotask(() =>
-              window.onNativeResult(seq, { value: { list: [], cursor: '' } }),
-            )
+            return queueMicrotask(() => window.onNativeResult(seq, { value: { list: [], cursor: '' } }))
           if (op === 'ask') {
             window.ai.calls.push(args)
             if (window.ai.mode === 'error')
@@ -213,7 +226,10 @@ async function testAssistant(browser, base) {
       window.ai.mode = 'ok'
     })
     await page.getByRole('button', { name: '重试' }).click()
-    await page.locator('.messages .assistant .answer strong').getByText(/已找到相关邮件/).waitFor()
+    await page
+      .locator('.messages .assistant .answer strong')
+      .getByText(/已找到相关邮件/)
+      .waitFor()
     assert.equal(await page.locator('.messages .user').count(), 1)
     assert.equal(await page.evaluate(() => window.ai.calls.length), 2)
 
@@ -228,7 +244,10 @@ async function testAssistant(browser, base) {
     })
     await input.fill('再帮我整理')
     await page.getByLabel('提问', { exact: true }).click()
-    await page.locator('.answer.streaming').getByText(/流式回复/).waitFor()
+    await page
+      .locator('.answer.streaming')
+      .getByText(/流式回复/)
+      .waitFor()
     await page.getByLabel('停止生成', { exact: true }).click()
     await page.getByText('已停止生成').waitFor()
     assert.match(await page.locator('.answer.unfinished .plain-answer').innerText(), /这是一段流式回复/)

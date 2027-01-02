@@ -73,7 +73,7 @@ import { Layers, BookOpen, Sunrise } from 'lucide-react'
 import { useWriting, WritingSettings } from './Writing'
 import { Feather } from 'lucide-react'
 import './studio.css'
-import { FileCenter, fileKey, type Entry } from './FileCenter'
+import { useFileView, FileCenter, fileKey, type Entry } from './FileCenter'
 import {
   AppBar,
   MailDrawer,
@@ -379,6 +379,19 @@ function Workspace({
   const folderSession = useRef<FolderSession>({ limit: 30, query: '', offset: 0 })
   const [recent, remember] = useSaved<string[]>(email + '-recentFiles', [])
   const [favorites, starFile] = useSaved<string[]>(email + '-favoriteFiles', [])
+  const fileView = useFileView()
+  const [taskTab, setTaskTab] = useState(0)
+  const editorHost = useRef<HTMLDivElement>(null)
+  function leaveEditor() {
+    if (editorHost.current?.querySelector('form.editor[data-dirty="true"]')) {
+      confirmChange({
+        title: '放弃未保存的修改？',
+        detail: '选择取消可以继续编辑。',
+        action: '放弃修改',
+        proceed: close,
+      })
+    } else close()
+  }
   const [selectFiles, chooseFiles] = useState(false)
   function favorite(key: string) {
     const saved = favorites.includes(key)
@@ -434,6 +447,7 @@ function Workspace({
   const syncing = useRef(false)
   const sequenceId = useRef(0)
   const [networkError, setError] = useState('')
+  const [failedPage, failPage] = useState(false)
   const [bodyErrors, setBodyErrors] = useState<Record<string, string>>({})
   const [previewText, showText] = useState<string>()
   const previewRequest = useRef(0)
@@ -519,7 +533,10 @@ function Workspace({
   const [lastSync, setTime] = useState<number>()
 
   function switchTab(next: number) {
-    if (next !== tab) chooseFiles(false)
+    if (next !== tab) {
+      chooseFiles(false)
+      fileView.panel[1]('')
+    }
     scrollOffsets.current[tab] = home.current?.scrollTop || 0
     go(next)
     requestAnimationFrame(() => {
@@ -629,7 +646,15 @@ function Workspace({
     requestAnimationFrame(() => home.current?.scrollTo(0, scroll))
   }
   const pull = usePullRefresh(
-    (tab === 0 || tab === 2) && !ai && !pane && !drawer && !multi && !selectFiles && !search && !busy && !syncingList,
+    (tab === 0 || tab === 2) &&
+      !ai &&
+      !pane &&
+      !drawer &&
+      !multi &&
+      !selectFiles &&
+      !search &&
+      !busy &&
+      !syncingList,
     () => sync(),
   )
   const control = useGestures(ai, open, multi, (id) => {
@@ -724,10 +749,11 @@ function Workspace({
     else if (menu) menuFor(undefined)
     else if (decision) confirmChange(undefined)
     else if (pane === '邮件详情' && suggestion) suggest('')
-    else if (pane && !connecting) close()
+    else if (pane && !connecting) leaveEditor()
     else if (connecting) return true
     else if (ai) open(false)
     else if (multi) finish()
+    else if (tab === 2 && fileView.panel[0]) fileView.panel[1]('')
     else if (selectFiles) chooseFiles(false)
     else if (browsing.folded) browsing.reset(home.current?.scrollTop)
     else if (tab === 0 && search) {
@@ -839,7 +865,10 @@ function Workspace({
         await apply(list.slice(0, result.count ?? list.length))
       }
     } catch (error) {
-      if (request === sequenceId.current) setError((error as Error).message)
+      if (request === sequenceId.current) {
+        failPage(older)
+        setError((error as Error).message || '加载失败')
+      }
     } finally {
       if (request === sequenceId.current) {
         syncing.current = false
@@ -849,7 +878,7 @@ function Workspace({
     }
   }
   useEffect(() => {
-    if (demo || pane || ai || multi || tab !== 0 || busy) return
+    if (demo || pane || ai || multi || tab !== 0 || busy || search || (networkError && failedPage)) return
     const refresh = () => {
       if (!document.hidden && (home.current?.scrollTop || 0) < 60 && Date.now() - (lastSync || 0) > 45000)
         void sync()
@@ -860,7 +889,22 @@ function Workspace({
       clearInterval(timer)
       document.removeEventListener('visibilitychange', refresh)
     }
-  }, [demo, pane, ai, multi, tab, busy, lastSync, days, cursor, mails, rules])
+  }, [
+    demo,
+    pane,
+    ai,
+    multi,
+    tab,
+    busy,
+    lastSync,
+    days,
+    cursor,
+    mails,
+    rules,
+    search,
+    networkError,
+    failedPage,
+  ])
   useEffect(() => {
     if (entry && !demo) {
       const target = entry.list.find((m) => m.id === entry.id)
@@ -1125,6 +1169,29 @@ function Workspace({
           : hasDraft(draft) && [draft.subject, draft.to, draft.body].some(hitText)
             ? [row(<PenLine />, draft.subject || '无主题', () => show('写邮件'), '继续编辑')]
             : []
+  const retrySync = networkError && (
+    <button
+      className="warning sync-retry"
+      disabled={busy || paging || syncingList}
+      onClick={() => void sync(failedPage)}
+    >
+      <RefreshCw />
+      <span>
+        {failedPage ? '更早邮件加载失败' : '同步失败'}
+        <small>{networkError}</small>
+      </span>
+      重试
+    </button>
+  )
+  useEffect(() => {
+    if (!networkError || demo || pane || ai || busy || multi || selectFiles || !(tab === 0 || tab === 2))
+      return
+    const reconnect = () => {
+      if (!document.hidden) void sync(failedPage)
+    }
+    window.addEventListener('online', reconnect)
+    return () => window.removeEventListener('online', reconnect)
+  })
   const screen = [
     <>
       {multi && (
@@ -1180,12 +1247,7 @@ function Workspace({
           <i /> {selected.length} 封 <X />
         </button>
       )}
-      {networkError && (
-        <button className="warning" onClick={() => void sync()}>
-          <RefreshCw />
-          {networkError} · 重试
-        </button>
-      )}
+      {!failedPage && retrySync}
       {hasDraft(draft) && !multi && !search && (
         <button className="draft-return" onClick={() => show('写邮件')}>
           <PenLine />
@@ -1243,7 +1305,8 @@ function Workspace({
         ) : (
           empty(busy ? '同步中…' : '这里暂时没有邮件')
         ))}
-      {!demo && cursor && (
+      {failedPage && retrySync}
+      {!demo && cursor && !networkError && (
         <NextPage
           key={cursor}
           load={() => void sync(true)}
@@ -1262,6 +1325,8 @@ function Workspace({
       {lastSync && <p className="sync-time">更新于 {new Date(lastSync).toTimeString().slice(0, 5)}</p>}
     </>,
     <Tasks
+      tab={taskTab}
+      set={setTaskTab}
       items={tasks}
       mails={mails}
       toggle={toggleTask}
@@ -1273,11 +1338,17 @@ function Workspace({
       }}
     />,
     <FileCenter
+      view={fileView}
+      warning={retrySync}
       {...{ mails, attach, favorites, favorite, recent, busy }}
       select={selectFiles}
       done={() => chooseFiles(false)}
       send={sendFiles}
-      more={!demo && cursor && !networkError ? () => void sync(true) : undefined}
+      more={
+        !demo && cursor && !networkError && !pane && !ai && !drawer && !selectFiles && !syncingList
+          ? () => void sync(true)
+          : undefined
+      }
       paging={paging}
     />,
     <Rules
@@ -1427,6 +1498,7 @@ function Workspace({
                 <button
                   className="bar-action"
                   onClick={() => {
+                    fileView.panel[1]('')
                     chooseFiles(!selectFiles)
                   }}
                 >
@@ -1820,13 +1892,14 @@ function Workspace({
       {pane && pane !== '筛选邮件' && pane !== '邮件详情' && pane !== '写邮件' && (
         <section className="screen pane" role="dialog" inert={!!decision} aria-label={pane}>
           <header>
-            <button aria-label="返回" disabled={connecting} onClick={close}>
+            <button aria-label="返回" disabled={connecting} onClick={leaveEditor}>
               <ArrowLeft />
             </button>
             <b>{pane === '文件夹' ? folder?.label : pane === '服务器邮件' ? '邮件详情' : pane}</b>
             <i />
           </header>
           <div
+            ref={editorHost}
             className={'scroll content' + (pane === '所有邮箱' || pane === '文件夹' ? ' hub-body' : '')}
             key={pane}
           >
@@ -2051,7 +2124,7 @@ function Workspace({
                 {...connections}
                 reload={async (a) => {
                   await reload(editingEmail && pane === '收发设置' ? email : a)
-                if (a === email && !busy) void sync()
+                  if (a === email && !busy) void sync()
                 }}
                 existing={pane === '收发设置' ? editingEmail : ''}
               />

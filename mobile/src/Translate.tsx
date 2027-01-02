@@ -3,39 +3,6 @@ import { useState, useRef, useEffect, createContext, useContext } from 'react'
 import { Languages, Copy, Check } from 'lucide-react'
 import { native, local, type Letter } from './data'
 export const ReaderModel = createContext({ model: '', configure: () => {} })
-export function ImagePart({ url, alt }: { url: string; alt: string }) {
-  const [image, set] = useState('')
-  const node = useRef<HTMLSpanElement>(null)
-  useEffect(() => {
-    let alive = true
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (!entry.isIntersecting) return
-        observer.disconnect()
-        void native<string>('mailImage', { url })
-          .then((src) => {
-            if (alive) set(src)
-          })
-          .catch(() => {
-            if (alive) set('error')
-          })
-      },
-      { rootMargin: '180px' },
-    )
-    if (node.current) observer.observe(node.current)
-    return () => {
-      alive = false
-      observer.disconnect()
-    }
-  }, [url])
-  return image.startsWith('data:image/') ? (
-    <img src={image} alt={alt} />
-  ) : (
-    <span ref={node} className={'image-loading' + (image ? ' failed' : '')} role="img" aria-label={alt || (image ? '图片未加载' : '正在加载图片')}>
-      {image ? alt || '图片未加载' : <><i aria-hidden="true" />{alt || '正在加载图片…'}</>}
-    </span>
-  )
-}
 // Session-only translation memory keyed by mail, content size and target language.
 const cache = new Map<string, string>()
 const CACHE_LIMIT = 12
@@ -234,11 +201,7 @@ export function Translate({ mail, hide }: { mail: Letter; hide: (value: boolean)
       )}
       {(result || pending) && (
         <section dir="auto" aria-live="polite" aria-busy={pending}>
-          {pending ? (
-            <p className="translate-stream">{result}</p>
-          ) : (
-            <Formatted text={result} />
-          )}
+          {pending ? <p className="translate-stream">{result}</p> : <Formatted text={result} />}
         </section>
       )}
       {result && !pending && (

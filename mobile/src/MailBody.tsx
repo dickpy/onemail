@@ -1,8 +1,9 @@
-import { Translate, ImagePart } from './Translate'
+import { ImagePart } from './ImagePart'
+import { Translate } from './Translate'
 import { createElement, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { parseDocument } from 'htmlparser2'
 import { isTag, isText, type ChildNode } from 'domhandler'
-import { ImageOff, ShieldCheck } from 'lucide-react'
+import { ImageOff, ShieldCheck, Languages, AlignLeft } from 'lucide-react'
 import { native, local, type Letter } from './data'
 import './reader.css'
 
@@ -20,18 +21,18 @@ const allowed = new Set(
 )
 const SAFE_COLOR = /^(#[0-9a-f]{3,8}|rgba?\([0-9.,\s%]+\)|[a-z]{3,20})$/i
 const TRAILING = /[),.;:!?，。；：！？）】》」』]+$/u
-// Remember images the reader explicitly allowed for this mail during the current app session.
-const sessionImages = new Set<string>()
-function mailKey(m: Pick<Letter, 'id' | 'subject' | 'date'>) {
-  return m.id + '|' + m.subject + '|' + m.date
-}
 // Keep a tiny, safe subset of presentational hints so real newsletters stay legible
 // without handing any sender CSS to the WebView.
 function hints(a: Record<string, string | undefined>): CSSProperties | undefined {
   const style = a.style || ''
   const out: CSSProperties = {}
-  const align = (a.align || /text-align\s*:\s*(left|center|right|justify)/i.exec(style)?.[1] || '').toLowerCase()
-  if (['left', 'center', 'right', 'justify'].includes(align)) out.textAlign = align as CSSProperties['textAlign']
+  const align = (
+    a.align ||
+    /text-align\s*:\s*(left|center|right|justify)/i.exec(style)?.[1] ||
+    ''
+  ).toLowerCase()
+  if (['left', 'center', 'right', 'justify'].includes(align))
+    out.textAlign = align as CSSProperties['textAlign']
   const color = (/(?:^|;)\s*color\s*:\s*([^;]+)/i.exec(style)?.[1] || a.color || '').trim()
   if (color && color.length <= 32 && SAFE_COLOR.test(color)) out.color = color
   const background = (/(?:^|;)\s*background-color\s*:\s*([^;]+)/i.exec(style)?.[1] || a.bgcolor || '').trim()
@@ -140,9 +141,11 @@ export function rich(m: Pick<Letter, 'html' | 'inline'>, images = false) {
         if (/^https:\/\//i.test(src)) {
           // Tracking pixels stay silent; real remote images get a calm, countable placeholder.
           const readSize = (attr: string | undefined, name: string) => {
-            const explicit = parseFloat(attr || '')
+            const explicit = /^\d+(?:\.\d+)?(?:px)?$/i.test(attr?.trim() || '') ? parseFloat(attr!) : NaN
             if (!Number.isNaN(explicit)) return explicit
-            const styled = parseFloat(new RegExp('(?:^|;)\\s*' + name + '\\s*:\\s*([\\d.]+)px', 'i').exec(a.style || '')?.[1] || '')
+            const styled = parseFloat(
+              new RegExp('(?:^|;)\\s*' + name + '\\s*:\\s*([\\d.]+)px', 'i').exec(a.style || '')?.[1] || '',
+            )
             return styled
           }
           const width = readSize(a.width, 'width')
@@ -150,14 +153,20 @@ export function rich(m: Pick<Letter, 'html' | 'inline'>, images = false) {
           const tiny = width <= 2 || height <= 2
           const quiet = !a.alt?.trim() && (width <= 48 || height <= 48)
           if (tiny || quiet) return null
-          if (remote++ >= 16) return a.alt ? <span className="image-alt" key={key}>{a.alt}</span> : null
+          if (remote++ >= 16)
+            return a.alt ? (
+              <span className="image-alt" key={key}>
+                {a.alt}
+              </span>
+            ) : null
           if (images) {
             visible = true
-            return <ImagePart key={key} url={src} alt={a.alt || ''} />
+            return <ImagePart key={key + src} width={width} height={height} url={src} alt={a.alt || ''} />
           }
           blocked++
           visible = true
           const label = a.alt?.trim() || ''
+          if (!label && blocked > 1) return null
           return (
             <span key={key} className="blocked-img" role="img" aria-label={label || '已拦截的外部图片'}>
               <ImageOff size={15} aria-hidden="true" />
@@ -178,11 +187,25 @@ export function rich(m: Pick<Letter, 'html' | 'inline'>, images = false) {
       const children = walk(n.children, depth + 1, flat)
       if (tag === 'a') return link(a.href || '', children, key)
       if (tag === 'blockquote' || /\bgmail_quote\b/.test(a.class || '')) return quote(children, key)
-      if (tag === 'center') return <div key={key} style={{ textAlign: 'center' }}>{children}</div>
-      if (tag === 'font') return <span key={key} style={style}>{children}</span>
+      if (tag === 'center')
+        return (
+          <div key={key} style={{ textAlign: 'center' }}>
+            {children}
+          </div>
+        )
+      if (tag === 'font')
+        return (
+          <span key={key} style={style}>
+            {children}
+          </span>
+        )
       if (!allowed.has(tag)) return children
       if (flat && /^(table|thead|tbody|tr|td|th|tfoot|caption)$/.test(tag))
-        return <div key={key} style={style}>{children}</div>
+        return (
+          <div key={key} style={style}>
+            {children}
+          </div>
+        )
       if (tag === 'table')
         return (
           <div key={key} className="table-scroll">
@@ -207,8 +230,7 @@ export function rich(m: Pick<Letter, 'html' | 'inline'>, images = false) {
   }
 }
 export function MailBody({ m }: { m: Letter }) {
-  const key = mailKey(m)
-  const [images, allow] = useState(() => local('external-images', false) || sessionImages.has(key))
+  const [images, allow] = useState(() => local('external-images', false))
   const [translate, open] = useState(false)
   const [hidden, hide] = useState(false)
   const html = useMemo(() => rich(m, images), [m.html, m.inline, images])
@@ -216,7 +238,6 @@ export function MailBody({ m }: { m: Letter }) {
   const [size, resize] = useState(() => Number(localStorage.getItem('reading-size')) || 0)
   const formatted = !!html && !text
   function showImages() {
-    sessionImages.add(key)
     allow(true)
   }
   return (
@@ -229,9 +250,15 @@ export function MailBody({ m }: { m: Letter }) {
             hide(false)
           }}
         >
+          <Languages size={16} />
           {translate ? '收起翻译' : '翻译'}
         </button>
-        {html && <button onClick={() => showText(!text)}>{text ? '恢复排版' : '纯文本'}</button>}
+        {html && (
+          <button onClick={() => showText(!text)}>
+            <AlignLeft size={15} />
+            {text ? '恢复排版' : '纯文本'}
+          </button>
+        )}
         <button
           aria-label="调整正文字号"
           onClick={() => {
@@ -251,7 +278,7 @@ export function MailBody({ m }: { m: Letter }) {
           </span>
           <div>
             <b>已拦截 {html.blocked} 张外部图片</b>
-            <small>防止发件人通过图片跟踪你的阅读</small>
+            <small>加载图片可能让发件人知道你已读</small>
           </div>
           <button onClick={showImages}>仅本次显示</button>
         </div>

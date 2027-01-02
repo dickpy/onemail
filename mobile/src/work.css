@@ -265,17 +265,18 @@
   }
 }
 .reader .quick-answers {
-  margin-bottom: calc(70px + var(--bot));
-  padding-top: 6px;
-  padding-bottom: 6px;
+  padding: 16px 0 0;
 }
-.reader:has(.quick-answers) .content {
-  padding-bottom: 12px;
+.reader .quick-answers button {
+  min-height: 41px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 24px;
 }
-@media (max-height: 500px) {
-  .reader:has(.quick-answers) .content {
-    padding-bottom: calc(96px + var(--bot));
-  }
+.reader .content {
+  margin-bottom: calc(66px + var(--bot));
+  padding-bottom: 16px;
+  scroll-padding-bottom: 8px;
 }
 .composer-actions img {
   border-radius: 50%;

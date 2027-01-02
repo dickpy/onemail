@@ -532,7 +532,7 @@
   color: var(--blue);
   min-height: 40px;
 }
-.file-selection button:first-of-type {
+.file-selection .share-files {
   order: 2;
   height: 39px;
   padding-inline: 14px;
@@ -540,7 +540,7 @@
   background: var(--accent);
   color: white;
 }
-.file-selection button:last-child {
+.file-selection > button:last-child {
   color: var(--shade);
   min-width: 36px;
 }
@@ -654,5 +654,103 @@
   .drawer-mask {
     transition: none;
     animation: none;
+  }
+}
+
+.file-selection .picked-count {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  flex: 1;
+  font-size: 13px;
+  font-weight: 600;
+}
+.picked-count small,
+.picked-review small,
+.sync-retry small {
+  display: block;
+  font-size: 11px;
+  color: var(--shade);
+  font-weight: 400;
+}
+.picked-review {
+  position: absolute;
+  bottom: calc(100% + 9px);
+  left: 0;
+  right: 0;
+  padding: 14px 16px 6px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  box-shadow: var(--raised);
+  max-height: 48dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.picked-review strong {
+  display: block;
+  font-size: 14px;
+  margin-bottom: 8px;
+}
+.picked-review button {
+  width: 44px;
+  height: 44px;
+  flex: none;
+}
+.picked-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  text-align: left;
+  min-height: 52px;
+  color: var(--shade);
+  border-top: 1px solid var(--line);
+  gap: 10px;
+}
+.picked-review span,
+.picked-review small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.picked-review small {
+  margin-top: 3px;
+}
+.file-matches,
+.sync-retry {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+  font-size: 12px;
+}
+.file-matches {
+  color: var(--shade);
+}
+.file-matches button {
+  color: var(--blue);
+  min-height: 40px;
+}
+.sync-retry span {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+}
+.sync-retry small {
+  overflow-wrap: anywhere;
+  margin-top: 4px;
+}
+@media (max-width: 360px) {
+  .file-selection {
+    padding-left: 12px;
+    gap: 5px;
+  }
+  .file-selection .share-files {
+    padding-inline: 9px;
+  }
+  .picked-count small {
+    font-size: 10px;
   }
 }

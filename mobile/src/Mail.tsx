@@ -325,16 +325,16 @@ export function Reader({
               <ChevronRight />
             </button>
           ))}
+          {m.body !== undefined && !/no[-_.]?reply|do[-_.]?not[-_.]?reply/i.test(m.replyTo || m.email) && (
+            <div className="quick-answers">
+              {optionsFor(m).map(([label, text]) => (
+                <button disabled={busy} key={label} onClick={() => suggest(text)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
-        {m.body !== undefined && !/no[-_.]?reply|do[-_.]?not[-_.]?reply/i.test(m.replyTo || m.email) && (
-          <div className="quick-answers">
-            {optionsFor(m).map(([label, text]) => (
-              <button disabled={busy} key={label} onClick={() => suggest(text)}>
-                {label}
-              </button>
-            ))}
-          </div>
-        )}
         <footer className="reader-tools">
           <button onClick={() => compose(reply(m))} disabled={busy || m.body === undefined}>
             <Reply />

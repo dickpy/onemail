@@ -55,10 +55,16 @@ export function Tasks({
   edit,
   remove,
   toggle,
+  tab,
+  set,
   mails,
   view,
-}: Omit<Items<Task>, 'save'> & { toggle: (t: Task) => void; view: (m: Letter) => void }) {
-  const [tab, set] = useState(0)
+}: Omit<Items<Task>, 'save'> & {
+  tab: number
+  set: (n: number) => void
+  toggle: (t: Task) => void
+  view: (m: Letter) => void
+}) {
   const today = day()
   const done = items.filter((t) => t.done).length
   const list = items.filter((t) => (tab === 2 ? t.done : !t.done && (tab === 0 || (t.due && t.due <= today))))
@@ -146,8 +152,14 @@ export function TaskEditor({ item, save }: { item: Task; save: (t: Task) => void
   return (
     <form
       className="editor"
+      data-dirty={
+        draft.title !== item.title ||
+        (draft.due || '') !== (item.due || '') ||
+        !!draft.priority !== !!item.priority
+      }
       onSubmit={(e) => {
         e.preventDefault()
+        if (!draft.title.trim()) return
         save({ ...draft, title: draft.title.trim(), id: draft.id || unique() })
       }}
     >
@@ -157,6 +169,8 @@ export function TaskEditor({ item, save }: { item: Task; save: (t: Task) => void
           autoFocus
           required
           placeholder="待办内容"
+          pattern=".*\S.*"
+          title="请输入待办内容"
           value={draft.title}
           onChange={(e) => set({ ...draft, title: e.target.value })}
         />
@@ -256,8 +270,16 @@ export function RuleEditor({ item, mails, save }: { item: Rule; mails: Letter[];
   return (
     <form
       className="editor"
+      data-dirty={
+        draft.word !== item.word ||
+        draft.enabled !== item.enabled ||
+        draft.action !== item.action ||
+        (draft.field || 'all') !== (item.field || 'all') ||
+        !!draft.attachments !== !!item.attachments
+      }
       onSubmit={(e) => {
         e.preventDefault()
+        if (!draft.word.trim()) return
         save({ ...draft, id: draft.id || unique(), word: draft.word.trim() })
       }}
     >
@@ -278,6 +300,8 @@ export function RuleEditor({ item, mails, save }: { item: Rule; mails: Letter[];
         autoFocus
         required
         placeholder="发件人或主题包含…"
+        pattern=".*\S.*"
+        title="请输入匹配关键词"
         value={draft.word}
         onChange={(e) => set({ ...draft, word: e.target.value })}
       />
