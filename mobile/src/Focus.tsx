@@ -67,7 +67,12 @@ export function focusData(
 type Overview = ReturnType<typeof focusData>
 export function Daily({ data, open }: { data: Overview; open: () => void }) {
   const date = new Date(data.now)
-  const text = [data.urgent.length + ' 封重点', data.due.length + ' 件到期']
+  const late = data.due.filter((t) => t.due! < day()).length
+  const text = [
+    late ? late + ' 件逾期' : '',
+    data.urgent.length ? data.urgent.length + ' 封重点' : '',
+    data.due.length > late ? data.due.length - late + ' 件今天到期' : '',
+  ].filter(Boolean)
   if (data.waiting.length) text.push(data.waiting.length + ' 封稍后')
   return (
     <button className="daily" onClick={open} aria-label="今日简报">
@@ -77,7 +82,7 @@ export function Daily({ data, open }: { data: Overview; open: () => void }) {
       </span>
       <span>
         <b>今日简报</b>
-        <small>{text.join(' · ')}</small>
+        <small>{text.join(' · ') || '暂无重点来信和到期事项'}</small>
       </span>
       <ArrowUpRight />
     </button>

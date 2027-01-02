@@ -54,17 +54,22 @@ export function Tasks({
   items,
   edit,
   remove,
-  save,
+  toggle,
   mails,
   view,
-}: Items<Task> & { view: (m: Letter) => void }) {
+}: Omit<Items<Task>, 'save'> & { toggle: (t: Task) => void; view: (m: Letter) => void }) {
   const [tab, set] = useState(0)
   const today = day()
   const done = items.filter((t) => t.done).length
   const list = items.filter((t) => (tab === 2 ? t.done : !t.done && (tab === 0 || (t.due && t.due <= today))))
-  list.sort(
-    (a, b) => Number(!!b.priority) - Number(!!a.priority) || (a.due || '9999').localeCompare(b.due || '9999'),
-  )
+  const late = items.filter((t) => !t.done && t.due && t.due < today).length
+  list.sort((a, b) => {
+    const dueA = a.due && a.due <= today,
+      dueB = b.due && b.due <= today
+    if (dueA || dueB)
+      return (a.due || '9999').localeCompare(b.due || '9999') || Number(!!b.priority) - Number(!!a.priority)
+    return Number(!!b.priority) - Number(!!a.priority) || (a.due || '9999').localeCompare(b.due || '9999')
+  })
   const progress = done / Math.max(1, items.length)
   return (
     <>
@@ -74,8 +79,9 @@ export function Tasks({
           <p>
             {items.length && done === items.length
               ? '今天的清单已完成'
-              : items.filter((t) => t.priority && !t.done).length +
-                ' 件重要事项 · ' +
+              : (late
+                  ? late + ' 件逾期 · '
+                  : items.filter((t) => t.priority && !t.done).length + ' 件重要事项 · ') +
                 items.filter((t) => t.due === today && !t.done).length +
                 ' 件今天到期'}
           </p>
@@ -95,10 +101,7 @@ export function Tasks({
         const m = mails.find((m) => m.id === t.source)
         return (
           <div className={'todo-item ' + (t.done ? 'complete' : '')} key={t.id}>
-            <button
-              aria-label={t.done ? '重新打开' : '完成待办'}
-              onClick={() => save(items.map((v) => (v === t ? { ...v, done: !t.done } : v)))}
-            >
+            <button aria-label={t.done ? '重新打开' : '完成待办'} onClick={() => toggle(t)}>
               {t.done ? <CircleCheck className="checked" /> : <Circle />}
             </button>
             <div>
@@ -110,11 +113,13 @@ export function Tasks({
                 {t.due && (
                   <small className={t.due < today && !t.done ? 'late' : ''}>
                     <CalendarDays />
-                    {t.due === today
-                      ? '今天'
-                      : t.due === day(1)
-                        ? '明天'
-                        : t.due.slice(5).replace('-', '月') + '日'}
+                    {!t.done && t.due < today
+                      ? '已逾期 · ' + t.due
+                      : t.due === today
+                        ? '今天'
+                        : t.due === day(1)
+                          ? '明天'
+                          : t.due.slice(5).replace('-', '月') + '日'}
                   </small>
                 )}
                 {m && (

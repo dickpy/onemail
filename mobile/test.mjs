@@ -1,3 +1,4 @@
+import { testProduct } from './product.test.mjs'
 import { testReader } from './reader.test.mjs'
 import { testConnections } from './connections.test.mjs'
 import { testStudio } from './studio.test.mjs'
@@ -19,6 +20,7 @@ const browser = await chromium.launch({
     ].find(existsSync),
 })
 try {
+  await testProduct(browser, server.resolvedUrls.local[0])
   await testReader(browser)
   console.log('PASS: release onboarding, rich email, blocked tracking and plain text')
   const page = await browser.newPage({

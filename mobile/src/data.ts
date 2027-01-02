@@ -50,6 +50,8 @@ export type Settings = {
 }
 export type Attachment = { token?: string; source?: { id: string; path: string }; name: string; size: number }
 export type Draft = {
+  noSignature?: boolean
+  sourceId?: string
   to: string
   cc?: string
   bcc?: string
@@ -171,6 +173,7 @@ export function native<T>(op: string, data: object = {}, delta?: (chunk: string)
 export function reply(m: Letter, body = ''): Draft {
   return {
     to: m.replyTo || m.email,
+    sourceId: m.id,
     thread: m.thread,
     subject: /^Re:|^回复：/i.test(m.subject) ? m.subject : '回复：' + m.subject,
     body,

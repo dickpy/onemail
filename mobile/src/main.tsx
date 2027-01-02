@@ -410,6 +410,7 @@ function Workspace({
   function filterBy(i: number) {
     setCriteria({ ...initialCriteria, states: i ? [i] : [] })
   }
+  const [area, areaTo] = useState('邮件')
   const [query, find] = useState('')
   const [pane, show] = useState<Pane>()
   const [decision, confirmChange] = useState<{
@@ -451,7 +452,13 @@ function Workspace({
   const focus = focusData(mails, tasks, vip, pins, later, now)
   const [scheduling, schedule] = useState<Letter>()
   const [briefTab, briefOn] = useState(0)
-  function showBrief(i = 0) {
+  function showBrief(
+    i = focus.due.some((t) => t.due! < day()) || (!focus.urgent.length && focus.due.length)
+      ? 1
+      : !focus.urgent.length && focus.waiting.length
+        ? 2
+        : 0,
+  ) {
     briefOn(i)
     show('今日简报')
   }
@@ -489,6 +496,7 @@ function Workspace({
   const [sender, setSender] = useState('')
   const beforeSearch = useRef(0)
   function resetLookup() {
+    areaTo('邮件')
     setSearchCriteria(initialCriteria)
     setKind('')
     setScope('不限')
@@ -576,7 +584,7 @@ function Workspace({
   const warmTimer = useRef<number | undefined>(undefined)
   useEffect(() => () => clearTimeout(warmTimer.current), [])
   function prefetchVisible() {
-    if (demo || tab !== 0 || multi || pane || ai) return
+    if (demo || tab !== 0 || multi || pane || ai || (search && area !== '邮件')) return
     clearTimeout(warmTimer.current)
     warmTimer.current = window.setTimeout(() => {
       const root = home.current
@@ -599,7 +607,7 @@ function Workspace({
     })
   }
   function quick(i: number) {
-    if (!filter && i) browsing.origin.current = home.current?.scrollTop || 0
+    if (!search && !filter && i) browsing.origin.current = home.current?.scrollTop || 0
     if (search) {
       setSearchCriteria((c) =>
         i
@@ -659,6 +667,11 @@ function Workspace({
   const filter = advanced ? -1 : criteria.states[0] || 0
   const [editingTask, editTask] = useState<Task>()
   const [editingRule, editRule] = useState<Rule>()
+  function toggleTask(t: Task) {
+    const change = (done: boolean) => task((prev) => prev.map((x) => (x.id === t.id ? { ...x, done } : x)))
+    change(!t.done)
+    notify(t.done ? '已恢复待办' : '已完成待办', () => change(t.done))
+  }
   function saveTask(t: Task) {
     task((prev) =>
       prev.some((x) => x.id === t.id) ? prev.map((x) => (x.id === t.id ? t : x)) : [t, ...prev],
@@ -884,6 +897,8 @@ function Workspace({
       edit(next)
       push('写邮件')
     }
+    if (next.sourceId && draft.sourceId === next.sourceId && next.to === draft.to && !next.body)
+      return push('写邮件')
     if (!hasDraft(draft)) return startReply()
     confirmChange({
       title: '替换当前草稿？',
@@ -1037,6 +1052,47 @@ function Workspace({
   const normal = mailView === '收件箱'
   const heading = tab === 0 ? mailView : tab === 2 ? '文件中心' : tabs[tab]
   const inbox = mails.filter((m) => !(later[m.id] > now))
+  const cross = search && tab === 0 && area !== '邮件'
+  const hitText = (s: string) => s.toLowerCase().includes(term)
+  const linked = !cross
+    ? []
+    : area === '待办'
+      ? tasks
+          .filter((t) => hitText(t.title))
+          .map((t) =>
+            row(
+              <ListChecks />,
+              t.title,
+              () => {
+                editTask(t)
+                show('编辑待办')
+              },
+              t.done ? '已完成' : t.due || '未完成',
+            ),
+          )
+      : area === '文件'
+        ? mails.flatMap((m) =>
+            m.files
+              .filter((f) => hitText(f.name) || hitText(m.name) || hitText(m.subject))
+              .map((f) => row(<FileSearch />, prefs.hide ? '查看附件' : f.name, () => attach(m, f), m.name)),
+          )
+        : area === '规则'
+          ? rules
+              .filter((r) => hitText(r.word))
+              .map((r) =>
+                row(
+                  <SlidersHorizontal />,
+                  r.word,
+                  () => {
+                    editRule(r)
+                    show('编辑规则')
+                  },
+                  r.enabled ? '已开启' : '已暂停',
+                ),
+              )
+          : hasDraft(draft) && [draft.subject, draft.to, draft.body].some(hitText)
+            ? [row(<PenLine />, draft.subject || '无主题', () => show('写邮件'), '继续编辑')]
+            : []
   const screen = [
     <>
       {multi && (
@@ -1173,7 +1229,7 @@ function Workspace({
     <Tasks
       items={tasks}
       mails={mails}
-      save={task}
+      toggle={toggleTask}
       view={view}
       remove={removeTask}
       edit={(t) => {
@@ -1369,7 +1425,7 @@ function Workspace({
                       if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur()
                     }}
                     autoFocus={!sender}
-                    placeholder="搜索发件人、主题"
+                    placeholder={area === '邮件' ? '搜索发件人、主题' : '搜索' + area}
                     value={query}
                     onChange={(e) => {
                       find(e.target.value)
@@ -1391,76 +1447,95 @@ function Workspace({
                 </div>
                 <button onClick={clearSearch}>取消</button>
               </div>
-              <div className="search-types">
-                {['不限', '发件人', '主题', '附件名'].map((k) => (
+              <div className="area-tabs">
+                {['邮件', '文件', '待办', '草稿', '规则'].map((k) => (
                   <button
                     key={k}
-                    aria-pressed={scope === k}
+                    aria-label={'搜索' + k}
+                    aria-pressed={area === k}
                     onClick={() => {
-                      setKind('')
-                      if (k === '发件人') setSender('')
-                      setScope(k)
+                      areaTo(k)
                       home.current?.scrollTo(0, 0)
                     }}
                   >
                     {k}
                   </button>
                 ))}
-                <i />
-                <small role="status">
-                  {selected.length}
-                  {cursor ? '+' : ''} 封
-                </small>
               </div>
-              {sender && (
-                <div className="lookup-row">
-                  <button
-                    aria-pressed="true"
-                    onClick={() => {
-                      setSender('')
-                      home.current?.scrollTo(0, 0)
-                    }}
-                  >
-                    <span>来自 {sender}</span>
-                    <X size={14} />
-                  </button>
-                </div>
-              )}
-              {scope === '附件名' && (
-                <div className="lookup-row" aria-label="附件类型">
-                  {Object.keys(fileKinds).map((k) => (
-                    <button
-                      key={k}
-                      aria-pressed={kind === k}
-                      onClick={() => {
-                        setKind(kind === k ? '' : k)
-                        home.current?.scrollTo(0, 0)
-                      }}
-                    >
-                      {k}
-                    </button>
-                  ))}
-                </div>
-              )}
-              {people.size > 0 && (
-                <div className="lookup-row">
-                  {Array.from(people, ([address, name]) => (
-                    <button
-                      key={address}
-                      onClick={() => {
-                        setSender(address)
-                        setScope('不限')
-                        find('')
-                        home.current?.scrollTo(0, 0)
-                      }}
-                    >
-                      <span>
-                        {name || address}
-                        <small>{address}</small>
-                      </span>
-                    </button>
-                  ))}
-                </div>
+              {!cross && (
+                <>
+                  <div className="search-types">
+                    {['不限', '发件人', '主题', '附件名'].map((k) => (
+                      <button
+                        key={k}
+                        aria-pressed={scope === k}
+                        onClick={() => {
+                          setKind('')
+                          if (k === '发件人') setSender('')
+                          setScope(k)
+                          home.current?.scrollTo(0, 0)
+                        }}
+                      >
+                        {k}
+                      </button>
+                    ))}
+                    <i />
+                    <small role="status">
+                      {selected.length}
+                      {cursor ? '+' : ''} 封
+                    </small>
+                  </div>
+                  {sender && (
+                    <div className="lookup-row">
+                      <button
+                        aria-pressed="true"
+                        onClick={() => {
+                          setSender('')
+                          home.current?.scrollTo(0, 0)
+                        }}
+                      >
+                        <span>来自 {sender}</span>
+                        <X size={14} />
+                      </button>
+                    </div>
+                  )}
+                  {scope === '附件名' && (
+                    <div className="lookup-row" aria-label="附件类型">
+                      {Object.keys(fileKinds).map((k) => (
+                        <button
+                          key={k}
+                          aria-pressed={kind === k}
+                          onClick={() => {
+                            setKind(kind === k ? '' : k)
+                            home.current?.scrollTo(0, 0)
+                          }}
+                        >
+                          {k}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {people.size > 0 && (
+                    <div className="lookup-row">
+                      {Array.from(people, ([address, name]) => (
+                        <button
+                          key={address}
+                          onClick={() => {
+                            setSender(address)
+                            setScope('不限')
+                            find('')
+                            home.current?.scrollTo(0, 0)
+                          }}
+                        >
+                          <span>
+                            {name || address}
+                            <small>{address}</small>
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </>
               )}
             </div>
           )}
@@ -1474,7 +1549,31 @@ function Workspace({
               prefetchVisible()
             }}
           >
-            {screen}
+            {cross ? (
+              <div className="related-list">
+                <small>
+                  {account} · {linked.length} 项{area === '文件' ? ' · 已加载邮件' : ''}
+                </small>
+                {linked.map((item, i) => (
+                  <div key={i}>{item}</div>
+                ))}
+                {!linked.length && (
+                  <div className="lookup-empty">
+                    暂无匹配的{area}
+                    <button
+                      onClick={() => {
+                        areaTo('邮件')
+                        home.current?.scrollTo(0, 0)
+                      }}
+                    >
+                      返回邮件搜索
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              screen
+            )}
           </div>
           {mailList && (
             <FloatingMail
@@ -1645,20 +1744,24 @@ function Workspace({
           retry={() => view(current)}
         />
       )}
-      {pane === '写邮件' && (
-        <Composer
-          writing={writing.saved}
-          {...{ email, draft, edit, status, close, busy, notify }}
-          send={(data) =>
-            run(async () => {
-              if (!demo) await native('send', { ...data, email })
-              chooseFiles(false)
-              notify(demo ? '已模拟发送，未投递真实邮件' : '邮件已提交到 SMTP 服务器')
-              edit(blank)
-              dismiss()
-            })
-          }
-        />
+      {(pane === '写邮件' || history.includes('写邮件')) && (
+        <div style={{ display: pane === '写邮件' ? 'contents' : 'none' }}>
+          <Composer
+            active={pane === '写邮件'}
+            original={draft.sourceId ? mails.find((m) => m.id === draft.sourceId)?.body : undefined}
+            writing={writing.saved}
+            {...{ email, draft, edit, status, close, busy, notify }}
+            send={(data) =>
+              run(async () => {
+                if (!demo) await native('send', { ...data, email })
+                chooseFiles(false)
+                notify(demo ? '已模拟发送，未投递真实邮件' : '邮件已提交到 SMTP 服务器')
+                edit(blank)
+                dismiss()
+              })
+            }
+          />
+        </div>
       )}
       {pane === '筛选邮件' && (
         <FilterSheet
@@ -1710,12 +1813,7 @@ function Workspace({
                   briefOn(1)
                   push('编辑待办')
                 }}
-                done={(t) => {
-                  task((prev) => prev.map((x) => (x.id === t.id ? { ...x, done: true } : x)))
-                  notify('已完成待办', () =>
-                    task((prev) => prev.map((x) => (x.id === t.id ? { ...x, done: false } : x))),
-                  )
-                }}
+                done={toggleTask}
                 resume={(m) => changeTime(m, 0)}
               />
             )}

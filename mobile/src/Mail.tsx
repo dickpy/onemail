@@ -1,3 +1,4 @@
+import { WriteAssist } from './WriteAssist'
 import { MailBody } from './MailBody'
 import { dueLabel } from './data'
 import { Snippets } from './Writing'
@@ -292,6 +293,8 @@ export function Reader({
 }
 
 export function Composer({
+  active,
+  original,
   writing,
   email,
   draft,
@@ -303,6 +306,8 @@ export function Composer({
   notify,
 }: {
   email: string
+  active: boolean
+  original?: string
   writing?: { signature: string; replies: string[] }
   draft: Draft
   edit: (d: Draft) => void
@@ -312,7 +317,10 @@ export function Composer({
   busy: boolean
   notify: (s: string) => void
 }) {
-  const [sign, signing] = useState(true)
+  const sign = !draft.noSignature
+  const signing = (on: boolean) => edit({ ...draft, noSignature: !on })
+  const [assist, setAssist] = useState<number[]>()
+  const [undo, remember] = useState<{ field: 'subject' | 'body'; before: string; after: string }>()
   const signature = writing?.signature.trim() || ''
   const appendSignature = sign && signature && !draft.body.trimEnd().endsWith(signature)
   const [copies, showCopies] = useState(!!draft.cc || !!draft.bcc)
@@ -391,201 +399,267 @@ export function Composer({
     review('send')
   }
   function exit() {
-    if (snippets) showSnippets(false)
+    if (assist) setAssist(undefined)
+    else if (snippets) showSnippets(false)
     else if (confirm) review(undefined)
     else if (!busy) close()
   }
   useEffect(() => {
+    if (!active) return
     window.mobileBack = () => {
       exit()
       return true
     }
   })
   return (
-    <section className="screen pane composer" role="dialog" aria-label="写邮件">
-      <header>
-        <button aria-label="返回" disabled={busy} onClick={exit}>
-          <ArrowLeft />
-        </button>
-        <b>写邮件</b>
-        <small>{status}</small>
-        <i />
-        <button className="send" disabled={busy || picking} onClick={submit}>
-          <Send />
-          {busy ? '提交中' : demo ? '模拟发送' : '发送'}
-        </button>
-      </header>
-      <div className="scroll content">
-        <div className="address">
-          <span>发件人</span>
-          <small>{demo ? '体验账号 · 不会实际投递' : email}</small>
-        </div>
-        <div className="address">
-          <span>收件人</span>
-          <input
-            inputMode="email"
-            placeholder="收件人"
-            autoComplete="off"
-            disabled={busy}
-            value={draft.to}
-            onChange={(e) => edit({ ...draft, to: e.target.value })}
-          />
-          <button className="copies" disabled={busy} onClick={() => showCopies(!copies)}>
-            {copies ? '收起' : draft.cc || draft.bcc ? '已添加抄密送' : '抄送 / 密送'}
+    <>
+      <section inert={!!assist} className="screen pane composer" role="dialog" aria-label="写邮件">
+        <header>
+          <button aria-label="返回" disabled={busy} onClick={exit}>
+            <ArrowLeft />
           </button>
-        </div>
-        {copies &&
-          (['cc', 'bcc'] as const).map((key) => (
-            <label className="address" key={key}>
-              <span>{key === 'cc' ? '抄送' : '密送'}</span>
-              <input
-                inputMode="email"
-                autoComplete="off"
-                disabled={busy}
-                placeholder={key === 'cc' ? '抄送地址' : '密送地址'}
-                value={draft[key] || ''}
-                onChange={(e) => edit({ ...draft, [key]: e.target.value })}
-              />
-            </label>
-          ))}
-        <input
-          className="subject"
-          placeholder="主题"
-          disabled={busy}
-          value={draft.subject}
-          onChange={(e) => edit({ ...draft, subject: e.target.value })}
-        />
-        <textarea
-          disabled={busy}
-          ref={body}
-          placeholder="写下正文…"
-          value={draft.body}
-          onChange={(e) => edit({ ...draft, body: e.target.value })}
-        />
-        {appendSignature && (
-          <div className="signature-preview">
-            <button onClick={() => signing(false)} disabled={busy}>
-              本次不附签名
-            </button>
-            {signature}
+          <b>写邮件</b>
+          <small>{status}</small>
+          <i />
+          <button className="send" disabled={busy || picking} onClick={submit}>
+            <Send />
+            {busy ? '提交中' : demo ? '模拟发送' : '发送'}
+          </button>
+        </header>
+        <div className="scroll content">
+          <div className="address">
+            <span>发件人</span>
+            <small>{demo ? '体验账号 · 不会实际投递' : email}</small>
           </div>
-        )}
-        {files.map((f, i) => (
-          <div className="row fileline" key={i}>
-            <FileIcon name={f.name} />
-            <span>
-              {f.name}
-              <small>{sizeLabel(f.size)}</small>
-            </span>
-            {!f.token && !f.source && (
-              <button disabled={busy || picking} className="blue" onClick={() => choose(i)}>
-                重新选择
-              </button>
-            )}
+          <div className="address">
+            <span>收件人</span>
+            <input
+              inputMode="email"
+              placeholder="收件人"
+              autoComplete="off"
+              disabled={busy}
+              value={draft.to}
+              onChange={(e) => edit({ ...draft, to: e.target.value })}
+            />
+            <button className="copies" disabled={busy} onClick={() => showCopies(!copies)}>
+              {copies ? '收起' : draft.cc || draft.bcc ? '已添加抄密送' : '抄送 / 密送'}
+            </button>
+          </div>
+          {copies &&
+            (['cc', 'bcc'] as const).map((key) => (
+              <label className="address" key={key}>
+                <span>{key === 'cc' ? '抄送' : '密送'}</span>
+                <input
+                  inputMode="email"
+                  autoComplete="off"
+                  disabled={busy}
+                  placeholder={key === 'cc' ? '抄送地址' : '密送地址'}
+                  value={draft[key] || ''}
+                  onChange={(e) => edit({ ...draft, [key]: e.target.value })}
+                />
+              </label>
+            ))}
+          <input
+            className="subject"
+            placeholder="主题"
+            disabled={busy}
+            value={draft.subject}
+            onChange={(e) => edit({ ...draft, subject: e.target.value })}
+          />
+          <div className="draft-tools">
             <button
-              aria-label="移除附件"
-              disabled={busy || picking}
-              onClick={() => edit({ ...draft, attachments: files.filter((_, j) => j !== i) })}
+              disabled={busy}
+              onClick={() => setAssist([body.current?.selectionStart || 0, body.current?.selectionEnd || 0])}
             >
-              <X />
+              <img src="/xiaoyou.png" alt="" />
+              小邮帮写
             </button>
+            {undo && draft[undo.field] === undo.after ? (
+              <button
+                disabled={busy}
+                onClick={() => {
+                  edit({ ...draft, [undo.field]: undo.before })
+                  remember(undefined)
+                }}
+              >
+                撤销采用
+              </button>
+            ) : (
+              <small>{draft.body.length ? draft.body.length + ' 字' : '可选中段落单独修改'}</small>
+            )}
           </div>
-        ))}
-        {!!files.length && (
-          <p>
-            已添加 {files.length} 个附件 · {sizeLabel(size)} / 8 MB
-          </p>
+          <textarea
+            disabled={busy}
+            ref={body}
+            placeholder="写下正文…"
+            value={draft.body}
+            onChange={(e) => edit({ ...draft, body: e.target.value })}
+          />
+          {appendSignature && (
+            <div className="signature-preview">
+              <button onClick={() => signing(false)} disabled={busy}>
+                本次不附签名
+              </button>
+              {signature}
+            </div>
+          )}
+          {files.map((f, i) => (
+            <div className="row fileline" key={i}>
+              <FileIcon name={f.name} />
+              <span>
+                {f.name}
+                <small>{sizeLabel(f.size)}</small>
+              </span>
+              {!f.token && !f.source && (
+                <button disabled={busy || picking} className="blue" onClick={() => choose(i)}>
+                  重新选择
+                </button>
+              )}
+              <button
+                aria-label="移除附件"
+                disabled={busy || picking}
+                onClick={() => edit({ ...draft, attachments: files.filter((_, j) => j !== i) })}
+              >
+                <X />
+              </button>
+            </div>
+          ))}
+          {!!files.length && (
+            <p>
+              已添加 {files.length} 个附件 · {sizeLabel(size)} / 8 MB
+            </p>
+          )}
+          {missing && <p>附件需重新授权，请重新选择或移除后再发送。</p>}
+        </div>
+        <footer>
+          <input
+            hidden
+            ref={input}
+            type="file"
+            onChange={(e) => {
+              const f = e.target.files?.[0]
+              if (f) add({ token: 'demo', name: f.name, size: f.size }, replaceAt)
+              e.target.value = ''
+            }}
+          />
+          <button disabled={busy || picking} onClick={() => choose()}>
+            <Paperclip />
+            添加附件
+          </button>
+          <button disabled={busy || !writing} onClick={() => showSnippets(true)}>
+            <MessagesSquare />
+            常用回复
+          </button>
+          <button
+            disabled={busy || !writing}
+            onClick={() =>
+              writing?.signature
+                ? !sign
+                  ? signing(true)
+                  : append(writing.signature, true)
+                : notify('请先在「我」中设置签名')
+            }
+          >
+            <Feather />
+            签名
+          </button>
+          <i />
+          <button aria-label="丢弃草稿" disabled={busy} onClick={() => review('delete')}>
+            <Trash2 />
+          </button>
+        </footer>
+        {snippets && (
+          <Snippets
+            list={writing?.replies || []}
+            insert={(s) => append(s)}
+            close={() => showSnippets(false)}
+          />
         )}
-        {missing && <p>附件需重新授权，请重新选择或移除后再发送。</p>}
-      </div>
-      <footer>
-        <input
-          hidden
-          ref={input}
-          type="file"
-          onChange={(e) => {
-            const f = e.target.files?.[0]
-            if (f) add({ token: 'demo', name: f.name, size: f.size }, replaceAt)
-            e.target.value = ''
+        {confirm && (
+          <div className="scrim" onClick={() => review(undefined)}>
+            <section className="sheet" role="alertdialog" onClick={(e) => e.stopPropagation()}>
+              <h2>
+                {confirm === 'delete' ? '丢弃这份草稿？' : demo ? '模拟发送 · 不会实际投递' : '确认发送邮件'}
+              </h2>
+              {confirm === 'delete' ? (
+                <p>正文和附件选择将从本机移除。</p>
+              ) : (
+                <div className="delivery">
+                  <p>发件人　{demo ? '体验账号' : email}</p>
+                  <p>收件人　{draft.to}</p>
+                  {draft.cc && <p>抄送　{draft.cc}</p>}
+                  {draft.bcc && <p>密送　{draft.bcc}</p>}
+                </div>
+              )}
+              {confirm === 'send' && (
+                <>
+                  <b>{draft.subject}</b>
+                  {!files.length &&
+                    /见附件|随信附|附上了|详见附|请查收附件|please find attached|see attached|I.ve attached/i.test(
+                      draft.body,
+                    ) && (
+                      <div className="delivery-risk">
+                        正文提到了附件，但还没有添加文件。
+                        <button
+                          onClick={() => {
+                            review(undefined)
+                            void choose()
+                          }}
+                        >
+                          补充附件
+                        </button>
+                      </div>
+                    )}
+                  {/待补充|待填写|\[姓名\]|XXX|\{姓名\}/i.test(draft.body) && (
+                    <p className="delivery-risk">正文可能还有占位文字，请核对。</p>
+                  )}
+                  <details className="delivery-text">
+                    <summary>核对正文 · {draft.body.length} 字</summary>
+                    <p>{draft.body}</p>
+                  </details>
+                  {appendSignature && <p>自动签名　{signature}</p>}
+                  {files.map((f, i) => (
+                    <p key={i}>
+                      {f.name} · {sizeLabel(f.size)}
+                    </p>
+                  ))}
+                </>
+              )}
+              <button
+                className="primary"
+                onClick={() => {
+                  review(undefined)
+                  if (confirm === 'delete') {
+                    edit(blank)
+                    close()
+                  } else
+                    send(
+                      appendSignature ? { ...draft, body: draft.body.trimEnd() + '\n\n' + signature } : draft,
+                    )
+                }}
+              >
+                {confirm === 'delete' ? '确认丢弃' : demo ? '确认模拟发送' : '确认发送'}
+              </button>
+              <button className="cancel" onClick={() => review(undefined)}>
+                继续编辑
+              </button>
+            </section>
+          </div>
+        )}
+      </section>
+      {assist && (
+        <WriteAssist
+          draft={draft}
+          original={original}
+          range={assist}
+          close={() => setAssist(undefined)}
+          apply={(field, value) => {
+            remember({ field, before: draft[field], after: value })
+            edit({ ...draft, [field]: value })
+            setAssist(undefined)
           }}
         />
-        <button disabled={busy || picking} onClick={() => choose()}>
-          <Paperclip />
-          添加附件
-        </button>
-        <button disabled={busy || !writing} onClick={() => showSnippets(true)}>
-          <MessagesSquare />
-          常用回复
-        </button>
-        <button
-          disabled={busy || !writing}
-          onClick={() =>
-            writing?.signature
-              ? !sign
-                ? signing(true)
-                : append(writing.signature, true)
-              : notify('请先在「我」中设置签名')
-          }
-        >
-          <Feather />
-          签名
-        </button>
-        <i />
-        <button aria-label="丢弃草稿" disabled={busy} onClick={() => review('delete')}>
-          <Trash2 />
-        </button>
-      </footer>
-      {snippets && (
-        <Snippets list={writing?.replies || []} insert={(s) => append(s)} close={() => showSnippets(false)} />
       )}
-      {confirm && (
-        <div className="scrim" onClick={() => review(undefined)}>
-          <section className="sheet" role="alertdialog" onClick={(e) => e.stopPropagation()}>
-            <h2>
-              {confirm === 'delete' ? '丢弃这份草稿？' : demo ? '模拟发送 · 不会实际投递' : '确认发送邮件'}
-            </h2>
-            {confirm === 'delete' ? (
-              <p>正文和附件选择将从本机移除。</p>
-            ) : (
-              <div className="delivery">
-                <p>发件人　{demo ? '体验账号' : email}</p>
-                <p>收件人　{draft.to}</p>
-                {draft.cc && <p>抄送　{draft.cc}</p>}
-                {draft.bcc && <p>密送　{draft.bcc}</p>}
-              </div>
-            )}
-            {confirm === 'send' && (
-              <>
-                <b>{draft.subject}</b>
-                {appendSignature && <p>自动签名　{signature}</p>}
-                {files.map((f, i) => (
-                  <p key={i}>
-                    {f.name} · {sizeLabel(f.size)}
-                  </p>
-                ))}
-              </>
-            )}
-            <button
-              className="primary"
-              onClick={() => {
-                review(undefined)
-                if (confirm === 'delete') {
-                  edit(blank)
-                  close()
-                } else
-                  send(
-                    appendSignature ? { ...draft, body: draft.body.trimEnd() + '\n\n' + signature } : draft,
-                  )
-              }}
-            >
-              {confirm === 'delete' ? '确认丢弃' : demo ? '确认模拟发送' : '确认发送'}
-            </button>
-            <button className="cancel" onClick={() => review(undefined)}>
-              继续编辑
-            </button>
-          </section>
-        </div>
-      )}
-    </section>
+    </>
   )
 }
