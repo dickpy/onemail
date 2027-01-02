@@ -1,9 +1,9 @@
 {
-  "version": "1.0.1",
-  "code": 8,
-  "notes": "支持跨邮箱检索、流式回复和邮件翻译\n自动加载历史邮件、正文预读、远程图片偏好和自动签名\n优化网易邮箱接入，自定义模型支持 HTTP",
+  "version": "1.0.2",
+  "code": 9,
+  "notes": "新增小邮帮写，可起草、润色、精简、翻译和拟主题，支持改写选中段落并预览后替换\n搜索可按邮件、文件、待办、草稿和规则分区查看，附件与发件人筛选可组合\n待办支持标为重要和撤销完成，写信会提醒遗漏的附件，常用回复更贴合来信",
   "package": "chat.onemail.android",
-  "asset": "onemail-android-1.0.1.apk",
-  "size": 1874369,
-  "sha256": "7bf027305518feeb445b3a4eadc32c6a187cbc793b3447cd7b8dfa9cf40fe0e1"
+  "asset": "onemail-android-1.0.2.apk",
+  "size": 1894849,
+  "sha256": "f84b9a18a0f9a5990ec9589e49416ab2d4778612fdfee2a00988698483904660"
 }
