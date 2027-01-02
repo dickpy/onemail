@@ -140,7 +140,29 @@ export function FileIcon({ name }: { name: string }) {
   )
 }
 
+function optionsFor(m: Letter) {
+  const text = m.subject + ' ' + m.body?.slice(0, 240)
+  if (/会议|参会|邀约|邀请|约见|meeting|schedule/i.test(text))
+    return [
+      ['确认参加', '谢谢邀请，我会按时参加。'],
+      ['另约时间', '这个时间我不太方便，可以另约时间吗？'],
+      ['婉拒邀请', '感谢邀请，很遗憾这次无法参加。'],
+    ]
+  if (/报价|合同|方案|评审|确认|审批/.test(text))
+    return [
+      ['确认收到', '已收到，谢谢。'],
+      ['稍后反馈', '我先核对一下细节，稍后给你反馈。'],
+      ['需要补充', '能否再补充一些说明，方便我核对？'],
+    ]
+  return [
+    ['确认收到', '已收到，谢谢。'],
+    ['稍后回复', '我先了解一下情况，稍后回复你。'],
+    ['表示感谢', '感谢分享，这些信息很有帮助。'],
+  ]
+}
 export function Reader({
+  suggestion,
+  suggest,
   fromSender,
   isVip,
   toggleVip,
@@ -162,6 +184,8 @@ export function Reader({
   assistant,
   retry,
 }: {
+  suggestion: string
+  suggest: (s: string) => void
   fromSender: () => void
   isVip: boolean
   toggleVip: () => void
@@ -186,109 +210,138 @@ export function Reader({
   const [expanded, expand] = useState(false)
   const date = new Date(m.date)
   return (
-    <section inert={blocked} className="screen pane reader" role="dialog" aria-label="邮件详情">
-      <header>
-        <button aria-label="返回" onClick={close}>
-          <ArrowLeft />
-        </button>
-        <b>邮件详情</b>
-        <i />
-        <button aria-label="稍后处理" onClick={later}>
-          <Clock3 />
-        </button>
-        <button disabled={!prev || busy} onClick={prev} aria-label="上一封">
-          <ChevronLeft />
-        </button>
-        <button disabled={!next || busy} onClick={next} aria-label="下一封">
-          <ChevronRight />
-        </button>
-        <button aria-label={m.star ? '取消星标' : '设为星标'} onClick={star}>
-          <Star className={m.star ? 'gold' : ''} />
-        </button>
-      </header>
-      <div className="scroll content">
-        <div className="received-by">
-          收至 <span>{identity}</span>
-        </div>
-        <h2>{m.subject}</h2>
-        {!!due && (
-          <button className="follow-up" onClick={later}>
+    <>
+      <section
+        inert={blocked || !!suggestion}
+        className="screen pane reader"
+        role="dialog"
+        aria-label="邮件详情"
+      >
+        <header>
+          <button aria-label="返回" onClick={close}>
+            <ArrowLeft />
+          </button>
+          <b>邮件详情</b>
+          <i />
+          <button aria-label="稍后处理" onClick={later}>
             <Clock3 />
-            {dueLabel(due)} · 调整跟进
+          </button>
+          <button disabled={!prev || busy} onClick={prev} aria-label="上一封">
+            <ChevronLeft />
+          </button>
+          <button disabled={!next || busy} onClick={next} aria-label="下一封">
             <ChevronRight />
           </button>
-        )}
-        <button className="from" onClick={() => expand(!expanded)} aria-expanded={expanded}>
-          <Avatar m={m} />
-          <span>
-            <b>{m.name}</b>
-            <small>{m.email}</small>
-          </span>
-          <time>
-            {date.toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })}{' '}
-            {date.toTimeString().slice(0, 5)}
-          </time>
-        </button>
-        {expanded && (
-          <div className="extra">
-            发件人　{m.email}
-            <br />
-            回复至　{m.replyTo || m.email}
-            <br />
-            时间　{date.toLocaleString('zh-CN')}
-            {m.email && (
-              <div className="sender-tools">
-                <button onClick={fromSender}>查看此人来信</button>
-                <button onClick={toggleVip}>{isVip ? '取消重要联系人' : '设为重要联系人'}</button>
-              </div>
-            )}
+          <button aria-label={m.star ? '取消星标' : '设为星标'} onClick={star}>
+            <Star className={m.star ? 'gold' : ''} />
+          </button>
+        </header>
+        <div className="scroll content">
+          <div className="received-by">
+            收至 <span>{identity}</span>
           </div>
-        )}
-        {m.body !== undefined ? (
-          <MailBody key={m.id} m={m} />
-        ) : (
-          <div className="body">
-            {busy ? (
-              '正在读取正文…'
-            ) : (
-              <button onClick={retry}>
-                <RotateCcw />
-                重新读取邮件
-              </button>
-            )}
-          </div>
-        )}
-        {m.files.length > 0 && <h4>附件 · {m.files.length}</h4>}
-        {m.files.map((f) => (
-          <button className="row fileline" key={f.path} onClick={() => attach(m, f)}>
-            <FileIcon name={f.name} />
+          <h2>{m.subject}</h2>
+          {!!due && (
+            <button className="follow-up" onClick={later}>
+              <Clock3 />
+              {dueLabel(due)} · 调整跟进
+              <ChevronRight />
+            </button>
+          )}
+          <button className="from" onClick={() => expand(!expanded)} aria-expanded={expanded}>
+            <Avatar m={m} />
             <span>
-              {f.name}
-              <small>{sizeLabel(f.size)}</small>
+              <b>{m.name}</b>
+              <small>{m.email}</small>
             </span>
-            <ChevronRight />
+            <time>
+              {date.toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })}{' '}
+              {date.toTimeString().slice(0, 5)}
+            </time>
           </button>
-        ))}
-      </div>
-      <footer className="reader-tools">
-        <button onClick={() => compose(reply(m))} disabled={busy}>
-          <Reply />
-          回复
-        </button>
-        <button onClick={task} disabled={exists}>
-          {exists ? <Check /> : <CircleCheck />}
-          {exists ? '已添加' : '待办'}
-        </button>
-        <button onClick={unread}>
-          <MailOpen />
-          {m.unread ? '设已读' : '设未读'}
-        </button>
-        <button className="ask" disabled={busy || m.body === undefined} onClick={assistant}>
-          <img src="/xiaoyou.png" alt="" />
-          问小邮
-        </button>
-      </footer>
-    </section>
+          {expanded && (
+            <div className="extra">
+              发件人　{m.email}
+              <br />
+              回复至　{m.replyTo || m.email}
+              <br />
+              时间　{date.toLocaleString('zh-CN')}
+              {m.email && (
+                <div className="sender-tools">
+                  <button onClick={fromSender}>查看此人来信</button>
+                  <button onClick={toggleVip}>{isVip ? '取消重要联系人' : '设为重要联系人'}</button>
+                </div>
+              )}
+            </div>
+          )}
+          {m.body !== undefined ? (
+            <MailBody key={m.id} m={m} />
+          ) : (
+            <div className="body">
+              {busy ? (
+                '正在读取正文…'
+              ) : (
+                <button onClick={retry}>
+                  <RotateCcw />
+                  重新读取邮件
+                </button>
+              )}
+            </div>
+          )}
+          {m.files.length > 0 && <h4>附件 · {m.files.length}</h4>}
+          {m.files.map((f) => (
+            <button className="row fileline" key={f.path} onClick={() => attach(m, f)}>
+              <FileIcon name={f.name} />
+              <span>
+                {f.name}
+                <small>{sizeLabel(f.size)}</small>
+              </span>
+              <ChevronRight />
+            </button>
+          ))}
+        </div>
+        {m.body !== undefined && !/no[-_.]?reply|do[-_.]?not[-_.]?reply/i.test(m.replyTo || m.email) && (
+          <div className="quick-answers">
+            {optionsFor(m).map(([label, text]) => (
+              <button disabled={busy} key={label} onClick={() => suggest(text)}>
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+        <footer className="reader-tools">
+          <button onClick={() => compose(reply(m))} disabled={busy}>
+            <Reply />
+            回复
+          </button>
+          <button onClick={task} disabled={exists}>
+            {exists ? <Check /> : <CircleCheck />}
+            {exists ? '已添加' : '待办'}
+          </button>
+          <button onClick={unread}>
+            <MailOpen />
+            {m.unread ? '设已读' : '设未读'}
+          </button>
+          <button className="ask" disabled={busy || m.body === undefined} onClick={assistant}>
+            <img src="/xiaoyou.png" alt="" />
+            问小邮
+          </button>
+        </footer>
+      </section>
+      {suggestion && (
+        <WriteAssist
+          draft={reply(m)}
+          range={[0, 0]}
+          original={m.body}
+          seed={suggestion}
+          close={() => suggest('')}
+          apply={(_, value) => {
+            suggest('')
+            compose(reply(m, value))
+          }}
+        />
+      )}
+    </>
   )
 }
 
@@ -320,6 +373,21 @@ export function Composer({
   const sign = !draft.noSignature
   const signing = (on: boolean) => edit({ ...draft, noSignature: !on })
   const [assist, setAssist] = useState<number[]>()
+  const [selected, highlight] = useState(false)
+  useEffect(() => {
+    const el = body.current
+    if (!el) return
+    const update = () => highlight(el.selectionStart !== el.selectionEnd)
+    el.addEventListener('select', update)
+    document.addEventListener('selectionchange', update)
+    return () => {
+      el.removeEventListener('select', update)
+      document.removeEventListener('selectionchange', update)
+    }
+  }, [])
+  function openWriter() {
+    setAssist([body.current?.selectionStart || 0, body.current?.selectionEnd || 0])
+  }
   const [undo, remember] = useState<{ field: 'subject' | 'body'; before: string; after: string }>()
   const signature = writing?.signature.trim() || ''
   const appendSignature = sign && signature && !draft.body.trimEnd().endsWith(signature)
@@ -467,13 +535,11 @@ export function Composer({
             onChange={(e) => edit({ ...draft, subject: e.target.value })}
           />
           <div className="draft-tools">
-            <button
-              disabled={busy}
-              onClick={() => setAssist([body.current?.selectionStart || 0, body.current?.selectionEnd || 0])}
-            >
-              <img src="/xiaoyou.png" alt="" />
-              小邮帮写
-            </button>
+            {selected && (
+              <button disabled={busy} onPointerDown={(e) => e.preventDefault()} onClick={openWriter}>
+                改写选段
+              </button>
+            )}
             {undo && draft[undo.field] === undo.after ? (
               <button
                 disabled={busy}
@@ -491,6 +557,7 @@ export function Composer({
           <textarea
             disabled={busy}
             ref={body}
+            onSelect={(e) => highlight(e.currentTarget.selectionStart !== e.currentTarget.selectionEnd)}
             placeholder="写下正文…"
             value={draft.body}
             onChange={(e) => edit({ ...draft, body: e.target.value })}
@@ -531,7 +598,11 @@ export function Composer({
           )}
           {missing && <p>附件需重新授权，请重新选择或移除后再发送。</p>}
         </div>
-        <footer>
+        <footer className="composer-actions">
+          <button disabled={busy || picking} onPointerDown={(e) => e.preventDefault()} onClick={openWriter}>
+            <img src="/xiaoyou.png" width="23" height="23" alt="" />
+            小邮帮写
+          </button>
           <input
             hidden
             ref={input}
@@ -654,6 +725,7 @@ export function Composer({
           range={assist}
           close={() => setAssist(undefined)}
           apply={(field, value) => {
+            highlight(false)
             remember({ field, before: draft[field], after: value })
             edit({ ...draft, [field]: value })
             setAssist(undefined)

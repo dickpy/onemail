@@ -161,3 +161,131 @@
   padding: 0 3px;
   min-height: 40px;
 }
+.writing-shade {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  background: #17294742;
+  display: flex;
+  align-items: flex-end;
+}
+.writing-shade .writing-room {
+  position: relative;
+  height: auto;
+  max-height: 83%;
+  border-radius: 24px 24px 0 0;
+  overflow: hidden;
+  background: white;
+  box-shadow: 0 -6px 32px #273c5814;
+}
+.writing-room:after {
+  content: '';
+  position: absolute;
+  top: 6px;
+  left: calc(50% - 17px);
+  width: 34px;
+  height: 4px;
+  border-radius: 5px;
+  background: #dce3ec;
+}
+.writing-room header {
+  padding-top: 10px;
+  min-height: 58px;
+}
+.writing-room .content {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+.writing-room blockquote {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  background: var(--tint);
+  border-radius: 10px;
+  max-height: 66px;
+  overflow: auto;
+  white-space: pre-wrap;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.writing-room .use-writing {
+  min-height: 44px;
+  margin-bottom: calc(12px + env(safe-area-inset-bottom));
+}
+.quick-answers {
+  display: flex;
+  gap: 7px;
+  padding: 8px var(--pad);
+  flex: none;
+}
+.quick-answers button {
+  flex: 1;
+  min-height: 38px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  color: var(--blue);
+  font-size: 12px;
+  background: var(--tint);
+}
+.reader .quick-answers + footer {
+  margin-top: 0;
+}
+.composer .composer-actions {
+  gap: 1px;
+  justify-content: space-between;
+}
+.composer .composer-actions button {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1;
+  font-size: 11px;
+  height: 50px;
+}
+.composer-actions button:first-child {
+  color: var(--blue);
+}
+.composer-actions i {
+  display: none;
+}
+.composer-actions button:last-child:after {
+  content: '丢弃';
+  font-size: 11px;
+}
+.composer .draft-tools {
+  justify-content: flex-end;
+  gap: 12px;
+}
+@media (max-height: 500px) {
+  .writing-shade .writing-room {
+    max-height: 97%;
+  }
+  .quick-answers {
+    display: none;
+  }
+}
+.reader .quick-answers {
+  margin-bottom: calc(70px + var(--bot));
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+.reader:has(.quick-answers) .content {
+  padding-bottom: 12px;
+}
+@media (max-height: 500px) {
+  .reader:has(.quick-answers) .content {
+    padding-bottom: calc(96px + var(--bot));
+  }
+}
+.composer-actions img {
+  border-radius: 50%;
+}
+.composer header small {
+  margin-left: 8px;
+}
+.writing-shade .writing-room:before {
+  display: none;
+}
+.writing-shade .writing-room header {
+  background: white;
+}

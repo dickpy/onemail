@@ -710,12 +710,14 @@ function Workspace({
     setContext(m)
     open(true)
   }
+  const [suggestion, suggest] = useState('')
   function back() {
     if (drawer) openDrawer(false)
     else if (scheduling) schedule(undefined)
     else if (control.revealed) control.reveal('')
     else if (menu) menuFor(undefined)
     else if (decision) confirmChange(undefined)
+    else if (pane === '邮件详情' && suggestion) suggest('')
     else if (pane && !connecting) close()
     else if (connecting) return true
     else if (ai) open(false)
@@ -1717,6 +1719,8 @@ function Workspace({
           }}
           isVip={vip.includes(current.email.toLowerCase())}
           toggleVip={() => toggleVip(current.email)}
+          suggestion={suggestion}
+          suggest={suggest}
           blocked={!!decision || !!scheduling}
           later={() => schedule(current)}
           identity={demo ? '体验账号' : email}
